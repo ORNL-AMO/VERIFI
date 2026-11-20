@@ -1,0 +1,30 @@
+<p>{{ context() }}</p>
+@let current = state();
+@if (current.state === 'ready') {
+  <p>Selected utility window: {{ current.range.start }} through {{ current.range.end }}.</p>
+  @if (comparisons()) { <p>Latest month: {{ current.range.end | date:'MMM yyyy':'UTC' }} · Same month previous year: {{ current.previousMonth | date:'MMM yyyy':'UTC' }} (may be outside the selected window). Monthly averages divide by every month in the selected window. Signed differences are comparison minus latest month.</p> }
+  @if (widget().kind === 'summary') {
+    @for (row of rows(); track row.id) {
+      <section><h3>{{ row.label }} · {{ row.metricLabel }}</h3><p class="summary-value">{{ row.values[0] }} {{ row.metric.unit }}</p><p>{{ row.coverage }}</p></section>
+    }
+  } @else {
+    <div class="utility-table" role="region" aria-label="Utility observations and comparisons" tabindex="0"><table>
+      <caption>Owner-scoped utility values and independent recorded costs</caption>
+      <thead><tr><th scope="col">Facility / meter / source</th><th scope="col">Measure and units</th><th scope="col">Meters / group</th><th scope="col">Period total</th>
+        @if (comparisons()) { <th scope="col">Latest month</th><th scope="col">Same month previous year</th><th scope="col">Monthly average</th><th scope="col">Previous year minus latest</th><th scope="col">Average minus latest</th> }
+        <th scope="col">Coverage</th></tr></thead>
+      <tbody>@for (row of rows(); track row.id) { <tr><th scope="row">@if (row.facilityGuid) { <a [routerLink]="row.route" [queryParams]="row.query">{{ row.label }}</a> } @else { {{ row.label }} }<span class="source">{{ row.source }}</span></th>
+        <td>{{ row.metricLabel }} ({{ row.metric.unit }})</td><td>{{ row.meterCount }} {{ row.group }}</td><td>{{ row.values[0] }}</td>
+        @if (comparisons()) { @for (value of row.comparisonValues; track $index) { <td>{{ value }}</td> } }
+        <td>{{ row.coverage }}</td></tr> }</tbody>
+    </table></div>
+    @for (row of totals(); track row.id) { <p>Compatible subtotal · {{ row.label }} · {{ row.metricLabel }}: {{ row.values[0] }} {{ row.metric.unit }} · {{ row.coverage }}</p> }
+  }
+  @if (!rows().length) { <p>No eligible utility rows in this owner scope.</p> }
+} @else {
+  <p [attr.role]="current.state === 'error' ? 'alert' : 'status'">{{ current.message }}</p>
+  @if (current.state === 'error') { <button type="button" class="v1-btn" (click)="retry()">Retry current utility data</button> }
+}
+<a [routerLink]="dataRoute()" [queryParams]="dataQuery()">Review owner utility data</a>
+
+@if (widget().settings.measure === 'emissions') { <a [routerLink]="settingsRoute()">Review account emissions settings</a> }
