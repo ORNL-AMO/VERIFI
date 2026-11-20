@@ -37,6 +37,7 @@ export interface HomeDisplayDefaults {
   readonly emissionsTreatment?: 'market' | 'location';
 }
 export type HomeDisplayKey = 'period' | 'units' | 'energyTreatment' | 'emissionsTreatment';
+export interface HomeDataDisplay { readonly inherit?: readonly HomeDisplayKey[]; readonly overrides?: HomeDisplayDefaults; }
 export interface HomeWidgetBase {
   readonly id: string;
   readonly size: 'half' | 'full';
@@ -54,8 +55,9 @@ export type HomeWidget = HomeWidgetBase & (
       readonly owner: HomeOwner; readonly resource?: { readonly kind: 'meter' | 'predictor' | 'equipment' | 'analysis'; readonly guid: string } } }
   | { readonly kind: 'goal'; readonly binding: HomeAnalysisBinding }
   | { readonly kind: 'actions' | 'owner-summary'; readonly settings: { readonly scope: 'owner' } }
-  | { readonly kind: 'table'; readonly settings: { readonly view: 'facility-progress' | 'utility-detail' | 'utility-summary' | 'equipment-summary';
-      readonly categories?: readonly ('energy' | 'water')[]; readonly measure: 'energy' | 'cost' | 'emissions' | 'water'; readonly period: 'utility-window' | 'all-years' | 'latest-result' | 'latest-equipment-year' } }
+  | (HomeDataDisplay & { readonly kind: 'summary'; readonly settings: { readonly measure: 'energy' | 'cost' | 'emissions' | 'water'; readonly period: 'utility-window' } })
+  | (HomeDataDisplay & { readonly kind: 'table'; readonly settings: { readonly view: 'facility-progress' | 'utility-detail' | 'utility-summary' | 'equipment-summary';
+      readonly categories?: readonly ('energy' | 'water')[]; readonly measure: 'energy' | 'cost' | 'emissions' | 'water'; readonly period: 'utility-window' | 'all-years' | 'latest-result' | 'latest-equipment-year' } })
   | { readonly kind: 'map'; readonly settings: { readonly measure: 'energy' | 'cost' | 'emissions' | 'water' } }
 );
 export interface HomeDashboardDefinition {
