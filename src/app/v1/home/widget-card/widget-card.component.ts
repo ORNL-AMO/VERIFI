@@ -1,3 +1,5 @@
+import { homeDisplayDraft, homeDisplayRaw } from '../display-controls/display-controls.component';
+import { homeUtilityInheritance } from '@domain/home/home-utilities';
 import { HomeEditor } from '../home-editor.service';
 import { Component, computed, effect, input, output, signal, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -11,6 +13,7 @@ let nextHeading = 0;
     '(document:pointerup)': 'resizeEnd($event)', '(document:pointercancel)': 'resizeCancel()', '(window:blur)': 'resizeCancel()' } })
 export class HomeWidgetCardComponent {
   readonly editor = inject(HomeEditor);
+  readonly dataInheritance = computed(() => { const widget = this.view().widget; return widget.kind === 'summary' || widget.kind === 'table' ? homeUtilityInheritance(widget.settings.measure) : []; });
   readonly view = input.required<HomeWidgetView>();
   readonly editing = input(false);
   readonly enabled = input(false);
@@ -59,6 +62,7 @@ export class HomeWidgetCardComponent {
       this.changed.emit({ widget: { ...widget, destination: choice.destination }, ...(repairPaths ? { repairPaths } : {}) });
     });
   }
+  useBase(): void { this.editor.setWidgetDisplay(this.view().widget.id, homeDisplayDraft(homeDisplayRaw({}, []), {})); }
   resizeStart(event: PointerEvent): void {
     if (!this.enabled() || !this.editing() || event.button !== 0) return;
     const target = event.currentTarget as HTMLElement;

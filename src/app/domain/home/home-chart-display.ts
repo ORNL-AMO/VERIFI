@@ -1,11 +1,11 @@
-import type { HomeDisplayDefaults, HomeDisplayKey, HomeWidget } from './home-dashboard';
+import type { HomeDisplayDefaults, HomeDisplayKey } from './home-dashboard';
 import type { VisualizationDefinition } from '../visualizations/visualization-definition';
 import type { VisualizationSourceCapabilities } from '../visualizations/visualization-source-provider';
 import { CHART_CAPABILITIES } from '../visualizations/visualization-capabilities';
 import { decodeVisualizationDefinition } from '../visualizations/visualization-validation';
 import { utilityMeasureKey } from '../visualizations/utility/utility-selection';
 
-type ChartWidget = Extract<HomeWidget, { kind: 'visualization' | 'built-in-chart' }>;
+type ChartWidget = { readonly inherit: readonly HomeDisplayKey[]; readonly overrides: HomeDisplayDefaults };
 /** Precedence is independent for each setting. No source identity or inclusion is accepted here. */
 export function homeChartDisplay(widget: ChartWidget, dashboard: HomeDisplayDefaults, supportedUnits?: ReadonlySet<string>): HomeDisplayDefaults {
   const selected = (key: HomeDisplayKey) => widget.inherit.includes(key);

@@ -28,6 +28,13 @@ describe('Home backup contracts and verified mappings', () => {
     expect(homeOwnerResolutionState(second, second.state as any).views?.default).toBeUndefined();
     expect(homeOwnerResolutionState(second, second.state as any).views?.order).toEqual([view]);
   });
+  it('transfers owner-relative utility settings without freezing current meter membership', () => {
+    const widget = {id: 'summary', kind: 'summary' as const, size: 'full' as const, visibility: 'always' as const,
+      settings: {measure: 'water' as const, period: 'utility-window' as const}, inherit: ['period', 'units'] as const, overrides: {displaySettings: {units: {volume: {kind: 'pinned' as const, value: 'kgal'}}}}};
+    const source = getNewIdbHomeDashboard('account-a', owner, homeDefinition([widget]));
+    const copied = transferHomeDashboard(source, 'account-b', maps, 'utility-copy', []);
+    expect(copied.facilityId).toBe('facility-b'); expect((copied.definition as any).widgets).toEqual([widget]);
+  });
   it('preserves combined progress configuration without storing result rows on transfer', () => {
     const widget = { id: 'progress', kind: 'table' as const, size: 'full' as const, visibility: 'always' as const,
       settings: { view: 'facility-progress' as const, measure: 'energy' as const, categories: ['energy', 'water'] as const, period: 'latest-result' as const } };
