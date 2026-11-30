@@ -1,9 +1,9 @@
 <p>{{ context() }}</p>
 @let current = visibleState();
 @if (current.state === 'ready') {
-  <p>Selected utility window: {{ current.range.start }} through {{ current.range.end }}.</p>
+  <p>{{ widget().settings.period === 'all-years' ? 'Saved history (fiscal intervals below)' : 'Selected utility window' }}: {{ current.range.start }} through {{ current.range.end }}.</p>
   @if (comparisons()) { <p>Latest month: {{ current.range.end | date:'MMM yyyy':'UTC' }} · Same month previous year: {{ current.previousMonth | date:'MMM yyyy':'UTC' }} (may be outside the selected window). Monthly averages divide by every month in the selected window. Signed differences are comparison minus latest month.</p> }
-  @if (widget().kind === 'summary') {
+  @if (widget().kind === 'utility-chart') { <app-home-utility-chart [panels]="panels()"/> } @else if (widget().kind === 'summary') {
     @for (row of rows(); track row.id) {
       <section><h3>{{ row.label }} · {{ row.metricLabel }}</h3><p class="summary-value">{{ row.values[0] }} {{ row.metric.unit }}</p><p>{{ row.coverage }}</p></section>
     }
@@ -25,6 +25,18 @@
     </table></div>
     @for (row of totals(); track row.id) { <p>Compatible subtotal · {{ row.label }} · {{ row.metricLabel }}: {{ row.values[0] }} {{ row.metric.unit }} · {{ row.coverage }}</p> }
   }
+  @if (subtypeRows().length) {
+    <div class="utility-table" role="region" aria-label="Water subtype usage and cost" tabindex="0"><table><caption>Saved water subtypes, preserving intake/discharge and independent costs</caption><thead><tr><th scope="col">Direction / saved subtype</th><th scope="col">Measure / units</th><th scope="col">Period</th><th scope="col">Latest month</th><th scope="col">Previous year</th><th scope="col">Monthly average</th><th scope="col">Previous minus latest</th><th scope="col">Average minus latest</th><th scope="col">Coverage</th></tr></thead><tbody>
+      @for (row of subtypeRows(); track row.id) {<tr><th scope="row">{{ row.label }}</th><td>{{ row.metricLabel }} ({{ row.metric.unit }})</td>@for (value of row.values; track $index) {<td>{{ value }}</td>}<td>{{ row.coverage }}</td></tr>}
+    </tbody></table></div>
+  }
+  @if (categoryRows().length) {
+    <p>Emissions categories are disjoint contributions. Market and location are alternative treatments; never add their columns. Biogenic emissions and scope subtotals are not added again.</p>
+    <div class="utility-table" role="region" aria-label="Emissions categories and alternative treatments" tabindex="0"><table><caption>Emissions category comparisons (tonne CO₂e)</caption><thead><tr><th scope="col">Category / treatment</th><th scope="col">Period</th><th scope="col">Latest month</th><th scope="col">Previous year</th><th scope="col">Monthly average</th><th scope="col">Previous minus latest</th><th scope="col">Average minus latest</th><th scope="col">Coverage</th></tr></thead><tbody>
+      @for (row of categoryRows(); track row.id) {<tr><th scope="row">{{ row.label }} · market</th>@for (value of row.marketValues; track $index) {<td>{{ value }}</td>}<td>{{ row.market.observed }}/{{ row.market.expected }} meter-month observations</td></tr><tr><th scope="row">{{ row.label }} · location</th>@for (value of row.locationValues; track $index) {<td>{{ value }}</td>}<td>{{ row.location.observed }}/{{ row.location.expected }} meter-month observations</td></tr>}
+    </tbody></table></div>
+  }
+  @if (current.categoryError) {<p role="alert">{{ current.categoryError }}</p><button type="button" class="v1-btn" (click)="retry()">Retry emissions categories</button>}
   @if (hasAcquisitionError()) { <p role="status">Some current utility values could not be acquired.</p><button type="button" class="v1-btn" (click)="retry()">Retry current utility data</button> }
   @if (!rows().length) { <p>No eligible utility rows in this owner scope.</p> }
 } @else {
