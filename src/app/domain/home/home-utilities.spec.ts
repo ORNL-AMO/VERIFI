@@ -1,34 +1,9 @@
-import { homeUtilityDefinition, homeUtilityMetric, homeUtilityRows, homeUtilityWindow, type HomeUtilityEvidence, type HomeUtilityWidget } from './home-utilities';
-import { visualizationSnapshot } from '@app/v1/visualizations/testing/visualization-test-fixtures';
-import { meter, reading, calendarizedMeter, monthlyData } from '@app/v1/data/meters/facility-meters.testing';
-import { resolveCalendarizedUtility } from '../visualizations/utility/utility-calendarized';
-import { resolveVisualizationFacilities } from '../visualizations/visualization-facilities';
-import type { VisualizationSourceRequest } from '../visualizations/visualization-source-provider';
+import { homeUtilityFixture as fixture } from './testing/home-utility-fixtures';
+import { homeUtilityDefinition, homeUtilityMetric, homeUtilityRows, homeUtilityWindow, homeUtilityScope, homeWaterFacilities, type HomeUtilityWidget } from './home-utilities';
 import { decodeHomeDashboard } from './home-validation';
 import { homeDefinition } from './testing/home-fixtures';
-
 const owner = {kind: 'account' as const, guid: 'account-a'};
 const widget: HomeUtilityWidget = {id: 'summary', kind: 'summary', size: 'full', visibility: 'always', settings: {measure: 'energy', period: 'utility-window'}};
-function fixture() {
-  const meters = [meter({meterReadingDataApplication: 'fullMonth', canBeNegative: true}), meter({guid: 'correction', meterReadingDataApplication: 'fullMonth', canBeNegative: true})];
-  const points = [{meter: 0, year: 2024, month: 2, value: 100, cost: 50}, {meter: 0, year: 2025, month: 1, value: 20, cost: 10},
-    {meter: 0, year: 2025, month: 2, value: 0, cost: undefined}, {meter: 1, year: 2025, month: 2, value: -5, cost: -2}];
-  const initial = visualizationSnapshot();
-  const snapshot = {...initial, account: {...initial.account, energyUnit: 'kWh', energyIsSource: false}, meters,
-    meterData: points.map((p, index) => reading({guid: `bill-${index}`, meterId: meters[p.meter].guid, year: p.year, month: p.month, totalEnergyUse: p.value, totalCost: p.cost}))};
-  const canonical = meters.map((meter, index) => calendarizedMeter(meter, points.filter(p => p.meter === index).map(p => monthlyData({date: new Date(p.year, p.month - 1, 1), year: p.year, monthNumValue: p.month - 1, energyUse: p.value, energyCost: p.cost ?? 0})), {energyUnit: 'kWh', energyIsSource: false}));
-  const config = homeUtilityDefinition(widget, owner, snapshot, {});
-  expect(config.state, JSON.stringify(config)).toBe('ready'); if (config.state !== 'ready') throw new Error(config.message);
-  const results = config.definition.sources.map(source => {
-    const request: VisualizationSourceRequest = {identity: {accountGuid: 'account-a', definitionGuid: 'summary', definitionRevision: 1, workspaceRevision: 1,
-      requestId: 'test', sourceId: source.id, scope: resolveVisualizationFacilities(config.definition, snapshot.facilities).scope}, source,
-      chart: config.definition.chart!, period: {kind: 'fixed', start: '2024-02-01', end: '2025-02-28', basis: 'calendar'}, comparison: {kind: 'none'}, series: [], dateContext: {calendarDate: '2026-01-01'}};
-    return resolveCalendarizedUtility(snapshot, request, canonical);
-  });
-  const primary: HomeUtilityEvidence = meters.map((meter, index) => ({meterGuid: meter.guid, result: results[index * 2]}));
-  const cost: HomeUtilityEvidence = meters.map((meter, index) => ({meterGuid: meter.guid, result: results[index * 2 + 1]}));
-  return {snapshot, primary, cost, range: {start: '2025-01-01', end: '2025-02-28'}};
-}
 describe('Home measured utility adapters', () => {
   it('preserves canonical zero, missing costs, inclusive averages and signed comparison-minus-latest deltas', () => {
     const {snapshot, primary, cost, range} = fixture();
@@ -37,6 +12,32 @@ describe('Home measured utility adapters', () => {
     expect(spending.total).toMatchObject({state: 'observed', value: 10, partial: true}); expect(spending.latest.state).toBe('missing'); expect(spending.previousDelta.state).toBe('missing');
     const combined = homeUtilityRows(snapshot, owner, 'energy', primary, cost, range, 'source');
     expect(combined).toHaveLength(1); expect(combined[0].usage.total).toMatchObject({value: 15, partial: true}); expect(combined[0].meterCount).toBe(2);
+  });
+  it('keeps water directions separate, including negative corrections and facilities without meters', () => {
+    const {snapshot, primary, cost, range} = fixture('water');
+    const current = {...snapshot, facilities: [...snapshot.facilities, {...snapshot.facilities[0], guid: 'empty', name: 'Empty facility'}]};
+    const totals = homeUtilityRows(current, owner, 'water', primary, cost, range, 'total');
+    expect(totals.map(row => row.usage.total.value)).toEqual([20, -5]);
+    const facilities = homeWaterFacilities(current, primary, cost, range);
+    expect(facilities).toHaveLength(2);
+    expect(facilities[0]).toMatchObject({intake: {total: {value: 20}, unit: 'kgal'}, discharge: {total: {value: -5, partial: true}}, cost: {total: {value: 8, partial: true}}});
+    expect(facilities[1].intake.total.state).toBe('missing'); expect(facilities[1].cost.total.state).toBe('missing');
+  });
+  it('filters compatible inherited quantities and keeps emissions alternatives explicit', () => {
+    const {snapshot} = fixture();
+    const dashboard = {displaySettings: {units: {energy: {kind: 'pinned' as const, value: 'MWh'}, volume: {kind: 'pinned' as const, value: 'gal'}}}};
+    const energy = homeUtilityDefinition(widget, owner, snapshot, dashboard);
+    expect(energy.state).toBe('ready'); if (energy.state === 'ready') expect(energy.definition.sources[0].settings?.unit).toEqual({kind: 'pinned', value: 'MWh'});
+    const emissions = {...widget, kind: 'summary' as const, settings: {measure: 'emissions' as const, period: 'utility-window' as const}};
+    expect(homeUtilityDefinition(emissions, owner, {...snapshot, account: {...snapshot.account, displayEmissions: false}}, {}).state).toBe('unavailable');
+    const location = homeUtilityDefinition(emissions, owner, {...snapshot, account: {...snapshot.account, displayEmissions: true}}, {emissionsTreatment: 'location'});
+    expect(location.state).toBe('ready'); if (location.state === 'ready') expect(location.definition.sources.map(s => s.measure)).toEqual(['location-emissions', 'cost', 'location-emissions', 'cost']);
+  });
+  it('retains account scope for a one-facility portfolio', () => {
+    const {snapshot} = fixture();
+    expect(homeUtilityScope(owner, snapshot)).toEqual({kind: 'portfolio', facilityGuids: ['facility-a']});
+    const result = homeUtilityDefinition(widget, owner, snapshot, {}); if (result.state !== 'ready') throw new Error(result.message);
+    expect(result.definition.sources[0].settings).toMatchObject({unit: {kind: 'pinned', value: 'kWh'}, energyTreatment: {kind: 'pinned', value: 'site'}});
   });
   it('keeps owner isolation and unsupported date/unit requests explicit without rewriting settings', () => {
     const {snapshot} = fixture();

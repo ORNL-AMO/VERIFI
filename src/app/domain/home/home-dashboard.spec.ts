@@ -8,6 +8,7 @@ describe('Home durable intent', () => {
   const variants: HomeWidget[] = [
     { ...base, kind: 'goal', binding: { kind: 'exact', analysisGuid: 'analysis-a' } },
     { ...base, kind: 'goal', binding: { kind: 'reporting', owner: { kind: 'facility', guid: 'facility-a' }, category: 'water' } },
+    { ...base, kind: 'summary', settings: { measure: 'energy', period: 'utility-window' }, inherit: ['period'], overrides: {} },
     { ...base, kind: 'actions', settings: { scope: 'owner' } },
     { ...base, kind: 'owner-summary', settings: { scope: 'owner' } },
     { ...base, kind: 'shortcut', destination: { area: 'data', owner: { kind: 'facility', guid: 'facility-a' }, resource: { kind: 'meter', guid: 'meter-a' } } },

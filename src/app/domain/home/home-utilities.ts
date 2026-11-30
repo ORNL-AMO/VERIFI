@@ -2,7 +2,7 @@ import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-w
 import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import type { HomeDisplayDefaults, HomeDisplayKey, HomeOwner, HomeWidget } from './home-dashboard';
 import { homeChartDisplay, applyHomeChartDisplay } from './home-chart-display';
-import { createVisualizationDefinition, type VisualizationDefinition, type UtilityVisualizationSource } from '../visualizations/visualization-definition';
+import { createVisualizationDefinition, type VisualizationDefinition, type UtilityVisualizationSource, type VisualizationScope } from '../visualizations/visualization-definition';
 import { projectVisualizationDisplaySettings } from '../visualizations/visualization-display-settings';
 import { utilityCapabilities } from '../visualizations/utility/utility-capabilities';
 import { utilityMeterEligible } from '../visualizations/utility/utility-catalog';
@@ -12,6 +12,10 @@ import type { VisualizationObservation, VisualizationSourceRequest, Visualizatio
 
 export type HomeUtilityMeasure = 'energy' | 'cost' | 'emissions' | 'water';
 export type HomeUtilityWidget = Extract<HomeWidget, { kind: 'summary' | 'table' }>;
+export function homeUtilityScope(owner: HomeOwner, snapshot: AccountWorkspaceSnapshot): VisualizationScope {
+  const facilityGuids = snapshot.facilities.filter(f => f.accountId === snapshot.account.guid && (owner.kind === 'account' ? owner.guid === snapshot.account.guid : f.guid === owner.guid)).map(f => f.guid);
+  return owner.kind === 'account' ? {kind: 'portfolio', facilityGuids} : {kind: 'facility', facilityGuid: owner.guid, facilityGuids};
+}
 export function homeUtilityMeters(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner, measure: HomeUtilityMeasure): readonly Readonly<IdbUtilityMeter>[] {
   const facilities = snapshot.facilities.filter(f => f.accountId === snapshot.account.guid && (owner.kind === 'account' ? owner.guid === snapshot.account.guid : f.guid === owner.guid));
   return snapshot.meters.filter(m => m.accountId === snapshot.account.guid && facilities.some(f => f.guid === m.facilityId)
@@ -26,6 +30,7 @@ export function homeUtilityInheritance(measure: HomeUtilityMeasure): readonly Ho
 export function homeUtilityDefinition(widget: HomeUtilityWidget, owner: HomeOwner, snapshot: AccountWorkspaceSnapshot, dashboard: HomeDisplayDefaults) {
   const measure = widget.settings.measure;
   const unavailable = (message: string) => ({ state: 'unavailable' as const, message: `${message} Saved settings are retained. Review display controls or replace this widget with a supported utility-window view.` });
+  if (widget.kind === 'table' && !['utility-detail', 'utility-summary'].includes(widget.settings.view)) return unavailable('Choose a measured utility summary or detail table.');
   if (widget.settings.period !== 'utility-window') return unavailable('This summary/table requires an inclusive monthly utility window.');
   if (measure === 'emissions' && !snapshot.account.displayEmissions) return unavailable('Emissions are disabled in account Goals settings.');
   const meters = homeUtilityMeters(snapshot, owner, measure);
@@ -36,11 +41,11 @@ export function homeUtilityDefinition(widget: HomeUtilityWidget, owner: HomeOwne
     dataMode: 'calendarized', groupBy: 'meter', aggregation: 'none', selectionMode: 'meter', selection: { kind: 'fixed', resource: 'meter', guids: meters.map(m => m.guid) } };
   const definition: VisualizationDefinition = { ...base, sources: [primary, ...(measure !== 'cost' ? [{ ...primary, id: 'cost', measure: 'cost' as const }] : [])],
     period: { kind: 'rolling', count: 12, unit: 'month', anchor: 'latest-data', basis: 'calendar', includeIncomplete: false },
-    displaySettings: measure === 'energy' ? { units: { energy: { kind: 'owner' } } } : measure === 'water' ? { units: { volume: { kind: 'owner' } } } : {},
+    displaySettings: measure === 'energy' ? { units: { energy: { kind: 'owner' } }, energyTreatment: {kind: 'owner'} } : measure === 'water' ? { units: { volume: { kind: 'owner' } } } : {},
     chart: { kind: 'time-series', interval: 'monthly', defaultTraceType: 'line', stack: 'none' }, series: [{id: 'usage-series', sourceId: 'usage', metric: primary.measure, axis: 'left'}, ...(measure !== 'cost' ? [{id: 'cost-series', sourceId: 'cost', metric: 'cost', axis: 'left' as const}] : [])] };
   const controls = { inherit: widget.inherit ?? homeUtilityInheritance(measure), overrides: widget.overrides ?? {} };
-  const display = homeChartDisplay(controls, dashboard);
   const quantities = measure === 'energy' ? ['energy'] : measure === 'water' ? ['volume'] : [];
+  const display = homeChartDisplay(controls, dashboard, new Set(quantities));
   if (Object.keys(display.displaySettings?.units ?? {}).some(key => !quantities.includes(key))) return unavailable('These units do not apply to this utility measure.');
   const applied = applyHomeChartDisplay(definition, display, definition.sources.map(source => utilityCapabilities(source as UtilityVisualizationSource)));
   if (applied.state !== 'ready') return unavailable(applied.message);
@@ -49,7 +54,12 @@ export function homeUtilityDefinition(widget: HomeUtilityWidget, owner: HomeOwne
   if (period.kind === 'fixed' && (period.basis !== 'calendar' || civilMonthRange(civilMonthIndex(period.start)).start !== period.start || civilMonthRange(civilMonthIndex(period.end)).end !== period.end))
     return unavailable('Partial-month/fiscal overrides are not supported by these monthly comparisons.');
   if (period.kind === 'rolling' && (period.basis !== 'calendar' || period.includeIncomplete)) return unavailable('Use completed calendar-month windows.');
-  const projected = projectVisualizationDisplaySettings(applied.definition, snapshot);
+  const record = owner.kind === 'account' ? snapshot.account : snapshot.facilities.find(f => f.guid === owner.guid)!;
+  const settings = applied.definition.displaySettings ?? {};
+  const units = Object.fromEntries(Object.entries(settings.units ?? {}).map(([quantity, binding]) => [quantity, binding.kind === 'owner'
+    ? {kind: 'pinned' as const, value: quantity === 'energy' ? record.energyUnit : record.volumeLiquidUnit} : binding]));
+  const energyTreatment = settings.energyTreatment?.kind === 'owner' ? {kind: 'pinned' as const, value: record.energyIsSource ? 'source' as const : 'site' as const} : settings.energyTreatment;
+  const projected = projectVisualizationDisplaySettings({...applied.definition, displaySettings: {...settings, units, ...(energyTreatment ? {energyTreatment} : {})}}, snapshot);
   const expanded = { ...projected, sources: meters.flatMap(meter => projected.sources.flatMap(source => source.kind === 'utility' ? [{ ...source, id: `${source.id}:${meter.guid}`, selection: {kind: 'fixed' as const, resource: 'meter' as const, guids: [meter.guid]} }] : [])) };
   return { state: 'ready' as const, definition: { ...expanded, series: expanded.sources.map(source => ({id: `${source.id}:series`, sourceId: source.id, metric: source.measure, resourceGuid: source.selection.guids[0], axis: 'left' as const})) }, meters, measure, inherit: controls.inherit };
 }
@@ -107,6 +117,7 @@ export function homeUtilityMetric(result: HomeUtilityEvidence | undefined, meter
   const delta = (a: VisualizationObservation, b: VisualizationObservation): VisualizationObservation => a.state === 'observed' && b.state === 'observed' && Number.isFinite(a.value - b.value)
     ? { ...a, value: a.value - b.value, partial: a.partial || b.partial } : unavailableObservation('Both comparison values are required.');
   const units = [...new Set(result?.flatMap(entry => homeUtilityResolved(entry.result)?.series ?? []).filter(s => meters.some(m => m.guid === s.resourceGuid)).map(s => s.unit) ?? [])];
+  if (units.length > 1) { const missing = unavailableObservation('Incompatible units cannot form a subtotal.'); return {unit: units.join(' / '), total: missing, latest: missing, previous: missing, average: missing, previousDelta: missing, averageDelta: missing, observed: entries.filter(v => v.state === 'observed').length, expected: entries.filter(v => v.state !== 'excluded').length, excluded: entries.filter(v => v.state === 'excluded').length}; }
   return { unit: units.length === 1 ? units[0] : 'Unavailable unit', total, latest, previous, average,
     previousDelta: delta(previous, latest), averageDelta: delta(average, latest),
     observed: entries.filter(v => v.state === 'observed').length, expected: entries.filter(v => v.state !== 'excluded').length, excluded: entries.filter(v => v.state === 'excluded').length };
@@ -121,13 +132,27 @@ export function homeUtilityRows(snapshot: AccountWorkspaceSnapshot, owner: HomeO
     const group = grouping === 'source' ? meter.source : grouping === 'detail' ? owner.kind === 'account' ? meter.facilityId : meter.guid : 'total';
     const key = JSON.stringify([group, unit, direction]); const bucket = buckets.get(key) ?? []; bucket.push(meter); buckets.set(key, bucket);
   }
-  return [...buckets].map(([id, members]) => {
+  const rows: HomeUtilityRow[] = [...buckets].map(([id, members]) => {
     const first = members[0], facility = snapshot.facilities.find(f => f.guid === first.facilityId), direction = measure === 'water' ? first.source : '';
     const label = grouping === 'source' ? first.source : grouping === 'detail' ? owner.kind === 'account' ? facility?.name ?? 'Unavailable facility' : first.name : direction || 'Compatible total';
     return { id, label: direction && grouping === 'detail' ? `${label} · ${direction}` : label,
       ...(grouping === 'detail' ? { facilityGuid: first.facilityId, ...(owner.kind === 'facility' ? { meterGuid: first.guid } : {}) } : {}),
       source: [...new Set(members.map(m => m.source))].join(', '),
       group: owner.kind === 'facility' && grouping === 'detail' ? snapshot.meterGroups.find(g => g.guid === first.groupId && g.facilityId === owner.guid)?.name ?? 'Unassigned' : '',
-      meterCount: members.length, usage: homeUtilityMetric(primary, members, range), cost: homeUtilityMetric(measure === 'cost' ? primary : cost, members, range) };
+      meterCount: members.length, usage: homeUtilityMetric(primary, members, range), cost: {...homeUtilityMetric(measure === 'cost' ? primary : cost, members, range), unit: 'USD'} };
+  });
+  if (owner.kind === 'account' && grouping === 'detail') for (const facility of snapshot.facilities.filter(f => f.accountId === snapshot.account.guid)) {
+    if (!rows.some(row => row.facilityGuid === facility.guid)) rows.push({id: `empty:${facility.guid}`, label: facility.name || 'Unnamed facility', facilityGuid: facility.guid, source: 'No eligible meters', group: '', meterCount: 0, usage: homeUtilityMetric(primary, [], range), cost: {...homeUtilityMetric(cost, [], range), unit: 'USD'}});
+  }
+  return rows;
+}
+
+/** Water consumption directions are distinct columns; recorded costs may add across directions once. */
+export function homeWaterFacilities(snapshot: AccountWorkspaceSnapshot, primary: HomeUtilityEvidence, cost: HomeUtilityEvidence | undefined, range: {start: string; end: string}) {
+  const meters = homeUtilityMeters(snapshot, {kind: 'account', guid: snapshot.account.guid}, 'water');
+  return snapshot.facilities.filter(f => f.accountId === snapshot.account.guid).map(facility => {
+    const owned = meters.filter(m => m.facilityId === facility.guid);
+    return {facility, intake: homeUtilityMetric(primary, owned.filter(m => m.source === 'Water Intake'), range),
+      discharge: homeUtilityMetric(primary, owned.filter(m => m.source === 'Water Discharge'), range), cost: {...homeUtilityMetric(cost, owned, range), unit: 'USD'}};
   });
 }

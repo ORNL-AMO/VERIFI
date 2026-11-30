@@ -27,7 +27,8 @@
         <p>Choosing a destination explicitly reviews that target. Other edits keep unavailable relationships unchanged.</p>
       }
       @if (widget.kind === 'summary' || widget.kind === 'table' && (widget.settings.view === 'utility-detail' || widget.settings.view === 'utility-summary')) {
-        <app-home-display-controls [context]="{ key: widget.id, value: widget.overrides ?? {}, inherit: widget.inherit ?? dataInheritance(widget.settings.measure), draft: editor.session()?.displayDrafts?.[widget.id], disabled: !enabled() }" (changed)="editor.setWidgetDisplay(widget.id, $event)"/>
+        <app-home-display-controls [context]="{ key: widget.id, value: widget.overrides ?? {}, inherit: widget.inherit ?? dataInheritance(), draft: editor.session()?.displayDrafts?.[widget.id], disabled: !enabled() }" (changed)="editor.setWidgetDisplay(widget.id, $event)"/>
+        <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!enabled()" (click)="useBase()">Use base settings</button>
       }
       @if (widget.kind === 'visualization' || widget.kind === 'built-in-chart') {
         <label>Replace with saved visualization <select class="v1-select" [formControl]="replacement"><option value="">Keep current chart</option>@for (chart of charts(); track chart.guid) { <option [value]="chart.guid">{{ chart.label }} · {{ chart.context }}</option> }</select></label>

@@ -1,5 +1,5 @@
 <p>{{ context() }}</p>
-@let current = state();
+@let current = visibleState();
 @if (current.state === 'ready') {
   <p>Selected utility window: {{ current.range.start }} through {{ current.range.end }}.</p>
   @if (comparisons()) { <p>Latest month: {{ current.range.end | date:'MMM yyyy':'UTC' }} · Same month previous year: {{ current.previousMonth | date:'MMM yyyy':'UTC' }} (may be outside the selected window). Monthly averages divide by every month in the selected window. Signed differences are comparison minus latest month.</p> }
@@ -7,6 +7,11 @@
     @for (row of rows(); track row.id) {
       <section><h3>{{ row.label }} · {{ row.metricLabel }}</h3><p class="summary-value">{{ row.values[0] }} {{ row.metric.unit }}</p><p>{{ row.coverage }}</p></section>
     }
+  } @else if (waterFacilities(); as facilities) {
+    <div class="utility-table" role="region" aria-label="Facility intake and discharge" tabindex="0"><table><caption>Water by facility, with consumption directions kept separate</caption>
+      <thead><tr><th scope="col">Facility</th><th scope="col">Intake</th><th scope="col">Discharge</th><th scope="col">Recorded water cost (USD)</th><th scope="col">Coverage</th></tr></thead>
+      <tbody>@for (row of facilities; track row.facility.guid) { <tr><th scope="row"><a [routerLink]="row.route" [queryParams]="row.query">{{ row.facility.name }}</a></th><td>{{ row.intakeValue }} {{ row.intake.unit }}</td><td>{{ row.dischargeValue }} {{ row.discharge.unit }}</td><td>{{ row.costValue }}</td><td>Intake {{ row.intake.observed }}/{{ row.intake.expected }} · Discharge {{ row.discharge.observed }}/{{ row.discharge.expected }} · Cost {{ row.cost.observed }}/{{ row.cost.expected }} meter-month observations</td></tr> }</tbody>
+    </table></div>
   } @else {
     <div class="utility-table" role="region" aria-label="Utility observations and comparisons" tabindex="0"><table>
       <caption>Owner-scoped utility values and independent recorded costs</caption>
@@ -20,6 +25,7 @@
     </table></div>
     @for (row of totals(); track row.id) { <p>Compatible subtotal · {{ row.label }} · {{ row.metricLabel }}: {{ row.values[0] }} {{ row.metric.unit }} · {{ row.coverage }}</p> }
   }
+  @if (hasAcquisitionError()) { <p role="status">Some current utility values could not be acquired.</p><button type="button" class="v1-btn" (click)="retry()">Retry current utility data</button> }
   @if (!rows().length) { <p>No eligible utility rows in this owner scope.</p> }
 } @else {
   <p [attr.role]="current.state === 'error' ? 'alert' : 'status'">{{ current.message }}</p>
