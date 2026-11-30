@@ -98,6 +98,35 @@ describe('GeneratedRegressionWorkflowComponent', () => {
     expect((create().nativeElement as HTMLElement).textContent).toContain('Predictors and Modeled Water Equation');
   });
 
+  it('shows informational model notes on valid models independently of issue filters', () => {
+    const note = 'HDD Generated (60F) coef < 0';
+    models.set([{ ...model(2024), modelNotes: [note, ' ', 'No production variable in model'] }]);
+    const fixture = create();
+    const element = fixture.nativeElement as HTMLElement;
+
+    for (const [showCriticalIssues, showValidationIssues] of [[false, false], [true, false], [false, true], [true, true]]) {
+      const controller = fixture.componentInstance.controller;
+      controller.showInvalid.setValue(showCriticalIssues);
+      controller.showFailedValidation.setValue(showValidationIssues);
+      fixture.detectChanges();
+
+      const headers = [...element.querySelectorAll('thead th')];
+      const notesIndex = headers.findIndex(header => header.textContent?.trim() === 'Model notes');
+      expect(notesIndex).toBeGreaterThanOrEqual(0);
+      const row = element.querySelector('tbody tr')!;
+      const notes = row.children[notesIndex];
+      expect([...notes.querySelectorAll('li')].map(item => item.textContent?.trim()))
+        .toEqual([note, 'No production variable in model']);
+      expect(row.textContent).toContain('Valid');
+    }
+  });
+
+  it.each([{ modelNotes: undefined }, { modelNotes: [] }, { modelNotes: [' ', ''] }])('shows an empty model-notes placeholder for %j', ({ modelNotes }) => {
+    models.set([{ ...model(2024), modelNotes }]);
+    const element = create().nativeElement as HTMLElement;
+    expect(element.querySelector('[aria-label="No model notes"]')?.textContent?.trim()).toBe('—');
+  });
+
   function model(year: number): JStatRegressionModel {
     return {
       modelId: `model-${year}`, modelYear: year, coef: [1, 2], predictorVariables: [baseGroup.predictorVariables[0]],

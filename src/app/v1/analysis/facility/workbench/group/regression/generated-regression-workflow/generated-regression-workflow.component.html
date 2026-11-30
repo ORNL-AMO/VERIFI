@@ -85,6 +85,7 @@
               <th scope="col" class="v1-generated-regression__number" [attr.aria-sort]="sortField() === 'modelPValue' ? (sortDirection() === 'asc' ? 'ascending' : 'descending') : null"><button type="button" class="v1-generated-regression__sort" [class.active]="sortField() === 'modelPValue'" (click)="sort('modelPValue')">Model p-value<app-ui-icon [name]="sortDirection() === 'desc' ? 'sortDesc' : 'sortAsc'"></app-ui-icon></button></th>
               @if (controller.showInvalidValue()) { <th scope="col" class="v1-generated-regression__issues-column">Critical issues</th> }
               @if (controller.showFailedValidationValue()) { <th scope="col" class="v1-generated-regression__issues-column">Validation issues</th> }
+              <th scope="col" class="v1-generated-regression__issues-column">Model notes</th>
               <th scope="col">Validation</th><th scope="col" class="v1-generated-regression__actions"><span class="visually-hidden">Actions</span></th>
             </tr></thead>
             <tbody>
@@ -97,21 +98,28 @@
                   @if (controller.showInvalidValue()) {
                     <td class="v1-generated-regression__issues">
                       @if (row.criticalIssues.length) {
-                        <ul>
-                          @for (issue of row.criticalIssues; track issue) { <li>{{ issue }}</li> }
+                        <ul class="v1-generated-regression__findings v1-generated-regression__findings--critical" aria-label="Critical issues">
+                          @for (issue of row.criticalIssues; track issue) { <li><app-ui-icon name="danger"></app-ui-icon><span>{{ issue }}</span></li> }
                         </ul>
-                      } @else { <span aria-label="No critical issues">—</span> }
+                      } @else { <span class="v1-generated-regression__no-findings" aria-label="No critical issues">—</span> }
                     </td>
                   }
                   @if (controller.showFailedValidationValue()) {
                     <td class="v1-generated-regression__issues">
                       @if (row.validationIssues.length) {
-                        <ul>
-                          @for (issue of row.validationIssues; track issue) { <li>{{ issue }}</li> }
+                        <ul class="v1-generated-regression__findings v1-generated-regression__findings--warning" aria-label="Validation issues">
+                          @for (issue of row.validationIssues; track issue) { <li><app-ui-icon name="warning"></app-ui-icon><span>{{ issue }}</span></li> }
                         </ul>
-                      } @else { <span aria-label="No validation issues">—</span> }
+                      } @else { <span class="v1-generated-regression__no-findings" aria-label="No validation issues">—</span> }
                     </td>
                   }
+                  <td class="v1-generated-regression__issues">
+                    @if (row.modelNotes.length) {
+                      <ul class="v1-generated-regression__findings" aria-label="Model notes">
+                        @for (note of row.modelNotes; track note) { <li><app-ui-icon name="info"></app-ui-icon><span>{{ note }}</span></li> }
+                      </ul>
+                    } @else { <span class="v1-generated-regression__no-findings" aria-label="No model notes">—</span> }
+                  </td>
                   <td><span class="v1-chip v1-chip--{{ row.valid ? 'success' : 'warning' }}"><app-ui-icon [name]="row.valid ? 'success' : 'warning'"></app-ui-icon>{{ row.valid ? 'Valid' : 'Review' }}</span></td>
                   <td><button #reviewButton type="button" class="v1-btn v1-btn--secondary v1-btn--sm" (click)="controller.openReview(row.model, reviewButton)"><app-ui-icon name="monocle"></app-ui-icon>Review</button></td>
                 </tr>
