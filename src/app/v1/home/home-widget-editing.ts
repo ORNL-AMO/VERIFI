@@ -1,5 +1,5 @@
 export interface HomeWidgetChoiceDraft {
-  readonly kind: 'note' | 'visualization' | 'shortcut' | 'built-in-chart' | 'actions' | 'energy-goal' | 'water-goal' | 'facility-progress' | 'utility-widget' | 'utility-chart';
+  readonly kind: 'note' | 'visualization' | 'shortcut' | 'built-in-chart' | 'actions' | 'energy-goal' | 'water-goal' | 'facility-progress' | 'utility-widget' | 'utility-chart' | 'equipment-widget' | 'owner-summary';
   readonly recipe?: string;
   readonly visualizationGuids: readonly string[];
   readonly shortcutKeys: readonly string[];

@@ -65,9 +65,9 @@ Merged Home4 infrastructure does not establish Home6 composition/parity acceptan
 
 ### Home5 summaries and supporting widgets
 
-[Issue #2916](https://github.com/ORNL-AMO/VERIFI/issues/2916). Depends on Home1, Home3, and Vis5. Chart-backed integration uses Home4.
+[Issue #2916](https://github.com/ORNL-AMO/VERIFI/issues/2916). Depends on Home1–Home4 and Vis5.
 
-Actions, reporting goals/progress and measured utility summary/detail/source-comparison capabilities are implemented in their owning workspace contract; water subtype/emissions category and selected-period facility adapters are implemented; equipment content and maps retain their acceptance below. Complete compositions and human QA remain separate.
+Actions, reporting goals/progress and measured utility summary/detail/source-comparison capabilities are implemented in their owning workspace contract; water subtype/emissions category and selected-period facility adapters are implemented; annual equipment/owner summaries are implemented; optional maps retain their acceptance below. Complete compositions and human QA remain separate.
 
 Prioritize the actions/goals needed by the complete first Home, then the summaries/tables needed by each next overview. Optional maps and broader adapters need not block templates that do not use them; required composition elements must not be omitted.
 
