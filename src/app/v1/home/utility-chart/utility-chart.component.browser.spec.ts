@@ -48,7 +48,19 @@ describe('Home dimensions in native Chromium', () => {
     expect(chart.views()[0].rows).toHaveLength(2); expect(chart.views()[0].rows[1].values[0].value).toContain('Unavailable');
     for (const dark of [false, true]) {root.classList.toggle('v1-theme-dark', dark); expect(textContrast(root.querySelector('td')!, root)).toBeGreaterThanOrEqual(4.5);}
     await page.viewport(390, 850); expect(root.getBoundingClientRect().width).toBeLessThanOrEqual(390);
-    const table = root.querySelector<HTMLElement>('.dimension-table')!; table.focus(); expect(document.activeElement).toBe(table); expect(getComputedStyle(table).outlineStyle).toBe('solid'); expect(getComputedStyle(table).outlineWidth).toBe('2px'); await userEvent.tab(); expect(document.activeElement?.textContent).toContain('Review owner utility data');
+    const table = root.querySelector<HTMLElement>('.dimension-table')!;
+    table.focus();
+    await userEvent.tab();
+    const recoveryLink = document.activeElement;
+    expect(recoveryLink?.textContent).toContain('Review owner utility data');
+    // Enter with the keyboard before checking the keyboard-only focus indicator.
+    await userEvent.tab({shift: true});
+    expect(document.activeElement).toBe(table);
+    expect(table.matches(':focus-visible')).toBe(true);
+    expect(getComputedStyle(table).outlineStyle).toBe('solid');
+    expect(getComputedStyle(table).outlineWidth).toBe('2px');
+    await userEvent.tab();
+    expect(document.activeElement).toBe(recoveryLink);
     expect(Array.from(root.querySelectorAll('app-home-widget-card')).map(card => card.getAttribute('data-widget-id'))).toEqual(widgets.map(widget => widget.id));
     const editor = TestBed.inject(HomeEditor); editor.beginEdit(); fixture.detectChanges(); const adder = fixture.debugElement.query(By.directive(HomeWidgetAdderComponent)).componentInstance as HomeWidgetAdderComponent;
     adder.form.controls.kind.setValue('utility-chart'); adder.form.controls.recipe.setValue('emissions-categories:emissions'); fixture.detectChanges(); expect(adder.canAdd()).toBe(true); adder.add(); fixture.detectChanges(); expect(editor.session()?.definition.widgets).toHaveLength(6);
