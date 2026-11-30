@@ -8,6 +8,18 @@ import { homeUtilityValueLabel } from '../utilities/utilities.component';
 import { accountPortfolioRoute, accountSettingsRoute } from '@app/v1/routing/workspace-route';
 import type { V1EChartsOption } from '@app/v1/shared/charts/echarts';
 
+export interface HomeMapPoint {readonly name: string; readonly value: number[]}
+/** Always update the scale: the shared chart host intentionally merges component options. */
+export function homePortfolioMapOption(label: string, unit: string, observed: readonly HomeMapPoint[], missing: readonly HomeMapPoint[]): V1EChartsOption {
+  const values = observed.map(point => point.value[2]), min = Math.min(...values), max = Math.max(...values), varied = values.length > 0 && min !== max;
+  return {animation: false,
+    geo: {map: HOME_LAND_MAP, roam: false, silent: true, itemStyle: {areaColor: 'var(--v1-surface-muted)', borderColor: 'var(--v1-border)'}, emphasis: {disabled: true}},
+    tooltip: {trigger: 'item'},
+    visualMap: {id: 'metric-scale', type: 'continuous', show: varied, min: values.length ? min : 0, max: values.length ? max : 0, dimension: 2, seriesIndex: varied ? [0] : [], calculable: false, textStyle: {color: 'var(--v1-text)'}, orient: 'horizontal', left: 'center', bottom: 0, inRange: {color: ['var(--v1-chart-series-2)', 'var(--v1-chart-series-1)']}},
+    series: [{id: 'observed', name: `${label} (${unit})`, type: 'scatter', coordinateSystem: 'geo', symbolSize: 12, encode: {tooltip: [2]}, data: [...observed]},
+      {id: 'unavailable', name: 'Unavailable value', type: 'scatter', coordinateSystem: 'geo', symbol: 'emptyCircle', symbolSize: 12, itemStyle: {color: 'var(--v1-muted)'}, encode: {tooltip: []}, data: [...missing]}]};
+}
+
 @Component({selector: 'app-home-portfolio-map', standalone: false, templateUrl: './portfolio-map.component.html', styleUrl: './portfolio-map.component.css'})
 export class HomePortfolioMapComponent {
   readonly widget = input.required<Extract<HomeWidget, {kind: 'map'}>>();
@@ -42,12 +54,7 @@ export class HomePortfolioMapComponent {
         ? [{name: row.facility.name, value: [row.coordinate.lon, row.coordinate.lat, row.metric.total.value]}] : []);
       const missing = rows.flatMap(row => row.coordinate.lat !== undefined && row.coordinate.lon !== undefined && row.metric?.total.state !== 'observed' ? [{name: row.facility.name, value: [row.coordinate.lon, row.coordinate.lat]}] : []);
       const values = observed.map(point => point.value[2]), min = Math.min(...values), max = Math.max(...values);
-      const option: V1EChartsOption = {animation: false,
-        geo: {map: HOME_LAND_MAP, roam: false, silent: true, itemStyle: {areaColor: 'var(--v1-surface-muted)', borderColor: 'var(--v1-border)'}, emphasis: {disabled: true}},
-        tooltip: {trigger: 'item'},
-        ...(values.length && min !== max ? {visualMap: {type: 'continuous', min, max, dimension: 2, seriesIndex: 0, calculable: false, textStyle: {color: 'var(--v1-text)'}, orient: 'horizontal', left: 'center', bottom: 0, inRange: {color: ['var(--v1-chart-series-2)', 'var(--v1-chart-series-1)']}}} : {}),
-        series: [{id: 'observed', name: `${panel.direction || this.widget().settings.measure} (${panel.unit})`, type: 'scatter', coordinateSystem: 'geo', symbolSize: 12, encode: {tooltip: [2]}, data: observed},
-          {id: 'unavailable', name: 'Unavailable value', type: 'scatter', coordinateSystem: 'geo', symbol: 'emptyCircle', symbolSize: 12, itemStyle: {color: 'var(--v1-muted)'}, encode: {tooltip: []}, data: missing}]};
+      const option = homePortfolioMapOption(panel.direction || this.widget().settings.measure, panel.unit, observed, missing);
       return {...panel, rows, option, mapped: observed.length + missing.length, observed: observed.length, constant: values.length && min === max ? `${min} ${panel.unit}` : undefined};
     });
   });

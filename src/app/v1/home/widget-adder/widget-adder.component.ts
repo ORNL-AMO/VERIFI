@@ -1,3 +1,4 @@
+import { HOME_UTILITY_CHART_LABELS } from '@domain/home/home-dimensions';
 import type { HomeUtilityChartSettings } from '@domain/home/home-dashboard';
 import { Component, computed, effect, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -12,14 +13,14 @@ export class HomeWidgetAdderComponent {
   readonly editor = inject(HomeEditor);
   readonly form = new FormGroup({ kind: new FormControl<HomeWidgetChoiceDraft['kind']>('note', { nonNullable: true }),
     recipe: new FormControl('', { nonNullable: true }), visualizationGuids: new FormControl<string[]>([], { nonNullable: true }), shortcutKeys: new FormControl<string[]>([], { nonNullable: true }) });
-  readonly dataChoices = ['energy', 'water', 'cost', 'emissions'].flatMap(measure => ['summary', 'utility-detail', 'utility-summary'].map(view => ({key: `utility:${measure}:${view}`, label: `${measure} · ${view}`})));
+  readonly dataChoices = ['energy', 'water', 'cost', 'emissions'].flatMap(measure => ([['summary', 'Summary'], ['utility-detail', 'Facility / meter detail'], ['utility-summary', 'Utility source comparisons']] as const).map(([view, label]) => ({key: `utility:${measure}:${view}`, label: `${measure[0].toUpperCase() + measure.slice(1)} · ${label}`})));
   readonly dimensionChoices = computed(() => ([
     {view: 'facility-source', measure: 'energy', period: 'utility-window'}, {view: 'facility-source', measure: 'cost', period: 'utility-window'},
     {view: 'water-subtypes', measure: 'water', period: 'utility-window'}, {view: 'facility-subtype', measure: 'water', period: 'utility-window'},
     {view: 'emissions-categories', measure: 'emissions', period: 'utility-window'}, {view: 'emissions-monthly', measure: 'emissions', period: 'utility-window'},
     {view: 'facility-category', measure: 'emissions', period: 'utility-window'}, {view: 'emissions-annual', measure: 'emissions', period: 'all-years'}
   ] satisfies HomeUtilityChartSettings[]).filter(settings => !settings.view.startsWith('facility-') || this.editor.home.owner()?.kind === 'account')
-    .map(settings => ({key: `${settings.view}:${settings.measure}`, label: `${settings.measure} · ${settings.view} · ${settings.period}`, settings})));
+    .map(settings => ({key: `${settings.view}:${settings.measure}`, label: `${settings.measure[0].toUpperCase() + settings.measure.slice(1)} · ${HOME_UTILITY_CHART_LABELS[settings.view]} · ${settings.period === 'all-years' ? 'Saved fiscal history' : 'Selected utility dates'}`, settings})));
   readonly mapChoices = ['energy', 'cost', 'emissions', 'water'] as const;
   readonly equipmentChoices = [{key: 'summary', label: 'Annual equipment estimate summary'}, {key: 'equipment-types', label: 'Annual estimates by equipment type'}, {key: 'equipment-history', label: 'Annual equipment history by facility'}] as const;
   readonly recipes = [{ key: 'reporting-energy-rolling', label: 'Energy rolling improvement · active for reporting' }, { key: 'reporting-water-rolling', label: 'Water rolling improvement · active for reporting' }];
