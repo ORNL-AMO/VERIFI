@@ -13,7 +13,7 @@ let nextHeading = 0;
     '(document:pointerup)': 'resizeEnd($event)', '(document:pointercancel)': 'resizeCancel()', '(window:blur)': 'resizeCancel()' } })
 export class HomeWidgetCardComponent {
   readonly editor = inject(HomeEditor);
-  readonly dataInheritance = computed(() => { const widget = this.view().widget; return widget.kind === 'utility-chart' || widget.kind === 'summary' || widget.kind === 'table' ? homeUtilityWidgetInheritance(widget) : []; });
+  readonly dataInheritance = computed(() => { const widget = this.view().widget; return widget.kind === 'table' && widget.settings.view === 'equipment-summary' ? [] : widget.kind === 'utility-chart' || widget.kind === 'summary' || widget.kind === 'table' ? homeUtilityWidgetInheritance(widget) : []; });
   readonly view = input.required<HomeWidgetView>();
   readonly editing = input(false);
   readonly enabled = input(false);

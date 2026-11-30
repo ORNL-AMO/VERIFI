@@ -1,0 +1,13 @@
+<p>Estimated equipment consumption · saved annual amounts and carry-forward · separate from measured utilities. Equipment years do not follow the dashboard utility window.</p>
+@let current = model();
+@if (current.state === 'ready') {
+  <p>Saved equipment horizon: FY {{ current.years[0] }} through FY {{ current.years[current.years.length - 1] }}. Subtotals combine matching units and actual fiscal intervals only.</p>
+  @for (chart of charts(); track chart.id) {<section><h3>{{ chart.title }}</h3><div class="equipment-chart" aria-hidden="true" [appV1ECharts]="chart.option"></div></section>}
+  @for (total of totals(); track total.id) {<p>Compatible estimate subtotal · {{ total.period }}: {{ total.value }} {{ total.unit }} · {{ total.observed }}/{{ total.expected }} source occurrences. Other incompatible or unavailable rows remain separate below.</p>}
+  <div class="equipment-table" role="region" aria-label="Complete annual equipment estimates and provenance" tabindex="0"><table><caption>Annual estimates, actual periods and original source-year provenance · complete chart alternative</caption><thead><tr><th scope="col">Equipment / facility / group</th><th scope="col">Fiscal year / actual interval</th><th scope="col">Estimate</th><th scope="col">Source occurrence / saved provenance</th></tr></thead><tbody>
+  @for (row of rows(); track row.id) {<tr><th scope="row"><a [routerLink]="row.route">{{ row.label }}</a><span>{{ row.facility }} · {{ row.group }} · {{ row.type }}</span></th><td>FY {{ row.year }}<span>{{ row.period || 'Unavailable fiscal interval' }}</span>@if (row.message) {<span>{{ row.message }} <a [routerLink]="row.settingsRoute">Review facility Settings</a></span>}</td><td>{{ row.value }} {{ row.unit }}</td><td>
+    @for (source of row.sources; track source.id) {<p>{{ source.source }} · occurrence {{ source.sourceIndex + 1 }}: {{ source.value }} {{ source.unit }} · {{ source.state }} · {{ source.description }}@if (source.originYear !== undefined) { · Source FY {{ source.originYear }} · Saved {{ source.original }} }@if (source.override) { · Manual override }</p>} @empty {<p>No usable saved utility sources.</p>}
+  </td></tr>}
+  </tbody></table></div>
+} @else {<p role="status">{{ current.message }}</p>}
+<a [routerLink]="dataRoute()" [queryParams]="dataQuery()">Review owner equipment in Energy Uses</a>
