@@ -1,0 +1,1 @@
+:host {display: block; min-width: 0;} dl {display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 3fr); gap: .5rem;} dt {font-weight: 600;} dd {margin: 0; overflow-wrap: anywhere;} a {display: inline-block; margin-inline-end: 1rem;} @media (max-width: 35rem) {dl {display: block;} dd {margin-block-end: .5rem;}}
