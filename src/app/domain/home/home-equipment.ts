@@ -1,7 +1,7 @@
 import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import type { HomeDisplayDefaults, HomeOwner, HomeWidget } from './home-dashboard';
 import { homeChartDisplay } from './home-chart-display';
-import { energyUseChartYears, savedEnergyUseYears, projectEnergyUse, knownEnergyUseAmount, type ProjectedConsumption } from '../calculations/energy-footprint/energy-use-projection';
+import { energyUseChartYears, savedEnergyUseYears, projectEnergyUse, projectEnergyUseSource, knownEnergyUseAmount, type ProjectedConsumption } from '../calculations/energy-footprint/energy-use-projection';
 import { ConvertValue } from '../calculations/conversions/convertValue';
 
 export interface HomeEquipmentRow {
@@ -41,7 +41,7 @@ export function homeEquipmentProjection(snapshot: AccountWorkspaceSnapshot, owne
     return {id: JSON.stringify([item.guid, year]), itemGuid: item.guid, facilityGuid: facility.guid, groupGuid: snapshot.energyUseGroups.find(g => g.guid === item.energyUseGroupId && g.facilityId === facility.guid && g.accountId === snapshot.account.guid)?.guid ?? 'unavailable', label: item.name || 'Unnamed equipment', facility: facility.name || 'Unnamed facility',
       group: snapshot.energyUseGroups.find(g => g.guid === item.energyUseGroupId && g.facilityId === facility.guid && g.accountId === snapshot.account.guid)?.name ?? 'Unavailable group', type: item.equipmentType,
       year, ...(validPeriod ? {period} : {}), calendar: JSON.stringify([facility.fiscalYear, facility.fiscalYearMonth, facility.fiscalYearCalendarEnd]), unit,
-      amount: validPeriod && amount !== null && Number.isFinite(amount) ? amount : null, partial: !validPeriod || projected?.partial !== false, sources: projected?.sources ?? [],
+      amount: validPeriod && amount !== null && Number.isFinite(amount) ? amount : null, partial: !validPeriod || projected?.partial !== false, sources: projected?.sources ?? item.utilityData.map((source, index) => projectEnergyUseSource(item, source, index, year, unit)),
       ...(!validPeriod ? {message: 'Invalid fiscal interval; review facility Settings.'} : amount !== null && !Number.isFinite(amount) ? {message: 'The annual total is nonfinite.'} : {})};
   }));
   const subtotals = [...new Set(rows.filter(row => !!row.period).map(row => JSON.stringify([row.period, row.unit])))].map(id => {

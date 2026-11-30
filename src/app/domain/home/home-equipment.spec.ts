@@ -21,6 +21,7 @@ describe('Home annual equipment estimates', () => {
     expect(result.subtotals[1]).toMatchObject({period: '2025-07-01 / 2026-06-30', amount: 30});
     const invalid = homeEquipmentProjection({...snapshot, facilities: snapshot.facilities.map(f => ({...f, fiscalYearMonth: 99, fiscalYear: 'nonCalendarYear'}))}, owner, widget, {});
     if (invalid.state !== 'ready') throw new Error(invalid.message); expect(invalid.rows).toHaveLength(5); expect(invalid.rows.every(row => row.amount === null)).toBe(true); expect(invalid.subtotals).toEqual([]);
+    expect(invalid.rows[0].sources[0]).toMatchObject({source: 'Electricity', state: 'carried', originYear: 2024, originalAmount: 10, originalUnit: 'kWh', override: true});
   });
   it('uses intervening equipment years, scoped owner units and membership without adopting measured-data dates', () => {
     const snapshot = homeEquipmentFixture(), history = {...widget, settings: {...widget.settings, presentation: 'equipment-history' as const, period: 'all-years' as const}};
