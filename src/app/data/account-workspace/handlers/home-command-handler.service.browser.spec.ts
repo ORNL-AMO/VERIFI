@@ -47,6 +47,19 @@ describe('Home atomic native commands and workspace publication', () => {
   }
   function current(guid: string) { return store.homeDashboards().find(record => record.guid === guid)!; }
 
+  it('round trips utility settings without materializing sources or results', async () => {
+    const widget: HomeWidget = {id: 'summary', kind: 'summary', size: 'full', visibility: 'always', settings: {measure: 'energy', period: 'utility-window'}, inherit: ['period', 'units'], overrides: {displaySettings: {units: {energy: {kind: 'pinned', value: 'kWh'}}}}};
+    const blueprint = {template: 'blank' as const, version: 1, dashboard: homeDefinition(), charts: []};
+    expect((await commands.submit(commands.prepareCreate(homeAccountOwner, blueprint))).state).toBe('committed');
+    const original = store.homeDashboards()[0];
+    expect((await commands.submit(commands.prepareUpdate(original, homeDefinition([widget])))).state).toBe('committed');
+    expect((await commands.submit(commands.prepareDuplicate(current(original.guid)))).state).toBe('committed');
+    await harness.reopen();
+    const loaded = await TestBed.inject(AccountWorkspaceLoaderService).load(account.guid);
+    expect(loaded.homeDashboards).toHaveLength(2);
+    for (const record of loaded.homeDashboards) expect(definition(record).widgets[0]).toMatchObject({kind: 'summary', settings: widget.settings, inherit: widget.inherit, overrides: widget.overrides});
+    expect(loaded.savedVisualizations).toEqual([]); expect(loaded.facilityAnalyses).toEqual([]); expect(loaded.meterData).toEqual([]);
+  });
   it('saves, duplicates, restores and reloads built-in references without creating library records', async () => {
     const blueprint = { ...storageBlueprints()[0], charts: [], dashboard: homeDefinition([{
       id: 'HOME.energy-trend', kind: 'built-in-chart' as const, size: 'half' as const, visibility: 'always' as const,

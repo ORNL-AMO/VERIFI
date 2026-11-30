@@ -1,4 +1,4 @@
-import type { HomeDisplayDefaults, HomeDisplayKey, HomeWidget } from './home-dashboard';
+import type { HomeDisplayDefaults, HomeDisplayKey } from './home-dashboard';
 import type { VisualizationDefinition } from '../visualizations/visualization-definition';
 import type { VisualizationSourceCapabilities } from '../visualizations/visualization-source-provider';
 import { CHART_CAPABILITIES } from '../visualizations/visualization-capabilities';

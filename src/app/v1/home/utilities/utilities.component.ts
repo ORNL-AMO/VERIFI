@@ -4,11 +4,10 @@ import { HomeContext } from '../home-context.service';
 import { HomeBrowseSession } from '../home-browse-session.service';
 import { HomePrintState } from '../home-print-state.service';
 import { HomeDateContext } from '../home-date-context.service';
-import { homeUtilityDefinition, homeUtilityRows, homeUtilityWindow, type HomeUtilityRow, type HomeUtilityEvidence, type HomeUtilityWidget } from '@domain/home/home-utilities';
+import { homeUtilityDefinition, homeUtilityScope, homeWaterFacilities, homeUtilityRows, homeUtilityWindow, type HomeUtilityRow, type HomeUtilityEvidence, type HomeUtilityWidget } from '@domain/home/home-utilities';
 import { civilMonthIndex, civilMonthRange } from '@domain/visualizations/visualization-periods';
-import { resolveVisualizationFacilities } from '@domain/visualizations/visualization-facilities';
 import { PreviewRegistry } from '@app/v1/visualizations/preview/preview-registry';
-import type { VisualizationObservation, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
+import type { VisualizationObservation } from '@domain/visualizations/visualization-source-provider';
 import { accountPortfolioRoute, accountSettingsRoute, facilityMeterRoute } from '@app/v1/routing/workspace-route';
 
 interface ReadyUtilities {
@@ -59,6 +58,15 @@ export class HomeUtilitiesComponent {
     return state.state === 'ready' && state.snapshot === snapshot && state.key === this.requestKey() && snapshot && owner && this.widget().kind !== 'summary'
       ? this.present(homeUtilityRows(snapshot, owner, this.widget().settings.measure, state.primary, state.cost, state.range, 'total')) : [];
   });
+  readonly waterFacilities = computed(() => {
+    const state = this.state(), snapshot = this.home.workspace.snapshot(), owner = this.home.owner(), widget = this.widget();
+    if (state.state !== 'ready' || state.snapshot !== snapshot || state.key !== this.requestKey() || !snapshot || owner?.kind !== 'account' || widget.kind !== 'table' || widget.settings.view !== 'utility-detail' || widget.settings.measure !== 'water') return undefined;
+    return homeWaterFacilities(snapshot, state.primary, state.cost, state.range).map(row => ({...row,
+      route: accountPortfolioRoute(snapshot.account.guid, 'meters'), query: {facility: row.facility.guid},
+      intakeValue: homeUtilityValueLabel(row.intake.total), dischargeValue: homeUtilityValueLabel(row.discharge.total), costValue: homeUtilityValueLabel(row.cost.total)}));
+  });
+  readonly hasAcquisitionError = computed(() => { const state = this.state(); return state.state === 'ready' && [...state.primary, ...state.cost ?? []].some(entry => entry.result.state === 'error'); });
+  readonly visibleState = computed<UtilityState>(() => { const state = this.state(); return state.state === 'ready' && (state.snapshot !== this.home.workspace.snapshot() || state.key !== this.requestKey()) ? {state: 'loading', message: 'Preparing current utility observations…'} : state; });
   readonly comparisons = computed(() => { const widget = this.widget(); return widget.kind === 'table' && widget.settings.view === 'utility-summary'; });
   private readonly cache = new Map<string, ReadyUtilities>();
   private previousSnapshot?: object;
@@ -75,7 +83,7 @@ export class HomeUtilitiesComponent {
       if (model.state !== 'ready') { this.state.set({ state: 'unavailable', message: model.message }); return; }
       if (!active) return;
       const identity = { accountGuid: snapshot.account.guid, workspaceRevision: this.home.workspace.revision(), definitionGuid: JSON.stringify(['home-utilities', this.home.owner(), this.home.selectedGuid(), this.widget().id, model.definition]), definitionRevision: 1 };
-      const scope = resolveVisualizationFacilities(model.definition, snapshot.facilities).scope;
+      const scope = homeUtilityScope(this.home.owner()!, snapshot);
       void (async () => {
         const shared = model.inherit.includes('period') && !this.widget().overrides?.period;
         const resolver = this.registry.dates;

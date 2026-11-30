@@ -3,6 +3,7 @@ import { resolveCalendarizedUtility } from '@domain/visualizations/utility/utili
 import { resolveVisualizationFacilities } from '@domain/visualizations/visualization-facilities';
 import type { UtilityVisualizationSource } from '@domain/visualizations/visualization-definition';
 import type { VisualizationSourceRequest } from '@domain/visualizations/visualization-source-provider';
+import { homeUtilityDefinition } from '@domain/home/home-utilities';
 import { HomeContext } from './home-context.service';
 import { TestBed } from '@angular/core/testing';
 import { HomeDateContext } from './home-date-context.service';
@@ -15,6 +16,20 @@ import { utilityVisualizationFixture } from '@domain/visualizations/testing/visu
 import { utilityCapabilities } from '@domain/visualizations/utility/utility-capabilities';
 import { homeDisplayDraft, homeDisplayRaw } from './display-controls/display-controls.component';
 describe('shared Home inherited latest-data anchor', () => {
+  it('shares the implicit utility window between summaries while preserving owner scope and explicit overrides', async () => {
+    const resolve = vi.fn(async definition => ({calendarDate: '2030-01-01', latestDataDate: definition.sources.some(source => source.measure === 'consumption') ? '2025-03-31' : '2025-01-31'}));
+    TestBed.overrideProvider(PreviewRegistry, {useValue: {dates: {resolve}, provider: () => ({describe: utilityCapabilities})}});
+    const {store, snapshot} = setupHome();
+    const owner = {kind: 'account' as const, guid: 'account-a'};
+    const widgets = (['energy', 'water'] as const).map(measure => ({id: measure, kind: 'summary' as const, size: 'full' as const, visibility: 'always' as const, settings: {measure, period: 'utility-window' as const}}));
+    const current = {...snapshot, meters: [meter({guid: 'energy'}), meter({guid: 'water', source: 'Water Intake', startingUnit: 'gal'})], homeDashboards: [{...homeRecord('board'), definition: homeDefinition(widgets)}]};
+    store.publish(current);
+    const configured = homeUtilityDefinition(widgets[0], owner, current, {}); if (configured.state !== 'ready') throw new Error(configured.message);
+    const identity = {accountGuid: 'account-a', workspaceRevision: store.revision(), definitionGuid: 'energy', definitionRevision: 1};
+    const result = await TestBed.inject(HomeDateContext).resolve(configured.definition, identity, new AbortController().signal, true);
+    expect(result.latestDataDate).toBe('2025-03-31');
+    expect(store.savedVisualizations()).toEqual([]);
+  });
   it('unions eligible histories without retargeting scopes and leaves an empty window explained', async () => {
     let empty = false, withRange = true;
     const resolve = vi.fn(async (definition) => ({ calendarDate: '2026-11-20', latestDataDate: empty ? undefined : definition.name === 'Lagging' ? '2024-03-31' : '2024-08-31', monthlyRange: withRange ? { start: '2023-04-01', end: '2024-03-31' } : undefined }));
