@@ -41,6 +41,11 @@ describe('Home backup contracts and verified mappings', () => {
     const result = transferHomeDashboard(source, 'account-b', maps, 'dimension-copy', []);
     expect((result.definition as any).widgets).toEqual([widget]); expect(readHomeWidget(result, 'dimension').state).toBe('valid');
   });
+  it('preserves annual equipment presentation and read-only owner settings through copy', () => {
+    const widgets = [{id: 'equipment', kind: 'table' as const, size: 'full' as const, visibility: 'always' as const, settings: {view: 'equipment-summary' as const, measure: 'energy' as const, period: 'all-years' as const, presentation: 'equipment-history' as const}}, {id: 'owner', kind: 'owner-summary' as const, size: 'full' as const, visibility: 'always' as const, settings: {scope: 'owner' as const}}];
+    const copied = transferHomeDashboard(getNewIdbHomeDashboard('account-a', owner, homeDefinition(widgets)), 'account-b', maps, 'equipment-copy', []);
+    expect((copied.definition as any).widgets).toEqual(widgets); expect(copied.facilityId).toBe('facility-b');
+  });
   it('preserves combined progress configuration without storing result rows on transfer', () => {
     const widget = { id: 'progress', kind: 'table' as const, size: 'full' as const, visibility: 'always' as const,
       settings: { view: 'facility-progress' as const, measure: 'energy' as const, categories: ['energy', 'water'] as const, period: 'latest-result' as const } };
