@@ -14,7 +14,10 @@ import type { PredictorVisualizationSource, VisualizationDefinition } from './vi
 import type { VisualizationSourceEvidence } from './visualization-source-provider';
 
 describe('exploration across current source families', () => {
-  it('pairs actual monthly utility, saved predictor and authoritative analysis observations without conversions or cross-source totals', async () => {
+  afterEach(() => vi.useRealTimers());
+  it.each([28, 30, 31])('pairs actual monthly utility, saved predictor and authoritative analysis observations without conversions or cross-source totals on day %s', async day => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 0, day, 12));
     const fixture = analysisFixture();
     const meter = { ...fixture.snapshot.meters[0], meterReadingDataApplication: 'fullMonth' as const };
     const predictor = { ...getNewIdbPredictor('account-a', 'facility-a'), guid: 'production', name: 'Production', unit: 'widgets' };
