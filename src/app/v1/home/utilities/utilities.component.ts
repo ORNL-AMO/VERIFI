@@ -1,3 +1,6 @@
+import { HomeEmissionsProjection } from '../home-emissions.service';
+import { homeCategoryRows, homeDimensionPanels, type HomeEmissionInputs } from '@domain/home/home-dimensions';
+import { homeUtilityMeters, homeUtilityResolved } from '@domain/home/home-utilities';
 import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { HomeContext } from '../home-context.service';
@@ -12,7 +15,7 @@ import { accountPortfolioRoute, accountSettingsRoute, facilityMeterRoute } from 
 
 interface ReadyUtilities {
   readonly state: 'ready'; readonly snapshot: AccountWorkspaceSnapshot; readonly key: string; readonly range: { start: string; end: string }; readonly previousMonth?: string;
-  readonly primary: HomeUtilityEvidence; readonly cost?: HomeUtilityEvidence;
+  readonly primary: HomeUtilityEvidence; readonly cost?: HomeUtilityEvidence; readonly emissions?: HomeEmissionInputs; readonly categoryError?: string;
 }
 type UtilityState = ReadyUtilities | { readonly state: 'loading' | 'empty' | 'error' | 'unavailable'; readonly message: string };
 export function homeUtilityValueLabel(value: VisualizationObservation): string {
@@ -30,6 +33,7 @@ export class HomeUtilitiesComponent {
   private readonly browse = inject(HomeBrowseSession);
   private readonly dates = inject(HomeDateContext);
   private readonly registry = inject(PreviewRegistry);
+  private readonly emissionProjection = inject(HomeEmissionsProjection);
   readonly retrySequence = signal(0);
   readonly state = signal<UtilityState>({ state: 'loading', message: 'Preparing utility observations…' });
   readonly model = computed(() => {
@@ -65,6 +69,21 @@ export class HomeUtilitiesComponent {
       route: accountPortfolioRoute(snapshot.account.guid, 'meters'), query: {facility: row.facility.guid},
       intakeValue: homeUtilityValueLabel(row.intake.total), dischargeValue: homeUtilityValueLabel(row.discharge.total), costValue: homeUtilityValueLabel(row.cost.total)}));
   });
+  readonly subtypeRows = computed(() => {
+    const state = this.visibleState(), owner = this.home.owner(), widget = this.widget();
+    return state.state === 'ready' && owner && widget.kind === 'table' && widget.settings.view === 'utility-summary' && widget.settings.measure === 'water'
+      ? this.present(homeUtilityRows(state.snapshot, owner, 'water', state.primary, state.cost, state.range, 'subtype')) : [];
+  });
+  readonly categoryRows = computed(() => {
+    const state = this.visibleState(), owner = this.home.owner(), widget = this.widget();
+    return state.state === 'ready' && owner && state.emissions && widget.kind === 'table' && widget.settings.view === 'utility-summary' && widget.settings.measure === 'emissions'
+      ? homeCategoryRows(state.emissions, homeUtilityMeters(state.snapshot, owner, 'emissions'), state.range).map(row => ({...row,
+        marketValues: [row.market.total, row.market.latest, row.market.previous, row.market.average, row.market.previousDelta, row.market.averageDelta].map(homeUtilityValueLabel),
+        locationValues: [row.location.total, row.location.latest, row.location.previous, row.location.average, row.location.previousDelta, row.location.averageDelta].map(homeUtilityValueLabel)})) : [];
+  });
+  readonly panels = computed(() => { const state = this.visibleState(), widget = this.widget(), owner = this.home.owner();
+    return state.state === 'ready' && widget.kind === 'utility-chart' && owner ? homeDimensionPanels(state.snapshot, owner, widget.settings, state.primary, state.range, state.emissions) : [];
+  });
   readonly hasAcquisitionError = computed(() => { const state = this.state(); return state.state === 'ready' && [...state.primary, ...state.cost ?? []].some(entry => entry.result.state === 'error'); });
   readonly visibleState = computed<UtilityState>(() => { const state = this.state(); return state.state === 'ready' && (state.snapshot !== this.home.workspace.snapshot() || state.key !== this.requestKey()) ? {state: 'loading', message: 'Preparing current utility observations…'} : state; });
   readonly comparisons = computed(() => { const widget = this.widget(); return widget.kind === 'table' && widget.settings.view === 'utility-summary'; });
@@ -89,10 +108,11 @@ export class HomeUtilitiesComponent {
         const resolver = this.registry.dates;
         if (!resolver) throw new Error('Utility date resolution is unavailable.');
         const dates = shared ? await this.dates.resolve(model.definition, identity, abort.signal, true) : await resolver.resolve(model.definition, identity, abort.signal);
-        const range = homeUtilityWindow(model.definition, dates);
+        let range = homeUtilityWindow(model.definition, dates);
+        if (model.history) range = {start: '0001-01-01', end: '9999-12-31'};
         if (!range) return { state: 'empty' as const, message: 'No eligible saved observations anchor this utility window. Add or review data; no current-date fallback is used.' };
         const count = civilMonthIndex(range.end) - civilMonthIndex(range.start) + 1;
-        if (count < 1 || count > 12000 || count * model.meters.length > 250000) throw new Error('This utility window is too large. Narrow the dates.');
+        if (!model.history && (count < 1 || count > 12000 || count * model.meters.length > 250000)) throw new Error('This utility window is too large. Narrow the dates.');
         const prior = civilMonthIndex(range.end) - 12;
         const previousMonth = prior >= 12 ? civilMonthRange(prior).start : undefined;
         const start = previousMonth && previousMonth < range.start ? previousMonth : range.start;
@@ -100,13 +120,28 @@ export class HomeUtilitiesComponent {
           const provider = this.registry.provider(source.kind);
           if (!provider) throw new Error('The utility provider is unavailable.');
           return provider.resolve({ identity: { ...identity, scope, sourceId: source.id, requestId: identity.definitionGuid }, source,
-            chart: model.definition.chart!, period: { kind: 'fixed', start, end: range.end, basis: 'calendar' }, comparison: { kind: 'none' },
+            chart: model.definition.chart!, period: model.history ? {kind: 'all-history'} : { kind: 'fixed', start, end: range.end, basis: 'calendar' }, comparison: { kind: 'none' },
             series: [], dateContext: { calendarDate: dates.calendarDate } }, abort.signal);
         }));
-        const primary = model.meters.map((meter, index) => ({meterGuid: meter.guid, result: results[index * (model.measure === 'cost' ? 1 : 2)]}));
-        const cost = model.measure === 'cost' ? primary : model.meters.map((meter, index) => ({meterGuid: meter.guid, result: results[index * 2 + 1]}));
+        const evidence = (prefix: string): HomeUtilityEvidence => model.meters.map(meter => ({meterGuid: meter.guid, result: results[model.definition.sources.findIndex(source => source.id === `${prefix}:${meter.guid}`)]}));
+        const primary = evidence('usage'), cost = model.measure === 'cost' ? primary : evidence('cost');
+        if (model.history) {
+          const rows = primary.flatMap(entry => {const resolved = homeUtilityResolved(entry.result); return resolved?.data.kind === 'time-series' ? resolved.data.rows : [];});
+          const starts = rows.map(row => row.start).sort(), ends = rows.map(row => row.end).sort();
+          if (!starts.length) return {state: 'empty' as const, message: 'No eligible saved emissions history is available.'};
+          range = {start: starts[0], end: ends.at(-1)!};
+          const months = civilMonthIndex(range.end) - civilMonthIndex(range.start) + 1;
+          if (months > 12000 || months * model.meters.length > 250000) throw new Error('This saved history is too large for the Home presentation. Review its sources in Data.');
+        }
+        let emissions: HomeEmissionInputs | undefined, categoryError: string | undefined;
+        if (model.measure === 'emissions') {
+          try {const canonical = await this.emissionProjection.acquire(identity, this.home.owner()!, abort.signal);
+            const market = model.definition.sources[0].measure === 'market-emissions' ? primary : evidence('alternative');
+            emissions = {canonical, market, location: market === primary ? evidence('alternative') : primary};
+          } catch (error) {categoryError = error instanceof Error ? error.message : 'Emissions categories are unavailable.';}
+        }
         if (primary.every(entry => entry.result.state === 'error') && cost.every(entry => entry.result.state === 'error')) throw new Error('Current utility calculations failed. Retry with current inputs.');
-        return { state: 'ready' as const, snapshot, key: intent, range, previousMonth, primary, cost };
+        return { state: 'ready' as const, snapshot, key: intent, range, previousMonth: model.history ? undefined : previousMonth, primary, cost, emissions, categoryError };
       })().then(state => { if (!abort.signal.aborted && snapshot === this.home.workspace.snapshot()) {
         if (state.state === 'ready') { this.cache.set(intent, state); while (this.cache.size > 5) this.cache.delete(this.cache.keys().next().value!); }
         this.state.set(state);

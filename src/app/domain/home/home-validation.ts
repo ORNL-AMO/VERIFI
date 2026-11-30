@@ -86,6 +86,11 @@ function widgetValid(widget: unknown): boolean {
     case 'goal': return keys(widget, [...base, 'binding']) && homeAnalysisBindingValid(widget.binding);
     case 'actions': case 'owner-summary': return keys(widget, [...base, 'settings']) && object(widget.settings)
       && keys(widget.settings, ['scope']) && widget.settings.scope === 'owner';
+    case 'utility-chart': {
+      if (!keys(widget, [...base, 'settings', 'inherit', 'overrides']) || !dataDisplayValid(widget) || !object(widget.settings) || !keys(widget.settings, ['view', 'measure', 'period'])) return false;
+      const {view, measure, period} = widget.settings;
+      return period === 'all-years' ? view === 'emissions-annual' && measure === 'emissions' : period === 'utility-window' && (view === 'facility-source' && ['energy', 'cost'].includes(measure) || ['water-subtypes', 'facility-subtype'].includes(view) && measure === 'water' || ['emissions-categories', 'emissions-monthly', 'facility-category'].includes(view) && measure === 'emissions');
+    }
     case 'summary': return keys(widget, [...base, 'settings', 'inherit', 'overrides']) && dataDisplayValid(widget) && object(widget.settings) && keys(widget.settings, ['measure', 'period']) && ['energy', 'cost', 'emissions', 'water'].includes(widget.settings.measure) && widget.settings.period === 'utility-window';
     case 'table': return keys(widget, [...base, 'settings', 'inherit', 'overrides']) && dataDisplayValid(widget) && object(widget.settings) && keys(widget.settings, ['view', 'measure', 'period', 'categories'])
       && (widget.settings.categories === undefined || widget.settings.view === 'facility-progress' && Array.isArray(widget.settings.categories) && widget.settings.categories.length > 0 && new Set(widget.settings.categories).size === widget.settings.categories.length && widget.settings.categories.every(value => ['energy', 'water'].includes(value)))

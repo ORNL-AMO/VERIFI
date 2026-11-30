@@ -31,7 +31,7 @@ describe('Home measured utility adapters', () => {
     const emissions = {...widget, kind: 'summary' as const, settings: {measure: 'emissions' as const, period: 'utility-window' as const}};
     expect(homeUtilityDefinition(emissions, owner, {...snapshot, account: {...snapshot.account, displayEmissions: false}}, {}).state).toBe('unavailable');
     const location = homeUtilityDefinition(emissions, owner, {...snapshot, account: {...snapshot.account, displayEmissions: true}}, {emissionsTreatment: 'location'});
-    expect(location.state).toBe('ready'); if (location.state === 'ready') expect(location.definition.sources.map(s => s.measure)).toEqual(['location-emissions', 'cost', 'location-emissions', 'cost']);
+    expect(location.state).toBe('ready'); if (location.state === 'ready') expect(location.definition.sources.map(s => s.measure)).toEqual(['location-emissions', 'cost', 'location-emissions', 'cost', 'market-emissions', 'market-emissions']);
   });
   it('retains account scope for a one-facility portfolio', () => {
     const {snapshot} = fixture();
