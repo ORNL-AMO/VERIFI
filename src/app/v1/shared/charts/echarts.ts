@@ -27,6 +27,8 @@ import {
   DataZoomComponentOption,
   DatasetComponent,
   DatasetComponentOption,
+  GeoComponent,
+  GeoComponentOption,
   GridComponent,
   GridComponentOption,
   LegendComponent,
@@ -59,6 +61,7 @@ echarts.use([
   ScatterChart,
   DataZoomComponent,
   DatasetComponent,
+  GeoComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
@@ -84,6 +87,7 @@ export type V1EChartsOption = echarts.ComposeOption<
   | AriaComponentOption
   | DataZoomComponentOption
   | DatasetComponentOption
+  | GeoComponentOption
   | GridComponentOption
   | LegendComponentOption
   | MarkAreaComponentOption

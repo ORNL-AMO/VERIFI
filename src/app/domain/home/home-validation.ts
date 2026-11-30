@@ -98,7 +98,7 @@ function widgetValid(widget: unknown): boolean {
       && ['facility-progress', 'utility-detail', 'utility-summary', 'equipment-summary'].includes(widget.settings.view)
       && ['energy', 'cost', 'emissions', 'water'].includes(widget.settings.measure)
       && ['utility-window', 'all-years', 'latest-result', 'latest-equipment-year'].includes(widget.settings.period);
-    case 'map': return keys(widget, [...base, 'settings']) && object(widget.settings) && keys(widget.settings, ['measure'])
+    case 'map': return keys(widget, [...base, 'settings', 'inherit', 'overrides']) && dataDisplayValid(widget) && object(widget.settings) && keys(widget.settings, ['measure'])
       && ['energy', 'cost', 'emissions', 'water'].includes(widget.settings.measure);
     default: return false;
   }

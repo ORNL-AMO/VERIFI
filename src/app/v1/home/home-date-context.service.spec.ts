@@ -1,3 +1,4 @@
+import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
 import { calendarizedMeter, monthlyData, meter } from '@app/v1/data/meters/facility-meters.testing';
 import { resolveCalendarizedUtility } from '@domain/visualizations/utility/utility-calendarized';
 import { resolveVisualizationFacilities } from '@domain/visualizations/visualization-facilities';
@@ -16,19 +17,27 @@ import { utilityVisualizationFixture } from '@domain/visualizations/testing/visu
 import { utilityCapabilities } from '@domain/visualizations/utility/utility-capabilities';
 import { homeDisplayDraft, homeDisplayRaw } from './display-controls/display-controls.component';
 describe('shared Home inherited latest-data anchor', () => {
-  it('shares the implicit utility window between summaries while preserving owner scope and explicit overrides', async () => {
+  it('shares the implicit utility window between a summary and a portfolio map while preserving owner scope and explicit overrides', async () => {
     const resolve = vi.fn(async definition => ({calendarDate: '2030-01-01', latestDataDate: definition.sources.some(source => source.measure === 'consumption') ? '2025-03-31' : '2025-01-31'}));
     TestBed.overrideProvider(PreviewRegistry, {useValue: {dates: {resolve}, provider: () => ({describe: utilityCapabilities})}});
-    const {store, snapshot} = setupHome();
+    const {store, snapshot, route} = setupHome();
     const owner = {kind: 'account' as const, guid: 'account-a'};
-    const widgets = (['energy', 'water'] as const).map(measure => ({id: measure, kind: 'summary' as const, size: 'full' as const, visibility: 'always' as const, settings: {measure, period: 'utility-window' as const}}));
+    const summary = {id: 'energy', kind: 'summary' as const, size: 'full' as const, visibility: 'always' as const, settings: {measure: 'energy' as const, period: 'utility-window' as const}};
+    const widgets = [summary, {id: 'water', kind: 'map' as const, size: 'full' as const, visibility: 'always' as const, settings: {measure: 'water' as const}}];
     const current = {...snapshot, meters: [meter({guid: 'energy'}), meter({guid: 'water', source: 'Water Intake', startingUnit: 'gal'})], homeDashboards: [{...homeRecord('board'), definition: homeDefinition(widgets)}]};
     store.publish(current);
-    const configured = homeUtilityDefinition(widgets[0], owner, current, {}); if (configured.state !== 'ready') throw new Error(configured.message);
+    const configured = homeUtilityDefinition(summary, owner, current, {}); if (configured.state !== 'ready') throw new Error(configured.message);
     const identity = {accountGuid: 'account-a', workspaceRevision: store.revision(), definitionGuid: 'energy', definitionRevision: 1};
     const result = await TestBed.inject(HomeDateContext).resolve(configured.definition, identity, new AbortController().signal, true);
     expect(result.latestDataDate).toBe('2025-03-31');
     expect(store.savedVisualizations()).toEqual([]);
+    route.set(parseWorkspaceRoute('/v1/workspace/facility/facility-a/home/dashboard/board'));
+    store.publish({...current, homeDashboards: [{...homeRecord('board', 'board', 'facility-a'), definition: homeDefinition(widgets)}]});
+    resolve.mockClear();
+    const facility = homeUtilityDefinition(summary, {kind: 'facility', guid: 'facility-a'}, current, {}); if (facility.state !== 'ready') throw new Error(facility.message);
+    const scoped = await TestBed.inject(HomeDateContext).resolve(facility.definition, {...identity, workspaceRevision: store.revision()}, new AbortController().signal, true);
+    expect(scoped.latestDataDate).toBe('2025-01-31');
+    expect(resolve.mock.calls.every(([definition]) => !definition.sources.some(source => source.measure === 'consumption'))).toBe(true);
   });
   it('unions eligible histories without retargeting scopes and leaves an empty window explained', async () => {
     let empty = false, withRange = true;

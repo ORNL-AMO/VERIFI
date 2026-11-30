@@ -26,7 +26,7 @@
         </select></label>
         <p>Choosing a destination explicitly reviews that target. Other edits keep unavailable relationships unchanged.</p>
       }
-      @if (widget.kind === 'utility-chart' || widget.kind === 'summary' || widget.kind === 'table' && (widget.settings.view === 'utility-detail' || widget.settings.view === 'utility-summary' || widget.settings.view === 'equipment-summary')) {
+      @if (widget.kind === 'map' || widget.kind === 'utility-chart' || widget.kind === 'summary' || widget.kind === 'table' && (widget.settings.view === 'utility-detail' || widget.settings.view === 'utility-summary' || widget.settings.view === 'equipment-summary')) {
         <app-home-display-controls [context]="{ key: widget.id, value: widget.overrides ?? {}, inherit: widget.inherit ?? dataInheritance(), draft: editor.session()?.displayDrafts?.[widget.id], disabled: !enabled() }" (changed)="editor.setWidgetDisplay(widget.id, $event)"/>
         <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!enabled()" (click)="useBase()">Use base settings</button>
       }
@@ -41,6 +41,7 @@
   @if (model.context) { <p class="widget-context">{{ model.context }}</p> }
   @if (widget.kind === 'visualization' || widget.kind === 'built-in-chart') { <app-home-chart [view]="model" [active]="!editing()"/> }
   @else if (model.state === 'ready' && (widget.kind === 'utility-chart' || widget.kind === 'summary' || widget.kind === 'table' && (widget.settings.view === 'utility-detail' || widget.settings.view === 'utility-summary'))) { <app-home-utilities [widget]="widget" [active]="!editing()"/> }
+  @else if (model.state === 'ready' && widget.kind === 'map') {<app-home-portfolio-map [widget]="widget" [active]="!editing()"/>}
   @else if (model.state === 'ready' && widget.kind === 'table' && widget.settings.view === 'equipment-summary') {<app-home-equipment [widget]="widget" [active]="!editing()"/>}
   @else if (model.state === 'ready' && widget.kind === 'owner-summary') {<app-home-owner-summary/>}
   @else if (model.state === 'ready' && widget.kind === 'actions') { <app-home-actions [active]="!editing()"/> }

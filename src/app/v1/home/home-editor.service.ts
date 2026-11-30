@@ -251,7 +251,7 @@ export class HomeEditor {
   }
   setWidgetDisplay(id: string, draft: HomeDisplayDraft): void {
     const session = this.session(), widget = session?.definition?.widgets.find(widget => widget.id === id);
-    if (!session || !widget || !this.canEdit() || (widget.kind !== 'visualization' && widget.kind !== 'built-in-chart' && widget.kind !== 'utility-chart' && widget.kind !== 'summary' && widget.kind !== 'table')) return;
+    if (!session || !widget || !this.canEdit() || (widget.kind !== 'visualization' && widget.kind !== 'built-in-chart' && widget.kind !== 'map' && widget.kind !== 'utility-chart' && widget.kind !== 'summary' && widget.kind !== 'table')) return;
     this.put({ ...session, displayDrafts: { ...session.displayDrafts, [id]: draft }, dirty: true, revision: session.revision + 1 });
     if (draft.valid) this.updateWidget({ ...widget, overrides: draft.value, inherit: draft.inherit });
   }

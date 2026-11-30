@@ -1,3 +1,4 @@
+import { homeMapUtilityWidget } from '@domain/home/home-maps';
 import { homeUtilityDefinition } from '@domain/home/home-utilities';
 import { civilMonthIndex, civilMonthRange } from '@domain/visualizations/visualization-periods';
 import { HomePrintState } from './home-print-state.service';
@@ -33,8 +34,9 @@ export class HomeDateContext implements PreviewDateContextResolver {
       const widget = view.widget;
       if (view.state !== 'ready') return [];
       const owner = this.home.owner();
-      if (owner && (widget.kind === 'utility-chart' || widget.kind === 'summary' || widget.kind === 'table' && ['utility-detail', 'utility-summary'].includes(widget.settings.view))) {
-        const configured = homeUtilityDefinition(widget, owner, snapshot, dashboard);
+      if (widget.kind === 'map' && owner?.kind !== 'account') return [];
+      if (owner && (widget.kind === 'map' || widget.kind === 'utility-chart' || widget.kind === 'summary' || widget.kind === 'table' && ['utility-detail', 'utility-summary'].includes(widget.settings.view))) {
+        const configured = homeUtilityDefinition(widget.kind === 'map' ? homeMapUtilityWidget(widget) : widget, owner, snapshot, dashboard);
         return configured.state === 'ready' && configured.inherit.includes('period') && !widget.overrides?.period
           ? [{definition: configured.definition, widgetId: widget.id}] : [];
       }
