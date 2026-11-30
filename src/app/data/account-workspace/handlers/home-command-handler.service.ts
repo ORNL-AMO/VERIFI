@@ -320,8 +320,8 @@ export class HomeCommandHandler {
     charts: readonly IdbSavedVisualization[], retained?: IdbHomeDashboard): void {
     const read = decodeHomeDashboard(definition);
     if (read.state !== 'valid') invalid('The Home layout or settings are malformed or unsupported.');
-    if (command.owner.kind === 'facility' && read.value.widgets.some(widget => widget.kind === 'map' || widget.kind === 'table' && widget.settings.view === 'facility-progress'))
-      invalid('Portfolio maps and facility progress tables require an account dashboard.');
+    if (command.owner.kind === 'facility' && read.value.widgets.some(widget => widget.kind === 'map' || widget.kind === 'utility-chart' && widget.settings.view.startsWith('facility-') || widget.kind === 'table' && widget.settings.view === 'facility-progress'))
+      invalid('Portfolio maps, facility progress and facility comparisons require an account dashboard.');
     const old = retained && readHomeDashboard(retained);
     if (old?.state === 'valid' && !sameHomeJson(old.value.builtIn, read.value.builtIn)) invalid('A layout edit cannot change its shipped dashboard identity.');
     const oldRefs = old?.state === 'valid' ? homeReferences(old.value) : [];

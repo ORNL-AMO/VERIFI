@@ -33,7 +33,7 @@ export class HomeDateContext implements PreviewDateContextResolver {
       const widget = view.widget;
       if (view.state !== 'ready') return [];
       const owner = this.home.owner();
-      if (owner && (widget.kind === 'summary' || widget.kind === 'table' && ['utility-detail', 'utility-summary'].includes(widget.settings.view))) {
+      if (owner && (widget.kind === 'utility-chart' || widget.kind === 'summary' || widget.kind === 'table' && ['utility-detail', 'utility-summary'].includes(widget.settings.view))) {
         const configured = homeUtilityDefinition(widget, owner, snapshot, dashboard);
         return configured.state === 'ready' && configured.inherit.includes('period') && !widget.overrides?.period
           ? [{definition: configured.definition, widgetId: widget.id}] : [];

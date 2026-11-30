@@ -1,3 +1,6 @@
+import { HomeUtilityChartComponent } from './utility-chart/utility-chart.component';
+import { HomeEmissionsProjection } from './home-emissions.service';
+import { EChartsChartDirective } from '@app/v1/shared/charts/echarts-chart.directive';
 import { HomeUtilitiesComponent } from './utilities/utilities.component';
 import { HomeActionsComponent } from './actions/actions.component';
 import { HomeGoalsComponent } from './goals/goals.component';
@@ -21,5 +24,5 @@ import { RouterModule } from '@angular/router';
 import { HomeDashboardComponent } from './dashboard/dashboard.component';
 import { HomeNavComponent } from './home-nav/home-nav.component';
 
-@NgModule({ providers: [HomeDateContext], declarations: [HomeUtilitiesComponent, HomeActionsComponent, HomeGoalsComponent, HomeDisplayControlsComponent, HomeChartComponent, HomeDashboardComponent, HomeNavComponent, HomeWidgetCardComponent, HomeWidgetAdderComponent, HomeWidgetBoardComponent], imports: [PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule, CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent], exports: [HomeDashboardComponent, HomeNavComponent] })
+@NgModule({ providers: [HomeDateContext, HomeEmissionsProjection], declarations: [HomeUtilityChartComponent, HomeUtilitiesComponent, HomeActionsComponent, HomeGoalsComponent, HomeDisplayControlsComponent, HomeChartComponent, HomeDashboardComponent, HomeNavComponent, HomeWidgetCardComponent, HomeWidgetAdderComponent, HomeWidgetBoardComponent], imports: [EChartsChartDirective, PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule, CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent], exports: [HomeDashboardComponent, HomeNavComponent] })
 export class HomeModule { }
