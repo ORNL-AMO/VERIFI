@@ -7,6 +7,11 @@ import { unavailableObservation } from '../visualizations/utility/utility-qualit
 import { civilMonthIndex, civilMonthRange } from '../visualizations/visualization-periods';
 import { fiscalRange, fiscalYear } from '../visualizations/utility/utility-periods';
 
+export const HOME_UTILITY_CHART_LABELS: Record<HomeUtilityChartSettings['view'], string> = {
+  'facility-source': 'Facility comparison by utility source', 'water-subtypes': 'Water consumption by saved subtype',
+  'facility-subtype': 'Facility comparison by water subtype', 'emissions-categories': 'Emissions by category',
+  'emissions-monthly': 'Monthly emissions by category', 'facility-category': 'Facility comparison by emissions category', 'emissions-annual': 'Annual emissions by category'
+};
 export const HOME_EMISSIONS_CATEGORIES = [
   {id: 'stationaryEmissions', label: 'Scope 1: Stationary', flag: 'showStationaryEmissions'},
   {id: 'mobileTotalEmissions', label: 'Scope 1: Mobile', flag: 'showMobileEmissions'},
@@ -77,7 +82,7 @@ export function homeDimensionPanels(snapshot: AccountWorkspaceSnapshot, owner: H
     if (settings.view === 'emissions-monthly') points = Array.from({length: civilMonthIndex(range.end) - civilMonthIndex(range.start) + 1}, (_, i) => {const period = civilMonthRange(civilMonthIndex(range.start) + i); return {id: period.start, label: period.start.slice(0, 7), members: unitMeters, ...period};});
     if (settings.view === 'emissions-annual') { const record = owner.kind === 'account' ? snapshot.account : facilities[0]; const first = fiscalYear(range.start, record), last = fiscalYear(range.end, record);
       points = Array.from({length: last - first + 1}, (_, i) => ({id: String(first + i), label: `Fiscal ${first + i}`, members: unitMeters, ...fiscalRange(first + i, record)})); }
-    return {id: JSON.stringify([direction, unit]), title: `${direction || settings.measure} · ${settings.view}${category ? ` · ${selectedBasis} basis` : ''}`, unit,
+    return {id: JSON.stringify([direction, unit]), title: `${direction || settings.measure} · ${HOME_UTILITY_CHART_LABELS[settings.view]}${category ? ` · ${selectedBasis} basis` : ''}`, unit,
       series: groups, rows: points.map(point => ({id: point.id, label: point.label, start: point.start, end: point.end, cells: groups.map(group => ({metric: metric(point.members, group.id, point)}))}))};
   }));
 }
