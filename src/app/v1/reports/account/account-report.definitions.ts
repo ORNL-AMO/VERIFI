@@ -5,9 +5,11 @@ import { BETTER_PLANTS_REPORT } from './better-plants/better-plants-report.defin
 import { ACCOUNT_ANALYSIS_EDITOR, AccountReportEditor } from './workbench/editing/account-report-editor.service';
 import { AccountReportSetupComponent } from './workbench/setup/account-report-setup.component';
 
+import { ACCOUNT_EMISSION_FACTORS_REPORT } from './emission-factors/emission-factors-report.definition';
+
 import { ACCOUNT_MODELING_REPORT } from './modeling/modeling-report.definition';
 
-export const ACCOUNT_REPORT_FEATURES: readonly ReportFeatureDefinition[] = [BETTER_PLANTS_REPORT, ACCOUNT_MODELING_REPORT];
+export const ACCOUNT_REPORT_FEATURES: readonly ReportFeatureDefinition[] = [BETTER_PLANTS_REPORT, ACCOUNT_EMISSION_FACTORS_REPORT, ACCOUNT_MODELING_REPORT];
 export const PENDING_ACCOUNT_REPORT: ReportFeatureDefinition = {
   type: 'pending', providers: [AccountReportEditor,
     { provide: ACCOUNT_ANALYSIS_EDITOR, useExisting: AccountReportEditor },
