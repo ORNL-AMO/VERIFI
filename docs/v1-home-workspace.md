@@ -1,6 +1,6 @@
 # V1 Home workspace
 
-Current Home navigation and dashboard editing contract for [Home3 #2914](https://github.com/ORNL-AMO/VERIFI/issues/2914). The [specification](v1-home-dashboard-spec.md) owns accepted design; [persistence](v1-home-persistence.md) owns durable records, commands and compatibility. Shared built-in/saved chart rendering, explicit customization, browsing controls and library saves are implemented; complete default compositions and supporting widgets follow the assigned Home phases through the [first usable Home milestone](v1-home-dashboard-plan.md#first-usable-home-milestone).
+Current Home navigation and dashboard editing contract for [Home3 #2914](https://github.com/ORNL-AMO/VERIFI/issues/2914). The [specification](v1-home-dashboard-spec.md) owns accepted design; [persistence](v1-home-persistence.md) owns durable records, commands and compatibility. Shared built-in/saved chart rendering, explicit customization, browsing controls, library saves and the complete Home composition are implemented. Other compositions and integrated human acceptance follow the [delivery phases](v1-home-dashboard-plan.md).
 
 ## Navigation and available templates
 
@@ -8,7 +8,9 @@ Home uses explicit account/facility saved identities in `home/dashboard/:dashboa
 
 The recipe catalog exposes Blank plus only provider-declared complete recipes. Template create/restore consume their complete blueprints; they do not construct partial starters. The initialization hook returns a set only when all six complete recipes exist, and entry never calls it. Opening an empty owner remains read-only, including initialized-empty sets. Imported nonempty sets without an initialized marker offer explicit adoption through the existing atomic command; adoption adds no dashboard or chart.
 
-For a new owner, complete provider recipes resolve directly without writes. The first explicit owner choice captures the available built-in catalog; a saved customization shadows that exact template/version and carries a separately reproducible baseline with stable template keys. Initialized-empty/imported sets and deleted built-ins do not refill. Unknown shipped versions remain unavailable rather than substituting the current version. Production compositions remain unregistered until their complete Home6 delivery.
+For a new owner, complete provider recipes resolve directly without writes. The first explicit owner choice captures the available built-in catalog; a saved customization shadows that exact template/version and carries a separately reproducible baseline with stable template keys. Initialized-empty/imported sets and deleted built-ins do not refill. Unknown shipped versions remain unavailable rather than substituting the current version.
+
+Production registers Home version 1 alongside Blank for creation. Opening the owner's Home resolves directly to `home/built-in/home/1`, without Create dashboard, Add widget or a library save. Its stable keys and reading order are `HOME.actions` (Full), `HOME.energy-goal` and `HOME.energy-trend` (Half), then conditional `HOME.water-goal` and `HOME.water-trend` (Half). Goal summaries use the explicit owner's goals and latest reporting results; rolling charts follow that owner's category selection over all monthly result history, with date inheritance off initially. Missing goals and missing reporting selections remain independent setup states. An owned intake/discharge meter, even without readings, reveals the water pair. The complete recipe allocates no chart records; the six-template initializer remains inactive. Goal Progress and the other overview compositions are not yet registered.
 
 ## Dashboard editing and recovery
 
@@ -44,7 +46,7 @@ Every widget has labeled Move earlier/Move later and Half/Full controls alongsid
 
 Array order drives DOM, reading, keyboard and grid order. Sparse row placement never backfills gaps or visually repacks the sequence. Two columns require at least `52rem + 4px` of container width, leaving each Half widget 24rem of content after padding and borders; otherwise every widget stacks. Controls wrap, long names/text break safely, and workbench borders connect with square outer corners and no vertical gaps. The main dashboard-order links remain available when the sidebar is collapsed.
 
-Print switches to committed widget order/content and the committed dashboard name, in one column, without changing the retained editing draft. Editing/navigation controls are omitted; notes, shortcut labels and truthful deferred/unavailable states remain readable.
+Print switches to committed widget order/content and the committed dashboard name, in one column, without changing the retained editing draft. The Home print route releases the workspace viewport for multipage content and omits the shell header, navigation, support panel, resize handles, transient notifications and decorative background artwork. Editing controls are omitted; notes, shortcut labels and truthful deferred/unavailable states remain readable.
 
 Chart alternatives contain complete shared-presenter values for assistive technology and expand into readable tables when printing. Account/dashboard/widget/source identities bound preview lifetime; obsolete results never replace current context. Pending analysis calculations are shared across active consumers by authoritative input fingerprint and canceled when the last consumer leaves.
 
