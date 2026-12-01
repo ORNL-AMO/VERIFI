@@ -1,0 +1,51 @@
+@let reportTable = table();
+<div class="table-scroll" [class.v1-sr-only]="accessibleOnly()" role="region" [attr.aria-label]="reportTable.title" [attr.tabindex]="accessibleOnly() ? null : 0">
+  <table>
+    <caption class="v1-sr-only">{{ reportTable.title }}</caption>
+    <thead>
+      @if (reportTable.columnGroups?.length) {
+        @let first = columns()[0];
+        <tr class="column-groups">
+          <th scope="col" rowspan="2" [attr.aria-sort]="reportTable.sortable ? first.sort : null">
+            @if (reportTable.sortable) {
+              <button type="button" (click)="sortBy(0)">{{ first.label }}
+                @if (first.sort !== 'none') { <span aria-hidden="true">{{ first.sort === 'ascending' ? '↑' : '↓' }}</span> }
+              </button>
+            } @else { {{ first.label }} }
+          </th>
+          @for (group of reportTable.columnGroups; track group.label) { <th scope="colgroup" [attr.colspan]="group.span">{{ group.label }}</th> }
+        </tr>
+      }
+      <tr>
+      @for (column of headerColumns(); track column.index) {
+        <th scope="col" [attr.aria-label]="column.accessibleLabel" [attr.aria-sort]="reportTable.sortable ? column.sort : null">
+          @if (reportTable.sortable) {
+            <button type="button" [attr.aria-label]="column.accessibleLabel" (click)="sortBy(column.index)">{{ column.label }}
+              @if (column.sort !== 'none') { <span aria-hidden="true">{{ column.sort === 'ascending' ? '↑' : '↓' }}</span> }
+            </button>
+          } @else { {{ column.label }} }
+        </th>
+      }
+    </tr></thead>
+    <tbody>
+      @for (row of rows(); track $index) {
+        <tr>@for (cell of row; track $index; let first = $first) {
+          @if (first) {
+            <th scope="row" [class.row-label--nested]="cell.indent === 1" [class.row-label--detail]="cell.indent === 2" [class.cell-emphasized]="cell.emphasized">{{ cell.text }}</th>
+          } @else {
+            <td [class.cell-emphasized]="cell.emphasized" [class.fill-cell]="cell.fillPercent !== undefined" [class.shade-positive]="cell.shade === 'positive'" [class.shade-negative]="cell.shade === 'negative'"
+              [style.--emissions-fill]="cell.fillPercent === undefined ? null : cell.fillPercent + '%'"
+              [style.--emissions-shade]="cell.shadePercent === undefined ? null : cell.shadePercent + '%'">{{ cell.text }}</td>
+          }
+        }</tr>
+      } @empty { <tr><td [attr.colspan]="reportTable.columns.length">No rows to display.</td></tr> }
+    </tbody>
+    @if (reportTable.totals; as totals) {
+      <tfoot><tr>
+        @for (cell of totals; track $index; let first = $first) {
+          <th [attr.scope]="first ? 'row' : null">{{ cell.text }}</th>
+        }
+      </tr></tfoot>
+    }
+  </table>
+</div>

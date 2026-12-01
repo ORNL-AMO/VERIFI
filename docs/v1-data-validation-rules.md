@@ -108,7 +108,7 @@ Generated regression groups require a selected model, model year, constant, and 
 | `report.configuration.*` | Error / configuration | Reports require a name, valid type, and the fields required by that type. Required years and dates must be numeric. |
 | `report.dates.invalid` | Error / configuration | Start dates must precede end dates. Report year cannot precede baseline year where that comparison applies. |
 | `report.analysis.invalid` | Error / readiness | Reports that require an analysis must reference an existing analysis without setup errors. |
-| `report.data.incomplete` | Error / completeness | Facility cost-savings reports require complete source data; facility data-quality reports require a valid selection. |
+| `report.data.incomplete` | Error / completeness | Facility cost-savings reports require complete source data; facility data-quality reports and account Emissions reports require a selection resolving to available owned sources. |
 | `report.analysis.warning` | Warning / quality | A structurally valid report inherits a warning from its linked analysis. |
 
 Report findings contribute to their facility or account summary. Account and facility Emission Factors share period validation: both years must be integers from 1800 through 9999, and start must precede end. Account factors require years only, without month fields; their missing-year and invalid-period findings open account report Setup. Incomplete drafts remain saveable.

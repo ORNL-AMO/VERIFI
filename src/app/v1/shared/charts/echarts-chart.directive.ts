@@ -19,6 +19,7 @@ export interface V1EChartsPointClickEvent {
 
 @Directive({
   selector: '[appV1ECharts]',
+  exportAs: 'appV1ECharts',
   standalone: true
 })
 export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestroy {
