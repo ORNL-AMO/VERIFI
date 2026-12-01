@@ -257,10 +257,7 @@ function applyWorkspacePatch(snapshot: AccountWorkspaceSnapshot, patch: Workspac
     throw new WorkspaceSelectionError('A workspace patch cannot replace the active account.');
   }
 
-  const next = copySnapshot({
-    ...snapshot,
-    account
-  });
+  const next = { ...snapshot, account };
   for (const collectionPatch of patch.collections ?? []) {
     const records = collectionPatch.upsert ?? [];
     validatePatchOwnership(account.guid, collectionPatch.collection, records);

@@ -6,7 +6,7 @@ import { IdbAnalysisItem } from "@data/models/idbModels/analysisItem";
 import { checkNumberValueValid } from "./validationHelpers";
 import { getSelectedRegressionModel } from "@shared/shared-analysis/calculations/regression-model-recovery";
 
-export function getGroupErrors(group: AnalysisGroup, analysisItem: IdbAnalysisItem, calendarizedMeters: Array<CalanderizedMeter>, facilityPredictorData: Array<IdbPredictorData>): GroupAnalysisErrors {
+export function getGroupErrors(group: AnalysisGroup, analysisItem: IdbAnalysisItem, calendarizedMeters: readonly CalanderizedMeter[], facilityPredictorData: readonly IdbPredictorData[]): GroupAnalysisErrors {
 
     let missingProductionVariables: boolean = false;
     let missingRegressionConstant: boolean = false;
@@ -227,7 +227,7 @@ export function checkTwelveMonthSelection(group: AnalysisGroup) {
     return totalMonths >= 12;
 }
 
-export function validatePredictorDataForSelectedDates(group: AnalysisGroup, facilityPredictorData: Array<IdbPredictorData>): boolean {
+export function validatePredictorDataForSelectedDates(group: AnalysisGroup, facilityPredictorData: readonly IdbPredictorData[]): boolean {
     // Build a Map: predictorId -> Set of 'year-month' for fast lookup
     const predictorDataMap: Map<string, Set<string>> = new Map();
     for (const pd of facilityPredictorData) {

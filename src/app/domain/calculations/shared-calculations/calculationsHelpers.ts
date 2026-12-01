@@ -163,30 +163,29 @@ export function checkValueNaN(val: number): number {
 }
 
 export function getYearsWithFullDataAccount(calanderizedMeters: Array<CalanderizedMeter>, account: IdbAccount): Array<number> {
-    let monthlyData: Array<MonthlyData> = calanderizedMeters.flatMap(cMeter => { return cMeter.monthlyData });
-    let years: Array<number> = monthlyData.map(mData => { return getFiscalYear(mData.date, account) });
-    let uniqueYears: Array<number> = _.uniq(years);
-    uniqueYears = uniqueYears.filter(year => {
-        let monthlyDataForYear: Array<MonthlyData> = monthlyData.filter(mData => { return getFiscalYear(mData.date, account) == year });
-        let months: Array<number> = monthlyDataForYear.map(mData => { return mData.date.getMonth() });
-        let uniqueMonths: Array<number> = _.uniq(months);
-        return uniqueMonths.length == 12;
-    });
-    return _.sortBy(uniqueYears);
+    return getCompleteMeterYears(calanderizedMeters, account);
 }
 
 export function getYearsWithFullData(calanderizedMeters: Array<CalanderizedMeter>, facility: IdbFacility): Array<number> {
-    let facilityMeters: Array<CalanderizedMeter> = calanderizedMeters.filter(cMeter => { return cMeter.meter.facilityId == facility.guid });
-    let monthlyData: Array<MonthlyData> = facilityMeters.flatMap(cMeter => { return cMeter.monthlyData });
-    let years: Array<number> = monthlyData.map(mData => { return getFiscalYear(mData.date, facility) });
-    let uniqueYears: Array<number> = _.uniq(years);
-    uniqueYears = uniqueYears.filter(year => {
-        let monthlyDataForYear: Array<MonthlyData> = monthlyData.filter(mData => { return getFiscalYear(mData.date, facility) == year });
-        let months: Array<number> = monthlyDataForYear.map(mData => { return mData.date.getMonth() });
-        let uniqueMonths: Array<number> = _.uniq(months);
-        return uniqueMonths.length == 12;
-    });
-    return _.sortBy(uniqueYears);
+    return getCompleteMeterYears(calanderizedMeters.filter(item => item.meter.facilityId == facility.guid), facility);
+}
+
+function getCompleteMeterYears(meters: readonly CalanderizedMeter[], owner: IdbAccount | IdbFacility): number[] {
+    const monthsByYear = new Map<number, Set<number>>();
+    for (const meter of meters) {
+        for (const { date } of meter.monthlyData) {
+            const year = getFiscalYear(date, owner);
+            if (!Number.isFinite(year)) continue;
+            let months = monthsByYear.get(year);
+            if (!months) {
+                months = new Set<number>();
+                monthsByYear.set(year, months);
+            }
+            months.add(date.getMonth());
+        }
+    }
+    return [...monthsByYear.entries()].filter(([, months]) => months.size === 12)
+        .map(([year]) => year).sort((first, second) => first - second);
 }
 
 export function getIncludedAnalysisInputIds(
@@ -329,7 +328,7 @@ export function getYearsWithFullDataAnalysis(calanderizedMeters: Array<Calanderi
     return getYearsWithFullData(filteredMeters, facility);
 }
 
-export function getYearsWithFullDataAccountAnalysis(calanderizedMeters: Array<CalanderizedMeter>, analysisItem: IdbAccountAnalysisItem, account: IdbAccount): Array<number> {
+export function getYearsWithFullDataAccountAnalysis(calanderizedMeters: Array<CalanderizedMeter>, analysisItem: Pick<IdbAccountAnalysisItem, 'analysisCategory'>, account: IdbAccount): Array<number> {
     const filteredMeters: Array<CalanderizedMeter> = calanderizedMeters.filter(calanderizedMeter => {
         return isCategoryMeter(calanderizedMeter.meter, analysisItem.analysisCategory);
     });

@@ -75,7 +75,7 @@ export function buildMeterDataQualityReport(
   };
 }
 
-export function getStatistics(meterData: Array<IdbUtilityMeterData>, selectedMeter: IdbUtilityMeter): {
+export function getStatistics(meterData: readonly IdbUtilityMeterData[], selectedMeter: IdbUtilityMeter): {
   energyStats: Statistics;
   costStats: Statistics;
 } {
@@ -86,7 +86,7 @@ export function getStatistics(meterData: Array<IdbUtilityMeterData>, selectedMet
   return { energyStats, costStats };
 }
 
-export function getConsumptionData(meterData: Array<IdbUtilityMeterData>, selectedMeter: IdbUtilityMeter): Array<number | undefined | null> {
+export function getConsumptionData(meterData: readonly IdbUtilityMeterData[], selectedMeter: IdbUtilityMeter): Array<number | undefined | null> {
   if (selectedMeter.source === 'Electricity') {
     return meterData.map(data => data.totalEnergyUse);
   }

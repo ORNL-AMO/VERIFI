@@ -47,11 +47,36 @@ export class WorkspaceCalendarizationService {
   private readonly workspace = inject(AccountWorkspaceStore);
   private readonly eGrid = inject(EGridService);
   private readonly retryAttempt = signal(0);
-  private readonly currentInput = computed<WorkspaceCalendarizationInput>(() => {
+  private readonly projectionInputs = computed(() => {
     const snapshot = this.workspace.snapshot();
-    return this.workspace.isReady() && snapshot
-      ? { ready: true, attempt: this.retryAttempt(), request: buildWorkspaceCalendarizationRequest(snapshot, this.eGrid.builtinEmissions() ?? []) }
-      : { ready: false, attempt: this.retryAttempt() };
+    if (!snapshot) return undefined;
+    const { account, facilities, meters } = snapshot;
+    return { account, facilities, meters };
+  }, {
+    equal: (first, second) => first?.account === second?.account
+      && first?.facilities === second?.facilities && first?.meters === second?.meters
+  });
+  private readonly requestInputs = computed(() => {
+    const snapshot = this.workspace.snapshot();
+    const projection = this.projectionInputs();
+    if (!snapshot || !projection) return undefined;
+    const { meterData, customEmissions, customFuels, customGWPs } = snapshot;
+    return { projection, meterData, customEmissions, customFuels, customGWPs };
+  }, {
+    equal: (first, second) => first?.projection === second?.projection && first?.meterData === second?.meterData
+      && first?.customEmissions === second?.customEmissions && first?.customFuels === second?.customFuels
+      && first?.customGWPs === second?.customGWPs
+  });
+  private readonly currentInput = computed<WorkspaceCalendarizationInput>(() => {
+    const attempt = this.retryAttempt();
+    const inputs = this.requestInputs();
+    if (!this.workspace.isReady() || !inputs) return { ready: false, attempt };
+    const { projection, ...data } = inputs;
+    return {
+      ready: true,
+      attempt,
+      request: buildWorkspaceCalendarizationRequest({ ...projection, ...data }, this.eGrid.builtinEmissions() ?? [])
+    };
   });
   readonly currentEmissionsRates = computed<readonly SubregionEmissions[]>(() => this.currentInput().request?.payload.co2Emissions ?? []);
   readonly currentInputFingerprint = computed(() => this.currentInput().request?.inputFingerprint);
@@ -81,7 +106,7 @@ export class WorkspaceCalendarizationService {
     base: WorkspaceCalendarizationBaseResult,
     request: WorkspaceCalendarizationProjectionRequest
   ): WorkspaceCalendarizationProjectionResult {
-    const snapshot = this.workspace.snapshot();
+    const snapshot = this.projectionInputs();
     if (!snapshot) {
       return {
         state: 'error', accountGuid: base.accountGuid ?? '', inputFingerprint: base.inputFingerprint ?? '', meters: [],

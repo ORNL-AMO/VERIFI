@@ -34,7 +34,7 @@ export interface BuiltWorkspaceCalendarizationRequest {
 
 /** Build the single v1 request without display-only preferences. */
 export function buildWorkspaceCalendarizationRequest(
-  snapshot: AccountWorkspaceSnapshot,
+  snapshot: Pick<AccountWorkspaceSnapshot, 'account' | 'facilities' | 'meters' | 'meterData' | 'customEmissions' | 'customFuels' | 'customGWPs'>,
   builtin: readonly SubregionEmissions[] = []
 ): BuiltWorkspaceCalendarizationRequest {
   const meters = [...snapshot.meters]
@@ -80,7 +80,7 @@ export function buildWorkspaceCalendarizationRequest(
 }
 
 /** Preserve canonical bundled-then-custom precedence with fully detached rate arrays. */
-export function workspaceEmissionsRates(snapshot: AccountWorkspaceSnapshot,
+export function workspaceEmissionsRates(snapshot: Pick<AccountWorkspaceSnapshot, 'customEmissions'>,
   builtin: readonly SubregionEmissions[] = []): SubregionEmissions[] {
   return [...builtin, ...snapshot.customEmissions].map(item => ({ ...item,
     locationEmissionRates: item.locationEmissionRates.map(rate => ({ ...rate })),
