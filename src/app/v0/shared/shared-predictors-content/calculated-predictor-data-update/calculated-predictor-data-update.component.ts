@@ -203,6 +203,7 @@ export class CalculatedPredictorDataUpdateComponent {
             this.predictorData[predictorIndex].updatedAmount = getDegreeDayAmount(degreeDays, this.predictor.weatherDataType);
             this.predictorData[predictorIndex].changeAmount = Math.abs(this.predictorData[predictorIndex].amount - this.predictorData[predictorIndex].updatedAmount)
             this.predictorData[predictorIndex].weatherDataWarning = hasWeatherDataWarning(degreeDays, this.predictor.weatherDataType);
+            delete this.predictorData[predictorIndex].weatherSourceEvidence;
           } else {
             this.toastNotificationService.weatherDataErrorToast();
           }

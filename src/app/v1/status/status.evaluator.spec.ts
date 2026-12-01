@@ -10,6 +10,26 @@ import { evaluateWorkspaceStatus, isOlderThanThreshold } from './status.evaluato
 import { StatusRuleCode } from './status.models';
 
 describe('v1 workspace status evaluator', () => {
+  it('applies inherited and overridden weather gap settings without suppressing source changes or confirmed missing data', () => {
+    const baseline = snapshot({ predictors: [predictor({ predictorType: 'Weather', weatherDataType: 'HDD' })] });
+    const gap = predictorData({ weatherDataWarning: true, weatherSourceEvidence: { longestGapMinutes: 1080, missingSource: false } });
+    const old = predictorData({ weatherDataWarning: true });
+    const disabled = { ...baseline, account: { ...baseline.account, weatherGapSettings: { enabled: false, thresholdHours: 12 } } };
+    const warns = (value: AccountWorkspaceSnapshot, row: IdbPredictorData) =>
+      codes(evaluate({ ...value, predictorData: [row] })).includes('predictor.weather.warning');
+
+    expect(warns(baseline, gap)).toBe(true);
+    expect(warns(baseline, old)).toBe(true);
+    expect(warns(disabled, gap)).toBe(false);
+    expect(warns(disabled, old)).toBe(false);
+    expect(warns(disabled, { ...old, weatherDataChanged: true })).toBe(true);
+    expect(warns(disabled, { ...gap, weatherSourceEvidence: { longestGapMinutes: 0, missingSource: true } })).toBe(true);
+    const overridden = (thresholdHours: number) => ({
+      ...disabled, facilities: [{ ...baseline.facilities[0], weatherGapSettings: { enabled: true, thresholdHours, useAccountSettings: false } }]
+    });
+    expect(warns(overridden(17), gap)).toBe(true);
+    expect(warns(overridden(18), gap)).toBe(false);
+  });
   it('derives Data Quality selection readiness from owned records rather than a stale saved missingSelection flag', () => {
     const report = { ...getNewIdbFacilityReport('facility-a', 'account-a', 'dataQuality', []), guid: 'quality-report' };
     report.dataQualityReportSettings = { ...report.dataQualityReportSettings,

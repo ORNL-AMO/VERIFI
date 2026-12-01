@@ -72,6 +72,49 @@ describe('DataValidationSettingsEditor', () => {
     expect(editor.saveState()).toBe('saved');
   });
 
+  it('keeps unsubmitted cutoff edits during another settings save and restores the saved value on discard', async () => {
+    const { editor, account, accountUpdate } = setup();
+    const hours = editor.weatherGapForm.controls.thresholdHours;
+    hours.setValue(2);
+    editor.expectedRangeForm.controls.enabled.setValue(false);
+    await editor.save('expectedRange');
+    TestBed.tick();
+    expect(accountUpdate).toHaveBeenCalledTimes(1);
+    expect(account().weatherGapSettings).toBeUndefined();
+    expect(hours.value).toBe(2);
+    expect(editor.hasUnsavedChanges()).toBe(true);
+    editor.discard();
+    expect(hours.value).toBe(12);
+    expect(editor.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('keeps the submitted cutoff when a cleared field is followed by disabling warnings during a save', async () => {
+    const { editor, account, accountUpdate } = setup();
+    let release!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    accountUpdate.mockImplementationOnce(async updated => {
+      await blocked;
+      account.set(updated);
+      return updated;
+    });
+
+    const { thresholdHours, enabled } = editor.weatherGapForm.controls;
+    thresholdHours.setValue(24);
+    editor.commitWeatherGapThreshold();
+    const saving = editor.save('weatherGap');
+    await Promise.resolve();
+    expect(accountUpdate).toHaveBeenCalledTimes(1);
+    expect(account().weatherGapSettings).toBeUndefined();
+    thresholdHours.setValue(null);
+    editor.commitWeatherGapThreshold();
+    enabled.setValue(false);
+    release();
+    await saving;
+
+    expect(account().weatherGapSettings).toEqual({ enabled: false, thresholdHours: 24 });
+    expect(editor.hasUnsavedChanges()).toBe(false);
+  });
+
   const refreshFailures = [
     { context: 'account', failure: 'workspace' },
     { context: 'facility', failure: 'workspace' },
@@ -98,16 +141,20 @@ describe('DataValidationSettingsEditor', () => {
       return { account: storedAccount, facility: storedFacility };
     });
     let failWorkspace = failure === 'workspace';
+    const publish = () => {
+      state.account.set(storedAccount);
+      state.facility.set(storedFacility);
+    };
     state.execute.mockImplementation(async (_metadata, persist) => {
       const value = await persist();
       if (failWorkspace) {
         failWorkspace = false;
         throw new Error('Committed workspace reload failed');
       }
-      state.account.set(storedAccount);
-      state.facility.set(storedFacility);
+      publish();
       return { value };
     });
+    state.recoverCommittedPublication.mockImplementation(async () => { publish(); });
     if (failure === 'catalog') state.refreshAccountCatalog.mockRejectedValueOnce(new Error('Account catalog refresh failed'));
     const editor = TestBed.inject(DataValidationSettingsEditor);
     editor.initialize(context !== 'account');
@@ -144,16 +191,20 @@ describe('DataValidationSettingsEditor', () => {
     });
   });
 
-  it.each(['workspace', 'catalog'] as const)('retries reconciliation after a %s failure even when the draft already committed', async failure => {
-    const { editor, update, execute, storedAccount } = setupRefreshFailure('account', failure);
-    editor.expectedRangeForm.controls.enabled.setValue(false);
-    await editor.save('expectedRange');
+  it.each(refreshFailures)('refreshes a committed $context cutoff after a $failure failure without persisting again', async ({ context, failure }) => {
+    const { editor, update, execute, storedAccount, storedFacility, recoverCommittedPublication, refreshAccountCatalog } =
+      setupRefreshFailure(context, failure);
+    if (context === 'facility') editor.weatherGapForm.controls.useAccountSettings.setValue(false);
+    editor.weatherGapForm.controls.thresholdHours.setValue(24);
+    editor.commitWeatherGapThreshold();
+    await editor.save('weatherGap');
     expect(editor.saveState()).toBe('error');
-    expect(storedAccount().expectedRangeSettings?.enabled).toBe(false);
+    expect((context === 'facility' ? storedFacility() : storedAccount()).weatherGapSettings?.thresholdHours).toBe(24);
     await editor.retry();
-    expect(update).toHaveBeenCalledTimes(2);
-    expect(execute).toHaveBeenCalledTimes(2);
-    expect(storedAccount().expectedRangeSettings?.enabled).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(recoverCommittedPublication.mock.calls).toEqual(failure === 'workspace' ? [['account-a']] : []);
+    expect(refreshAccountCatalog).toHaveBeenCalledTimes(context === 'facility' ? 0 : failure === 'catalog' ? 2 : 1);
     expect(editor.saveState()).toBe('saved');
     expect(editor.hasUnsavedChanges()).toBe(false);
   });

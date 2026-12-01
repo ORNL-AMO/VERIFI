@@ -2,20 +2,22 @@
 @let state = editor.saveState();
 @if (account) {
   <div class="data-validation-settings">
-    @if (editor.saveError()) {
-      <div class="v1-alert v1-alert--danger" role="alert">
-        <span>{{ editor.saveError() }}</span>
-        <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!editor.canWrite() || state === 'saving'" (click)="editor.retry()">Retry save</button>
-      </div>
-    }
     <form class="v1-settings-panel" [class.v1-settings-panel--facility]="facilityContext" [formGroup]="editor.stalenessForm" aria-label="Data staleness">
       <div class="v1-settings-panel__heading">
         <div><p>Data Validation</p><h2>Data staleness alerts</h2></div>
-        <span role="status" aria-live="polite" class="v1-settings-panel__status" [class.v1-settings-panel__status--error]="state === 'error'">
-          @if (state === 'saving') { <app-ui-icon name="loading" spin></app-ui-icon> Saving }
-          @else if (state === 'saved') { <app-ui-icon name="check"></app-ui-icon> Saved }
-          @else if (state === 'error') { <app-ui-icon name="warning"></app-ui-icon> Not saved }
-        </span>
+        <div class="data-validation-settings__save-feedback">
+          <span role="status" class="v1-settings-panel__status" [class.v1-settings-panel__status--error]="state === 'error'">
+            @if (state === 'saving') { <app-ui-icon name="loading" spin></app-ui-icon> Saving }
+            @else if (state === 'saved') { <app-ui-icon name="check"></app-ui-icon> Saved }
+            @else if (state === 'error') {
+              <app-ui-icon name="warning"></app-ui-icon><span aria-hidden="true">Action needed</span>
+              <span class="visually-hidden">{{ editor.saveError() }}</span>
+            }
+          </span>
+          @if (state === 'error') {
+            <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [title]="editor.saveError()" [disabled]="!editor.canWrite()" (click)="editor.retry()">Retry</button>
+          }
+        </div>
       </div>
       @if (facilityContext && !editor.singleFacilityPresentation()) {
         @if (editor.stalenessDiffer()) {
@@ -66,12 +68,46 @@
         <p>Data Quality Reports calculate the expected range from your readings using the median and median absolute deviation (MAD). The reports continue to show expected ranges, outlier statistics, and highlighting when these warnings are disabled.</p>
       </div>
     </form>
+    <form class="v1-settings-panel" [class.v1-settings-panel--facility]="facilityContext" [formGroup]="editor.weatherGapForm" aria-label="Weather data gap warnings">
+      <div class="v1-settings-panel__heading"><div><p>Data Validation</p><h2>Weather data gap warnings</h2></div></div>
+      @if (facilityContext && !editor.singleFacilityPresentation()) {
+        <label class="v1-settings-choice v1-settings-choice--block">
+          <input type="checkbox" formControlName="useAccountSettings"><span>Use account-level settings</span>
+        </label>
+        @if (editor.weatherGapForm.controls.useAccountSettings.value) {
+          <p>This facility inherits weather gap settings from {{ account.name }}.</p>
+        } @else {
+          <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet data-validation-settings__use-account" [disabled]="!editor.canWrite()" (click)="openAccountUpdateConfirm('weatherGap')">Update from account settings</button>
+        }
+      }
+      <label class="v1-settings-choice v1-settings-choice--block">
+        <input type="checkbox" formControlName="enabled" aria-describedby="weather-gap-help"><span>Enable weather gap warnings</span>
+      </label>
+      @if (editor.weatherGapForm.controls.enabled.value) {
+        @let invalid = editor.weatherGapThresholdError();
+        <div class="data-validation-settings__threshold" [class.data-validation-settings__threshold--invalid]="invalid">
+          <label><span>Warn when a gap exceeds (hours)</span>
+            <input class="form-control" type="number" step="1" min="1" formControlName="thresholdHours"
+              [attr.aria-invalid]="invalid ? 'true' : null" aria-describedby="weather-gap-threshold-hint weather-gap-help"
+              (blur)="editor.commitWeatherGapThreshold()" (keydown.enter)="$event.preventDefault(); editor.commitWeatherGapThreshold()">
+          </label>
+          <small id="weather-gap-threshold-hint">Use whole hours (1 or more).</small>
+          <span class="visually-hidden" role="status">
+            @if (invalid) { Enter a positive whole number of hours. }
+          </span>
+        </div>
+      }
+      <div id="weather-gap-help" class="data-validation-settings__help">
+        <p>Warn when station readings are too far apart or too far from the start or end of the month. Missing source data and revised readings still warn when they can be identified separately.</p>
+        <p>Older readings store one warning for both gaps and missing source data. Turning off gap warnings hides that combined warning. Refresh source data to apply a custom cutoff to older readings.</p>
+      </div>
+    </form>
   </div>
 }
 <ng-template #accountUpdateConfirm>
   <app-confirmation-dialog title="Update this facility with the account settings?" titleId="data-quality-update-title"
     cancelAriaLabel="Cancel account settings update" confirmLabel="Update facility" confirmClass="v1-btn--primary"
     (cancelled)="cancelAccountUpdateConfirm()" (confirmed)="confirmAccountSettingsUpdate()">
-    <p>The facility {{ confirmGroup() === 'staleness' ? 'data staleness' : 'expected-range' }} settings will be replaced with the settings from {{ account?.name }} and will inherit future account changes.</p>
+    <p>The facility {{ groupNames[confirmGroup()] }} settings will be replaced with the settings from {{ account?.name }} and will inherit future account changes.</p>
   </app-confirmation-dialog>
 </ng-template>

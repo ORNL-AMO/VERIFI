@@ -170,6 +170,7 @@ export class EditPredictorComponent {
                       ...predictorData[i],
                       amount: getDegreeDayAmount(degreeDays, this.predictor.weatherDataType),
                       weatherDataWarning: hasWeatherDataWarning(degreeDays, this.predictor.weatherDataType),
+                      weatherSourceEvidence: undefined,
                       weatherDataChanged: false
                     };
                     await this.predictorHandler.updatePredictorData(updated, activeAccountGuid);

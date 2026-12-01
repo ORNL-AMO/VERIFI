@@ -121,13 +121,13 @@ describe('WeatherStationSelectorComponent', () => {
     expect(previewStationSelection).toHaveBeenCalled();
     expect(selected).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('[aria-label="Weather station results"]')).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('There are 2 months with gaps in the data.');
+    expect(fixture.nativeElement.textContent).toContain('2 months have weather source warnings.');
     expect(fixture.nativeElement.querySelector('[role="img"]')).not.toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Inspect hourly gaps');
+    expect(fixture.nativeElement.textContent).toContain('Inspect hourly source readings');
 
     const chart = fixture.debugElement.query(By.directive(EChartsStubDirective)).injector.get(EChartsStubDirective);
     const option = fixture.componentInstance.previewChartOption() as unknown as { series: Array<{ name: string }> };
-    expect(option.series.at(-1)?.name).toBe('Months with Gaps');
+    expect(option.series.at(-1)?.name).toBe('Weather source warnings');
 
     chart.chartPointClicked.emit({ componentType: 'series', seriesIndex: 0, dataIndex: 0 });
     fixture.detectChanges();
@@ -222,14 +222,14 @@ describe('WeatherStationSelectorComponent', () => {
       data: { warning: true }
     });
 
-    expect(tooltip).toContain('HDD 60 (days): 12.3 · gap in source data');
+    expect(tooltip).toContain('HDD 60 (days): 12.3 · weather source warning');
     expect(tooltip).not.toContain('12.345');
   });
 
-  it('ignores clicks on monthly points without source-data gaps', () => {
+  it('ignores clicks on monthly points without source warnings', () => {
     const preview = stationPreview({ ID: 'station-a', name: 'Oak Ridge' } as any, 0);
     const option = buildStationPreviewChartOption(preview) as unknown as { series: Array<{ name: string }> };
-    expect(option.series.at(-1)?.name).toBe('Months with Gaps');
+    expect(option.series.at(-1)?.name).toBe('Weather source warnings');
 
     configureTestingModule({
       imports: [WeatherStationSelectorComponent],

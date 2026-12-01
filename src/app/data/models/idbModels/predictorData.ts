@@ -13,10 +13,16 @@ export interface IdbPredictorData extends IdbEntry {
     year: number,
     checked?: boolean,
     weatherDataWarning: boolean,
+    weatherSourceEvidence?: WeatherSourceEvidence,
     weatherOverride: boolean,
     notes?: string,
     migratedDates?: boolean,
     weatherDataChanged?: boolean
+}
+
+export interface WeatherSourceEvidence {
+    readonly longestGapMinutes: number;
+    readonly missingSource: boolean;
 }
 
 export function getNewIdbPredictorData(predictor: IdbPredictor, existingData?: Array<IdbPredictorData>): IdbPredictorData {

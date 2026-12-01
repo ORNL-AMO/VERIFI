@@ -1,5 +1,6 @@
 import { Injectable, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 import {
   buildFacilityAnalysesWithoutPredictors,
   buildFacilityAnalysisPredictorUpdates,
@@ -41,6 +42,7 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
 
   readonly state = signal<PredictorWeatherWorkflowState>({ status: 'idle', message: '' });
   readonly busy = computed(() => ['loading', 'calculating', 'committing'].includes(this.state().status));
+  readonly gapHours = computed(() => effectiveWeatherGapHours(this.workspace.account(), this.workspace.selectedFacility()));
 
   private requestToken = 0;
   private cancellation?: Subject<void>;
@@ -85,7 +87,8 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
         hourly,
         account.guid,
         facility.guid,
-        this.workspace.revision()
+        this.workspace.revision(),
+        this.gapHours()
       )
     );
   }
@@ -105,7 +108,9 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
         request,
         hourly,
         this.workspace.revision(),
-        'maintenance'
+        'maintenance',
+        predictor,
+        this.gapHours()
       )
     );
   }
@@ -138,7 +143,8 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
         [],
         account.guid,
         facility.guid,
-        this.workspace.revision()
+        this.workspace.revision(),
+        this.gapHours()
       ));
     }
     return this.loadPreview(
@@ -152,7 +158,8 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
         hourly,
         account.guid,
         facility.guid,
-        this.workspace.revision()
+        this.workspace.revision(),
+        this.gapHours()
       ))
     );
   }
@@ -166,7 +173,7 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
       station.ID,
       range,
       'Loading predictor data for this station…',
-      hourly => buildWeatherStationSelectionPreview(station, range, definitions, hourly)
+      hourly => buildWeatherStationSelectionPreview(station, range, definitions, hourly, this.gapHours())
     );
   }
 
@@ -183,7 +190,7 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
       stationId,
       { start: month, end: month },
       'Calculating values from station data…',
-      hourly => buildWeatherStationMonthCalculation(predictors, month, hourly)
+      hourly => buildWeatherStationMonthCalculation(predictors, month, hourly, this.gapHours())
     );
   }
 
@@ -208,7 +215,8 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
         hourly,
         this.workspace.revision(),
         'settings',
-        proposedPredictor
+        proposedPredictor,
+        this.gapHours()
       )
     );
   }
@@ -231,7 +239,9 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
         { range, sourceCheck: 'all' },
         hourly,
         this.workspace.revision(),
-        'restore'
+        'restore',
+        predictor,
+        this.gapHours()
       )
     );
   }

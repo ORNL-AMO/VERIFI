@@ -1,9 +1,11 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, computed, inject, signal } from '@angular/core';
 import { IdbPredictor, WeatherDataType } from '@data/models/idbModels/predictor';
+import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { isUsableWeatherSourceReading, weatherSourceParameter, weatherSourceValue } from '@domain/calculations/weather/weather-data-calculations';
+import { DEFAULT_WEATHER_GAP_HOURS, exceedsWeatherGap, weatherSourceIntervals } from '@domain/calculations/weather/weather-gap-warnings';
 import {
   HourlyWeatherReading,
-  WeatherDataParameter,
   WeatherMonth
 } from '@platform/weather/hourly-weather-data.models';
 import { HourlyWeatherDataService } from '@platform/weather/hourly-weather-data.service';
@@ -11,8 +13,7 @@ import { EChartsChartDirective, V1EChartsOption } from '@app/v1/shared/charts/ec
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/workspace-slideout.component';
 import { Subject, firstValueFrom, takeUntil } from 'rxjs';
-
-const SOURCE_GAP_THRESHOLD_MILLISECONDS = 12 * 60 * 60 * 1000;
+import { effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 
 export interface WeatherSourceReadingPoint {
   readonly time: Date;
@@ -47,6 +48,11 @@ export interface WeatherSourceReadingChart {
 })
 export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDestroy {
   private readonly hourlyWeather = inject(HourlyWeatherDataService);
+  private readonly workspace = inject(AccountWorkspaceStore);
+  private readonly gapHours = computed(() => effectiveWeatherGapHours(this.workspace.account(), this.workspace.selectedFacility()));
+  private readonly source = signal<{
+    predictor: WeatherSourceReadingPredictor; month: WeatherMonth; readings: readonly HourlyWeatherReading[]
+  } | undefined>(undefined);
   private readonly cancelLoad = new Subject<void>();
   private loadRequest = 0;
 
@@ -58,7 +64,10 @@ export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDest
 
   readonly loading = signal(false);
   readonly error = signal<string | undefined>(undefined);
-  readonly chart = signal<WeatherSourceReadingChart | undefined>(undefined);
+  readonly chart = computed(() => {
+    const source = this.source();
+    return source && buildWeatherSourceReadingChart(source.predictor, source.month, source.readings, this.gapHours());
+  });
   readonly chartOption = computed<V1EChartsOption | undefined>(() => {
     const chart = this.chart();
     return chart ? buildWeatherSourceReadingChartOption(chart) : undefined;
@@ -66,13 +75,14 @@ export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDest
   readonly summary = computed(() => {
     const chart = this.chart();
     if (!chart) return '';
-    const gapText = chart.gaps.length === 1
-      ? '1 gap longer than 12 hours'
-      : `${chart.gaps.length} gaps longer than 12 hours`;
+    const hours = this.gapHours();
+    const gapText = `${chart.gaps.length} ${chart.gaps.length === 1 ? 'gap' : 'gaps'} longer than ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
     const missingText = chart.missingValueCount === 1
       ? '1 missing source value'
       : `${chart.missingValueCount} missing source values`;
-    return `${gapText} and ${missingText} were found in ${chart.readingCount} source readings.`;
+    return hours === null
+      ? `Gap warnings are off. Found ${missingText} in ${chart.readingCount} source readings.`
+      : `${gapText} and ${missingText} were found in ${chart.readingCount} source readings.`;
   });
 
   ngOnChanges(): void {
@@ -94,21 +104,21 @@ export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDest
     this.cancelLoad.next();
     const stationId = this.predictor?.weatherStationId?.trim();
     if (!stationId || !this.month) {
-      this.chart.set(undefined);
+      this.source.set(undefined);
       this.loading.set(false);
       this.error.set('The source readings are unavailable because this predictor does not have a saved weather station.');
       return;
     }
     this.loading.set(true);
     this.error.set(undefined);
-    this.chart.set(undefined);
+    this.source.set(undefined);
     try {
       const readings = await firstValueFrom(this.hourlyWeather.load({
         stationId,
         range: { start: this.month, end: this.month }
       }).pipe(takeUntil(this.cancelLoad)), { defaultValue: undefined });
       if (request !== this.loadRequest || !readings) return;
-      this.chart.set(buildWeatherSourceReadingChart(this.predictor, this.month, readings));
+      this.source.set({ predictor: this.predictor, month: this.month, readings });
     } catch {
       if (request === this.loadRequest) {
         this.error.set('The hourly source readings could not be loaded. Try again.');
@@ -122,9 +132,11 @@ export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDest
 export function buildWeatherSourceReadingChart(
   predictor: Pick<IdbPredictor, 'weatherDataType'>,
   month: WeatherMonth,
-  readings: readonly HourlyWeatherReading[]
+  readings: readonly HourlyWeatherReading[],
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): WeatherSourceReadingChart {
   const source = weatherSourceMetric(predictor.weatherDataType);
+  const parameter = weatherSourceParameter(predictor.weatherDataType);
   const monthStart = new Date(month.year, month.month - 1, 1);
   const monthEnd = new Date(month.year, month.month, 1);
   const monthReadings = readings
@@ -132,18 +144,17 @@ export function buildWeatherSourceReadingChart(
     .filter(reading => !Number.isNaN(reading.time.getTime())
       && reading.time >= monthStart && reading.time < monthEnd)
     .sort((first, second) => first.time.getTime() - second.time.getTime());
-  const calculationReadings = monthReadings.filter(reading => finiteWeatherValue(reading.dry_bulb_temp) !== null);
+  const calculationTimes = monthReadings.filter(isUsableWeatherSourceReading).map(reading => reading.time);
   const points = monthReadings.map(reading => ({
     time: reading.time,
-    value: finiteWeatherValue(reading.dry_bulb_temp) === null
-      ? null
-      : finiteWeatherValue(reading[source.parameter])
+    value: weatherSourceValue(reading, parameter)
   }));
   return {
     sourceLabel: source.label,
     unit: source.unit,
     points,
-    gaps: findWeatherSourceGaps(calculationReadings, monthStart, monthEnd),
+    gaps: gapHours === null ? [] : weatherSourceIntervals(calculationTimes, monthStart, monthEnd)
+      .filter(interval => exceedsWeatherGap(interval.minutes, gapHours)),
     readingCount: monthReadings.length,
     missingValueCount: points.filter(point => point.value === null).length
   };
@@ -200,45 +211,20 @@ export function formatSourceReadingTooltip(params: unknown): string {
   return `<div>${escapeHtml(dateLabel)}</div>${rows}`;
 }
 
-function findWeatherSourceGaps(
-  readings: readonly HourlyWeatherReading[],
-  monthStart: Date,
-  monthEnd: Date
-): WeatherSourceGapRange[] {
-  if (readings.length === 0) return [{ start: monthStart, end: monthEnd }];
-  const gaps: WeatherSourceGapRange[] = [];
-  let previous = monthStart;
-  for (const reading of readings) {
-    if (reading.time.getTime() - previous.getTime() > SOURCE_GAP_THRESHOLD_MILLISECONDS) {
-      gaps.push({ start: previous, end: reading.time });
-    }
-    previous = reading.time;
-  }
-  if (monthEnd.getTime() - previous.getTime() > SOURCE_GAP_THRESHOLD_MILLISECONDS) {
-    gaps.push({ start: previous, end: monthEnd });
-  }
-  return gaps;
-}
-
 function weatherSourceMetric(type: WeatherDataType): {
-  readonly parameter: WeatherDataParameter;
   readonly label: string;
   readonly unit: string;
 } {
-  const metrics: Record<WeatherDataType, { parameter: WeatherDataParameter; label: string; unit: string }> = {
-    HDD: { parameter: 'dry_bulb_temp', label: 'Dry bulb temperature', unit: '°F' },
-    CDD: { parameter: 'dry_bulb_temp', label: 'Dry bulb temperature', unit: '°F' },
-    relativeHumidity: { parameter: 'humidity', label: 'Relative humidity', unit: '%' },
-    dryBulbTemp: { parameter: 'dry_bulb_temp', label: 'Dry bulb temperature', unit: '°F' },
-    wetBulbTemp: { parameter: 'wet_bulb_temp', label: 'Wet bulb temperature', unit: '°F' },
-    dewPointTemp: { parameter: 'dew_point_temp', label: 'Dew point temperature', unit: '°F' },
-    precipitation: { parameter: 'precipitation', label: 'Precipitation', unit: 'in' }
+  const metrics: Record<WeatherDataType, { label: string; unit: string }> = {
+    HDD: { label: 'Dry bulb temperature', unit: '°F' },
+    CDD: { label: 'Dry bulb temperature', unit: '°F' },
+    relativeHumidity: { label: 'Relative humidity', unit: '%' },
+    dryBulbTemp: { label: 'Dry bulb temperature', unit: '°F' },
+    wetBulbTemp: { label: 'Wet bulb temperature', unit: '°F' },
+    dewPointTemp: { label: 'Dew point temperature', unit: '°F' },
+    precipitation: { label: 'Precipitation', unit: 'in' }
   };
   return metrics[type] ?? metrics.dryBulbTemp;
-}
-
-function finiteWeatherValue(value: number | null | undefined): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 function sourceTooltipEntry(param: unknown): {

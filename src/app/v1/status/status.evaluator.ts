@@ -1,4 +1,5 @@
-import { effectiveExpectedRangeSettings, effectiveStalenessSettings } from '@shared/settings-forms/data-validation-settings';
+import { effectiveExpectedRangeSettings, effectiveStalenessSettings, effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
+import { hasWeatherSourceWarning } from '@domain/calculations/weather/weather-gap-warnings';
 import { CalanderizedMeter, MonthlyData } from '@data/models/calanderization';
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { AnalysisGroup, JStatRegressionModel } from '@data/models/analysis';
@@ -107,6 +108,7 @@ export function evaluateWorkspaceFacilityStatus(
     const latestFacilityMonth = latestCalendarizedMonth(facilityCalendarized);
     const staleness = effectiveStalenessSettings(snapshot.account, facility);
     const expectedRangeEnabled = effectiveExpectedRangeSettings(snapshot.account, facility).enabled;
+    const weatherGapHours = effectiveWeatherGapHours(snapshot.account, facility);
 
     findings.push(...evaluateFacility(snapshot.account, facility, facilityMeters, facilityGroups.length, facilityPredictors));
     for (const meter of facilityMeters) {
@@ -122,7 +124,7 @@ export function evaluateWorkspaceFacilityStatus(
       ));
     }
     for (const predictor of facilityPredictors) {
-      findings.push(...evaluatePredictor(predictor, predictorReadings.get(predictor.guid) ?? [], latestFacilityMonth, staleness, expectedRangeEnabled, asOfDate));
+      findings.push(...evaluatePredictor(predictor, predictorReadings.get(predictor.guid) ?? [], latestFacilityMonth, staleness, expectedRangeEnabled, weatherGapHours, asOfDate));
     }
   }
 
@@ -230,6 +232,7 @@ function evaluatePredictor(
   facilityLatest: Date | undefined,
   staleness: { enabled: boolean; thresholdMonths: DataStalenessMonths },
   expectedRangeEnabled: boolean,
+  weatherGapHours: number | null,
   asOfDate: Date
 ): StatusFinding[] {
   const entity = predictorEntity(predictor);
@@ -256,7 +259,7 @@ function evaluatePredictor(
   findings.push(...currencyFindings('predictor', entity, latest, facilityLatest, predictor.ignoreDateStatusChecks, predictor.noLongerInUse, predictor.noLongerInUseMonth, predictor.noLongerInUseYear, staleness, asOfDate));
   if (predictor.predictorType === 'Weather'
     && !predictor.ignoreWeatherDataWarning
-    && data.some(item => item.weatherDataWarning || item.weatherDataChanged)) {
+    && data.some(item => item.weatherDataChanged || hasWeatherSourceWarning(item, weatherGapHours))) {
     findings.push(makeFinding('predictor.weather.warning', 'warning', 'quality', entity));
   }
   if (expectedRangeEnabled) {

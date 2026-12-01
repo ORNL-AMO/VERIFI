@@ -44,7 +44,7 @@
                   <td>{{ row.proposed?.amount ?? '—' }}</td>
                   <td>{{ row.difference === undefined ? '—' : row.difference }}</td>
                   <td><span class="weather-maintenance__kind">{{ row.kind === 'preserved-override' ? 'Manual override preserved' : row.kind }}</span>
-                    @if (row.proposed?.weatherDataWarning) { <app-ui-icon name="cloudRain" [decorative]="false" label="Weather source warning"></app-ui-icon> }
+                    @if (row.sourceWarning) { <app-ui-icon name="cloudRain" [decorative]="false" label="Weather source warning"></app-ui-icon> }
                   </td>
                 </tr>
               }

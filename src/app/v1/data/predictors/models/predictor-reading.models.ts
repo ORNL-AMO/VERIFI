@@ -127,6 +127,7 @@ export function createPredictorReading(
   if (predictor.predictorType === 'Weather') {
     reading.weatherOverride = true;
     reading.weatherDataWarning = false;
+    delete reading.weatherSourceEvidence;
     reading.weatherDataChanged = false;
   }
   return reading;

@@ -24,8 +24,9 @@
         <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" (click)="retry()">Try again</button>
       </div>
     } @else if (chart(); as sourceChart) {
-      <div class="v1-alert v1-alert--warning" role="status">
-        <app-ui-icon name="warning"></app-ui-icon>
+      @let hasSourceWarning = sourceChart.gaps.length > 0 || sourceChart.missingValueCount > 0;
+      <div class="v1-alert" [class.v1-alert--warning]="hasSourceWarning" [class.v1-alert--info]="!hasSourceWarning" role="status">
+        <app-ui-icon [name]="hasSourceWarning ? 'warning' : 'info'"></app-ui-icon>
         <span>{{ summary() }}</span>
       </div>
       @if (sourceChart.gaps.length > 0) {

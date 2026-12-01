@@ -1,4 +1,4 @@
-import { effectiveExpectedRangeSettings } from '@shared/settings-forms/data-validation-settings';
+import { effectiveExpectedRangeSettings, effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 import { Injectable, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -42,6 +42,7 @@ export class WeatherPredictorQualityContextService implements PredictorQualityCo
     const account = this.workspace.account();
     return account ? effectiveExpectedRangeSettings(account, this.workspace.facility()).enabled : true;
   });
+  readonly weatherGapHours = computed(() => effectiveWeatherGapHours(this.workspace.account(), this.workspace.facility()));
   readonly idPrefix = computed(() =>
     `weather-quality-${safeId(this.predictor()?.guid ?? 'missing')}`);
   readonly settingsLabel = 'Open Setup';

@@ -48,6 +48,22 @@ describe('predictor data quality', () => {
     expect(report.chartRows.map(row => row.reading.guid)).toEqual(['early', 'middle', 'late-a', 'late-b']);
   });
 
+  it('filters gap warnings without changing monthly values, statistics or revised-source notices', () => {
+    const readings = [
+      reading({ month: 1, amount: 10, weatherDataWarning: true, weatherSourceEvidence: { longestGapMinutes: 1080, missingSource: false } }),
+      reading({ month: 2, amount: 12, weatherSourceEvidence: { longestGapMinutes: 0, missingSource: true } }),
+      reading({ month: 3, amount: 8, weatherDataChanged: true })
+    ];
+    const weather = { ...predictor(), predictorType: 'Weather' as const };
+    const on = buildPredictorDataQualityReport(readings, weather, 12);
+    const off = buildPredictorDataQualityReport(readings, weather, null);
+    expect(on.weatherWarningMonths.map(month => month.month)).toEqual([1, 2]);
+    expect(off.weatherWarningMonths.map(month => month.month)).toEqual([2]);
+    expect(off.weatherChangedMonths.map(month => month.month)).toEqual([3]);
+    expect(off.statistics).toEqual(on.statistics);
+    expect(off.chartRows.map(row => row.value)).toEqual(on.chartRows.map(row => row.value));
+  });
+
   it('includes duplicate finite readings in statistics without synthesizing missing months', () => {
     const report = buildPredictorDataQualityReport([
       reading({ guid: 'one', month: 1, amount: 2 }),

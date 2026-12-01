@@ -3,3 +3,10 @@
 .data-validation-settings .v1-settings-panel > p { margin: 0; }
 .data-validation-settings__help { display: grid; gap: .5rem; }
 .data-validation-settings__help p { margin: 0; line-height: 1.5; }
+.data-validation-settings__save-feedback { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .35rem .75rem; }
+.data-validation-settings__use-account { justify-self: start; }
+.data-validation-settings__threshold { display: grid; gap: .35rem; }
+.data-validation-settings__threshold label > span { font-size: 1rem; }
+.data-validation-settings__threshold input { max-inline-size: 8rem; }
+.data-validation-settings__threshold--invalid input { border-color: var(--v1-danger); }
+.data-validation-settings__threshold--invalid small { color: var(--v1-danger); }

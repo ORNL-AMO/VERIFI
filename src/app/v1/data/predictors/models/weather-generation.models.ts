@@ -1,7 +1,8 @@
 import { WeatherStation } from '@data/models/degreeDays';
 import { getNewIdbPredictor, IdbPredictor, WeatherDataType } from '@data/models/idbModels/predictor';
-import { getNewIdbPredictorData, IdbPredictorData } from '@data/models/idbModels/predictorData';
-import { getDetailedDataForMonth, hasWeatherDataWarning } from '@domain/calculations/weather/weather-data-calculations';
+import { getNewIdbPredictorData, IdbPredictorData, WeatherSourceEvidence } from '@data/models/idbModels/predictorData';
+import { getDetailedDataForMonth, getWeatherSourceEvidence, hasWeatherDataWarning } from '@domain/calculations/weather/weather-data-calculations';
+import { DEFAULT_WEATHER_GAP_HOURS, hasWeatherSourceWarning } from '@domain/calculations/weather/weather-gap-warnings';
 import {
   HourlyWeatherReading,
   WeatherMonth,
@@ -45,6 +46,7 @@ export interface WeatherStationSelectionPreviewPoint {
   readonly monthLabel: string;
   readonly amount: number;
   readonly warning: boolean;
+  readonly weatherSourceEvidence?: WeatherSourceEvidence;
 }
 
 export interface WeatherStationSelectionPreviewSeries {
@@ -66,6 +68,7 @@ export interface WeatherStationMonthCalculationValue {
   readonly predictorGuid: string;
   readonly amount: number;
   readonly weatherDataWarning: boolean;
+  readonly weatherSourceEvidence?: WeatherSourceEvidence;
 }
 
 export function buildWeatherGenerationPreview(
@@ -73,7 +76,8 @@ export function buildWeatherGenerationPreview(
   hourlyData: readonly HourlyWeatherReading[],
   accountGuid: string,
   facilityGuid: string,
-  workspaceRevision: number
+  workspaceRevision: number,
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): WeatherPredictorGenerationPreview {
   const rangeError = validateWeatherMonthRange(draft.range);
   if (rangeError) throw new Error(rangeError);
@@ -89,7 +93,7 @@ export function buildWeatherGenerationPreview(
   const readings = predictors.flatMap(predictor =>
     calculateWeatherReadings(predictor, draft.range, hourlyData));
   const warningKeys = new Set(readings
-    .filter(reading => reading.weatherDataWarning)
+    .filter(reading => hasWeatherSourceWarning(reading, gapHours))
     .map(reading => weatherMonthKey(reading.year, reading.month)));
   return {
     workspaceRevision,
@@ -105,7 +109,8 @@ export function buildWeatherStationSelectionPreview(
   station: WeatherStation,
   range: WeatherMonthRange,
   definitions: readonly WeatherPredictorDefinition[],
-  hourlyData: readonly HourlyWeatherReading[]
+  hourlyData: readonly HourlyWeatherReading[],
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): WeatherStationSelectionPreview {
   const rangeError = validateWeatherMonthRange(range);
   if (rangeError) throw new Error(rangeError);
@@ -119,7 +124,7 @@ export function buildWeatherStationSelectionPreview(
       name: definition.name.trim(),
       weatherDataType: definition.weatherDataType,
       unit: weatherPredictorUnit(definition.weatherDataType),
-      points: calculateWeatherDefinitionMonths(definition, station, range, hourlyData)
+      points: calculateWeatherDefinitionMonths(definition, station, range, hourlyData, gapHours)
     };
   });
   const warningKeys = new Set(series
@@ -138,7 +143,8 @@ export function buildWeatherStationSelectionPreview(
 export function buildWeatherStationMonthCalculation(
   predictors: readonly IdbPredictor[],
   month: WeatherMonth,
-  hourlyData: readonly HourlyWeatherReading[]
+  hourlyData: readonly HourlyWeatherReading[],
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): readonly WeatherStationMonthCalculationValue[] {
   const range = { start: month, end: month };
   const rangeError = validateWeatherMonthRange(range);
@@ -156,7 +162,8 @@ export function buildWeatherStationMonthCalculation(
     return {
       predictorGuid: predictor.guid,
       amount: reading.amount,
-      weatherDataWarning: !!reading.weatherDataWarning
+      weatherDataWarning: hasWeatherSourceWarning(reading, gapHours),
+      weatherSourceEvidence: reading.weatherSourceEvidence
     };
   });
 }
@@ -203,7 +210,8 @@ export function calculateWeatherReadings(
     reading.year = value.month.year;
     reading.month = value.month.month;
     reading.amount = value.amount;
-    reading.weatherDataWarning = value.warning;
+    reading.weatherDataWarning = value.legacyWarning ?? false;
+    reading.weatherSourceEvidence = value.weatherSourceEvidence;
     reading.weatherOverride = false;
     reading.weatherDataChanged = false;
     return reading;
@@ -238,8 +246,9 @@ function calculateWeatherDefinitionMonths(
   definition: WeatherPredictorDefinition,
   station: Pick<WeatherStation, 'ID' | 'name'>,
   range: WeatherMonthRange,
-  hourlyData: readonly HourlyWeatherReading[]
-): WeatherStationSelectionPreviewPoint[] {
+  hourlyData: readonly HourlyWeatherReading[],
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
+): (WeatherStationSelectionPreviewPoint & { legacyWarning?: boolean })[] {
   const heatingBase = definition.weatherDataType === 'HDD' ? definition.baseTemperature : undefined;
   const coolingBase = definition.weatherDataType === 'CDD' ? definition.baseTemperature : undefined;
   return enumerateWeatherMonths(range).map(month => {
@@ -255,11 +264,14 @@ function calculateWeatherDefinitionMonths(
       station.ID,
       station.name
     );
+    const weatherSourceEvidence = getWeatherSourceEvidence(hourlyData, month.month - 1, month.year, definition.weatherDataType);
     return {
       month,
       monthLabel: formatWeatherMonth(month),
       amount: getDegreeDayAmount(details, definition.weatherDataType),
-      warning: hasWeatherDataWarning(details, definition.weatherDataType)
+      warning: hasWeatherSourceWarning({ weatherDataWarning: false, weatherSourceEvidence }, gapHours),
+      legacyWarning: hasWeatherDataWarning(details, definition.weatherDataType),
+      weatherSourceEvidence
     };
   });
 }
