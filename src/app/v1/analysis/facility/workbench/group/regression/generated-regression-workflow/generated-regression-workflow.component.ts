@@ -14,6 +14,7 @@ interface GeneratedModelRow {
   readonly equation: string;
   readonly criticalIssues: readonly string[];
   readonly validationIssues: readonly string[];
+  readonly modelNotes: readonly string[];
   readonly valid: boolean;
 }
 
@@ -75,6 +76,7 @@ export class GeneratedRegressionWorkflowComponent {
         equation: regressionEquation(model),
         criticalIssues: model.modelValidationNotes?.filter(note => !!note?.trim()) ?? [],
         validationIssues: model.dataValidationNotes?.filter(note => !!note?.trim()) ?? [],
+        modelNotes: model.modelNotes?.filter(note => !!note?.trim()) ?? [],
         valid: !!model.isValid && !!model.SEPValidationPass
       }));
   });
