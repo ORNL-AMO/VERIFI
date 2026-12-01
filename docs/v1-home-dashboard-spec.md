@@ -158,12 +158,12 @@ O06's legacy Create Overview Report dialog is deferred until the new overview ex
 
 ## Annotated layouts
 
-These schematics describe widget spans and order, not a new visual system. Use existing workspace connected borders, square outer corners, theme tokens and sidebar patterns, without vertical gaps between workbench sections. Header, dashboard actions and filter controls precede content in focus order.
+These schematics describe widget spans and order, not a new visual system. Use the existing portfolio page identity, semantic theme tokens and sidebar patterns. Separate widget cards with 12px gaps and follow the appearance corner setting. The header Home Settings button opens a workspace slideout for dashboard actions, browsing filters and dashboard order; the main reading order proceeds directly from the header to content.
 
 ```text
 Account Home, wide content area
 Home sidebar         Dashboard header: owner / name / actions
-  Home               Dashboard controls: dates / compatible display settings
+  Home               Home Settings → browsing controls / dashboard actions
   Goal Progress      [1 Prioritized actions                         ]
   Energy Use         [2 Energy goal       ][3 Energy improvement   ]
   Costs              [4 Water goal        ][5 Water improvement    ]

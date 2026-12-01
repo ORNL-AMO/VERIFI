@@ -5,7 +5,7 @@ import { CommonModule } from '@angular/common';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { PortalModule } from '@angular/cdk/portal';
 import { Router, RouterModule, provideRouter } from '@angular/router';
-import { page, cdp } from 'vitest/browser';
+import { page, cdp, userEvent } from 'vitest/browser';
 import { vi } from 'vitest';
 import { LocalStorageService } from 'ngx-webstorage';
 import { IndexedDbTestHarness } from '@data/indexedDB/testing/indexed-db-test-harness';
@@ -63,14 +63,51 @@ describe('production Home preferences, library save and return in Chromium', () 
     fixture = TestBed.createComponent(HomeInteractionHost); fixture.nativeElement.className = 'v1-root';
     await router.navigate(homeOwnerRoute(homeAccountOwner)); await settle();
   });
-  afterEach(async () => { fixture?.destroy(); vi.restoreAllMocks(); await harness?.destroy(); await page.viewport(1200, 900); });
+  afterEach(async () => { await (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media: '' }); fixture?.destroy(); vi.restoreAllMocks(); await harness?.destroy(); await page.viewport(1200, 900); });
   async function settle() { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); }
   async function click(name: string) {
+    if (['Create dashboard', 'Edit dashboard', 'Duplicate dashboard', 'Restore from template', 'Delete dashboard', 'Set as default', 'Enable editing for imported dashboards', 'Save as dashboard defaults'].includes(name)
+      && !fixture.nativeElement.querySelector('[role=dialog]')) {
+      await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
+    }
     const scope = fixture.nativeElement.querySelector('[role=dialog]') ? page.getByRole('dialog') : page;
     await scope.getByRole('button', { name, exact: true }).click(); await settle();
   }
   async function saved() { await vi.waitFor(() => { fixture.detectChanges(); expect(TestBed.inject(HomeEditor).saving()).toBe(false); }); await settle(); }
   function definition() { const read = readHomeDashboard(store.homeDashboards()[0]); if (read.state !== 'valid') throw new Error('Expected readable customization'); return read.value; }
+
+  it('keeps Home Settings modal, retains incomplete browsing input without writes, and closes on owner changes', async () => {
+    await page.viewport(390, 900);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('app-home-display-controls')).toBeNull();
+    await click('Home Settings');
+    const dialog = root.querySelector<HTMLElement>('[role=dialog]')!;
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Done')!.focus();
+    await userEvent.tab(); await settle();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(root.querySelector('.v1-workspace__main')?.hasAttribute('inert')).toBe(true);
+    expect(dialog.getBoundingClientRect().width).toBeLessThanOrEqual(window.innerWidth);
+    expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
+    await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOptions('fixed'); await settle();
+    await page.getByLabelText('Start month', { exact: true }).fill('2024-01'); await settle();
+    expect(TestBed.inject(HomeBrowseSession).current()?.draft?.valid).toBe(false);
+    await click('Done');
+    expect(document.activeElement).toBe(root.querySelector('.home-settings-button'));
+    await click('Home Settings');
+    expect((root.querySelector('[formControlName=start]') as HTMLInputElement).value).toBe('2024-01');
+    await userEvent.keyboard('{Escape}'); await settle();
+    expect(root.querySelector('[role=dialog]')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('.home-settings-button'));
+    await click('Home Settings');
+    await (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media: 'print' });
+    await vi.waitFor(() => expect(getComputedStyle(root.querySelector('.home-settings-panel')!).display).toBe('none'));
+    await (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media: '' });
+    await router.navigate(homeOwnerRoute({ kind: 'facility', guid: facility.guid })); await settle();
+    expect(root.querySelector('[role=dialog]')).toBeNull();
+    expect(TestBed.inject(HomeBrowseSession).current()?.draft).toBeUndefined();
+    for (const table of ['homeOwners', 'homeDashboards', 'savedVisualizations'] as const) expect(await harness.getAll(table)).toEqual([]);
+  });
 
   it('views without writes, cancels a protected built-in draft, saves preferences once, reloads, restores and preserves deletion intent', async () => {
     expect(router.url).toContain('/home/built-in/home/1');

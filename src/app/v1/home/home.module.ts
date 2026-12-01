@@ -28,6 +28,9 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { HomeDashboardComponent } from './dashboard/dashboard.component';
 import { HomeNavComponent } from './home-nav/home-nav.component';
+import { PageIdentityComponent } from '@app/v1/shared/page-identity/page-identity.component';
+import { IconComponent } from '@app/v1/shared/icons/icon.component';
+import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/workspace-slideout.component';
 
-@NgModule({ providers: [HomeDateContext, HomeEmissionsProjection, HomeEquipmentData, HomeMapAssets], declarations: [HomePortfolioMapComponent, HomeEquipmentComponent, HomeOwnerSummaryComponent, HomeUtilityChartComponent, HomeUtilitiesComponent, HomeActionsComponent, HomeGoalsComponent, HomeDisplayControlsComponent, HomeChartComponent, HomeDashboardComponent, HomeNavComponent, HomeWidgetCardComponent, HomeWidgetAdderComponent, HomeWidgetBoardComponent], imports: [EChartsChartDirective, PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule, CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent], exports: [HomeDashboardComponent, HomeNavComponent] })
+@NgModule({ providers: [HomeDateContext, HomeEmissionsProjection, HomeEquipmentData, HomeMapAssets], declarations: [HomePortfolioMapComponent, HomeEquipmentComponent, HomeOwnerSummaryComponent, HomeUtilityChartComponent, HomeUtilitiesComponent, HomeActionsComponent, HomeGoalsComponent, HomeDisplayControlsComponent, HomeChartComponent, HomeDashboardComponent, HomeNavComponent, HomeWidgetCardComponent, HomeWidgetAdderComponent, HomeWidgetBoardComponent], imports: [PageIdentityComponent, IconComponent, WorkspaceSlideoutComponent, EChartsChartDirective, PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule, CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent], exports: [HomeDashboardComponent, HomeNavComponent] })
 export class HomeModule { }
