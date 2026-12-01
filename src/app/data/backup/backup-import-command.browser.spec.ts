@@ -34,8 +34,10 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
     for (const report of [manual, analysis, unavailable]) delete report.dataQualityReportSettings.includeAnnualTotalsTable;
     const snapshot = dataQualityPredictorReadingsSnapshot([manual, analysis, unavailable]);
     const builder = new WorkspaceBackupSnapshotBuilder(), preparation = new BackupPreparationService();
-    const backup = preparation.prepare(JSON.parse(JSON.stringify(scope === 'Account'
-      ? builder.buildAccountBackup(snapshot) : builder.buildFacilityBackup(snapshot, 'facility-a'))));
+    const raw = scope === 'Account' ? builder.buildAccountBackup(snapshot) : builder.buildFacilityBackup(snapshot, 'facility-a');
+    raw.predictorDataV2.push({ ...raw.predictorDataV2[0], guid: 'orphan-reading', predictorId: 'missing-predictor' });
+    const backup = preparation.prepare(JSON.parse(JSON.stringify(raw)));
+    expect(backup.skippedPredictorReadingsByFacility).toEqual(new Map([['facility-a', 1]]));
     const original = structuredClone(snapshot.facilityReports);
     if (scope === 'Account') await createService().importAccountBackupFile(backup, 0);
     else {
@@ -62,6 +64,16 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
       meterData: await harness.getAll('utilityMeterData'), predictorDataV2: await harness.getAll('predictorData'), facilityAnalysisItems: analyses });
     expect(exported.facilityReports.map(report => report.dataQualityReportSettings)).toEqual(reports.map(report => report.dataQualityReportSettings));
     expect(exported.meterData.map(reading => reading.totalEnergyUse)).toEqual(snapshot.meterData.map(reading => reading.totalEnergyUse));
+    const readingValues = ({ year, month, amount }: { year: number; month: number; amount: number }) => ({ year, month, amount });
+    for (const predictor of snapshot.predictors) {
+      const restored = exported.predictors.find(item => item.name === predictor.name)!;
+      expect(restored.unit).toBe(predictor.unit);
+      expect(restored.guid).not.toBe(predictor.guid);
+      expect(exported.predictorDataV2.filter(row => row.predictorId === restored.guid).map(readingValues))
+        .toEqual(snapshot.predictorData.filter(row => row.predictorId === predictor.guid).map(readingValues));
+    }
+    expect(exported.predictorDataV2).toHaveLength(snapshot.predictorData.length);
+    expect(exported.skippedPredictorReadingsByFacility).toBeUndefined();
     expect(snapshot.facilityReports).toEqual(original);
   });
 

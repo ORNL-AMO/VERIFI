@@ -1,6 +1,6 @@
 import { Component, EventEmitter, Output, computed, input, inject } from '@angular/core';
 import { BackupImportCoordinator } from '@data/backup/backup-import-coordinator.service';
-import { FutureBackupVersionError, PreparedBackupFile } from '@data/backup/backup-preparation.service';
+import { FutureBackupVersionError, PreparedBackupFile, skippedPredictorReadingsNotice } from '@data/backup/backup-preparation.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { ModalFocusTrapDirective } from '@app/v1/shared/a11y/modal-focus-trap.directive';
@@ -26,6 +26,7 @@ export class ImportFacilityBackupComponent {
 
   backupFile: PreparedBackupFile | undefined;
   backupFileError = '';
+  backupFileNotice = '';
   selectedFileName = '';
   importMode: 'new' | 'replace' = 'replace';
   isImporting = false;
@@ -52,6 +53,7 @@ export class ImportFacilityBackupComponent {
     const file = files?.[0];
     this.backupFile = undefined;
     this.backupFileError = '';
+    this.backupFileNotice = '';
     this.selectedFileName = file?.name || '';
 
     if (!file) {
@@ -73,6 +75,7 @@ export class ImportFacilityBackupComponent {
       }
 
       this.backupFile = preparedBackup;
+      this.backupFileNotice = skippedPredictorReadingsNotice(preparedBackup);
     } catch (error) {
       console.warn('v1 facility settings could not read facility backup.', error);
       this.backupFileError = error instanceof FutureBackupVersionError
