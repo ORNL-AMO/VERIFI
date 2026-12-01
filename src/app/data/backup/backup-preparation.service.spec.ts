@@ -1,4 +1,7 @@
 import { BackupFile } from '@data/models/backup-file';
+import { getNewIdbPredictor } from '@data/models/idbModels/predictor';
+import { getNewIdbPredictorData } from '@data/models/idbModels/predictorData';
+import { CURRENT_DATA_VERSION } from '@data/indexedDB/data-migrations/data-migration.models';
 import { effectiveExpectedRangeSettings } from '@shared/settings-forms/data-validation-settings';
 import { BackupPreparationService, BackupRelationshipError, FutureBackupVersionError, InvalidBackupError } from './backup-preparation.service';
 
@@ -111,6 +114,44 @@ describe('BackupPreparationService', () => {
     const wrongAccount = service.extractFacility(service.prepare(accountBackup()), 'facility');
     wrongAccount.meters[0].accountId = 'other-account';
     expect(() => service.prepare(wrongAccount)).toThrow(BackupRelationshipError);
+  });
+
+  it.each([undefined, CURRENT_DATA_VERSION])('omits orphan readings from a version %s backup and scopes the notice to the extracted facility', dataVersion => {
+    const input = accountBackup();
+    input.dataVersion = dataVersion;
+    input.facilities.push({ ...input.facilities[0], guid: 'other-facility' });
+    const predictor = { ...getNewIdbPredictor('account', 'facility'), guid: 'live-predictor' };
+    const valid = { ...getNewIdbPredictorData(predictor), amount: 25, year: 2024, month: 8 };
+    const orphan = { ...valid, guid: 'orphan', predictorId: 'missing-predictor' };
+    input.predictors = [predictor];
+    input.predictorDataV2 = [orphan, valid, { ...orphan, guid: 'other-orphan', facilityId: 'other-facility' }];
+    const original = structuredClone(input);
+
+    const prepared = service.prepare(input);
+    expect(prepared.predictorDataV2).toEqual([valid]);
+    expect(prepared.skippedPredictorReadingsByFacility).toEqual(new Map([['facility', 1], ['other-facility', 1]]));
+    const extracted = service.extractFacility(prepared, 'facility');
+    expect(extracted.predictorDataV2).toEqual([valid]);
+    expect(extracted.skippedPredictorReadingsByFacility).toEqual(new Map([['facility', 1]]));
+    expect(input).toEqual(original);
+  });
+
+  it('still rejects malformed predictor links, cross-facility links, and orphan readings with invalid ownership', () => {
+    const input = accountBackup();
+    input.dataVersion = CURRENT_DATA_VERSION;
+    input.facilities.push({ ...input.facilities[0], guid: 'other-facility' });
+    const predictor = { ...getNewIdbPredictor('account', 'facility'), guid: 'live-predictor' };
+    input.predictors = [predictor];
+    const reading = getNewIdbPredictorData(predictor);
+    for (const [invalid, error] of [
+      [{ predictorId: ' ' }, 'invalid predictor identifier'],
+      [{ facilityId: 'other-facility' }, 'predictor in another facility'],
+      [{ predictorId: 'missing-predictor', facilityId: 'missing-facility' }, 'facility that is not in the backup'],
+      [{ predictorId: 'missing-predictor', accountId: 'foreign-account' }, 'does not belong to the backup account']
+    ] as const) {
+      input.predictorDataV2 = [{ ...reading, ...invalid }];
+      expect(() => service.prepare(input)).toThrow(error);
+    }
   });
 
   it('rejects recovery snapshots as normal account backups', () => {

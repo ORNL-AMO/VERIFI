@@ -9,7 +9,8 @@ import { FACILITY_DELETION_MESSAGES } from '@data/indexedDB/facility-deletion.co
 import { IdbAccount } from '@data/models/idbModels/account';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { LoadingService } from '@app/core-components/loading/loading.service';
-import { BackupPreparationService, PreparedBackupFile } from './backup-preparation.service';
+import { ToastNotificationsService } from '@shared/notifications/toast-notifications.service';
+import { BackupPreparationService, PreparedBackupFile, skippedPredictorReadingsNotice } from './backup-preparation.service';
 import { BackupComparisonService, FacilityBackupDifference } from './backup-comparison.service';
 import { BackupImportCommandService } from './backup-import-command.service';
 
@@ -30,7 +31,8 @@ export class BackupImportCoordinator {
     private readonly applicationLifecycle: ApplicationLifecycleService,
     private readonly workspaceService: AccountWorkspaceService,
     private readonly deleteDataService: DeleteDataService,
-    private readonly analytics: AnalyticsService
+    private readonly analytics: AnalyticsService,
+    private readonly toastNotifications: ToastNotificationsService
   ) { }
 
   get visualizationImportSummary() { return this.backupImportCommand.visualizationImportSummary; }
@@ -60,6 +62,7 @@ export class BackupImportCoordinator {
       const newAccount = await this.backupImportCommand.importAccountBackupFile(backup, 0);
       await this.accountHandler.update(newAccount, newAccount.guid);
       await this.applicationLifecycle.activatePersistedAccount(newAccount.guid);
+      this.warnAboutSkippedPredictorReadings(backup);
       return newAccount;
     } finally {
       await this.deleteDataService.resumeQueuedDeletion();
@@ -70,9 +73,11 @@ export class BackupImportCoordinator {
     this.analytics.sendEvent('import_backup_file');
     this.deleteDataService.suspendQueuedDeletion();
     try {
-      return await this.applicationLifecycle.replaceActiveAccount(
+      const newAccount = await this.applicationLifecycle.replaceActiveAccount(
         () => this.backupImportCommand.importAccountBackupFile(backup, 0)
       );
+      this.warnAboutSkippedPredictorReadings(backup);
+      return newAccount;
     } finally {
       await this.deleteDataService.resumeQueuedDeletion();
     }
@@ -88,6 +93,7 @@ export class BackupImportCoordinator {
       }
     );
     this.workspaceService.selectFacility(result.value.guid);
+    this.warnAboutSkippedPredictorReadings(backup);
     return result.value;
   }
 
@@ -113,6 +119,7 @@ export class BackupImportCoordinator {
       }
     );
     this.workspaceService.selectFacility(result.value.guid);
+    this.warnAboutSkippedPredictorReadings(backup);
     return result.value;
   }
 
@@ -134,5 +141,13 @@ export class BackupImportCoordinator {
         );
       }
     );
+    this.warnAboutSkippedPredictorReadings(...preparedFacilities.map(selection => selection.backup));
+  }
+
+  private warnAboutSkippedPredictorReadings(...backups: PreparedBackupFile[]): void {
+    const message = skippedPredictorReadingsNotice(...backups);
+    if (message) {
+      this.toastNotifications.showToast('Backup imported with missing predictor data', message, 15000, false, 'alert-warning');
+    }
   }
 }
