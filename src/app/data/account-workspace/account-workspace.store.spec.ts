@@ -93,6 +93,8 @@ describe('AccountWorkspaceStore', () => {
     const store = new AccountWorkspaceStore();
     const snapshot = createSnapshot();
     store.publish(snapshot, { facility: snapshot.facilities[0] });
+    const meters = store.meters();
+    const predictorData = store.predictorData();
 
     const updatedData = {
       ...snapshot.meterData[0],
@@ -115,7 +117,8 @@ describe('AccountWorkspaceStore', () => {
 
     expect(store.meterData()).toEqual([updatedData, addedData]);
     expect(store.facilityMeterData()).toEqual([updatedData, addedData]);
-    expect(store.meters()).toEqual(snapshot.meters);
+    expect(store.meters()).toBe(meters);
+    expect(store.predictorData()).toBe(predictorData);
     expect(store.revision()).toBe(1);
     expect(store.committedRevision()).toEqual({ accountGuid: 'account-a', revision: 1 });
   });

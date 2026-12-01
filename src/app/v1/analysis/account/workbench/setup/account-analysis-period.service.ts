@@ -14,16 +14,24 @@ export class AccountAnalysisPeriodService {
   private readonly calendarizationBase = toSignal(this.calendarization.calendarizeBase(), {
     initialValue: IDLE_WORKSPACE_CALENDARIZATION
   });
+  private readonly category = computed(() => this.autosave.draft()?.analysisCategory);
+  private readonly displayOptions = computed(() => {
+    const analysis = this.autosave.draft();
+    if (!analysis) return undefined;
+    const { energyUnit, waterUnit, energyIsSource } = analysis;
+    return { energyUnit, waterUnit, energyIsSource };
+  }, {
+    equal: (first, second) => !!first === !!second && first?.energyUnit === second?.energyUnit
+      && first?.waterUnit === second?.waterUnit && first?.energyIsSource === second?.energyIsSource
+  });
   private readonly projection = computed(() => {
     const base = this.calendarizationBase();
     const account = this.context.account();
-    const analysis = this.autosave.draft();
-    if (base.state !== 'ready' || !account || !analysis) return undefined;
+    const displayOptions = this.displayOptions();
+    if (base.state !== 'ready' || !account || !displayOptions) return undefined;
     return this.calendarization.project(base, {
       context: { kind: 'account', guid: account.guid },
-      energyUnit: analysis.energyUnit,
-      waterUnit: analysis.waterUnit,
-      energyIsSource: analysis.energyIsSource,
+      ...displayOptions,
       includeEmissions: false
     });
   });
@@ -36,11 +44,11 @@ export class AccountAnalysisPeriodService {
   readonly error = computed(() => this.projection()?.error?.message
     ?? this.calendarizationBase().error?.message);
   readonly baselineYears = computed(() => {
-    const analysis = this.autosave.draft();
+    const analysisCategory = this.category();
     const account = this.context.account();
     const projection = this.projection();
-    if (!analysis || !account || projection?.state !== 'ready') return [];
-    return getYearsWithFullDataAccountAnalysis([...projection.meters], analysis, account);
+    if (!analysisCategory || !account || projection?.state !== 'ready') return [];
+    return getYearsWithFullDataAccountAnalysis([...projection.meters], { analysisCategory }, account);
   });
   readonly latestCompleteYear = computed(() => Math.max(...this.baselineYears(), 0) || undefined);
   readonly currentBaselineUnavailable = computed(() => {

@@ -263,7 +263,7 @@ Account and facility cascade deletes already use `IndexedDbCascadeDeleteService`
 
 `reloadActiveWorkspace(true)` means that a logical persistence operation committed and the active workspace should be rebuilt from IndexedDB. It atomically reloads all active-account collections, preserves only still-valid selections, increments the revision once, and publishes `committedRevision`.
 
-`WorkspaceCommandBoundary` reloads committed workspace data after persistence by default. A committed patch updates the active snapshot in memory, preserves only still-valid selections, increments the revision once, and publishes `committedRevision` without reloading every account-scoped collection. Use `publication: { mode: 'patch', buildPatch: ... }` only when the command owns the full affected-record set. If patch validation fails, the boundary falls back to the committed reload path.
+`WorkspaceCommandBoundary` reloads committed workspace data after persistence by default. A committed patch updates the active snapshot in memory, preserves only still-valid selections, increments the revision once, and publishes `committedRevision` without reloading every account-scoped collection. Untouched collections retain their readonly references so consumers can avoid recomputing from unchanged inputs. Use `publication: { mode: 'patch', buildPatch: ... }` only when the command owns the full affected-record set. If patch validation fails, the boundary falls back to the committed reload path.
 
 Automatic backups observe committed revisions. Therefore:
 

@@ -58,10 +58,6 @@ export function buildPredictorDataQualityReport(
   const finiteReadings = data.filter(reading => Number.isFinite(reading.amount));
   const statistics = calculatePredictorDataQualityStatistics(finiteReadings.map(reading => reading.amount));
   const chartRows = buildPredictorDataQualityChartRows(finiteReadings, statistics);
-  const outlierPeriods = [...new Set(finiteReadings
-    .filter(reading => isPredictorDataQualityOutlier(reading.amount, statistics))
-    .sort(compareReadings)
-    .map(reading => isValidPeriod(reading) ? monthKey(reading.year, reading.month) : `invalid:${reading.guid}`))];
 
   return {
     predictor,
@@ -71,7 +67,7 @@ export function buildPredictorDataQualityReport(
     unit: predictorDataQualityUnit(predictor),
     statistics,
     outlierCount: statistics.outliers,
-    outlierPeriods,
+    outlierPeriods: predictorOutlierPeriods(finiteReadings, statistics),
     duplicateMonths: duplicateMonths(data),
     missingMonths: missingMonths(data),
     negativeMonths: groupedMonths(data.filter(reading => Number.isFinite(reading.amount) && reading.amount < 0)),
@@ -79,6 +75,25 @@ export function buildPredictorDataQualityReport(
     weatherChangedMonths: groupedMonths(data.filter(reading => !!reading.weatherDataChanged)),
     chartRows
   };
+}
+
+export function getPredictorDataQualityOutliers(readings: readonly IdbPredictorData[]): {
+  readonly count: number;
+  readonly periods: readonly string[];
+} {
+  const statistics = calculatePredictorDataQualityStatistics(readings.map(reading => reading.amount));
+  return { count: statistics.outliers, periods: predictorOutlierPeriods(readings, statistics) };
+}
+
+function predictorOutlierPeriods(
+  readings: readonly IdbPredictorData[],
+  statistics: PredictorDataQualityStatistics
+): string[] {
+  if (!statistics.outliers) return [];
+  return [...new Set(readings
+    .filter(reading => Number.isFinite(reading.amount) && isPredictorDataQualityOutlier(reading.amount, statistics))
+    .sort(compareReadings)
+    .map(reading => isValidPeriod(reading) ? monthKey(reading.year, reading.month) : `invalid:${reading.guid}`))];
 }
 
 export function calculatePredictorDataQualityStatistics(values: readonly number[]): PredictorDataQualityStatistics {

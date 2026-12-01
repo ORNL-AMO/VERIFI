@@ -73,6 +73,24 @@ describe('WorkspaceCalendarizationService synchronous fallback', () => {
     expect(service.project(original, { context: { kind: 'facility', guid: 'facility-a' }, includeEmissions: true }).state).toBe('error');
   });
 
+  it('keeps canonical inputs intact when only unrelated workspace collections change', () => {
+    const snapshot = workspaceSnapshot();
+    const snapshotState = signal(snapshot);
+    builtin.set([{ subregion: 'REGION', locationEmissionRates: [], residualEmissionRates: [] }]);
+    TestBed.configureTestingModule({ providers: [WorkspaceCalendarizationService, {
+      provide: AccountWorkspaceStore,
+      useValue: { snapshot: snapshotState, isReady: signal(true) }
+    }] });
+    const service = TestBed.inject(WorkspaceCalendarizationService);
+    const fingerprint = service.currentInputFingerprint();
+    const rates = service.currentEmissionsRates();
+    expect(rates.map(item => item.subregion)).toEqual(['REGION']);
+
+    snapshotState.set({ ...snapshot, facilityAnalyses: [] });
+    expect(service.currentInputFingerprint()).toBe(fingerprint);
+    expect(service.currentEmissionsRates()).toBe(rates);
+  });
+
   it('uses bundled rates with the current account snapshot and never a stale legacy combined catalog', () => {
     const customA = { ...getNewAccountEmissionsItem('account-a'), subregion: 'CUSTOM-A' };
     const customB = { ...getNewAccountEmissionsItem('account-b'), subregion: 'CUSTOM-B' };

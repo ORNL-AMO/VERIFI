@@ -1,8 +1,10 @@
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
 import {
+  AccountAnalysisReadingJsonCache,
   accountAnalysisResultsFingerprint,
-  buildAccountAnalysisResultsRequest
+  buildAccountAnalysisResultsRequest,
+  projectAccountAnalysisResultsInputs
 } from './results/account-analysis-results-request';
 
 describe('account analysis results request', () => {
@@ -88,6 +90,39 @@ describe('account analysis results request', () => {
     const changed = structuredClone(request);
     changed.accountAnalysisItem.baselineYear = 2023;
     expect(accountAnalysisResultsFingerprint(changed)).not.toBe(accountAnalysisResultsFingerprint(request));
+  });
+
+  it('detaches the saved request and keeps the same calculation inputs as the workspace projection', () => {
+    const request = buildAccountAnalysisResultsRequest(analysis, snapshot);
+    const projected = projectAccountAnalysisResultsInputs(analysis, snapshot);
+    expect(request).toEqual(projected);
+
+    request.accountAnalysisItem.facilityAnalysisItems[0].analysisItemId = 'skip';
+    request.accountPredictorEntries[0].amount = 999;
+    expect(projected.accountAnalysisItem.facilityAnalysisItems[0].analysisItemId).toBe('facility-analysis-a');
+    expect(projected.accountPredictorEntries[0].amount).toBe(1);
+  });
+
+  it('keeps fingerprints stable across input order and detects replaced readings with a warm cache', () => {
+    const cache: AccountAnalysisReadingJsonCache = new WeakMap();
+    const request = projectAccountAnalysisResultsInputs(analysis, snapshot);
+    const original = accountAnalysisResultsFingerprint(request, cache);
+    const reordered = {
+      ...request,
+      accountAnalysisItem: { ...analysis, facilityAnalysisItems: [...analysis.facilityAnalysisItems].reverse() },
+      allAccountAnalysisItems: [...request.allAccountAnalysisItems].reverse(),
+      accountPredictorEntries: [...request.accountPredictorEntries].reverse(),
+      meterData: [...request.meterData].reverse()
+    };
+    expect(accountAnalysisResultsFingerprint(reordered, cache)).toBe(original);
+    expect(accountAnalysisResultsFingerprint(reordered)).toBe(original);
+
+    const [first, ...others] = snapshot.predictorData;
+    const changed = projectAccountAnalysisResultsInputs(analysis, {
+      ...snapshot,
+      predictorData: [{ ...first, amount: 999 }, ...others]
+    });
+    expect(accountAnalysisResultsFingerprint(changed, cache)).not.toBe(original);
   });
 
   it('changes when a calculation predictor identity changes', () => {

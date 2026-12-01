@@ -32,11 +32,57 @@ describe('v1 workspace status evaluator', () => {
     expect(codes(enabled)).toEqual(expect.arrayContaining(rangeCodes));
     const disabledValue = { ...value, account: { ...value.account, expectedRangeSettings: { enabled: false } } };
     const disabled = evaluate(disabledValue);
-    expect(codes(disabled)).toEqual(codes(enabled).filter(code => !rangeCodes.includes(code)));
+    expect(disabled.findings).toEqual(enabled.findings.filter(finding => !rangeCodes.includes(finding.code)));
     expect(codes(disabled)).toContain('predictor.weather.warning');
-    expect(codes(evaluate({ ...disabledValue, facilities: [{ ...value.facilities[0], expectedRangeSettings: { enabled: true, useAccountSettings: false } }] }))).toEqual(codes(enabled));
-    expect(codes(evaluate({ ...disabledValue, facilities: [{ ...value.facilities[0], expectedRangeSettings: { enabled: true, useAccountSettings: true } }] }))).toEqual(codes(disabled));
-    expect(codes(evaluate({ ...disabledValue, account: { ...disabledValue.account, expectedRangeSettings: { enabled: true } } }))).toEqual(codes(enabled));
+    expect(evaluate({ ...disabledValue, facilities: [{ ...value.facilities[0], expectedRangeSettings: { enabled: true, useAccountSettings: false } }] }).findings).toEqual(enabled.findings);
+    expect(evaluate({ ...disabledValue, facilities: [{ ...value.facilities[0], expectedRangeSettings: { enabled: true, useAccountSettings: true } }] }).findings).toEqual(disabled.findings);
+    expect(evaluate({ ...disabledValue, account: { ...disabledValue.account, expectedRangeSettings: { enabled: true } } }).findings).toEqual(enabled.findings);
+  });
+
+  it('retains the evidence used to dismiss meter and predictor outlier warnings', () => {
+    const meterValue = meter({ source: 'Natural Gas', scope: 1, startingUnit: 'ft3' });
+    const value = snapshot({
+      meters: [meterValue],
+      meterData: [10, 10, 10, 100, Infinity].map((amount, index) => reading({
+        guid: `meter-${index}`, month: index + 1, totalEnergyUse: 0, totalVolume: amount, totalCost: amount
+      })),
+      predictorData: [0, 1, 2, 1, 2, 3, 4, 0].map((amount, index) => predictorData({
+        guid: `regular-${index}`, month: index + 1, amount
+      })).concat([
+        predictorData({ guid: 'late-a', month: 7, amount: 100 }),
+        predictorData({ guid: 'invalid-period', month: 13, amount: 130 }),
+        predictorData({ guid: 'earlier', month: 5, amount: 120 }),
+        predictorData({ guid: 'late-b', month: 7, amount: 110 }),
+        predictorData({ guid: 'non-finite', month: 4, amount: Infinity })
+      ])
+    });
+
+    expect(evaluate(value).findings.filter(finding => finding.code.endsWith('outlier'))).toEqual([
+      {
+        id: 'meter.quality.consumption-outlier:meter:meter-a',
+        code: 'meter.quality.consumption-outlier',
+        severity: 'warning',
+        category: 'quality',
+        entity: { kind: 'meter', guid: 'meter-a', name: meterValue.name, accountGuid: 'account-a', facilityGuid: 'facility-a' },
+        evidence: { count: 1 }
+      },
+      {
+        id: 'meter.quality.cost-outlier:meter:meter-a',
+        code: 'meter.quality.cost-outlier',
+        severity: 'warning',
+        category: 'quality',
+        entity: { kind: 'meter', guid: 'meter-a', name: meterValue.name, accountGuid: 'account-a', facilityGuid: 'facility-a' },
+        evidence: { count: 1 }
+      },
+      {
+        id: 'predictor.quality.outlier:predictor:predictor-a',
+        code: 'predictor.quality.outlier',
+        severity: 'warning',
+        category: 'quality',
+        entity: { kind: 'predictor', guid: 'predictor-a', name: 'Production', accountGuid: 'account-a', facilityGuid: 'facility-a' },
+        evidence: { count: 4, periods: ['2026-05', '2026-07', 'invalid:invalid-period'] }
+      }
+    ]);
   });
   it('reports account and facility readiness without creating parent duplicates', () => {
     const emptyAccount = evaluate(snapshot({ facilities: [] }));
@@ -237,6 +283,27 @@ describe('v1 workspace status evaluator', () => {
     expect(entityCodes(result, accountAnalysis.guid)).toContain('account-analysis.configuration.invalid');
     expect(entityCodes(result, facilityReport.guid)).toContain('report.configuration.invalid');
     expect(entityCodes(result, accountReport.guid)).toContain('report.configuration.invalid');
+  });
+
+  it('requires owned predictor readings through the last month of a user-defined regression period', () => {
+    const regression = analysisGroup({
+      analysisType: 'regression', regressionConstant: 1, regressionStartYear: 2026, regressionEndYear: 2026,
+      regressionModelStartMonth: 0, regressionModelEndMonth: 11,
+      predictorVariables: [{ id: 'predictor-a', production: true, productionInAnalysis: true, regressionCoefficient: 1 }]
+    });
+    const readings = Array.from({ length: 12 }, (_, index) => predictorData({ guid: `predictor-${index}`, month: index + 1 }));
+    const value = snapshot({ facilityAnalyses: [facilityAnalysis('analysis-a', [regression])], predictorData: readings });
+    const calendarized = [calendarizedMeter(value.meters[0],
+      Array.from({ length: 12 }, (_, monthNumValue) => monthlyData({ year: 2026, monthNumValue })))];
+    const groupFinding = (input: AccountWorkspaceSnapshot) => evaluate(input, calendarized).findings.find(
+      item => item.entity.guid === 'analysis-a:group-a' && item.code === 'analysis-group.setup.invalid'
+    );
+
+    expect(groupFinding(value)).toBeUndefined();
+    expect(groupFinding({
+      ...value,
+      predictorData: [...readings.slice(0, -1), { ...readings[11], facilityId: 'other-facility' }]
+    })?.evidence).toEqual({ reasons: ['invalidModelDateSelection'], analysisType: 'regression' });
   });
 
   it('rejects circular banking sources and unusable matching source groups', () => {

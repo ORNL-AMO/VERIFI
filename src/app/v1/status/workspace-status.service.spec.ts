@@ -64,6 +64,31 @@ describe('WorkspaceStatusService', () => {
     expect(service.evaluation()?.revision).toBe(3);
   });
 
+  it('reuses unchanged facility findings but evaluates account edits and changed facility inputs on the current revision', () => {
+    const data = accountReportSnapshot();
+    const snapshot = signal<AccountWorkspaceSnapshot>({ ...data, predictors: [] });
+    const revision = signal(1);
+    const service = setup(snapshot, revision, new BehaviorSubject(result('ready')));
+    const missingPredictors = () => service.rawFindings().find(item => item.code === 'facility.predictors.missing');
+    const original = missingPredictors();
+    expect(original).toBeDefined();
+
+    snapshot.update(current => ({
+      ...current, accountAnalyses: [{ ...current.accountAnalyses[0], name: '' }]
+    }));
+    revision.set(2);
+    expect(missingPredictors()).toBe(original);
+    expect(service.rawFindings()).toContainEqual(expect.objectContaining({
+      code: 'account-analysis.configuration.invalid', evidence: expect.objectContaining({ reasons: expect.arrayContaining(['missingName']) })
+    }));
+    expect(service.evaluation()?.revision).toBe(2);
+
+    snapshot.update(current => ({ ...current, facilities: [] }));
+    revision.set(3);
+    expect(missingPredictors()).toBeUndefined();
+    expect(service.evaluation()?.revision).toBe(3);
+  });
+
   it('reports evaluator failures as errors instead of valid empty results', () => {
     const malformedReport = {
       guid: 'report-a', accountId: 'account-a', facilityId: 'facility-a', name: 'Overview', facilityReportType: 'overview'

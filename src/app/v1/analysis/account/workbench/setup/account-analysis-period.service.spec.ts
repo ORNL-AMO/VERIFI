@@ -42,8 +42,13 @@ describe('AccountAnalysisPeriodService', () => {
       context: { kind: 'account', guid: 'account-a' }, energyIsSource: false, includeEmissions: false
     }));
 
-    draft.set(analysisFixture('water'));
+    draft.update(value => ({ ...value, name: 'Renamed analysis' }));
+    expect(service.baselineYears()).toEqual([2023, 2024]);
+    expect(project).toHaveBeenCalledTimes(1);
+
+    draft.set({ ...analysisFixture('water'), energyIsSource: true });
     expect(service.baselineYears()).toEqual([2023]);
+    expect(project).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ energyIsSource: true }));
   });
 
   it('reports an unavailable saved baseline without replacing it', () => {

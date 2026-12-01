@@ -27,6 +27,7 @@ Data inventories and their support panel show data findings only: account/facili
 - Warning dismissal is an account-owned presentation preference. It does not change validation inputs, rule evaluation, stored source data, or domain exceptions. Full account backups preserve it; facility-only backups do not transfer it.
 - Settings > Data Validation controls expected-range status warnings for meter consumption, meter cost, and predictor values together. The setting defaults to enabled; facilities inherit the account unless they explicitly override it. Its inheritance is independent of data staleness.
 - Disabling expected-range warnings suppresses the three statistical-outlier findings, including locally generated report alerts while status is unavailable. Quality Report statistics, expected ranges, chart markers, and accessible outlier information remain unchanged. Other warnings and errors still apply. Re-enabling resumes existing evidence-based dismissal behavior without clearing saved dismissals.
+- Workspace status uses shared outlier statistics and finding evidence without constructing Quality Report charts or date labels. It skips outlier calculations when the effective expected-range setting is disabled.
 - Todos are grouped and sorted by severity, affected record, and stable rule code.
 
 ## Account and facility rules
@@ -40,6 +41,8 @@ Data inventories and their support panel show data findings only: account/facili
 | `facility.predictors.missing` | Add predictors | Error / readiness | The facility has no predictors. This remains a facility-wide readiness finding. | Yes; Facility Data > Predictors. |
 
 Account summaries include account findings and all descendant facility, data, analysis, and report findings. Facility summaries include their descendant meter, predictor, analysis, and report findings. Aggregation does not create duplicate parent findings.
+
+Status can reuse facility, data, and facility-analysis findings when their workspace inputs, canonical calendarization coverage, and evaluation date are unchanged. Account analysis and report readiness are still evaluated on the current revision using those findings.
 
 ## Meter rules
 
@@ -99,7 +102,7 @@ Independent predictor problems are all reported; one warning cannot hide an erro
 
 Regression-only group setup findings link to the Regression tab; meter assignment, intensity, baseload, and banking findings continue to link to Group Setup.
 
-Generated regression groups require a selected model, model year, constant, and required coefficients. User-defined regression groups require start/end months and years, constant, coefficients, and complete meter/predictor data for the selected period.
+Generated regression groups require a selected model, model year, constant, and required coefficients. User-defined regression groups require start/end months and years, constant, coefficients, and complete meter/predictor data for the selected period. V1 checks coverage using the analysis facility's readings, without running the legacy group status pass.
 
 ## Report rules
 

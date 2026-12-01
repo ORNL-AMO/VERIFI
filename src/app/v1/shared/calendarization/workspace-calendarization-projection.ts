@@ -15,10 +15,12 @@ import {
   WorkspaceCalendarizationProjectionResult
 } from './workspace-calendarization.models';
 
+type ProjectionInputs = Pick<AccountWorkspaceSnapshot, 'account' | 'facilities' | 'meters'>;
+
 /** Convert a selected canonical slice without mutating or retaining another cache entry. */
 export function projectWorkspaceCalendarization(
   base: WorkspaceCalendarizationBaseResult,
-  snapshot: AccountWorkspaceSnapshot,
+  snapshot: ProjectionInputs,
   request: WorkspaceCalendarizationProjectionRequest
 ): WorkspaceCalendarizationProjectionResult {
   const accountGuid = base.accountGuid ?? snapshot.account.guid;
@@ -112,7 +114,7 @@ function projectMeter(
 
 function validateProjection(
   base: WorkspaceCalendarizationBaseResult,
-  snapshot: AccountWorkspaceSnapshot,
+  snapshot: ProjectionInputs,
   request: WorkspaceCalendarizationProjectionRequest
 ): string | undefined {
   if (base.state !== 'ready' || base.accountGuid !== snapshot.account.guid) {
@@ -142,7 +144,7 @@ function validateProjection(
 }
 
 function resolveContext(
-  snapshot: AccountWorkspaceSnapshot,
+  snapshot: ProjectionInputs,
   request: WorkspaceCalendarizationProjectionRequest
 ): IdbAccount | IdbFacility | undefined {
   if (request.context.kind === 'account') {
