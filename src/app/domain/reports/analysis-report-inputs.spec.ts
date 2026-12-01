@@ -2,7 +2,7 @@ import { assertAnalysisReportYears, buildAnalysisReportInputs, reportYears } fro
 import { calculateAnalysisDataChecks } from './analysis-data-checks';
 import { calculateBetterPlantsReport } from './better-plants-report-calculation';
 import { BetterPlantsReportClass } from '@domain/calculations/better-plants-calculations/betterPlantsReportClass';
-import { analysisReportFixture } from './testing/analysis-report-fixtures';
+import { analysisReportFixture, regressionAnalysisReportFixture } from './testing/analysis-report-fixtures';
 
 describe('analysis report inputs and calculations', () => {
   it('keeps additional facility meters and rejects foreign or missing linked analyses', () => {
@@ -39,6 +39,52 @@ describe('analysis report inputs and calculations', () => {
     expect(result).toEqual([expected]);
     expect(inputs).toEqual(before);
     expect(calculateAnalysisDataChecks(inputs, 2023)).toMatchObject({ reportYear: 2023, hasBlockingErrors: false, groups: [{ critical: [] }] });
+  });
+  it.each(['energy', 'water'] as const)('preserves every %s report page with different facility calendars, units, and baseline years', category => {
+    const snapshot = category === 'energy' ? regressionAnalysisReportFixture() : analysisReportFixture('water');
+    const facility = { ...snapshot.facilities[0], guid: 'new-plant', fiscalYear: 'nonCalendarYear' as const, fiscalYearMonth: 9, fiscalYearCalendarEnd: true };
+    const facilityAnalysis = { ...snapshot.facilityAnalyses[0], guid: 'new-analysis', facilityId: facility.guid, baselineYear: 2024,
+      energyIsSource: false, energyUnit: 'kWh', waterUnit: 'gal', groups: [{
+        ...snapshot.facilityAnalyses[0].groups[0], idbGroupId: 'new-group', analysisType: 'absoluteEnergyConsumption' as const, predictorVariables: []
+      }] };
+    const meter = { ...snapshot.meters[0], guid: 'new-meter', facilityId: facility.guid, groupId: 'new-group', siteToSource: 2 };
+    const additionalIntake = { ...snapshot.meters[0], guid: 'additional-meter', groupId: 'additional-group' };
+    const accountAnalysis = snapshot.accountAnalyses[0];
+    const inputs = buildAnalysisReportInputs({
+      ...snapshot, facilities: [...snapshot.facilities, facility], facilityAnalyses: [...snapshot.facilityAnalyses, facilityAnalysis],
+      meters: [...snapshot.meters, meter, ...(category === 'water' ? [additionalIntake] : [])],
+      meterData: [...snapshot.meterData, ...snapshot.meterData.slice(21).map(reading => ({
+        ...reading, guid: `new-${reading.guid}`, meterId: meter.guid, facilityId: facility.guid
+      })), ...(category === 'water' ? snapshot.meterData.map(reading => ({
+        ...reading, guid: `additional-${reading.guid}`, meterId: additionalIntake.guid
+      })) : [])],
+      accountAnalyses: [{ ...accountAnalysis, facilityAnalysisItems: [...accountAnalysis.facilityAnalysisItems,
+        { facilityId: facility.guid, analysisItemId: facilityAnalysis.guid }] }]
+    }, accountAnalysis.guid);
+    if (category === 'water') {
+      inputs.facilityAnalyses[0].groups.push({
+        ...inputs.facilityAnalyses[0].groups[0], idbGroupId: 'additional-group', analysisType: 'skipAnalysis'
+      });
+    }
+    const uncached = structuredClone(inputs);
+    const before = structuredClone(inputs);
+    const years = reportYears(2022, 2024, true);
+    const expected = years.map(year => new BetterPlantsReportClass(2022, year, uncached.analysis,
+      [...uncached.predictorData], uncached.account, [...uncached.facilities], [...uncached.facilityAnalyses],
+      [...uncached.meters], [...uncached.meterData], [...uncached.predictors]).getBetterPlantsSummary());
+
+    const results = calculateBetterPlantsReport(inputs, years);
+    expect(results).toEqual(expected);
+    expect(results.map(result => result.reportYear)).toEqual([2024, 2023]);
+    if (category === 'water') {
+      expect(results[0].baselineYearWaterResults.additionalWaterUtility.use).toBe(1203);
+      expect(results[0].reportYearWaterResults.totalWaterIntake).toBeGreaterThan(results[1].reportYearWaterResults.totalWaterIntake);
+      expect(results[0].baselineYearWaterResults.waterUtility).not.toBe(results[1].baselineYearWaterResults.waterUtility);
+    } else {
+      expect(results[0].reportYearEnergyResults.totalEnergyUse).toBeGreaterThan(results[1].reportYearEnergyResults.totalEnergyUse);
+    }
+    expect(calculateBetterPlantsReport(inputs, [2023])).toEqual([results[1]]);
+    expect(inputs).toEqual(before);
   });
   it('reports an unselected generated model as a blocking finding without crashing', () => {
     const inputs = buildAnalysisReportInputs(analysisReportFixture(), 'account-analysis');
