@@ -12,6 +12,7 @@ import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/
 import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { ReportResultController, ReportResultRequest } from '@app/v1/reports/shared/calculation/report-result-controller';
 import { EmissionsReportEditor } from './editing/emissions-report-editor.service';
+import { EmissionsReportSnapshot } from './emissions-report-snapshot';
 
 interface EmissionsInput {
   meters: CalanderizedMeter[];
@@ -78,5 +79,18 @@ export class EmissionsReportService {
       input.baselineYear, input.reportYear, input.emissionsDisplay, input.goal))),
     project: (_value: EmissionsReportSummary | null, result: EmissionsReportSummary) => result });
   readonly state = this.results.state;
+  readonly exportSnapshot = computed<EmissionsReportSnapshot | undefined>(() => {
+    const state = this.state(), report = this.context.report(), account = this.context.workspace.account();
+    if (state.state !== 'ready' || !state.value || !report || !account || !this.editor.setupValid()) return undefined;
+    return structuredClone({
+      identity: { accountGuid: report.accountId, reportGuid: report.guid },
+      account: { name: account.name, fiscalYear: account.fiscalYear, fiscalYearMonth: account.fiscalYearMonth,
+        sustainabilityQuestions: account.sustainabilityQuestions },
+      report: { name: report.name, baselineYear: report.baselineYear, reportYear: report.reportYear,
+        betterClimateReportSetup: report.betterClimateReportSetup },
+      summary: { baselineYear: state.value.baselineYear, reportYear: state.value.reportYear,
+        portfolioYearDetails: state.value.portfolioYearDetails, annualFacilitiesSummaries: state.value.annualFacilitiesSummaries }
+    });
+  });
   retry(): void { this.calendarization.retry(); this.results.retry(); }
 }

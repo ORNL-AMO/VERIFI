@@ -47,4 +47,16 @@ describe('Emissions report result lifetime', () => {
     valid.set(false); expect(service.state().value).toBeUndefined(); TestBed.tick(); expect(service.state().state).toBe('error');
     valid.set(true); service.retry(); TestBed.tick(); expect(service.state().state).toBe('ready'); expect(calendarization.retry).toHaveBeenCalledOnce();
   });
+  it('detaches ready saved export values without exposing calculations or stale inputs', () => {
+    const { service, stage, pending } = setup();
+    TestBed.tick(); expect(service.exportSnapshot()).toBeUndefined();
+    stage.set('report'); TestBed.tick();
+    const snapshot = service.exportSnapshot()!;
+    expect(snapshot.report.name).toBe('Portfolio Emissions');
+    expect(snapshot.summary.portfolioYearDetails).toEqual(service.state().value!.portfolioYearDetails);
+    expect(() => structuredClone(snapshot)).not.toThrow();
+    snapshot.summary.portfolioYearDetails[0].totalEmissions = -123;
+    expect(service.state().value!.portfolioYearDetails[0].totalEmissions).not.toBe(-123);
+    pending.set(true); expect(service.exportSnapshot()).toBeUndefined();
+  });
 });

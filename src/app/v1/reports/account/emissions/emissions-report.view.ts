@@ -1,8 +1,8 @@
 import { BetterClimateReportSetup } from '@data/models/overview-report';
 import { EmissionsResults } from '@data/models/eGridEmissions';
 import { BetterClimateYearDetails } from '@domain/calculations/carbon-calculations/betterClimateYearsDetails';
-import { EmissionsReportSummary } from '@domain/reports/emissions/emissions-report-summary';
 import { V1EChartsOption } from '@app/v1/shared/charts/echarts';
+import { EmissionsReportData } from './emissions-report-snapshot';
 
 export interface EmissionsCell {
   readonly value: string | number;
@@ -48,7 +48,7 @@ export function emissionsCell(value: number | string, percent = false, showZero 
   return { value, text };
 }
 
-export function emissionsTableYears(report: EmissionsReportSummary, skip: boolean): number[] {
+export function emissionsTableYears(report: EmissionsReportData, skip: boolean): number[] {
   return report.portfolioYearDetails.filter(year => !skip || report.reportYear - report.baselineYear <= 3
     || [report.baselineYear, report.reportYear - 1, report.reportYear].includes(year.year)).map(year => year.year);
 }
@@ -121,7 +121,7 @@ function energyTable(title: string, years: Year[], kind: 'total' | 'stationary' 
   ]);
 }
 
-function facilitySection(report: EmissionsReportSummary, years: Year[], settings: BetterClimateReportSetup, key: EmissionsKey, title: string): EmissionsSection {
+function facilitySection(report: EmissionsReportData, years: Year[], settings: BetterClimateReportSetup, key: EmissionsKey, title: string): EmissionsSection {
   const columns = metricColumns(years, settings);
   const ranges = columns.map(column => {
     const values = report.annualFacilitiesSummaries.map(facility => facility.betterClimateYearDetails
@@ -168,7 +168,7 @@ function facilitySection(report: EmissionsReportSummary, years: Year[], settings
   return { title, tables, charts, facilityTable: annual };
 }
 
-export function buildEmissionsReportView(report: EmissionsReportSummary, settings: BetterClimateReportSetup, fiscalYear = 'calendarYear'): readonly EmissionsSection[] {
+export function buildEmissionsReportView(report: EmissionsReportData, settings: BetterClimateReportSetup, fiscalYear = 'calendarYear'): readonly EmissionsSection[] {
   const includedYears = new Set(emissionsTableYears(report, settings.skipIntermediateYears));
   const years = report.portfolioYearDetails.filter(year => includedYears.has(year.year));
   const full = report.portfolioYearDetails, sections: EmissionsSection[] = [];

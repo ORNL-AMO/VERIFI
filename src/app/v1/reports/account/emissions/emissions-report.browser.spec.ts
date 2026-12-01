@@ -42,7 +42,9 @@ describe('Emissions report in Chromium', () => {
     expect(workbench.workbench.session()).toBe(session); expect(view.store.accountReports()[0].name).toBe('Emissions revised');
     expect(root.querySelectorAll('.document-section')).toHaveLength(9);
     expect(root.textContent).toContain('Scope 2 Location Based Facility Emissions');
-    expect(root.querySelector('footer app-report-output-actions')).toBeNull();
+    expect(root.querySelector('footer app-report-output-actions')).not.toBeNull();
+    expect(root.querySelector('footer app-report-output-actions')?.textContent).toContain('PDF');
+    expect(root.querySelector('footer app-report-output-actions')?.textContent).toContain('Excel');
     expect(root.querySelector('footer')?.textContent).not.toContain('Back to reports');
     const chart = root.querySelector<HTMLElement>('.report-chart')!; chart.scrollIntoView();
     await vi.waitFor(() => expect(chart.querySelector('canvas')).not.toBeNull());

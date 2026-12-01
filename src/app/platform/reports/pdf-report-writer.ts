@@ -204,14 +204,27 @@ class PdfDocumentRenderer {
       }
       const properties = this.pdf.getImageProperties(data);
       const ratio = this.options.strictAssets || section.type === 'image' ? properties.width / properties.height : 2;
-      const maximumHeight = this.height - MARGIN * 2 - (section.title ? 14 : 0);
+      const caption = section.type === 'chart' ? section.caption : undefined;
+      let captionHeight = 0;
+      if (caption) {
+        this.pdf.setFont('helvetica', 'normal');
+        this.pdf.setFontSize(BODY_SIZE);
+        captionHeight = (this.pdf.splitTextToSize(caption, this.contentWidth) as string[]).length * BODY_SIZE * .42 + 4;
+      }
+      const maximumHeight = this.height - MARGIN * 2 - (section.title ? 14 : 0) - captionHeight;
+      if (maximumHeight <= 0) throw new Error('The chart caption is too long to fit on a report page.');
       const imageHeight = Math.min(this.contentWidth / ratio, maximumHeight);
       const imageWidth = imageHeight * ratio;
-      this.ensureSpace(imageHeight + (section.title ? 10 : 0));
+      this.ensureSpace(imageHeight + (section.title ? 10 : 0) + captionHeight);
       this.markSectionStart();
       this.sectionTitle(section.title);
       this.pdf.addImage(data, properties.fileType, (this.width - imageWidth) / 2, this.currentY, imageWidth, imageHeight);
-      this.currentY += imageHeight + GAP;
+      this.currentY += imageHeight;
+      if (caption) {
+        this.currentY += 4;
+        this.text(caption, BODY_SIZE, false);
+      }
+      this.currentY += GAP;
     } catch (error) {
       this.options.signal?.throwIfAborted();
       if (this.options.strictAssets) throw error;

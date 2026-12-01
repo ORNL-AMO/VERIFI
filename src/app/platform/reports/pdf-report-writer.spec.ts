@@ -1,6 +1,7 @@
 import { PdfReportWriter } from './pdf-report-writer';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import { inflateSync } from 'zlib';
 import { ReportDocument } from '@shared/report-output/report-document.model';
 import { TextSection, ReportSection } from '@shared/report-output/report-section.model';
 
@@ -69,6 +70,26 @@ describe('PdfReportWriter', () => {
     expect(bookmarkPage(content, 'Annual chart')).toBe(2);
   });
 
+  it.each([false, true])('keeps a wrapped chart caption on the graph page after pagination (strict: %s)', async strictAssets => {
+    const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';
+    const caption = 'Emissions reductions calculated using Location-Based Scope 2 Emissions.';
+    const sections: ReportSection[] = [
+      { type: 'text', content: 'Report summary line\n'.repeat(15) },
+      { type: 'chart', title: 'Annual chart', imageDataProvider: async () => image,
+        caption: `${caption}\n${'Additional context about the report basis. '.repeat(30)}` }
+    ];
+    const blob = await new PdfReportWriter().build({
+      metadata: { title: 'Report', dateGenerated: '', skipPage: true }, sections
+    }, { strictAssets });
+    const pages = await pageStreams(blob);
+    expect(pages).toHaveLength(2);
+    const chartPage = pages.findIndex(page => /\/I\d+ Do/.test(page));
+    const captionPage = pages.findIndex(page => page.includes(caption));
+    expect(chartPage).toBe(1);
+    expect(captionPage).toBe(chartPage);
+    expect(pages[captionPage]).toContain('Additional context about the report basis.');
+  });
+
   it.each(['text', 'table'] as const)('keeps a multi-page %s bookmark on its first page', async type => {
     const section: ReportSection = type === 'text'
       ? { type, content: 'Narrative line\n'.repeat(140), tocInclude: true, tocLabel: 'Details' }
@@ -78,6 +99,22 @@ describe('PdfReportWriter', () => {
     expect((content.match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(1);
     expect(bookmarkPage(content, 'Details')).toBe(1);
   });
+
+  async function pageStreams(blob: Blob): Promise<string[]> {
+    const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(blob);
+    });
+    const raw = Buffer.from(bytes).toString('latin1');
+    const objects = new Map([...raw.matchAll(/(\d+) 0 obj\b([\s\S]*?)endobj/g)].map(match => [match[1], match[2]]));
+    return [...objects.values()].filter(object => /\/Type \/Page\b/.test(object)).map(page => {
+      const content = objects.get(/\/Contents (\d+) 0 R/.exec(page)![1])!;
+      const stream = /stream\r?\n([\s\S]*?)\r?\nendstream/.exec(content)![1];
+      return /\/FlateDecode/.test(content) ? inflateSync(Buffer.from(stream, 'latin1')).toString('latin1') : stream;
+    });
+  }
 
   it('records an untitled table bookmark after automatic header pagination', async () => {
     const sections: ReportSection[] = [

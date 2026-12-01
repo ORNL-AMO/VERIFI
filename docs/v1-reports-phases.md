@@ -10,7 +10,7 @@ Better Plants has energy/water setup, explicit analysis review, in-app official-
 
 Facility and account Emission Factors have typed Setup, in-app Report, PDF output, and fullscreen presentation with the shared window fallback. They reuse neutral factor assembly, v1 tables, and PDF category composition; retain scope-specific history-based year choices; require start before end; and preserve legacy display conventions. Account results remain separate by facility.
 
-Account Emissions has typed Setup, in-app Report, and shared fullscreen presentation under the existing `betterClimate` saved type. It reuses canonical workspace calendarization and neutral legacy-compatible aggregation, with owned facility/group selection and no analysis-review stage. PDF, Excel, PowerPoint, and browser printing remain deferred.
+Account Emissions has typed Setup, in-app Report, PDF, template-compatible Excel, and shared fullscreen presentation under the existing `betterClimate` saved type. It reuses canonical workspace calendarization and neutral legacy-compatible aggregation, with owned facility/group selection and no analysis-review stage. PowerPoint and browser printing remain deferred.
 
 Build each remaining report as a feature-owned runtime using shared editing/check/result/output capabilities. Do not add report-type branches to the workbench. Output support is explicit per format. In-app completion does not establish output or release acceptance.
 
@@ -30,7 +30,7 @@ Facility Modeling has Setup, Report, Present mode, PDF, and PowerPoint output wi
 - Analysis Used By integration remains explicitly deferred under #2790; informational references/screens were not completed by the foundation audit.
 - Native Electron interaction and manual screen-reader verification remain unperformed for the Reports foundation. Chromium keyboard/layout checks do not satisfy these manual gaps.
 - Browser printing, presentation adoption by other reports, remaining report content/formats, and final cross-report release verification remain separate work.
-- Account Emissions file-output migration remains separate from its in-app completion.
+- Account Emissions PowerPoint and browser printing remain separate from its PDF/Excel output.
 - Preserve explicit unavailable fixes for settings/content that have not migrated. Do not represent a saved configuration or working status link as implemented report content.
 
 Apply [testing policy](testing.md) and the [validation workflow](../.agents/skills/validate-web-and-electron/SKILL.md) to each implementation. Report-specific checks protect authoritative values, lifecycle/cancellation, generated-file structure and layout, GUID/backup relationships, and scoped navigation; integrated output acceptance does not defer each report's focused checks.

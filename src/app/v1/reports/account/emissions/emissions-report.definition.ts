@@ -5,11 +5,12 @@ import { EmissionsReportEditor } from './editing/emissions-report-editor.service
 import { EmissionsReportService } from './emissions-report.service';
 import { EmissionsReportSetupComponent } from './setup/emissions-report-setup.component';
 import { EmissionsReportPreviewComponent } from './preview/emissions-report-preview.component';
+import { EmissionsReportOutputService } from './output/emissions-report-output.service';
 
 export const EMISSIONS_REPORT: ReportFeatureDefinition = {
-  type: 'betterClimate', providers: [EmissionsReportEditor, EmissionsReportService, ReportPresentationController, {
+  type: 'betterClimate', providers: [EmissionsReportEditor, EmissionsReportService, EmissionsReportOutputService, ReportPresentationController, {
     provide: REPORT_RUNTIME, useFactory: (): ReportRuntime => ({ editor: inject(EmissionsReportEditor), gateSetup: true, showReturnAction: false,
-      presentation: inject(ReportPresentationController) })
+      output: inject(EmissionsReportOutputService).output, presentation: inject(ReportPresentationController) })
   }],
   stages: { setup: EmissionsReportSetupComponent, report: EmissionsReportPreviewComponent }
 };
