@@ -37,6 +37,11 @@ async function packageConfig(source, platform, qaVersion) {
         for (const name of ['desktop-qa-bootstrap.cjs', 'desktop-qa-config.json']) {
             await assertAbsent(path.join(source, name));
         }
+        const provisioningProfile = pkg.build?.mac?.provisioningProfile;
+        if (platform === 'mac' && provisioningProfile) {
+            // macOS signing reads the profile relative to the process, outside the source checkout in CI.
+            config.mac = { provisioningProfile: path.resolve(source, provisioningProfile) };
+        }
     }
     return config;
 }

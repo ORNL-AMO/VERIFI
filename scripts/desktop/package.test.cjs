@@ -7,11 +7,17 @@ const vm = require('node:vm');
 const { packageConfig } = require('./package.cjs');
 const { QA_IDENTITY, QA_INSTRUMENTATION_VERSION } = require('./qa-contract.cjs');
 
-test('QA packaging isolates identity/feed/version while production retains its entrypoint and rejects QA contamination', async t => {
+test('Mac packaging resolves the production provisioning profile from source and isolates QA', async t => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'verifi-qa-config-'));
     t.after(() => fs.rm(directory, { recursive: true, force: true }));
-    await fs.writeFile(path.join(directory, 'package.json'), JSON.stringify({ main: 'main.js', version: '0.16.4-beta' }));
+    await fs.writeFile(path.join(directory, 'package.json'), JSON.stringify({
+        main: 'main.js', version: '0.16.4-beta',
+        build: { mac: { provisioningProfile: './embedded.provisionprofile' } }
+    }));
+    const profile = path.join(directory, 'embedded.provisionprofile');
+    await fs.writeFile(profile, 'test provisioning profile');
     const production = await packageConfig(directory, 'mac');
+    assert.equal(production.mac?.provisioningProfile, profile);
     assert.equal(production.extraMetadata, undefined);
     assert.equal(production.appId, undefined);
     assert.equal(production.publish[0].provider, 'github');
@@ -27,6 +33,7 @@ test('QA packaging isolates identity/feed/version while production retains its e
     const debug = { isEnabled: false, add() {} };
     await validateConfiguration(production, debug);
     await validateConfiguration(qa, debug);
+    assert.equal(qa.mac.provisioningProfile, null);
     assert.equal(qa.extraMetadata.main, 'desktop-qa-bootstrap.cjs');
     assert.equal(qa.extraMetadata.name, QA_IDENTITY.name);
     assert.equal(qa.extraMetadata.version, '0.0.32');
