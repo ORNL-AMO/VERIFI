@@ -1,7 +1,7 @@
 import { singleFacilityPresentation } from '@app/v1/shared/navigation/single-facility-presentation';
 import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup } from '@angular/forms';
+import { FormControl, FormGroup, ValueChangeEvent } from '@angular/forms';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
 import { FacilityCommandHandler } from '@data/account-workspace/handlers/facility-command-handler.service';
@@ -12,8 +12,15 @@ import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.
 import { AccountAndFacility } from '@data/models/idbModels/accountAndFacility';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { DataStalenessMonths } from '@app/v1/status/status.settings';
-import { applyDataValidationSettings, DataValidationSettingsChange, DataValidationSettingsGroup, effectiveExpectedRangeSettings, effectiveStalenessSettings, normalizeStalenessSettings } from '@shared/settings-forms/data-validation-settings';
+import { applyDataValidationSettings, DataValidationSettingsChange, DataValidationSettingsGroup, effectiveExpectedRangeSettings, effectiveStalenessSettings, effectiveWeatherGapSettings, isWeatherGapThreshold, normalizeStalenessSettings } from '@shared/settings-forms/data-validation-settings';
+import { DEFAULT_WEATHER_GAP_HOURS } from '@domain/calculations/weather/weather-gap-warnings';
 import { SettingsSaveState } from './settings-detail.base';
+
+interface SettingsRefresh {
+  readonly accountGuid: string;
+  workspace: boolean;
+  readonly catalog: boolean;
+}
 
 /** Component-scoped editor: hydrate quietly, retain failed drafts, and serialize group edits. */
 @Injectable()
@@ -31,6 +38,9 @@ export class DataValidationSettingsEditor {
   private readonly dirty = new Set<DataValidationSettingsGroup>();
   private readonly queued = new Map<DataValidationSettingsGroup, DataValidationSettingsChange>();
   private readonly saved = new Map<DataValidationSettingsGroup, string>();
+  private refreshRequired?: SettingsRefresh;
+  private weatherGapThresholdPending = false;
+  private submittedWeatherGapThreshold?: number;
   private draining?: Promise<void>;
   private destroyed = false;
 
@@ -40,6 +50,7 @@ export class DataValidationSettingsEditor {
   readonly canWrite = this.workspace.canWrite;
   readonly saveState = signal<SettingsSaveState>('idle');
   readonly saveError = signal('');
+  readonly weatherGapThresholdError = signal(false);
   readonly stalenessForm = new FormGroup({
     enabled: new FormControl(true, { nonNullable: true }),
     thresholdMonths: new FormControl<DataStalenessMonths>(3, { nonNullable: true }),
@@ -47,6 +58,13 @@ export class DataValidationSettingsEditor {
   });
   readonly expectedRangeForm = new FormGroup({
     enabled: new FormControl(true, { nonNullable: true }),
+    useAccountSettings: new FormControl(true, { nonNullable: true })
+  });
+  readonly weatherGapForm = new FormGroup({
+    enabled: new FormControl(true, { nonNullable: true }),
+    thresholdHours: new FormControl<number | null>(DEFAULT_WEATHER_GAP_HOURS, {
+      validators: control => isWeatherGapThreshold(control.value) ? null : { invalidHours: true }
+    }),
     useAccountSettings: new FormControl(true, { nonNullable: true })
   });
   readonly stalenessDiffer = computed(() => {
@@ -62,7 +80,6 @@ export class DataValidationSettingsEditor {
     return !!account && !!facility && facility.expectedRangeSettings?.useAccountSettings === false
       && effectiveExpectedRangeSettings(account).enabled !== effectiveExpectedRangeSettings(account, facility).enabled;
   });
-
   constructor() {
     effect(() => {
       const account = this.account();
@@ -74,6 +91,10 @@ export class DataValidationSettingsEditor {
         this.dirty.clear();
         this.queued.clear();
         this.saved.clear();
+        this.refreshRequired = undefined;
+        this.submittedWeatherGapThreshold = undefined;
+        this.weatherGapThresholdPending = false;
+        this.weatherGapThresholdError.set(false);
         this.saveState.set('idle');
         this.saveError.set('');
       }
@@ -82,6 +103,15 @@ export class DataValidationSettingsEditor {
     });
     this.stalenessForm.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => { void this.save('staleness'); });
     this.expectedRangeForm.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => { void this.save('expectedRange'); });
+    this.weatherGapForm.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (!(event instanceof ValueChangeEvent)) return;
+      if (event.source === this.weatherGapForm.controls.thresholdHours) {
+        this.weatherGapThresholdPending = true;
+        this.weatherGapThresholdError.set(false);
+      } else {
+        void this.save('weatherGap');
+      }
+    });
     const unregister = this.unsavedChanges.register(
       () => this.hasUnsavedChanges(),
       () => this.discard(),
@@ -105,7 +135,7 @@ export class DataValidationSettingsEditor {
     this.facilityContext.set(facilityContext);
   }
 
-  hasUnsavedChanges(): boolean { return this.dirty.size > 0; }
+  hasUnsavedChanges(): boolean { return this.dirty.size > 0 || this.weatherGapThresholdPending; }
 
   isNavigationBlocked(): boolean { return !!this.draining || this.queued.size > 0; }
 
@@ -113,6 +143,8 @@ export class DataValidationSettingsEditor {
     if (this.isNavigationBlocked()) return;
     this.dirty.clear();
     this.queued.clear();
+    this.weatherGapThresholdPending = false;
+    this.weatherGapThresholdError.set(false);
     const account = this.account();
     if (account) this.hydrate(account, this.facilityContext() ? this.facility() : undefined);
     this.settleSaveState();
@@ -124,41 +156,85 @@ export class DataValidationSettingsEditor {
     if (!account || !this.canWrite()) return;
     if (group === 'staleness') {
       this.stalenessForm.patchValue({ ...normalizeStalenessSettings(account.dataStalenessSettings), useAccountSettings: true });
-    } else {
+    } else if (group === 'expectedRange') {
       this.expectedRangeForm.patchValue({ ...effectiveExpectedRangeSettings(account), useAccountSettings: true });
+    } else {
+      this.weatherGapForm.patchValue({ ...effectiveWeatherGapSettings(account), useAccountSettings: true });
     }
+  }
+
+  commitWeatherGapThreshold(): void {
+    if (this.weatherGapThresholdPending) void this.save('weatherGap');
   }
 
   save(group: DataValidationSettingsGroup): Promise<void> {
     if (!this.canWrite() || !this.scopeKey || this.destroyed) return Promise.resolve();
     if (this.facilityContext() && !this.singleFacilityPresentation()) {
-      const form = group === 'staleness' ? this.stalenessForm : this.expectedRangeForm;
+      const form = this.form(group);
       if (form.controls.useAccountSettings.value) {
         const account = this.account()!;
         if (group === 'staleness') this.stalenessForm.patchValue(normalizeStalenessSettings(account.dataStalenessSettings), { emitEvent: false });
-        else this.expectedRangeForm.patchValue(effectiveExpectedRangeSettings(account), { emitEvent: false });
+        else if (group === 'expectedRange') this.expectedRangeForm.patchValue(effectiveExpectedRangeSettings(account), { emitEvent: false });
+        else this.weatherGapForm.patchValue(effectiveWeatherGapSettings(account), { emitEvent: false });
       }
     }
+    if (group === 'weatherGap' && !this.weatherGapForm.controls.enabled.value
+      && !isWeatherGapThreshold(this.weatherGapForm.controls.thresholdHours.value)) {
+      this.weatherGapForm.controls.thresholdHours.setValue(
+        this.submittedWeatherGapThreshold ?? this.currentWeatherGapSettings().thresholdHours, { emitEvent: false });
+    }
     this.applyAvailability(true);
+    if (group === 'weatherGap') {
+      this.weatherGapThresholdPending = false;
+      this.weatherGapThresholdError.set(this.weatherGapForm.invalid);
+      if (this.weatherGapForm.invalid) {
+        this.dirty.add(group);
+        this.queued.delete(group);
+        if (!this.draining) this.settleSaveState();
+        return this.draining ?? Promise.resolve();
+      }
+    }
     const change = this.change(group);
     if (this.dirty.has(group) || this.signature(change) !== this.saved.get(group)) {
       this.dirty.add(group);
       this.queued.set(group, change);
+      if (change.group === 'weatherGap') this.submittedWeatherGapThreshold = change.settings.thresholdHours;
     }
-    if (!this.draining && this.queued.size) {
+    return this.startDrain();
+  }
+
+  async retry(): Promise<void> {
+    if ((!this.canWrite() && !this.refreshRequired) || !this.scopeKey || this.destroyed) return;
+    for (const group of this.dirty) {
+      if (group !== 'weatherGap' || (!this.weatherGapThresholdPending && !this.weatherGapForm.invalid)) {
+        this.queued.set(group, this.change(group));
+      }
+    }
+    await this.startDrain();
+  }
+
+  private startDrain(): Promise<void> {
+    if (!this.draining && (this.queued.size || this.refreshRequired)) {
       // Start on a microtask so synchronous form changes coalesce before persistence.
       this.draining = Promise.resolve().then(() => this.drain()).finally(() => { this.draining = undefined; });
     }
     return this.draining ?? Promise.resolve();
   }
 
-  async retry(): Promise<void> {
-    for (const group of this.dirty) this.queued.set(group, this.change(group));
-    await this.save(this.dirty.values().next().value ?? 'expectedRange');
+  private form(group: DataValidationSettingsGroup) {
+    return group === 'staleness' ? this.stalenessForm : group === 'expectedRange' ? this.expectedRangeForm : this.weatherGapForm;
+  }
+
+  private currentWeatherGapSettings() {
+    return effectiveWeatherGapSettings(this.account(), this.facilityContext() ? this.facility() : undefined);
   }
 
   private change(group: DataValidationSettingsGroup): DataValidationSettingsChange {
     if (group === 'staleness') return { group, settings: this.stalenessForm.getRawValue() };
+    if (group === 'weatherGap') {
+      const settings = this.weatherGapForm.getRawValue();
+      return { group, settings: { ...settings, thresholdHours: settings.thresholdHours ?? this.currentWeatherGapSettings().thresholdHours } };
+    }
     return { group, settings: this.expectedRangeForm.getRawValue() };
   }
 
@@ -183,20 +259,52 @@ export class DataValidationSettingsEditor {
       }, { emitEvent: false });
       this.saved.set('expectedRange', this.signature(this.change('expectedRange')));
     }
+    if (!this.dirty.has('weatherGap') && !this.weatherGapThresholdPending) {
+      this.submittedWeatherGapThreshold = undefined;
+      this.weatherGapForm.patchValue({
+        ...effectiveWeatherGapSettings(account, facility),
+        useAccountSettings: facility?.weatherGapSettings?.useAccountSettings ?? true
+      }, { emitEvent: false });
+      this.saved.set('weatherGap', this.signature(this.change('weatherGap')));
+    }
   }
 
   private settleSaveState(): void {
     if (this.destroyed) return;
-    this.saveState.set(this.dirty.size ? 'error' : 'saved');
-    this.saveError.set(this.dirty.size ? 'Changes could not be saved. Your edits are retained. Please retry.' : '');
+    const failed = [...this.dirty].some(group => group !== 'weatherGap' || (!this.weatherGapThresholdPending && !this.weatherGapForm.invalid));
+    this.saveState.set(this.refreshRequired || failed ? 'error' : this.dirty.size ? 'idle' : 'saved');
+    this.saveError.set(this.refreshRequired ? 'Settings were saved, but could not be refreshed. Please retry.'
+      : failed ? 'Changes could not be saved. Your edits are retained. Please retry.' : '');
   }
 
   private async drain(): Promise<void> {
-    while (this.queued.size && !this.destroyed) {
-      const [group, change] = this.queued.entries().next().value!;
+    while ((this.queued.size || this.refreshRequired) && !this.destroyed) {
+      const refresh = this.refreshRequired;
+      if (refresh) {
+        this.saveState.set('saving');
+        this.saveError.set('');
+        try {
+          if (refresh.workspace) {
+            await this.boundary.recoverCommittedPublication(refresh.accountGuid);
+            refresh.workspace = false;
+          }
+          if (this.destroyed || this.refreshRequired !== refresh) continue;
+          if (refresh.catalog) await this.lifecycle.refreshAccountCatalog();
+          if (this.destroyed || this.refreshRequired !== refresh) continue;
+          this.refreshRequired = undefined;
+          for (const group of this.dirty) this.acknowledge(group);
+        } catch {
+          if (this.refreshRequired !== refresh) continue;
+          this.queued.clear();
+          break;
+        }
+      }
+      const next = this.queued.entries().next().value;
+      if (!next || this.destroyed) break;
+      const [group, change] = next;
       this.queued.delete(group);
       if (this.signature(change) === this.saved.get(group)) {
-        this.dirty.delete(group);
+        this.acknowledge(group);
         continue;
       }
       const key = this.scopeKey;
@@ -209,8 +317,12 @@ export class DataValidationSettingsEditor {
       }
       this.saveState.set('saving');
       this.saveError.set('');
+      const refreshCatalog = !facility || !!account.isSingleFacilityCompany;
+      let committed = false;
+      let published = false;
       try {
-        const label = group === 'staleness' ? 'Saving data staleness settings' : 'Saving expected-range settings';
+        const label = group === 'staleness' ? 'Saving data staleness settings'
+          : group === 'expectedRange' ? 'Saving expected-range settings' : 'Saving weather gap settings';
         await this.boundary.execute({
           entityKind: facility && !account.isSingleFacilityCompany ? 'facility' : 'account',
           entityGuid: facility && !account.isSingleFacilityCompany ? facility.guid : account.guid,
@@ -229,28 +341,30 @@ export class DataValidationSettingsEditor {
             : currentFacility
               ? await this.facilityHandler.update(applyDataValidationSettings(structuredClone(currentFacility), change), account.guid)
               : await this.accountHandler.update(applyDataValidationSettings(structuredClone(currentAccount), change, true), account.guid);
-          // Persistence committed. The old baseline cannot deduplicate a reversal if a
-          // subsequent workspace or catalog refresh fails; restore it only on full success.
-          if (key === this.scopeKey && !this.destroyed) this.saved.delete(group);
+          committed = true;
+          if (key === this.scopeKey && !this.destroyed) this.saved.set(group, this.signature(change));
           return value;
         });
-        if (!facility || account.isSingleFacilityCompany) await this.lifecycle.refreshAccountCatalog();
-        if (key === this.scopeKey && !this.destroyed) {
-          this.saved.set(group, this.signature(change));
-          if (this.signature(this.change(group)) === this.signature(change)) this.dirty.delete(group);
-        }
+        published = true;
+        if (refreshCatalog) await this.lifecycle.refreshAccountCatalog();
+        if (key === this.scopeKey && !this.destroyed) this.acknowledge(group);
       } catch {
-        if (key === this.scopeKey && !this.destroyed) {
-          this.saveState.set('error');
-          this.saveError.set('Changes could not be saved. Your edits are retained. Please retry.');
+        if (committed && key === this.scopeKey && !this.destroyed) {
+          this.refreshRequired = { accountGuid: account.guid, workspace: !published, catalog: refreshCatalog };
+          if (!this.queued.size) break;
         }
       }
     }
     this.settleSaveState();
   }
 
+  private acknowledge(group: DataValidationSettingsGroup): void {
+    if (!this.queued.has(group) && (group !== 'weatherGap' || !this.weatherGapForm.invalid)
+      && this.signature(this.change(group)) === this.saved.get(group)) this.dirty.delete(group);
+  }
+
   private applyAvailability(writable: boolean): void {
-    for (const form of [this.stalenessForm, this.expectedRangeForm]) {
+    for (const form of [this.stalenessForm, this.expectedRangeForm, this.weatherGapForm]) {
       if (writable) form.enable({ emitEvent: false });
       else form.disable({ emitEvent: false });
       if (writable && this.facilityContext() && !this.singleFacilityPresentation() && form.controls.useAccountSettings.value) {
@@ -260,6 +374,10 @@ export class DataValidationSettingsEditor {
     if (!writable || !this.stalenessForm.controls.enabled.value
       || (this.facilityContext() && !this.singleFacilityPresentation() && this.stalenessForm.controls.useAccountSettings.value)) {
       this.stalenessForm.controls.thresholdMonths.disable({ emitEvent: false });
+    }
+    if (!writable || !this.weatherGapForm.controls.enabled.value
+      || (this.facilityContext() && !this.singleFacilityPresentation() && this.weatherGapForm.controls.useAccountSettings.value)) {
+      this.weatherGapForm.controls.thresholdHours.disable({ emitEvent: false });
     }
   }
 }

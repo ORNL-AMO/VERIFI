@@ -1,5 +1,6 @@
 import { IdbPredictor, WeatherDataType } from '@data/models/idbModels/predictor';
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
+import { DEFAULT_WEATHER_GAP_HOURS, hasWeatherSourceWarning } from '../weather/weather-gap-warnings';
 
 export interface PredictorDataQualityStatistics {
   readonly min: number;
@@ -52,12 +53,13 @@ export interface PredictorDataQualityReport {
 
 export function buildPredictorDataQualityReport(
   readings: readonly IdbPredictorData[],
-  predictor: IdbPredictor
+  predictor: IdbPredictor,
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): PredictorDataQualityReport {
   const data = [...readings];
   const finiteReadings = data.filter(reading => Number.isFinite(reading.amount));
   const statistics = calculatePredictorDataQualityStatistics(finiteReadings.map(reading => reading.amount));
-  const chartRows = buildPredictorDataQualityChartRows(finiteReadings, statistics);
+  const chartRows = buildPredictorDataQualityChartRows(finiteReadings, statistics, gapHours);
 
   return {
     predictor,
@@ -71,7 +73,7 @@ export function buildPredictorDataQualityReport(
     duplicateMonths: duplicateMonths(data),
     missingMonths: missingMonths(data),
     negativeMonths: groupedMonths(data.filter(reading => Number.isFinite(reading.amount) && reading.amount < 0)),
-    weatherWarningMonths: groupedMonths(data.filter(reading => !!reading.weatherDataWarning)),
+    weatherWarningMonths: groupedMonths(data.filter(reading => hasWeatherSourceWarning(reading, gapHours))),
     weatherChangedMonths: groupedMonths(data.filter(reading => !!reading.weatherDataChanged)),
     chartRows
   };
@@ -144,7 +146,8 @@ export function predictorDataQualityUnit(predictor: IdbPredictor): string {
 
 function buildPredictorDataQualityChartRows(
   readings: readonly IdbPredictorData[],
-  statistics: PredictorDataQualityStatistics
+  statistics: PredictorDataQualityStatistics,
+  gapHours: number | null
 ): PredictorDataQualityChartRow[] {
   return readings
     .filter(isValidPeriod)
@@ -159,7 +162,7 @@ function buildPredictorDataQualityChartRows(
         value: reading.amount,
         outlier: isPredictorDataQualityOutlier(reading.amount, statistics),
         negative: reading.amount < 0,
-        weatherWarning: !!reading.weatherDataWarning,
+        weatherWarning: hasWeatherSourceWarning(reading, gapHours),
         weatherChanged: !!reading.weatherDataChanged
       };
     });

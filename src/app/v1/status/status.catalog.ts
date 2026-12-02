@@ -54,7 +54,7 @@ const RULES: Record<StatusRuleCode, StatusRulePresentation> = {
   'predictor.data.negative': { title: 'Review negative predictor data', description: finding => `${finding.evidence.count} negative value(s) require review.`, todo: true, destination: predictorTab('readings') },
   'predictor.currency.stale': { title: 'Update stale predictor data', description: staleDescription, todo: true, destination: predictorTab('readings') },
   'predictor.currency.behind-facility': { title: 'Bring predictor data current', description: finding => `Predictor data ends ${formatPeriod(finding.evidence.latestPeriod)}, while facility data runs through ${formatPeriod(finding.evidence.facilityLatestPeriod)}.`, todo: true, destination: predictorTab('readings') },
-  'predictor.weather.warning': { title: 'Review weather data', description: () => 'Some weather entries contain incomplete or revised source data.', todo: true, destination: predictorTab('readings') },
+  'predictor.weather.warning': { title: 'Review weather data', description: () => 'Some weather entries have source data gaps, missing source data, or revised source data.', todo: true, destination: predictorTab('readings') },
   'predictor.quality.outlier': { title: 'Review predictor outliers', description: finding => `${finding.evidence.count} predictor value(s) fall outside the expected range.`, todo: false, destination: predictorTab('quality') },
   'analysis.configuration.invalid': { title: 'Complete analysis setup', description: finding => `Review: ${evidenceList(finding, 'reasons')}.`, todo: true, destination: facilityAnalysis },
   'analysis-group.setup.invalid': {

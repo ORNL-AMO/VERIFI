@@ -1,10 +1,28 @@
-import { AccountAndFacility, DataStalenessSettings, ExpectedRangeSettings } from '@data/models/idbModels/accountAndFacility';
+import { AccountAndFacility, DataStalenessSettings, ExpectedRangeSettings, WeatherGapSettings } from '@data/models/idbModels/accountAndFacility';
 import { DEFAULT_DATA_STALENESS_MONTHS } from '@domain/calculations/status-check-calculations/statusCheckModels';
+import { DEFAULT_WEATHER_GAP_HOURS } from '@domain/calculations/weather/weather-gap-warnings';
 
-export type DataValidationSettingsGroup = 'staleness' | 'expectedRange';
+export type DataValidationSettingsGroup = 'staleness' | 'expectedRange' | 'weatherGap';
 export type DataValidationSettingsChange =
   | { readonly group: 'staleness'; readonly settings: DataStalenessSettings }
-  | { readonly group: 'expectedRange'; readonly settings: ExpectedRangeSettings };
+  | { readonly group: 'expectedRange'; readonly settings: ExpectedRangeSettings }
+  | { readonly group: 'weatherGap'; readonly settings: WeatherGapSettings };
+
+export function isWeatherGapThreshold(hours: number | null | undefined): hours is number {
+  return typeof hours === 'number' && Number.isSafeInteger(hours) && hours > 0;
+}
+
+export function effectiveWeatherGapSettings(account?: AccountAndFacility, facility?: AccountAndFacility): WeatherGapSettings {
+  const local = facility?.weatherGapSettings;
+  const settings = local?.useAccountSettings === false ? local : account?.weatherGapSettings;
+  const hours = settings?.thresholdHours;
+  return { enabled: settings?.enabled ?? true, thresholdHours: isWeatherGapThreshold(hours) ? hours : DEFAULT_WEATHER_GAP_HOURS };
+}
+
+export function effectiveWeatherGapHours(account?: AccountAndFacility, facility?: AccountAndFacility): number | null {
+  const settings = effectiveWeatherGapSettings(account, facility);
+  return settings.enabled ? settings.thresholdHours : null;
+}
 
 export function normalizeExpectedRangeSettings(settings?: ExpectedRangeSettings): ExpectedRangeSettings {
   return { enabled: settings?.enabled ?? true };
@@ -26,9 +44,15 @@ export function effectiveStalenessSettings(account: AccountAndFacility, facility
 }
 
 export function applyDataValidationSettings<T extends AccountAndFacility>(record: T, change: DataValidationSettingsChange, accountLevel = false): T {
-  const settings = { ...change.settings };
-  if (accountLevel) delete settings.useAccountSettings;
-  return change.group === 'staleness'
-    ? { ...record, dataStalenessSettings: settings as DataStalenessSettings }
-    : { ...record, expectedRangeSettings: settings };
+  switch (change.group) {
+    case 'staleness': return { ...record, dataStalenessSettings: settingsForScope(change.settings, accountLevel) };
+    case 'expectedRange': return { ...record, expectedRangeSettings: settingsForScope(change.settings, accountLevel) };
+    case 'weatherGap': return { ...record, weatherGapSettings: settingsForScope(change.settings, accountLevel) };
+  }
+}
+
+function settingsForScope<T extends { useAccountSettings?: boolean }>(settings: T, accountLevel: boolean): T {
+  const copy = { ...settings };
+  if (accountLevel) delete copy.useAccountSettings;
+  return copy;
 }

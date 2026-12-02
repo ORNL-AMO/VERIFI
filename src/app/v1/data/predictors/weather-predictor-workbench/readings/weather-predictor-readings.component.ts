@@ -52,6 +52,7 @@ import { WeatherPredictorActionsService } from '../../weather-predictor-actions.
 import { WeatherReadingDeleteConfirmationModalComponent } from './weather-reading-delete-confirmation-modal/weather-reading-delete-confirmation-modal.component';
 import { WeatherReadingMonthEditorComponent } from './weather-reading-month-editor/weather-reading-month-editor.component';
 import { WeatherSourceReadingsSlideoutComponent } from '../../shared/weather-source-readings/weather-source-readings-slideout.component';
+import { effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 import { WeatherPredictorWorkbenchContextService } from '../weather-predictor-workbench-context.service';
 import { weatherCalculationFingerprint, weatherEditIdentity } from '../weather-edit.models';
 
@@ -83,7 +84,7 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
   readonly workspace = inject(FacilityPredictorsWorkspaceService);
   readonly context = inject(WeatherPredictorWorkbenchContextService);
   readonly matrix = computed(() => buildWeatherStationReadingMatrix(
-    this.context.predictors(), this.context.readings()
+    this.context.predictors(), this.context.readings(), effectiveWeatherGapHours(this.workspace.account(), this.workspace.facility())
   ));
   readonly readingChecks = computed(() => {
     const group = this.context.group();

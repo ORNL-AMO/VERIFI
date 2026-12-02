@@ -130,6 +130,7 @@ export class PredictorsDataFormComponent {
     if (this.predictor.predictorType == 'Weather') {
       this.predictorData.weatherOverride = true;
       this.predictorData.weatherDataWarning = false;
+      delete this.predictorData.weatherSourceEvidence;
       this.predictorData.weatherDataChanged = false;
     }
   }

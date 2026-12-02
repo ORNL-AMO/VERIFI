@@ -87,7 +87,7 @@ export class DataQualityReportService {
         ? { kind: 'annual' as const, report: buildDataQualityAnnualTotals(task.input, task.displayEmissions, task.emissionsMultiplier) }
         : task.kind === 'meter'
         ? { kind: 'meter' as const, report: buildMeterDataQualityReport(task.input.readings, task.input.meter) }
-        : { kind: 'predictor' as const, report: buildPredictorDataQualityReport(task.input.readings, task.input.predictor) }),
+        : { kind: 'predictor' as const, report: buildPredictorDataQualityReport(task.input.readings, task.input.predictor, task.input.weatherGapHours) }),
       toArray(), map(results => ({
         meters: results.filter(result => result.kind === 'meter').map(result => result.report),
         predictors: results.filter(result => result.kind === 'predictor').map(result => result.report),

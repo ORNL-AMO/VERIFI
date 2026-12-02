@@ -111,9 +111,9 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
   });
   readonly gapSummary = computed(() => {
     const count = this.stationPreview()?.warningMonths.length ?? 0;
-    if (count === 0) return 'There are no months with gaps in the data.';
-    if (count === 1) return 'There is 1 month with gaps in the data.';
-    return `There are ${count} months with gaps in the data.`;
+    if (count === 0) return 'No weather source warnings for these months.';
+    if (count === 1) return '1 month has a weather source warning.';
+    return `${count} months have weather source warnings.`;
   });
   readonly warningMonthChoices = computed(() => {
     const preview = this.stationPreview();
@@ -410,7 +410,7 @@ export function buildStationPreviewChartOption(preview: WeatherStationSelectionP
         }))
       })),
       {
-        name: 'Months with Gaps',
+        name: 'Weather source warnings',
         type: 'scatter',
         symbol: 'emptyCircle',
         symbolSize: 11,
@@ -436,7 +436,7 @@ export function formatStationPreviewTooltip(params: unknown): string {
   if (entries.length === 0) return '';
   const rows = entries.map(entry => {
     const value = entry.value === null ? 'Missing' : formatOneDecimal(entry.value);
-    const warning = entry.warning ? ' · gap in source data' : '';
+    const warning = entry.warning ? ' · weather source warning' : '';
     return `<div>${entry.marker}${escapeHtml(entry.seriesName)}: ${escapeHtml(value + warning)}</div>`;
   }).join('');
   return `<div>${escapeHtml(entries[0].monthLabel)}</div>${rows}`;

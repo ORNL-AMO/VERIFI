@@ -2,9 +2,31 @@ import { WorkspaceBackupSnapshotBuilder } from './backup-snapshot-builder.servic
 import { CURRENT_DATA_VERSION } from '@data/indexedDB/data-migrations/data-migration.models';
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { BackupPreparationService } from './backup-preparation.service';
-import { effectiveExpectedRangeSettings } from '@shared/settings-forms/data-validation-settings';
+import { effectiveExpectedRangeSettings, effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 
 describe('WorkspaceBackupSnapshotBuilder', () => {
+  it('preserves gap policy and source evidence in both backup scopes without rewriting older rows', () => {
+    const original = createSnapshot();
+    const evidence = { longestGapMinutes: 1200, missingSource: false };
+    const snapshot = {
+      ...original,
+      account: { ...original.account, weatherGapSettings: { enabled: false, thresholdHours: 18 } },
+      facilities: original.facilities.map(facility => ({
+        ...facility, weatherGapSettings: { enabled: true, thresholdHours: 24, useAccountSettings: false }
+      })),
+      predictorData: original.predictorData.map((reading, index) => index ? reading : { ...reading, weatherSourceEvidence: evidence })
+    };
+    const builder = new WorkspaceBackupSnapshotBuilder(), preparation = new BackupPreparationService();
+    const accountBackup = preparation.prepare(JSON.parse(JSON.stringify(builder.buildAccountBackup(snapshot))));
+    const facilityBackup = preparation.prepare(JSON.parse(JSON.stringify(builder.buildFacilityBackup(snapshot, 'facility-a'))));
+    expect(accountBackup.dataVersion).toBe(CURRENT_DATA_VERSION);
+    expect(effectiveWeatherGapHours(accountBackup.account)).toBeNull();
+    expect(effectiveWeatherGapHours(accountBackup.account, accountBackup.facilities[0])).toBe(24);
+    expect(facilityBackup.facility.weatherGapSettings).toEqual(snapshot.facilities[0].weatherGapSettings);
+    expect(facilityBackup.predictorDataV2[0].weatherSourceEvidence).toEqual(evidence);
+    expect(accountBackup.predictorDataV2[0].weatherSourceEvidence).toEqual(evidence);
+    expect(accountBackup.predictorDataV2[1].weatherSourceEvidence).toBeUndefined();
+  });
   it.each([12345, '00012345', 'UTIL-A42'])('preserves account identifier %s through account and facility backups', accountNumber => {
     const original = createSnapshot();
     const snapshot = { ...original, meters: original.meters.map(meter => ({ ...meter, accountNumber })) };
