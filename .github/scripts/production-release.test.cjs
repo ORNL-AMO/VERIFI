@@ -32,7 +32,7 @@ function releaseRepository(t, { multiCommitPromotion = false } = {}) {
   const previous = commitVersion('0.16.4-beta');
   git('tag', '-am', 'Previous desktop release', 'v0.16.4-beta');
   git('switch', '-qc', 'develop');
-  const firstCandidate = commitVersion('0.16.5-beta');
+  commitVersion('0.16.5-beta');
   if (multiCommitPromotion) git('commit', '--allow-empty', '-qm', 'Finish promotion');
   git('switch', '-q', 'master');
   if (multiCommitPromotion) {
@@ -46,7 +46,7 @@ function releaseRepository(t, { multiCommitPromotion = false } = {}) {
     const { status, stderr } = spawnSync(process.execPath, [script, command], {
       cwd: directory,
       encoding: 'utf8',
-      env: { ...process.env, GITHUB_EVENT_NAME: event, BEFORE_SHA: '', BASE_SHA: '', PREVIOUS_RELEASE_SHA: '', ...eventEnv },
+      env: { ...process.env, GITHUB_EVENT_NAME: event, BEFORE_SHA: '', BASE_SHA: '', ...eventEnv },
     });
     return { status, stderr };
   }
@@ -56,7 +56,7 @@ function releaseRepository(t, { multiCommitPromotion = false } = {}) {
     git('remote', 'add', 'origin', join(directory, 'origin.git'));
   }
 
-  return { git, current, previous, firstCandidate, run, setUpRemote };
+  return { git, commitVersion, current, previous, run, setUpRemote };
 }
 
 test('release ordering uses the previous commit tag without Actions history for each production trigger', (t) => {
@@ -106,28 +106,50 @@ test('a production retry can reuse the current commit tags, while a pull request
   assert.match(pullRequest.stderr, /Tag v0\.16\.5-beta already belongs to/);
 });
 
-test('manual recovery accepts a verified pre-push SHA for a multi-commit promotion', (t) => {
-  const { git, current, previous, firstCandidate, run } = releaseRepository(t, { multiCommitPromotion: true });
+test('manual recovery uses the recorded push boundary for a multi-commit promotion', (t) => {
+  const { git, current, previous, run, setUpRemote } = releaseRepository(t, { multiCommitPromotion: true });
+  setUpRemote();
   git('tag', previousTag, previous);
-  const push = run('verify', 'push', { BEFORE_SHA: previous });
+  const eventEnv = { BEFORE_SHA: previous };
+  const push = run('verify', 'push', eventEnv);
   assert.equal(push.status, 0, push.stderr);
 
   const withoutPredecessor = run('verify', 'workflow_dispatch');
   assert.equal(withoutPredecessor.status, 1);
   assert.match(withoutPredecessor.stderr, /Release version .* must be greater/);
 
-  const retryEnv = { PREVIOUS_RELEASE_SHA: previous };
-  const recovery = run('verify', 'workflow_dispatch', retryEnv);
+  for (const attempt of [1, 2]) {
+    const result = run('record-predecessor', 'push', eventEnv);
+    assert.equal(result.status, 0, `Attempt ${attempt}: ${result.stderr}`);
+  }
+  const ref = `refs/tags/production-predecessor/${current}`;
+  assert.equal(git('--git-dir=origin.git', 'rev-parse', ref), previous);
+  git('fetch', '-q', '--tags', 'origin');
+  const recovery = run('verify', 'workflow_dispatch');
   assert.equal(recovery.status, 0, recovery.stderr);
+});
 
-  const invalidPredecessor = run('verify', 'workflow_dispatch', { PREVIOUS_RELEASE_SHA: current });
-  assert.equal(invalidPredecessor.status, 1);
-  assert.match(invalidPredecessor.stderr, /full SHA of a first-parent ancestor/);
+test('manual recovery cannot skip an unfinished previous promotion', (t) => {
+  const { git, commitVersion, current, previous, run, setUpRemote } = releaseRepository(t);
+  setUpRemote();
+  git('tag', previousTag, previous);
+  const firstPush = run('record-predecessor', 'push', { BEFORE_SHA: previous });
+  assert.equal(firstPush.status, 0, firstPush.stderr);
+  assert.equal(git('--git-dir=origin.git', 'for-each-ref', 'refs/tags/production-predecessor'), '');
 
-  git('tag', 'v0.16.5-beta', firstCandidate);
-  const skippedRelease = run('verify', 'workflow_dispatch', retryEnv);
-  assert.equal(skippedRelease.status, 1);
-  assert.match(skippedRelease.stderr, /would skip the tagged release v0\.16\.5-beta/);
+  commitVersion('0.16.6-beta');
+  git('commit', '--allow-empty', '-qm', 'Finish next promotion');
+  const eventEnv = { BEFORE_SHA: current };
+  const nextPush = run('record-predecessor', 'push', eventEnv);
+  assert.equal(nextPush.status, 0, nextPush.stderr);
+  git('fetch', '-q', '--tags', 'origin');
+
+  const push = run('verify', 'push', eventEnv);
+  const recovery = run('verify', 'workflow_dispatch');
+  assert.equal(push.status, 1);
+  assert.equal(recovery.status, 1);
+  assert.match(push.stderr, /Previous release v0\.16\.5-beta must tag commit/);
+  assert.equal(recovery.stderr, push.stderr);
 });
 
 test('the recorder pushes the exact release commit and is safe to retry', (t) => {

@@ -23,32 +23,21 @@ function completionTag(version) {
   return `production-complete/v${version}`;
 }
 
-function manualPreviousRef(currentCommit) {
-  const firstParent = `${currentCommit}^1`;
-  const requested = process.env.PREVIOUS_RELEASE_SHA;
-  if (!requested) return firstParent;
-
-  const ancestors = git('rev-list', '--first-parent', firstParent).split('\n');
-  const previousIndex = ancestors.indexOf(requested);
-  if (previousIndex === -1) {
-    throw new Error('The previous_release_sha must be the full SHA of a first-parent ancestor of the release commit.');
-  }
-
-  for (const ancestor of ancestors.slice(0, previousIndex)) {
-    const version = versionAt(ancestor);
-    if (tagCommit(`v${version}`) === ancestor || tagCommit(completionTag(version)) === ancestor) {
-      throw new Error(`The previous_release_sha would skip the tagged release v${version} at ${ancestor}.`);
-    }
-  }
-  return requested;
+function predecessorTag(commit) {
+  return `production-predecessor/${commit}`;
 }
 
 function previousCommit(event, currentCommit) {
+  if (event === 'workflow_dispatch') {
+    const recorded = tagCommit(predecessorTag(currentCommit));
+    if (recorded) return recorded;
+  }
   const refs = {
     push: process.env.BEFORE_SHA,
     pull_request: process.env.BASE_SHA,
+    workflow_dispatch: `${currentCommit}^1`,
   };
-  const ref = event === 'workflow_dispatch' ? manualPreviousRef(currentCommit) : refs[event];
+  const ref = refs[event];
   if (!ref) {
     throw new Error(`Missing previous production commit for event '${event}'.`);
   }
@@ -77,8 +66,7 @@ function verifyRelease(event, commit, version) {
   }
 }
 
-function recordCompletion(commit, version) {
-  const tag = completionTag(version);
+function recordTag(tag, commit) {
   const taggedCommit = tagCommit(tag);
   if (taggedCommit && taggedCommit !== commit) {
     throw new Error(`Tag ${tag} already belongs to commit ${taggedCommit}.`);
@@ -88,18 +76,28 @@ function recordCompletion(commit, version) {
   console.log(`Recorded ${tag} on ${commit}.`);
 }
 
+function recordPredecessor(commit) {
+  const previous = previousCommit('push', commit);
+  const firstParent = git('rev-parse', '--verify', `${commit}^1`);
+  if (previous !== firstParent) {
+    recordTag(predecessorTag(commit), previous);
+  }
+}
+
 try {
   const commit = git('rev-parse', 'HEAD');
-  const version = versionAt(commit);
   switch (process.argv[2]) {
     case 'verify':
-      verifyRelease(process.env.GITHUB_EVENT_NAME, commit, version);
+      verifyRelease(process.env.GITHUB_EVENT_NAME, commit, versionAt(commit));
       break;
     case 'record':
-      recordCompletion(commit, version);
+      recordTag(completionTag(versionAt(commit)), commit);
+      break;
+    case 'record-predecessor':
+      recordPredecessor(commit);
       break;
     default:
-      throw new Error('Usage: production-release.cjs verify | record');
+      throw new Error('Usage: production-release.cjs verify | record | record-predecessor');
   }
 } catch (error) {
   console.error(error.message);

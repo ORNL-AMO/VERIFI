@@ -10,14 +10,9 @@ on:
       - 'master'
       - 'develop'
   workflow_dispatch:
-    inputs:
-      previous_release_sha:
-        description: Verified pre-push master SHA for recovery after a multi-commit promotion
-        type: string
-        required: false
 
-# Jobs opt in to only the token access they require. The desktop caller creates
-# the draft GitHub Release and the final production job writes its completion tag.
+# Jobs opt in to only the token access they require. Production jobs need write
+# access to preserve predecessor and completion tags and create the draft release.
 permissions: {}
 
 # GitHub does not guarantee FIFO concurrency ordering. This group prevents
@@ -28,10 +23,30 @@ concurrency:
   queue: max
 
 jobs:
+  record_production_predecessor:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: write
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Preserve the pre-push master commit for multi-commit promotions
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: node .github/scripts/production-release.cjs record-predecessor
+
   # Develop checks shared version metadata; master additionally enforces the
   # release-only branch policy before any release artifacts are built.
   release_policy:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master'
+    needs: record_production_predecessor
+    # The predecessor job runs only on master pushes.
+    if: >-
+      !cancelled() &&
+      (needs.record_production_predecessor.result == 'success' || needs.record_production_predecessor.result == 'skipped') &&
+      (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master')
     permissions:
       contents: read
     runs-on: ubuntu-22.04
@@ -48,7 +63,6 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEFORE_SHA: ${{ github.event.before }}
-          PREVIOUS_RELEASE_SHA: ${{ inputs.previous_release_sha }}
         run: node .github/scripts/production-release.cjs verify
 
   test:
