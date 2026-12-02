@@ -31,8 +31,10 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
         const coverageField = ['Water Intake', 'Water Discharge'].includes(meter.source) ? 'totalVolume' : 'totalEnergyUse';
         const dateKey = (reading: IdbUtilityMeterData) => getDateFromMeterData(reading).getTime();
         const dateCounts = _.countBy(meterData, dateKey);
-        const validReadings = new Set(meterData.filter(reading =>
-            Number.isFinite(reading[coverageField]) && dateCounts[dateKey(reading)] === 1).map(reading => reading.guid));
+        const validReadings = new Set(meterData.filter(reading => {
+            const amount = reading[coverageField];
+            return Number.isFinite(amount) && (meter.canBeNegative || amount >= 0) && dateCounts[dateKey(reading)] === 1;
+        }).map(reading => reading.guid));
         let neededUnits: string;
         if (calanderizationOptions) {
             energyIsSource = calanderizationOptions.energyIsSource;

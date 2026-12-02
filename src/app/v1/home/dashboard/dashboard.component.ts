@@ -111,7 +111,8 @@ export class HomeDashboardComponent {
         lastFocus = focus; lastDashboard = dashboard;
         const root = this.element.nativeElement;
         const row = focus?.target === 'dashboard-order' ? [...(this.settingsElement ?? root).querySelectorAll<HTMLElement>('[data-dashboard-guid]')].find(row => row.dataset['dashboardGuid'] === focus.guid) : undefined;
-        const widget = focus?.guid ? [...root.querySelectorAll<HTMLElement>('[data-widget-id]')].find(card => card.dataset['widgetId'] === focus.guid) : undefined;
+        const widgetGrid = root.querySelector('.home-widget-grid--draft') ?? root;
+        const widget = focus?.guid ? [...widgetGrid.querySelectorAll<HTMLElement>('[data-widget-id]')].find(card => card.dataset['widgetId'] === focus.guid) : undefined;
         const widgetTarget = focus?.target === 'widget-editor' ? widget?.querySelector<HTMLElement>('[data-note-field], [data-widget-title]')
           : focus?.target === 'widget' ? widget?.querySelector<HTMLElement>('h2') : focus?.target === 'add-widget' ? root.querySelector<HTMLElement>('#home-add-widget-title') : undefined;
         const target = widgetTarget ?? row?.querySelector<HTMLElement>('button:not(:disabled), a')

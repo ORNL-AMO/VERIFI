@@ -686,6 +686,12 @@ describe('complete production Home first entry', () => {
     expect(committedTable).toBeTruthy();
     const editor = TestBed.inject(HomeEditor); editor.beginEdit(); await settle();
     expect(quickLinks()!.getBoundingClientRect().height).toBe(0);
+    const draftTodos = (fixture.nativeElement as HTMLElement).querySelector('.home-widget-grid--draft [data-widget-id="HOME.actions"] h2');
+    (page.getByRole('button', { name: 'Move To-dos later' }).element() as HTMLButtonElement).focus();
+    await userEvent.keyboard('{Enter}');
+    await settle();
+    expect(document.activeElement).toBe(draftTodos);
+    expect(editor.session()?.definition?.widgets[1]?.id).toBe('HOME.actions');
     const energyGoal = editor.session()!.definition!.widgets.find(widget => widget.templateKey === 'HOME.energy-goal')!;
     editor.updateWidget({ ...energyGoal, title: 'Unsaved goal title' }); await settle();
     expect(fixture.nativeElement.textContent).toContain('Unsaved goal title');

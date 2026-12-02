@@ -120,6 +120,18 @@ describe('Home goals', () => {
     expect(result.towardTarget).toBeGreaterThan(100);
   });
 
+  it.each([false, true])('respects whether the meter allows negative readings (%s) before granting attainment', canBeNegative => {
+    const { request, analysis } = accountAnalysisFixture();
+    const meters = request.meters.map(meter => meter.guid === 'meter-0' ? { ...meter, canBeNegative } : meter);
+    const meterData = request.meterData.map(reading => reading.meterId === 'meter-0' && reading.year === 2022 && reading.month === 3
+      ? { ...reading, totalEnergyUse: -100 } : reading);
+    const { monthlyAnalysisSummaryData: monthly } = calculateAccountAnalysisResults({ ...request, meters, meterData });
+    expect(monthly.at(-1)?.meterDataComplete).toBe(canBeNegative);
+    const result = homeGoalResult({ scope: 'account', analysis, account: request.account, selectedFacilityGuids: ['facility-a', 'facility-b'],
+      annual: [], monthly }, 25, true);
+    expect(result).toMatchObject({ through: new Date(2022, canBeNegative ? 2 : 1, 1), towardTarget: canBeNegative ? 100 : 80 });
+  });
+
   it('does not count unused production predictors against absolute-consumption progress', () => {
     const { request, analysis, facility } = analysisFixture();
     const predictor = { ...getNewIdbPredictor(facility.accountId, facility.guid), productionInAnalysis: true };
