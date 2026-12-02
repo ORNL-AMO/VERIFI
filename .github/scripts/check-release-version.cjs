@@ -65,6 +65,12 @@ function validateVersionMetadata(packageJson, lockfile) {
   }
 }
 
+function validateVersionAdvance(current, previous) {
+  if (compareSemVer(current, previous) <= 0) {
+    throw new Error(`Release version ${current} must be greater than ${previous}.`);
+  }
+}
+
 function main([command, ...args]) {
   if (command === 'metadata') {
     const packageJson = JSON.parse(fs.readFileSync(args[0] ?? 'package.json', 'utf8'));
@@ -74,9 +80,7 @@ function main([command, ...args]) {
   }
 
   if (command === 'advance' && args.length === 2) {
-    if (compareSemVer(args[0], args[1]) <= 0) {
-      throw new Error(`Release version ${args[0]} must be greater than ${args[1]}.`);
-    }
+    validateVersionAdvance(args[0], args[1]);
     return;
   }
 
@@ -92,4 +96,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { compareSemVer, parseSemVer, validateVersionMetadata };
+module.exports = { compareSemVer, parseSemVer, validateVersionAdvance, validateVersionMetadata };

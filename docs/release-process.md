@@ -15,7 +15,7 @@ The desktop gate includes the Electron renderer build, macOS packaging and notar
 
 Development web deployment does not depend on Electron packaging because desktop releases run only from `master`.
 
-Every change to `master` is an intentional release. The release-policy job checks the proposed version against the pull request base before merge and against the pre-push `master` commit after merge. It requires the version to increase according to SemVer precedence, requires `package.json` and `package-lock.json` to agree, and rejects a version tag that belongs to another commit. It also requires the preceding `master` commit's version tag to point to that commit and its complete CI/CD run to have succeeded, preventing a later release from overtaking or bypassing an unfinished or failed earlier release. An existing tag that points to the current commit is accepted during a manual rerun so the same release can be retried safely.
+Every change to `master` is an intentional release. The release-policy job checks the proposed version against the pull request base before merge and against the pre-push `master` commit after merge. It requires the version to increase according to SemVer precedence, requires `package.json` and `package-lock.json` to agree, and checks that both the preceding installer's `v<version>` tag and the `production-complete/v<version>` tag point to the exact preceding commit. The completion tag is a Git ref and remains available after Actions history expires. A production retry can reuse tags that already point to its own commit.
 
 ## Triggers and job flow
 
@@ -41,9 +41,23 @@ A push to `master` must pass the release-policy and test jobs. It then runs the 
 
 The desktop workflow creates a draft GitHub Release whose tag and generated notes are pinned to the workflow run's immutable commit. A core maintainer reviews its installers and generated notes before publishing it.
 
+After successful production web deployment, `record_production_completion` tags that same commit with `production-complete/v<version>`. The job can be retried safely for that commit. Development and QA deploys do not create completion tags.
+
 ### Manual dispatch
 
 Manual dispatch runs QA after the test gate. When dispatched from `develop` or `master`, the matching development or production flow also runs. QA keeps its `dist` artifact name, while the release web build uses `web-dist`, so both builds can exist in the same workflow run.
+
+Every production push records the exact pre-push `master` commit in a `production-predecessor/<release-commit-sha>` tag before it checks release ordering. A manual dispatch on the same `master` tip requires that tag even after the push run expires, then applies the same tag and version checks as a push. If recording the tag fails, retry the push workflow while it is available so it can record the original push information.
+
+If the run is unavailable and never wrote the tag, a core maintainer can restore it using an independent record of the promotion that establishes the exact pre-push `master` SHA. Confirm that the affected release commit is still the current `master` tip, then push the predecessor tag without force.
+
+```sh
+release_commit='<full SHA of the current master tip>'
+previous_commit='<verified full SHA of the pre-push master tip>'
+git push origin "${previous_commit}:refs/tags/production-predecessor/${release_commit}"
+```
+
+Dispatch CI/CD on `master` after restoring the tag. The guard still checks the previous commit's installer and production completion tags. Leave the release blocked if the pre-push SHA cannot be verified.
 
 ## Artifacts and ownership
 
@@ -67,9 +81,21 @@ GitHub retired macOS 14 runners on November 2, 2026. Fix and retry a failed rele
 
 ## Concurrent releases
 
-Runs from `master` share the `verifi-production-release` concurrency group, which prevents simultaneous signing, notarization, draft creation, and deployment. GitHub does not guarantee FIFO ordering for runs waiting on a concurrency group. The release-policy sequence guard therefore requires the preceding `master` commit to have its matching release tag and a successful completed CI/CD run before a later commit can build or deploy. Development and pull-request runs use run-specific groups and remain parallel.
+Runs from `master` share the `verifi-production-release` concurrency group, which prevents simultaneous signing, notarization, draft creation, and deployment. GitHub does not guarantee FIFO ordering for runs waiting on a concurrency group. The release-policy sequence guard therefore checks the preceding `master` commit's installer and production completion tags before a later commit can build or deploy. Development and pull-request runs use run-specific groups and remain parallel.
 
 If GitHub starts a later run first, its sequence guard fails without publishing anything. Complete the earlier release, then rerun the failed later workflow. If a queued release is no longer valid, cancel it deliberately and confirm which commit should be released next.
+
+### Initial completion tag
+
+Before opening the first promotion pull request using the new guard, a core maintainer verifies that the current `master` commit produced the published desktop installers and successfully reached production web. Confirm that its installer tag points to that commit, then push the initial completion tag from a checkout with that commit and permission to create tags on `origin`.
+
+```sh
+version='<verified release version>'
+commit='<verified full commit SHA>'
+git push origin "${commit}:refs/tags/production-complete/v${version}"
+```
+
+If the current release is still in progress, finish it before recording completion. Subsequent releases write their own completion tags automatically.
 
 ## Branch policy
 
@@ -86,7 +112,7 @@ Do not merge documentation-only, administrative, or unrelated changes directly t
 5. Open a promotion pull request from `develop` to `master`. Do not add release-only code changes to this pull request; any correction returns to `develop` first.
 6. Confirm the promotion diff, version, epic scope, QA status, and required checks, then merge it into `master`.
 7. Monitor the release-policy and test gates, parallel web build, and full desktop workflow.
-8. Confirm production web deployment starts only after the desktop workflow and draft GitHub Release succeed. The website is live before the draft GitHub Release is manually published.
+8. Confirm production web deployment starts only after the desktop workflow and draft GitHub Release succeed. Check that the completion job records the deployed commit before publishing the draft.
 9. Verify the production web application and review the draft release's installers and generated notes, then publish the draft GitHub Release.
 
 Referencing or labeling an epic is issue-tracking metadata. The `v<version>` Git tag created by the release workflow is a separate release identifier.
@@ -109,11 +135,12 @@ Use this path only when a vital fix cannot wait for the normal `develop` promoti
 ## Failure and retry behavior
 
 - A test or web-build failure prevents all web deployment for that run.
-- A missing or mismatched preceding release tag, or a failed or incomplete preceding CI/CD run, prevents a later production release from building or deploying.
+- A missing or mismatched preceding installer or production completion tag prevents a later production release from building or deploying.
 - A desktop build, packaging, signing, notarization, upload, or draft-release failure prevents production web deployment.
 - A development deployment does not depend on the skipped desktop job.
 - If the desktop gate fails, fix the underlying problem and rerun the failed jobs and their dependents. Confirm `web_deploy` runs only after the desktop caller reports success.
 - If web deployment fails after the desktop gate succeeds, rerun the failed deployment while `web-dist` is retained. Rerun the full workflow after artifact expiration.
+- If production web deployment succeeds and only the completion job fails, rerun the completion job. If the tag points to another commit, investigate before retrying.
 - Never substitute an artifact from another workflow run or commit to bypass the gate.
 
 The [deployment template](../.github/workflows/template_deploy.yml) archives the currently deployed web directory before replacing its contents when a backup directory is configured. Rollback is not automated; a core maintainer must select and restore the correct server backup using the approved infrastructure procedure.
