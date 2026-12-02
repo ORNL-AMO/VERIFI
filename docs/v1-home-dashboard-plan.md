@@ -82,7 +82,7 @@ Prioritize the actions/goals needed by the complete first Home, then the summari
 
 Follow the [Home6 page delivery plan](v1-home6-plan.md) one page at a time, beginning with the populated default Home. Each page includes implementation, validation, documentation and a focused PR, followed by maintainer page review before starting the next. The specification and content map remain the behavior and disposition owners.
 
-Home version 1 is registered for direct read-only first entry, including its conditional water pair and truthful setup states. Blank remains available; Goal Progress, Energy Use, Costs, Emissions and Water compositions remain pending. This first page does not establish the complete catalog, integrated parity or human acceptance below.
+Home version 1 is registered for direct read-only first entry, including its conditional water progress bar and truthful setup states. Blank remains available; Goal Progress, Energy Use, Costs, Emissions and Water compositions remain pending. This first page does not establish the complete catalog, integrated parity or human acceptance below.
 
 - [ ] Ship versioned built-in compositions progressively, beginning with Home, without automatically saving their chart definitions or populating the visualization library. Expose each template only when complete, with useful descriptions; retain all six agreed compositions and Blank as the final catalog.
 - [ ] Apply water/emissions eligibility and live membership without overriding explicit user choices or changing exact saved-source intent.

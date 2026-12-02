@@ -1,9 +1,10 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { PortalModule } from '@angular/cdk/portal';
+import { echarts } from '@app/v1/shared/charts/echarts';
 import { provideRouter, Router, RouterOutlet } from '@angular/router';
-import { cdp, page } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { vi } from 'vitest';
 import { LocalStorageService } from 'ngx-webstorage';
 import { IndexedDbTestHarness, IndexedDbTestSeed } from '@data/indexedDB/testing/indexed-db-test-harness';
@@ -12,11 +13,12 @@ import { AccountWorkspaceService } from '@data/account-workspace/account-workspa
 import { getNewIdbAccount } from '@data/models/idbModels/account';
 import { getNewIdbFacility } from '@data/models/idbModels/facility';
 import { getNewIdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
+import { getNewIdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { getNewIdbHomeOwner } from '@data/models/idbModels/homeOwner';
 import { HomeCommands } from '@data/account-workspace/home-commands.service';
 import { AccountWorkspaceLoaderService } from '@data/account-workspace/account-workspace-loader.service';
 import { IndexedDbTransactionService } from '@data/indexedDB/indexed-db-transaction.service';
-import { BackupPreparationService } from '@data/backup/backup-preparation.service';
+import { BackupPreparationService, PreparedBackupFile } from '@data/backup/backup-preparation.service';
 import { WorkspaceBackupSnapshotBuilder } from '@data/backup/backup-snapshot-builder.service';
 import { BackupImportCommandService } from '@data/backup/backup-import-command.service';
 import { readHomeDashboard, readHomeOwner } from '@data/home/home-record';
@@ -26,8 +28,8 @@ import { homeOwnerState } from '@domain/home/testing/home-fixtures';
 import { accountAnalysisFixture } from '@domain/visualizations/testing/analysis-fixtures';
 import { homeOwnerRoute } from '@app/v1/routing/workspace-route';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
+import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
-import { PreviewComponent } from '@app/v1/visualizations/preview/preview/preview.component';
 import { HomeDashboardComponent } from './dashboard/dashboard.component';
 import { HomeModule } from './home.module';
 import { HomeTemplateCatalog } from './home-template-catalog.service';
@@ -35,6 +37,9 @@ import { HomeContext } from './home-context.service';
 import { HomeEditor } from './home-editor.service';
 import { HomeGoalsComponent } from './goals/goals.component';
 import { homeDefaultGuard, homeLeaveGuard } from './home-navigation.guards';
+import { BrowserBackupDownloadService } from '@data/backup/browser-backup-download.service';
+import { BackupImportCoordinator } from '@data/backup/backup-import-coordinator.service';
+import { ExportToExcelTemplateV3Service } from '@shared/helper-services/export-to-excel-template-v3.service';
 
 @Component({ imports: [RouterOutlet, PortalModule],
   template: '<div class="v1-route-stage"><div class="v1-workspace"><section class="v1-workspace__main"><router-outlet/></section><div class="v1-workspace__notifications">Transient notice</div></div></div><ng-template [cdkPortalOutlet]="modal.activePortal()"/>',
@@ -53,8 +58,13 @@ const routes = ['account/:accountGuid', 'facility/:facilityGuid'].flatMap(owner 
 
 describe('complete production Home first entry', () => {
   let harness: IndexedDbTestHarness, fixture: ComponentFixture<DefaultHomeHost>, store: AccountWorkspaceStore, router: Router;
+  const replaceFacility = vi.fn<BackupImportCoordinator['replaceFacility']>();
   async function start(seed: IndexedDbTestSeed) {
     TestBed.configureTestingModule({ imports: [DefaultHomeHost, HomeModule], providers: [provideRouter(routes),
+      { provide: BackupImportCoordinator, useFactory: () => ({
+        replaceFacility,
+        prepareTextBackup: (text: string): PreparedBackupFile => TestBed.inject(BackupPreparationService).prepare(JSON.parse(text))
+      }) },
       { provide: LocalStorageService, useValue: { retrieve: () => null, store: () => {}, clear: () => {} } }
     ] });
     // Keep native computation; Angular's test runner serves emitted Worker assets at its root.
@@ -70,83 +80,552 @@ describe('complete production Home first entry', () => {
     return workers;
   }
   async function settle() { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); }
+  const emulateMedia = (media: '' | 'print', features: { name: string; value: string }[] = []) =>
+    (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media, features });
   const ids = () => [...fixture.nativeElement.querySelectorAll('[data-widget-id]')].map((element: HTMLElement) => element.dataset['widgetId']);
+  const quickLinks = () => (fixture.nativeElement as HTMLElement).querySelector('nav[aria-label="Quick links"]');
+  const quickLinkAnchors = () => [...(quickLinks()?.querySelectorAll('a') ?? [])];
   async function database() {
     return Object.fromEntries(await Promise.all(Object.keys(await harness.getSchema()).map(async name => [name, await harness.getAll(name)])));
   }
   afterEach(async () => {
-    fixture?.destroy(); vi.restoreAllMocks();
-    await (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media: '' });
+    fixture?.destroy(); vi.restoreAllMocks(); replaceFacility.mockReset();
+    await emulateMedia('');
     await page.viewport(1200, 900); await harness?.destroy();
   });
 
   it('opens populated owner-bound Home without writes, preserves deliberate empty sets and scopes empty water meters', async () => {
+    await page.viewport(1200, 900);
     await start({ accounts: [account], facilities: [facility] });
+    const status = TestBed.inject(WorkspaceStatusService);
+    const accountTodos = status.accountTodos;
+    const showTodos = signal(true);
+    vi.spyOn(status, 'accountTodos').mockImplementation(() => showTodos() ? accountTodos() : []);
     const before = await database();
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
     expect(router.url).toContain('/account/account-a/home/built-in/home/1');
-    expect(ids()).toEqual(['HOME.actions', 'HOME.energy-goal', 'HOME.energy-trend']);
-    expect(fixture.nativeElement.textContent).toContain('No goal set');
-    expect(fixture.nativeElement.textContent).toContain('Choose an Active for reporting');
+    expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
+    expect(fixture.nativeElement.querySelector('.home-widget-grid')).toBeNull();
+    const grid = fixture.nativeElement.querySelector('.home-landing-grid') as HTMLElement;
+    const todos = grid.querySelector('[data-widget-id="HOME.actions"]') as HTMLElement;
+    const goals = grid.querySelector('.home-goals-grid') as HTMLElement;
+    const activity = grid.querySelector('app-home-recent-activity') as HTMLElement;
+    const accountPath = '/v1/workspace/account/account-a';
+    const destinations = [
+      ['Meters', '/data/portfolio/meters'], ['Predictors', '/data/portfolio/predictors'], ['Energy Uses', '/data/portfolio/energy-uses'],
+      ['Analysis', '/analysis/dashboard'], ['Reports', '/reports/dashboard'], ['Visualizations', '/visualization/dashboard'],
+      ['Upload Data', '/imports/upload'], ['Settings', '/settings/profile']
+    ];
+    const links = quickLinkAnchors();
+    expect(links.map(link => [link.textContent?.trim(), link.getAttribute('href')])).toEqual(
+      destinations.map(([label, destination]) => [label, accountPath + destination])
+    );
+    const header = fixture.nativeElement.querySelector('.home-header') as HTMLElement;
+    const contextNav = () => (fixture.nativeElement as HTMLElement).querySelector('nav[aria-label="Home context"]');
+    const heading = () => (fixture.nativeElement as HTMLElement).querySelector('#home-title')?.textContent?.trim();
+    const titleIcon = () => (fixture.debugElement.query(By.css('#home-title app-ui-icon')).componentInstance as IconComponent).name;
+    expect(contextNav()).toBeNull();
+    expect(heading()).toBe(account.name);
+    expect(titleIcon()).toBe('account');
+    const navBounds = quickLinks()!.getBoundingClientRect();
+    expect(navBounds.top).toBeGreaterThan(header.getBoundingClientRect().bottom);
+    expect(navBounds.bottom).toBeLessThan(grid.getBoundingClientRect().top);
+    expect(links.every(link => link.getBoundingClientRect().top === links[0].getBoundingClientRect().top)).toBe(true);
+    expect(goals.querySelectorAll('.goal-progress')).toHaveLength(1);
+    expect(goals.querySelector('h2')?.textContent).toBe('Energy Reduction');
+    expect(goals.querySelector('h2 app-ui-icon')).not.toBeNull();
+    expect(todos.querySelector('h2')?.textContent).toBe('To-dos');
+    expect(activity.querySelector('h2')?.textContent).toBe('Recent Activity');
+    expect(activity.querySelector('a')?.getAttribute('href')).toContain('/facility/facility-a/settings/profile');
+    expect(activity.getBoundingClientRect().right).toBeCloseTo(grid.getBoundingClientRect().right);
+    expect(todos.offsetWidth).toBeLessThan(grid.clientWidth / 2);
+    expect(todos.getBoundingClientRect().top).toBeCloseTo(goals.getBoundingClientRect().top);
+    expect(goals.getBoundingClientRect().right).toBeLessThan(todos.getBoundingClientRect().left);
+    expect(todos.getBoundingClientRect().right).toBeLessThan(activity.getBoundingClientRect().left);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(status.state()).toBe('ready');
+    }, { timeout: 5000 });
+    expect(todos.querySelector('a[href$="/data/portfolio/meters?facility=facility-a"]')?.textContent).toContain('Add utility meters');
+    expect(todos.querySelector('footer')?.getBoundingClientRect().bottom).toBeCloseTo(todos.getBoundingClientRect().bottom - 1);
+    const goalHeight = goals.getBoundingClientRect().height;
+    todos.style.minHeight = '360px';
+    expect(goals.getBoundingClientRect().height).toBeCloseTo(goalHeight);
+    expect(goals.getBoundingClientRect().bottom).toBeLessThan(todos.getBoundingClientRect().bottom);
+    todos.style.removeProperty('min-height');
+    showTodos.set(false); fixture.detectChanges();
+    const empty = todos.querySelector('.todo-state--empty')!;
+    const body = todos.querySelector('.home-widget-body')!.getBoundingClientRect();
+    const badge = empty.firstElementChild!.getBoundingClientRect();
+    const icon = empty.querySelector('app-ui-icon')!.getBoundingClientRect();
+    const message = empty.lastElementChild!;
+    expect(message.textContent).toBe('No to-dos');
+    expect(icon.width).toBe(32);
+    expect(icon.left + icon.width / 2).toBeCloseTo(body.left + body.width / 2, 0);
+    expect((badge.top + message.getBoundingClientRect().bottom) / 2).toBeCloseTo(body.top + body.height / 2, 0);
+    expect(goals.getBoundingClientRect().height).toBeCloseTo(goalHeight);
+    expect(todos.querySelector('footer')).toBeNull();
+    await page.viewport(390, 850);
+    expect(todos.offsetWidth).toBe(grid.clientWidth);
+    expect(goals.getBoundingClientRect().bottom).toBeLessThan(todos.getBoundingClientRect().top);
+    expect(todos.getBoundingClientRect().bottom).toBeLessThan(activity.getBoundingClientRect().top);
+    expect(links.at(-1)!.getBoundingClientRect().top).toBeGreaterThan(links[0].getBoundingClientRect().top);
+    expect(quickLinks()!.scrollWidth).toBe(quickLinks()!.clientWidth);
+    showTodos.set(true); fixture.detectChanges();
+    await page.viewport(1200, 900);
+    expect(goals.textContent).toContain('No goal set');
+    expect(goals.textContent).toContain('Choose a reporting analysis');
     expect(TestBed.inject(HomeContext).owner()).toEqual(accountOwner); // A one-facility portfolio retains account ownership.
     await router.navigate(homeOwnerRoute(facilityOwner)); await settle();
     expect(router.url).toContain('/facility/facility-a/home/built-in/home/1');
+    expect(contextNav()?.textContent?.trim()).toBe(account.name);
+    expect(heading()).toBe(facility.name);
+    expect(titleIcon()).toBe('facility');
+    expect(quickLinkAnchors().map(link => link.getAttribute('href'))).toEqual([
+      ...destinations.slice(0, 6).map(([, path]) => `${accountPath}${path}?facility=facility-a`),
+      `${accountPath}/imports/upload?facilityGuid=facility-a`, '/v1/workspace/facility/facility-a/settings/profile'
+    ]);
     const snapshot = store.snapshot()!;
     const other = { ...facility, guid: 'other', id: 2 };
     const water = { ...getNewIdbUtilityMeter(other.guid, account.guid, false, 'MMBtu'), source: 'Water Intake' as const };
     store.publishCommitted({ ...snapshot, facilities: [facility, other], meters: [water] }, {}); await settle();
-    expect(ids()).toHaveLength(3);
+    expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
     store.publishCommitted({ ...snapshot, meters: [{ ...water, facilityId: facility.guid }] }, {}); await settle();
-    expect(ids()).toEqual(['HOME.actions', 'HOME.energy-goal', 'HOME.energy-trend', 'HOME.water-goal', 'HOME.water-trend']);
+    expect(ids()).toEqual(['HOME.energy-goal', 'HOME.water-goal', 'HOME.actions']);
+    expect(fixture.nativeElement.querySelector('.home-widget-grid')).toBeNull();
+    expect([...fixture.nativeElement.querySelectorAll('.home-goals-grid h2')].map((heading: HTMLElement) => heading.textContent)).toEqual([
+      'Energy Reduction', 'Water Reduction'
+    ]);
+    const [energy, waterGoal] = [...fixture.nativeElement.querySelectorAll('.goal-progress')].map((card: HTMLElement) => card.getBoundingClientRect());
+    const newGoals = fixture.nativeElement.querySelector('.home-goals-grid') as HTMLElement;
+    expect(energy.left).toBeCloseTo(waterGoal.left);
+    expect(energy.width).toBeCloseTo(newGoals.getBoundingClientRect().width);
+    expect(waterGoal.width).toBeCloseTo(energy.width);
+    expect(energy.bottom).toBeLessThan(waterGoal.top);
+    expect(waterGoal.bottom).toBeCloseTo(newGoals.getBoundingClientRect().bottom);
+    await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: account.name }).click();
+    await vi.waitFor(() => expect(router.url).toBe(`${accountPath}/home/built-in/home/1`));
+    await settle();
+    expect(contextNav()).toBeNull();
+    expect(heading()).toBe(account.name);
+    expect(titleIcon()).toBe('account');
     store.publishCommitted({ ...snapshot, account: { ...snapshot.account, isSingleFacilityCompany: true } }, {});
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
     expect(router.url).toContain('/facility/facility-a/home/built-in/home/1');
     expect(TestBed.inject(HomeContext).owner()).toEqual(facilityOwner);
+    expect(contextNav()).toBeNull();
+    expect(heading()).toBe(facility.name);
+    expect(titleIcon()).toBe('facility');
+    expect(quickLinkAnchors()[0].getAttribute('href')).toBe(`${accountPath}/data/portfolio/meters`);
     store.publishCommitted({ ...snapshot, homeOwners: [getNewIdbHomeOwner(account.guid, facilityOwner, homeOwnerState())] }, {}); await settle();
     await router.navigate(homeOwnerRoute(facilityOwner)); await settle();
     expect(ids()).toEqual([]); expect(fixture.nativeElement.textContent).toContain('No dashboards');
+    expect(quickLinks()).toBeNull();
     expect(await database()).toEqual(before);
   });
 
-  it('shares native results between goal and trend, retains source values, prints committed content and invalidates selection loss', async () => {
+  it('shows scoped utility totals and sizes facility icons by the selected sort metric', async () => {
+    const selected = { ...account, energyUnit: 'MMBtu', volumeLiquidUnit: 'gal', energyIsSource: false,
+      portfolioFacilityOrder: ['facility-c', 'facility-b', 'facility-a'] };
+    const first = { ...facility, zip: '37830' };
+    const other = { ...facility, id: 2, guid: 'facility-b', name: 'Facility B', zip: '10001', energyUnit: 'kWh', energyIsSource: false };
+    const waterFacility = { ...facility, id: 3, guid: 'facility-c', name: 'Facility C', zip: '97201' };
+    const energy = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'MMBtu'), guid: 'energy-a', meterReadingDataApplication: 'fullMonth' as const };
+    const otherEnergy = { ...getNewIdbUtilityMeter(other.guid, account.guid, true, 'kWh'), guid: 'energy-b', meterReadingDataApplication: 'fullMonth' as const };
+    const water = { ...energy, guid: 'intake-a', source: 'Water Intake' as const, startingUnit: 'gal' };
+    const otherWater = { ...water, guid: 'intake-c', facilityId: waterFacility.guid };
+    const discharge = { ...water, guid: 'discharge-a', source: 'Water Discharge' as const };
+    const date = (offset: number) => new Date(2025, 11 + offset, 15);
+    const bill = (meter: typeof energy, offset: number, usage: { totalEnergyUse?: number; totalVolume?: number; totalCost?: number }) => {
+      const month = date(offset);
+      return { ...getNewIdbUtilityMeterData(meter, []), ...usage, guid: `${meter.guid}:${offset}`, day: 15, month: month.getMonth() + 1, year: month.getFullYear() };
+    };
+    await start({ accounts: [selected], facilities: [waterFacility, other, first], utilityMeter: [energy, otherEnergy, water, otherWater, discharge],
+      utilityMeterData: [bill(energy, -12, { totalEnergyUse: 900, totalCost: 900 }), bill(energy, -11, { totalEnergyUse: 20, totalCost: 25 }),
+        bill(energy, 0, { totalEnergyUse: 9.7, totalCost: -5.4 }), bill(otherEnergy, -1, { totalEnergyUse: 0, totalCost: 125 }),
+        bill(water, 0, { totalVolume: 749.8, totalCost: 0 }), bill(otherWater, 0, { totalVolume: 1500 }), bill(discharge, 1, { totalVolume: 450 })] });
+    const before = await database();
+    const root = fixture.nativeElement as HTMLElement;
+    const panel = () => root.querySelector('app-home-facility-totals')!;
+    const tableCard = () => panel().querySelector('.facility-totals')!;
+    const mapCard = () => panel().querySelector('app-home-facility-map')!;
+    const marker = (name: string) => mapCard().querySelector<HTMLAnchorElement>(`[aria-label^="${name} ·"]`)!;
+    const markerWidth = (name: string) => marker(name).getBoundingClientRect().width;
+    const rows = () => [...panel().querySelectorAll('tbody tr')];
+    const values = (row: Element) => [...row.querySelectorAll('td')].map(cell => cell.querySelector('.facility-totals__value')?.textContent?.trim());
+    await router.navigate(homeOwnerRoute(accountOwner)); await settle();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(rows()).toHaveLength(3);
+      expect(values(rows()[0])).toEqual(['30', '750', '$20']);
+      expect(values(rows()[1])).toEqual(['0', undefined, '$125']);
+      expect(values(rows()[2])).toEqual([undefined, '1,500', undefined]);
+      expect(mapCard().querySelectorAll('.facility-map__marker')).toHaveLength(3);
+      expect(mapCard().querySelector('.facility-map__marker--selected')).toBeNull();
+    }, { timeout: 15000 });
+    const highlights = root.querySelector('.home-landing-grid')!.getBoundingClientRect();
+    expect(tableCard().getBoundingClientRect().width).toBeLessThan(highlights.width);
+    expect(mapCard().getBoundingClientRect().left).toBeGreaterThan(tableCard().getBoundingClientRect().right);
+    expect(mapCard().getBoundingClientRect().top).toBeCloseTo(tableCard().getBoundingClientRect().top);
+    expect(panel().getBoundingClientRect().left).toBeCloseTo(highlights.left);
+    expect(panel().getBoundingClientRect().top).toBeGreaterThan(highlights.bottom);
+    expect(rows()[0].querySelector('a')?.getAttribute('href')).toContain('/facility/facility-a/home/');
+    expect(rows()[0].querySelector('small')?.textContent).toBe('Partial');
+    expect(panel().querySelector('header p')?.textContent).toBe('Jan 2025 – Dec 2025');
+
+    const table = page.getByRole('table', { name: 'Facility utility totals' });
+    const names = () => rows().map(row => row.querySelector('th')?.textContent?.trim());
+    const activeSort = () => panel().querySelector('th[aria-sort]');
+    const energySort = table.getByRole('button', { name: 'Energy consumption', exact: true });
+    expect(activeSort()?.textContent).toContain('Energy consumption');
+    expect(activeSort()?.getAttribute('aria-sort')).toBe('descending');
+    expect(names()).toEqual([first.name, other.name, waterFacility.name]);
+    expect(markerWidth(first.name)).toBeGreaterThan(markerWidth(other.name));
+    const factoryIcon = marker(first.name).querySelector('app-ui-icon')!;
+    expect(getComputedStyle(factoryIcon).color).not.toBe(getComputedStyle(marker(first.name)).backgroundColor);
+    expect(marker(other.name).getAttribute('aria-label')).toContain('0 MMBtu');
+    expect(marker(waterFacility.name).getAttribute('aria-label')).toContain('No total available');
+
+    const mapRegion = page.getByRole('region', { name: 'Facility map' });
+    const mapCanvas = mapCard().querySelector<HTMLElement>('.facility-map__canvas')!;
+    const chart = echarts.getInstanceByDom(mapCanvas.querySelector<HTMLElement>('.facility-map__chart')!)!;
+    expect(chart.getOption()['tooltip']).toEqual([expect.objectContaining({ show: false })]);
+    expect(chart.getOption()['geo']).toEqual([expect.objectContaining({
+      label: expect.objectContaining({ show: false }), regions: expect.arrayContaining([
+        expect.objectContaining({ name: 'Lake Michigan' }), expect.objectContaining({ name: 'Lake Erie' })
+      ])
+    })]);
+    expect(chart.getOption()['series']).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'state-borders' }), expect.objectContaining({ id: 'country-borders' })
+    ]));
+    const markerX = () => parseFloat(marker(first.name).style.left) / chart.getWidth();
+    const initialX = markerX();
+    expect(mapCanvas.querySelector('canvas')).not.toBeNull();
+    await mapRegion.getByRole('button', { name: 'Zoom out', exact: true }).click(); await settle();
+    const [zoomedGeo] = chart.getOption()['geo'] as { zoom: number }[];
+    expect(zoomedGeo.zoom).toBeLessThan(1);
+    expect(markerX()).not.toBeCloseTo(initialX);
+    await mapRegion.getByRole('button', { name: 'Fit facilities' }).click(); await settle();
+    expect(markerX()).toBeCloseTo(initialX);
+
+    await mapRegion.getByRole('button', { name: 'Zoom in', exact: true }).click(); await settle();
+    expect(chart.getOption()['geo']).toEqual([expect.objectContaining({ zoom: 1.4 })]);
+    expect(markerX()).not.toBeCloseTo(initialX);
+    const zoomedX = markerX();
+    mapCanvas.focus(); await userEvent.keyboard('{ArrowLeft}'); await settle();
+    expect(markerX()).toBeGreaterThan(zoomedX);
+    await mapRegion.getByRole('button', { name: 'Fit facilities' }).click(); await settle();
+    expect(markerX()).toBeCloseTo(initialX);
+
+    const tooltip = () => mapCard().querySelector('.facility-map__tooltip');
+    marker(first.name).focus(); await settle();
+    expect(tooltip()?.textContent).toContain('30 MMBtu');
+    expect(tooltip()?.textContent).toContain('Partial coverage');
+    await userEvent.keyboard('{Escape}'); await settle();
+    expect(tooltip()).toBeNull();
+
+    await energySort.click(); await settle();
+    expect(activeSort()?.getAttribute('aria-sort')).toBe('ascending');
+    expect(names()).toEqual([other.name, first.name, waterFacility.name]);
+    await expect.element(energySort).toHaveFocus();
+    await userEvent.keyboard('{Enter}'); await settle();
+    expect(activeSort()?.getAttribute('aria-sort')).toBe('descending');
+    expect(names()).toEqual([first.name, other.name, waterFacility.name]);
+
+    const facilitySort = table.getByRole('button', { name: 'Facility', exact: true });
+    await facilitySort.click(); await settle();
+    expect(names()).toEqual([first.name, other.name, waterFacility.name]);
+    await facilitySort.click(); await settle();
+    expect(names()).toEqual([waterFacility.name, other.name, first.name]);
+    for (const [label, largest, rowOrder] of [
+      ['Water consumption', waterFacility.name, [waterFacility.name, first.name, other.name]],
+      ['Cost', other.name, [other.name, first.name, waterFacility.name]]
+    ] as const) {
+      await table.getByRole('button', { name: label, exact: true }).click(); await settle();
+      expect(activeSort()?.textContent).toContain(label);
+      expect(mapCard().querySelector('header')?.textContent).toContain(label);
+      expect(names()).toEqual(rowOrder);
+      expect(markerWidth(largest)).toBeGreaterThan(markerWidth(first.name));
+    }
+
+    await page.viewport(390, 850);
+    expect(panel().getBoundingClientRect().width).toBeLessThan(390);
+    expect(mapCard().getBoundingClientRect().top).toBeGreaterThan(tableCard().getBoundingClientRect().bottom);
+
+    await page.getByRole('link', { name: /^Facility B · \$125/ }).click(); await settle();
+    const cards = page.getByRole('group', { name: 'Utility totals by metric' });
+    const energyCard = cards.getByRole('button', { name: /Energy consumption/ });
+    const costCard = cards.getByRole('button', { name: /Cost/ });
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(panel().querySelector('table')).toBeNull();
+      expect(panel().querySelectorAll('.facility-total-card')).toHaveLength(2);
+      const readings = [...panel().querySelectorAll('.facility-total-card__reading strong')].map(element => element.textContent?.trim());
+      expect(readings).toEqual(['0', '$125']);
+      expect(panel().querySelector('header p')?.textContent).toBe('Dec 2024 – Nov 2025');
+      expect(panel().querySelector('.facility-total-card__unit')?.textContent).toBe('kWh');
+      expect(mapCard().querySelectorAll('.facility-map__marker')).toHaveLength(3);
+      expect(mapCard().querySelector('.facility-map__marker--selected')).toBe(marker(other.name));
+      expect(marker(other.name).getAttribute('aria-current')).toBe('page');
+      expect(getComputedStyle(marker(other.name)).backgroundColor).toBe('rgb(255, 96, 0)');
+      expect(marker(first.name).getAttribute('aria-current')).toBeNull();
+    });
+    await energyCard.click(); await settle();
+    await expect.element(energyCard).toHaveAttribute('aria-pressed', 'true');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(marker(first.name).getAttribute('aria-label')).toContain('269,626 kWh');
+    });
+    await userEvent.tab();
+    await expect.element(costCard).toHaveFocus();
+    await userEvent.keyboard('{Enter}'); await settle();
+    await expect.element(costCard).toHaveAttribute('aria-pressed', 'true');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(marker(first.name).getAttribute('aria-label')).toContain('$925');
+    });
+    await emulateMedia('print');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(mapCard()).toBeNull();
+      expect(panel().querySelectorAll('.facility-total-card')).toHaveLength(2);
+    });
+    expect(await database()).toEqual(before);
+  });
+
+  it('opens the Home transfer panels and downloads a facility workbook with the selected weather option', async () => {
+    await start({ accounts: [account], facilities: [facility] });
+    const file = { blob: new Blob(['workbook']), fileName: 'Facility-A.xlsx' };
+    const createExport = vi.spyOn(TestBed.inject(ExportToExcelTemplateV3Service), 'createExport').mockResolvedValue(file);
+    const download = vi.spyOn(TestBed.inject(BrowserBackupDownloadService), 'downloadBlob').mockImplementation(() => {});
+    await router.navigate(homeOwnerRoute(accountOwner)); await settle();
+    const importButton = page.getByRole('button', { name: 'Import Backup', exact: true });
+    await importButton.click(); await settle();
+    await expect.element(page.getByRole('dialog', { name: 'Import Backup', exact: true })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click(); await settle();
+    await expect.element(importButton).toHaveFocus();
+
+    await router.navigate(homeOwnerRoute(facilityOwner)); await settle();
+    const exportButton = page.getByRole('button', { name: 'Export to Excel', exact: true });
+    await exportButton.click(); await settle();
+    const exportPanel = page.getByRole('dialog', { name: 'Export to Excel' });
+    await expect.element(exportPanel).toHaveTextContent(facility.name);
+    await exportPanel.getByRole('checkbox', { name: 'Include weather data' }).click();
+    await exportPanel.getByRole('button', { name: 'Download Excel' }).click(); await settle();
+    expect(createExport).toHaveBeenCalledWith(true, facility.guid, expect.any(AbortSignal));
+    expect(download).toHaveBeenCalledWith(file.blob, file.fileName);
+    await expect.element(exportButton).toHaveFocus();
+    await expect.element(exportPanel).not.toBeInTheDocument();
+  });
+
+  it('reviews both backup file types and only overwrites the chosen facility after confirmation', async () => {
+    const other = { ...facility, guid: 'facility-b', id: 2, name: 'Facility B' };
+    await start({ accounts: [account], facilities: [facility, other] });
+    replaceFacility.mockResolvedValue(other);
+    await router.navigate(homeOwnerRoute(accountOwner)); await settle();
+    const importButton = page.getByRole('button', { name: 'Import Backup', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Import Backup', exact: true });
+    const reviewHeading = dialog.getByRole('heading', { name: 'Review overwrite', exact: true });
+    const reviewStep = dialog.getByRole('region', { name: 'Review overwrite', exact: true });
+    const snapshot = store.snapshot()!;
+    const builder = TestBed.inject(WorkspaceBackupSnapshotBuilder);
+    const facilityBackup = builder.buildFacilityBackup(snapshot, facility.guid);
+    const upload = async (backup: unknown) => {
+      await dialog.getByLabelText(/Choose backup file|example.json/).upload(new File([JSON.stringify(backup)], 'example.json', { type: 'application/json' }));
+      await settle();
+    };
+    await importButton.click(); await settle();
+    await upload(builder.buildAccountBackup(snapshot));
+    await expect.element(dialog.getByRole('article', { name: 'Selected account backup' })).toBeVisible();
+    await upload(facilityBackup);
+    await expect.element(dialog.getByRole('radio', { name: 'Create as a new facility' })).toBeChecked();
+    await dialog.getByRole('radio', { name: 'Overwrite an existing facility' }).click(); await settle();
+    const review = dialog.getByRole('button', { name: 'Review overwrite' });
+    await expect.element(review).toBeDisabled();
+    await dialog.getByRole('combobox', { name: 'Facility to overwrite' }).selectOptions(other.guid); await settle();
+    const slideout = dialog.element();
+    const fileInput = dialog.getByLabelText('example.json').element() as HTMLInputElement;
+    await review.click(); await settle();
+    expect(dialog.element()).toBe(slideout);
+    await expect.element(reviewHeading).toHaveFocus();
+    const selections = dialog.getByRole('group', { name: 'Completed import selections' });
+    await expect.element(selections.getByRole('button', { name: 'Change backup file for Facility A' })).toBeVisible();
+    await expect.element(reviewStep).toHaveTextContent('Overwriting Facility B permanently removes');
+    await dialog.getByRole('button', { name: 'Back', exact: true }).click(); await settle();
+    expect(replaceFacility).not.toHaveBeenCalled();
+    expect(dialog.getByLabelText('example.json').element()).toBe(fileInput);
+    expect(fileInput.files?.[0]?.name).toBe('example.json');
+    await expect.element(review).toHaveFocus();
+    const destination = dialog.getByRole('combobox', { name: 'Facility to overwrite' });
+    await expect.element(destination).toHaveValue(other.guid);
+    await review.click(); await settle();
+    await selections.getByRole('button', { name: 'Change facility to overwrite, Facility B' }).click(); await settle();
+    await expect.element(destination).toHaveFocus();
+    await expect.element(destination).toHaveValue(other.guid);
+    await review.click(); await settle();
+    await selections.getByRole('button', { name: 'Change backup file for Facility A' }).click(); await settle();
+    await expect.element(dialog.getByLabelText('example.json')).toHaveFocus();
+    expect(fileInput.files?.[0]?.name).toBe('example.json');
+    await review.click(); await settle();
+    await dialog.getByRole('button', { name: 'Overwrite facility', exact: true }).click(); await settle();
+    expect(replaceFacility).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ backupFileType: 'Facility' }), expect.objectContaining({ guid: account.guid }), expect.objectContaining({ guid: other.guid }));
+
+    store.publishCommitted({ ...snapshot, account: { ...snapshot.account, isSingleFacilityCompany: true }, facilities: [facility] }, {});
+    await router.navigate(homeOwnerRoute(accountOwner)); await settle();
+    await importButton.click(); await settle();
+    await upload(facilityBackup);
+    await expect.element(dialog.getByRole('radio', { name: 'Create as a new facility' })).not.toBeInTheDocument();
+    await review.click(); await settle();
+    await expect.element(reviewHeading).toHaveFocus();
+    await expect.element(reviewStep).toHaveTextContent('Overwriting Facility A permanently removes');
+    await expect.element(selections.getByRole('button', { name: 'Facility to overwrite, Facility A' })).toBeDisabled();
+  });
+
+  it('exports a facility-only backup from Facility Home after confirmation', async () => {
+    const other = { ...facility, guid: 'facility-b', id: 2, name: 'Facility B' };
+    await start({ accounts: [account], facilities: [facility, other] });
+    const download = vi.spyOn(TestBed.inject(BrowserBackupDownloadService), 'downloadText').mockImplementation(() => {});
+    await router.navigate(homeOwnerRoute(accountOwner)); await settle();
+    const exportButton = page.getByRole('button', { name: 'Export Facility', exact: true });
+    await expect.element(exportButton).not.toBeInTheDocument();
+
+    await router.navigate(homeOwnerRoute(facilityOwner)); await settle();
+    await exportButton.click(); await settle();
+    const dialog = page.getByRole('dialog', { name: 'Export Facility A', exact: true });
+    await expect.element(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click(); await settle();
+    expect(download).not.toHaveBeenCalled();
+    await expect.element(exportButton).toHaveFocus();
+
+    await exportButton.click(); await settle();
+    await dialog.getByRole('button', { name: 'Download JSON backup' }).click(); await settle();
+    expect(download).toHaveBeenCalledOnce();
+    const [contents, fileName] = download.mock.calls[0];
+    expect(fileName).toMatch(/\.json$/);
+    expect(JSON.parse(contents)).toMatchObject({ backupFileType: 'Facility', facility: { guid: facility.guid }, facilities: [] });
+    expect(store.account()?.lastBackup).toBeUndefined();
+    await expect.element(exportButton).toHaveFocus();
+  });
+
+  it('aligns facility totals with authoritative goal progress, prints committed content and invalidates selection loss', async () => {
+    await emulateMedia('', [{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
     const data = accountAnalysisFixture();
-    const selected = { ...data.snapshot.account, selectedEnergyAnalysisId: data.analysis.guid,
-      sustainabilityQuestions: { ...data.snapshot.account.sustainabilityQuestions, energyReductionGoal: false } };
-    const workers = await start({ accounts: [selected], facilities: [...data.snapshot.facilities], utilityMeter: [...data.snapshot.meters],
-      utilityMeterData: [...data.snapshot.meterData], utilityMeterGroups: [...data.snapshot.meterGroups],
+    const selected = { ...data.snapshot.account, energyUnit: 'kWh', energyIsSource: false, selectedEnergyAnalysisId: data.analysis.guid,
+      sustainabilityQuestions: { ...data.snapshot.account.sustainabilityQuestions, energyReductionGoal: true, energyReductionPercent: 25,
+        energyReductionBaselineYear: 2020, energyReductionTargetYear: 2030, energyIsAbsolute: true } };
+    const otherMeter = { ...data.snapshot.meters[0], id: 3, guid: 'meter-c', facilityId: 'facility-c', groupId: undefined };
+    const otherReading = { ...getNewIdbUtilityMeterData(otherMeter, []), year: 2022, day: 1 };
+    const workers = await start({ accounts: [selected], facilities: [...data.snapshot.facilities], utilityMeter: [...data.snapshot.meters, otherMeter],
+      utilityMeterData: [...data.snapshot.meterData,
+        { ...otherReading, guid: 'meter-c-march', month: 3, totalEnergyUse: 50, totalCost: 7 },
+        { ...otherReading, guid: 'meter-c-april', month: 4, totalEnergyUse: 900, totalCost: 121 }], utilityMeterGroups: [...data.snapshot.meterGroups],
       analysisItems: data.snapshot.facilityAnalyses.map(item => ({ ...item })), accountAnalysisItems: [...data.snapshot.accountAnalyses] });
     const before = await database();
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
-    const preview = () => fixture.debugElement.query(By.directive(PreviewComponent)).componentInstance as PreviewComponent;
     const goal = () => fixture.debugElement.query(By.directive(HomeGoalsComponent)).componentInstance as HomeGoalsComponent;
+    const card = () => fixture.nativeElement.querySelector('.goal-progress') as HTMLElement;
+    const achievement = () => card().querySelector('.goal-progress__achievement');
+    const track = () => card().querySelector<HTMLElement>('.goal-progress__track')!;
+    const fill = () => card().querySelector<HTMLElement>('.goal-progress__fill')!;
+    const fillRatio = () => fill().getBoundingClientRect().width / track().getBoundingClientRect().width;
+    const table = page.getByRole('table', { name: 'Facility utility totals' });
+    const otherTotals = table.getByRole('row', { name: /Skipped facility/ });
+    const totalsPeriod = () => fixture.nativeElement.querySelector('#home-facility-totals-period')?.textContent;
     await vi.waitFor(() => {
-      fixture.detectChanges(); expect(preview().preview.state().state, JSON.stringify(preview().preview.state())).toBe('ready');
+      fixture.detectChanges();
       expect(Object.values(goal().results())[0]?.state).toBe('ready');
       expect(TestBed.inject(WorkspaceStatusService).state()).toBe('ready');
-      expect(fixture.nativeElement.querySelector('canvas')).not.toBeNull();
+      expect(track().getAttribute('role')).toBe('progressbar');
+      expect(Number(track().getAttribute('aria-valuenow'))).toBeCloseTo(80);
+      expect(fillRatio()).toBeCloseTo(.8);
     }, { timeout: 15000 });
+    expect(getComputedStyle(fill()).transitionDuration).toBe('0.65s');
+    await emulateMedia('', [{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    expect(getComputedStyle(fill()).transitionDuration).toBe('0s');
+    await emulateMedia('', [{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
     expect(workers).toHaveBeenCalledTimes(2); // Shared canonical calendarization and one authoritative account result calculation.
-    expect(fixture.nativeElement.textContent).toContain('Portfolio baseline');
-    expect(fixture.nativeElement.textContent).toContain('No goal set');
-    expect(fixture.nativeElement.querySelectorAll('.chart-values tbody tr').length).toBeGreaterThan(12);
+    const analysisLink = card().querySelector('footer a');
+    expect(analysisLink?.getAttribute('href')).toContain('/analysis/workbench/account-analysis/setup');
+    expect(analysisLink?.textContent).toBe('Portfolio baseline');
+    expect(analysisLink?.querySelector('app-ui-icon')).not.toBeNull();
+    expect(card().querySelector('header .goal-progress__date')?.textContent).toBe('Through Mar 2022');
+    expect(totalsPeriod()).toBe('Apr 2021 – Mar 2022');
+    await expect.element(otherTotals.getByText('50', { exact: true })).toBeVisible();
+    await expect.element(otherTotals.getByText('$7', { exact: true })).toBeVisible();
+    expect(card().textContent).toContain('2030 (25%)');
+    expect(card().querySelector('.goal-progress__reading strong')?.textContent).toBe('20%');
+    expect(achievement()).toBeNull();
+    expect(card().textContent).not.toMatch(/Rolling 12-month improvement|of target/);
+    const trackBounds = track().getBoundingClientRect();
+    const body = card().querySelector('.goal-progress__body')!.getBoundingClientRect();
+    const baseline = card().querySelector('.goal-progress__baseline')!.getBoundingClientRect();
+    const target = card().querySelector('.goal-progress__target')!.getBoundingClientRect();
+    expect(trackBounds.width).toBeGreaterThan(body.width * .9);
+    expect(trackBounds.height).toBe(12);
+    expect(baseline.top).toBeGreaterThan(trackBounds.bottom);
+    expect(target.top).toBeGreaterThan(trackBounds.bottom);
+    expect(baseline.left).toBeCloseTo(trackBounds.left);
+    expect(target.right).toBeCloseTo(trackBounds.right);
+    expect(card().querySelector('.goal-progress__target dt')?.textContent).toBe('Goal');
+    expect(fixture.nativeElement.querySelector('app-home-chart')).toBeNull();
+    const committed = store.snapshot()!;
+    store.publishCommitted({ ...committed, account: { ...selected, sustainabilityQuestions: {
+      ...selected.sustainabilityQuestions, energyReductionPercent: 10
+    } } }, {});
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(track().getAttribute('aria-valuenow')).toBe('100');
+      expect(card().querySelector('.goal-progress__reading strong')?.textContent).toBe('20%');
+      expect(achievement()?.textContent?.trim()).toBe('Goal Achiever');
+    });
+    const medal = achievement()!.querySelector('.goal-progress__medal')!;
+    expect(getComputedStyle(medal, '::after').animationName).toContain('goal-sparkle');
+    await emulateMedia('', [{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    expect(getComputedStyle(medal, '::after').animationName).toBe('none');
+    await emulateMedia('', [{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    store.publishCommitted({ ...committed, account: { ...selected, sustainabilityQuestions: {
+      ...selected.sustainabilityQuestions, energyReductionPercent: 10, energyReductionBaselineYear: 2019
+    } } }, {});
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(card().querySelector('.goal-progress__reading strong')?.textContent).toBe('20%');
+      expect(card().textContent).toContain('The analysis uses a 2020 baseline');
+      expect(track().hasAttribute('aria-valuenow')).toBe(false);
+      expect(fill().style.getPropertyValue('--goal-fill')).toBe('0');
+      expect(achievement()).toBeNull();
+    });
+    store.publishCommitted(committed, {}); await settle();
     const editor = TestBed.inject(HomeEditor); editor.beginEdit(); await settle();
-    const trend = editor.session()!.definition!.widgets.find(widget => widget.templateKey === 'HOME.energy-trend')!;
-    editor.updateWidget({ ...trend, title: 'Unsaved trend title' }); await settle();
+    expect(quickLinks()).toBeNull();
+    const energyGoal = editor.session()!.definition!.widgets.find(widget => widget.templateKey === 'HOME.energy-goal')!;
+    editor.updateWidget({ ...energyGoal, title: 'Unsaved goal title' }); await settle();
+    expect(fixture.nativeElement.textContent).toContain('Unsaved goal title');
     await page.viewport(390, 700);
     expect(fixture.nativeElement.getBoundingClientRect().width).toBeLessThanOrEqual(390);
-    await (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media: 'print' });
-    await vi.waitFor(() => { fixture.detectChanges(); expect(fixture.nativeElement.querySelector('.chart-values tbody tr')).not.toBeNull(); });
-    expect(fixture.nativeElement.textContent).not.toContain('Unsaved trend title');
-    expect(editor.session()?.definition?.widgets.find(widget => widget.id === trend.id)?.title).toBe('Unsaved trend title');
-    expect(getComputedStyle(fixture.nativeElement.querySelector('.chart-values')).position).toBe('static');
+    await emulateMedia('print', [{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(card().querySelector('.goal-progress__reading strong')?.textContent).toBe('20%');
+      expect(getComputedStyle(fill()).transitionDuration).toBe('0s');
+      expect(fillRatio()).toBeCloseTo(.8);
+    });
+    expect(fixture.nativeElement.textContent).not.toContain('Unsaved goal title');
+    expect(quickLinks()!.getBoundingClientRect().height).toBe(0);
+    expect(editor.session()?.definition?.widgets.find(widget => widget.id === energyGoal.id)?.title).toBe('Unsaved goal title');
+    expect(fixture.nativeElement.querySelector('app-home-chart')).toBeNull();
     expect(getComputedStyle(fixture.nativeElement.querySelector('.v1-workspace__main')).overflow).toBe('visible');
     expect(getComputedStyle(fixture.nativeElement.querySelector('.v1-workspace__notifications')).display).toBe('none');
+    expect(getComputedStyle(fixture.nativeElement.querySelector('.home-header-actions')).display).toBe('none');
     expect(getComputedStyle(fixture.nativeElement).backgroundImage).toBe('none');
     store.publishCommitted({ ...store.snapshot()!, account: { ...selected, selectedEnergyAnalysisId: undefined } }, {}); await settle();
-    expect(preview().preview.state().state).toBe('setup-required');
-    expect(fixture.nativeElement.querySelector('canvas')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.chart-values table')).toBeNull();
-    expect(fixture.nativeElement.querySelector('dl')).toBeNull();
+    expect(card().querySelector('.goal-progress__reading strong')?.textContent).toBe('—');
+    expect(track().hasAttribute('aria-valuenow')).toBe(false);
+    expect(achievement()).toBeNull();
+    expect(card().textContent).toContain('2030 (25%)');
+    expect(card().querySelector('footer a')?.textContent).toBe('Choose a reporting analysis');
+    expect(totalsPeriod()).toBe('May 2021 – Apr 2022');
+    await expect.element(otherTotals.getByText('950', { exact: true })).toBeVisible();
+    await expect.element(otherTotals.getByText('$128', { exact: true })).toBeVisible();
     expect(await database()).toEqual(before);
   });
 
@@ -182,7 +661,6 @@ describe('complete production Home first entry', () => {
       expect(definition.widgets.map(widget => widget.templateKey)).toEqual(blueprint.dashboard.widgets.map(widget => widget.templateKey));
       for (const widget of definition.widgets) {
         if (widget.kind === 'goal') expect(widget.binding).toMatchObject({ kind: 'reporting', owner: transferredOwner });
-        if (widget.kind === 'built-in-chart') expect(widget.reference.owner).toEqual(transferredOwner);
       }
     }
     expect(record.template?.customized).toBe(true);
@@ -190,6 +668,7 @@ describe('complete production Home first entry', () => {
     await router.navigate(homeOwnerRoute(transferredOwner)); await settle();
     expect(TestBed.inject(HomeContext).selected()?.record?.guid).toBe(record.guid);
     expect(fixture.nativeElement.querySelector('h1')?.textContent).toBe('My independent Home');
+    expect(fixture.nativeElement.querySelector('.home-landing-grid')).toBeNull();
     expect((await TestBed.inject(AccountWorkspaceLoaderService).load(account.guid)).homeDashboards).toEqual(source.homeDashboards);
   });
 });

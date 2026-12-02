@@ -7,8 +7,9 @@ import { DOCUMENT } from '@angular/common';
 import { InteractivityChecker } from '@angular/cdk/a11y';
 import { TemplatePortal } from '@angular/cdk/portal';
 import { Component, DestroyRef, ElementRef, TemplateRef, ViewChild, ViewContainerRef, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
-import type { PageBreadcrumb } from '@app/v1/shared/page-identity/page-identity.component';
+import { inventoryScopeBreadcrumbs } from '@app/v1/shared/page-identity/page-identity.component';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
+import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { HomeContext } from '../home-context.service';
 import { homeRouteOwner } from '../home-route-owner';
 import { HomePrintState } from '../home-print-state.service';
@@ -17,16 +18,30 @@ import { HomeEditor } from '../home-editor.service';
 @Component({ selector: 'app-home-dashboard', standalone: false, templateUrl: './dashboard.component.html', styleUrls: ['./dashboard.component.css'] })
 export class HomeDashboardComponent {
   readonly home = inject(HomeContext);
+  readonly navigation = inject(WorkspaceNavigationService);
   readonly library = inject(HomeLibrarySave);
   readonly browse = inject(HomeBrowseSession);
   readonly returns = inject(HomeReturnService);
   readonly editor = inject(HomeEditor);
   readonly printing = inject(HomePrintState);
-  readonly title = computed(() => (!this.printing.active() && this.editor.session()?.mode === 'edit'
-    ? this.editor.session()?.definition?.name : this.home.definition()?.name) || 'Home');
-  readonly breadcrumbs = computed<readonly PageBreadcrumb[]>(() => [{
-    label: `${this.home.owner()?.kind === 'facility' ? 'Facility' : 'Account'} · ${this.home.ownerName() ?? 'Home'}`
-  }]);
+  readonly title = computed(() => {
+    const session = this.editor.session();
+    if (!this.printing.active() && session?.mode === 'edit') return session.definition?.name || 'Home';
+    const name = this.home.definition()?.name;
+    const selected = this.home.selected();
+    if (name === 'Home' && selected?.reference.kind === 'built-in' && selected.reference.template === 'home') {
+      return this.home.ownerName() || (this.home.owner()?.kind === 'facility' ? 'Facility' : 'Account');
+    }
+    return name || 'Home';
+  });
+  readonly breadcrumbs = computed(() => {
+    if (this.home.owner()?.kind !== 'facility') return [];
+    return inventoryScopeBreadcrumbs(
+      this.home.workspace.account()?.name || 'Account',
+      undefined,
+      this.navigation.isSingleSiteWorkspace()
+    );
+  });
   readonly settingsOpen = signal(false);
   private readonly modal = inject(ModalPortalService);
   private readonly container = inject(ViewContainerRef);

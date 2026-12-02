@@ -1,7 +1,7 @@
 <article [attr.aria-labelledby]="headingId">
   @let model = view();
   @let widget = model.widget;
-  <header class="home-widget-header" [attr.data-scope]="editor.home.owner()?.kind || 'account'"><app-ui-icon [name]="editor.home.owner()?.kind === 'facility' ? 'facility' : 'account'" [size]="16"/><h2 [id]="headingId" tabindex="-1">{{ model.title }}</h2></header>
+  <header class="home-widget-header" [attr.data-scope]="editor.home.owner()?.kind || 'account'"><app-ui-icon [name]="widget.kind === 'actions' ? 'checklist' : editor.home.owner()?.kind === 'facility' ? 'facility' : 'account'" [size]="16"/><h2 [id]="headingId" tabindex="-1">{{ model.title }}</h2></header>
   <div class="home-widget-body">
   @if (editing()) {
     <div class="widget-controls">
@@ -45,7 +45,7 @@
   @else if (model.state === 'ready' && widget.kind === 'map') {<app-home-portfolio-map [widget]="widget" [active]="!editing()"/>}
   @else if (model.state === 'ready' && widget.kind === 'table' && widget.settings.view === 'equipment-summary') {<app-home-equipment [widget]="widget" [active]="!editing()"/>}
   @else if (model.state === 'ready' && widget.kind === 'owner-summary') {<app-home-owner-summary/>}
-  @else if (model.state === 'ready' && widget.kind === 'actions') { <app-home-actions [active]="!editing()"/> }
+  @else if (model.state === 'ready' && widget.kind === 'actions') { <app-home-actions/> }
   @else if (model.state === 'ready' && (widget.kind === 'goal' || widget.kind === 'table' && widget.settings.view === 'facility-progress')) { <app-home-goals [widget]="widget" [active]="!editing()"/> }
   @else if (widget.kind === 'note') { <p class="home-note">{{ widget.text }}</p> }
   @else if (model.shortcut && model.state === 'ready') { <a [routerLink]="model.shortcut.route" [queryParams]="model.shortcut.queryParams">{{ widget.title || model.shortcut.label }}</a> }

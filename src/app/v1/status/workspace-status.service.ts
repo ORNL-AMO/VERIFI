@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
@@ -9,7 +10,7 @@ import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/w
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { FacilityStatusSnapshot, evaluateWorkspaceFacilityStatus, evaluateWorkspaceStatus } from './status.evaluator';
 import { presentFindings } from './status.catalog';
-import { StatusEvaluationState, StatusFinding, StatusItem, summarizeFindings } from './status.models';
+import { StatusDestination, StatusEvaluationState, StatusFinding, StatusItem, summarizeFindings } from './status.models';
 import { createStatusWarningDismissal, partitionStatusFindings, statusFindingEvidenceSignature } from './status.dismissals';
 import { isReportStatusItem, reportStatusNavigationState, resolveReportStatusItem } from './report-status-destination';
 import { statusDestinationRoute } from './status-destination-route';
@@ -29,6 +30,7 @@ export class WorkspaceStatusService {
   private readonly workspace = inject(AccountWorkspaceStore);
   private readonly calendarization = inject(WorkspaceCalendarizationService);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly commandBoundary = inject(WorkspaceCommandBoundary);
   private readonly accountHandler = inject(AccountCommandHandler);
   private readonly destroyRef = inject(DestroyRef);
@@ -170,15 +172,26 @@ export class WorkspaceStatusService {
     return this.persistWarningPreference(item.id, 'Restoring status warning', updatedAccount);
   }
 
+  destinationHref(item: StatusItem): string | undefined {
+    const { route, queryParams } = this.destinationLink(item.destination);
+    if (route) return this.location.prepareExternalUrl(this.router.serializeUrl(this.router.createUrlTree([...route], { queryParams })));
+    return undefined;
+  }
+
   navigateTo(item: StatusItem): void {
     // A rendered action can outlive the report, its owner, or an availability preference.
     if (isReportStatusItem(item)) item = resolveReportStatusItem(item, this.workspace.isReady() ? this.workspace.snapshot() : undefined);
-    const route = statusDestinationRoute(item.destination, this.workspace.account()?.guid);
+    const { route, queryParams } = this.destinationLink(item.destination);
     const state = reportStatusNavigationState(item);
-    const destination = item.destination;
-    const queryParams = destination.kind === 'facility-data' && destination.detail !== 'meter-grouping'
-      && this.workspace.account()?.isSingleFacilityCompany !== true ? { facility: destination.facilityGuid } : undefined;
     if (route) void (state || queryParams ? this.router.navigate([...route], { ...(state ? { state } : {}), ...(queryParams ? { queryParams } : {}) }) : this.router.navigate([...route]));
+  }
+
+  private destinationLink(destination: StatusDestination) {
+    const account = this.workspace.account();
+    const route = statusDestinationRoute(destination, account?.guid);
+    const queryParams = destination.kind === 'facility-data' && destination.detail !== 'meter-grouping'
+      && account?.isSingleFacilityCompany !== true ? { facility: destination.facilityGuid } : undefined;
+    return { route, queryParams };
   }
 
   private present(findings: readonly StatusFinding[]): StatusItem[] {

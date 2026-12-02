@@ -1,6 +1,7 @@
 :host { display: block; min-width: 0; }
 .home-dashboard { min-width: 0; padding: clamp(1rem, 3vw, 1.5rem); }
 .home-header { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.home-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .home-settings-button { min-height: 2.75rem; color: var(--v1-inverse-text); border-color: var(--v1-primary-strong); background: var(--v1-primary-strong); }
 h1, h2 { overflow-wrap: anywhere; }
 .home-widget { padding: 1rem; border: 1px solid var(--v1-border); background: var(--v1-surface); }
@@ -27,9 +28,9 @@ h1, h2 { overflow-wrap: anywhere; }
 .home-conflict-fields { overflow-x: auto; }
 .home-conflict-fields table { width: 100%; table-layout: fixed; }
 .home-conflict-fields th, .home-conflict-fields td { vertical-align: top; padding: .5rem; border: 1px solid var(--v1-border); overflow-wrap: anywhere; }
-@media (max-width: 42rem) { .home-header { grid-template-columns: 1fr; } .home-settings-button { justify-self: start; } }
+@media (max-width: 42rem) { .home-header { grid-template-columns: 1fr; } .home-header-actions { justify-content: flex-start; } }
 @media print {
   .home-dashboard { padding: 0; }
   .home-header { margin: 0; }
-  .home-settings-button, .home-settings-panel, .home-toolbar, .home-editor, .home-order, [role=alert], [role=status] { display: none !important; }
+  .home-header-actions, .home-settings-panel, .home-toolbar, .home-editor, .home-order, [role=alert], [role=status] { display: none !important; }
 }

@@ -17,6 +17,8 @@ import {
   HeatmapSeriesOption,
   LineChart,
   LineSeriesOption,
+  LinesChart,
+  LinesSeriesOption,
   ScatterChart,
   ScatterSeriesOption
 } from 'echarts/charts';
@@ -58,6 +60,7 @@ echarts.use([
   CustomChart,
   HeatmapChart,
   LineChart,
+  LinesChart,
   ScatterChart,
   DataZoomComponent,
   DatasetComponent,
@@ -83,6 +86,7 @@ export type V1EChartsOption = echarts.ComposeOption<
   | CustomSeriesOption
   | HeatmapSeriesOption
   | LineSeriesOption
+  | LinesSeriesOption
   | ScatterSeriesOption
   | AriaComponentOption
   | DataZoomComponentOption

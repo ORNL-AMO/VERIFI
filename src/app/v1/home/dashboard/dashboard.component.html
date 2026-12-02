@@ -1,8 +1,11 @@
 <article class="home-dashboard" aria-labelledby="home-title">
   @let session = editor.session();
   <header class="v1-section-header v1-page-header home-header">
-    <app-page-identity [breadcrumbs]="breadcrumbs()" [title]="title()" icon="home" headingId="home-title" breadcrumbLabel="Home context"/>
-    <button type="button" class="v1-btn v1-btn--secondary home-settings-button" [disabled]="!home.workspace.isReady() || !home.owner()" aria-haspopup="dialog" [attr.aria-expanded]="settingsOpen()" (click)="openSettings()"><app-ui-icon name="settings"/>Home Settings</button>
+    <app-page-identity [breadcrumbs]="breadcrumbs()" (breadcrumbSelected)="navigation.changeFacilityScope({ kind: 'all' })" [title]="title()" [icon]="navigation.homeIcon()" headingId="home-title" breadcrumbLabel="Home context"/>
+    <div class="home-header-actions">
+      <app-home-transfer-actions/>
+      <button type="button" class="v1-btn v1-btn--secondary home-settings-button" [disabled]="!home.workspace.isReady() || !home.owner()" aria-haspopup="dialog" [attr.aria-expanded]="settingsOpen()" (click)="openSettings()"><app-ui-icon name="settings"/>Home Settings</button>
+    </div>
   </header>
   @if (editor.publicationMessage()) { <p class="home-panel" role="status">{{ editor.publicationMessage() }}</p> }
   @if (editor.pendingPublications().length) {

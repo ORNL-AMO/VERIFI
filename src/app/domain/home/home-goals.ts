@@ -21,7 +21,7 @@ export function homeGoalContext(binding: HomeAnalysisBinding, snapshot: AccountW
   const absolute = category === 'water' ? q?.waterIsAbsolute : q?.energyIsAbsolute;
   const validYear = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 9999;
   const goalValid = enabled === true && Number.isFinite(target) && target > 0 && target <= 100 && validYear(baseline) && validYear(year) && year > baseline;
-  return { owner, ownerName: record?.name ?? 'Unavailable owner', category, resolved,
+  return { owner, ownerName: record?.name ?? 'Unavailable owner', category, resolved, fiscalYears: record?.fiscalYear === 'nonCalendarYear',
     goal: { state: !enabled ? 'missing' as const : goalValid ? 'ready' as const : 'invalid' as const, target, baseline, year, absolute },
     analysis: resolved.state === 'ready' ? resolved.analysis : undefined,
     message: !record ? 'This goal owner is unavailable in the current account.' : resolved.state !== 'ready' ? resolved.message : undefined };

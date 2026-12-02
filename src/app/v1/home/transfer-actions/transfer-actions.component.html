@@ -1,0 +1,49 @@
+<button #exportButton type="button" class="v1-btn v1-btn--action transfer-button"
+  [disabled]="!available()" aria-haspopup="dialog" (click)="open('export', exportButton)">
+  <app-ui-icon name="excel"/>Export to Excel
+</button>
+@if (facility()) {
+  <button #facilityButton type="button" class="v1-btn v1-btn--action transfer-button"
+    [disabled]="!available()" aria-haspopup="dialog" (click)="open('facility-backup', facilityButton)">
+    <app-ui-icon name="fileDownload"/>Export Facility
+  </button>
+}
+<button #importButton type="button" class="v1-btn v1-btn--action transfer-button"
+  [disabled]="!available()" aria-haspopup="dialog" (click)="open('import', importButton)">
+  <app-ui-icon name="fileImport"/>Import Backup
+</button>
+
+<ng-template #transferPanel>
+  @if (panel(); as current) {
+    @if (current.kind === 'export') {
+      <app-workspace-slideout title="Export to Excel" [description]="current.ownerName" [hasFooter]="true"
+        [saving]="exporting()" (closed)="close()">
+        <p>Download saved facility details, meters, predictors, and readings in the VERIFI Excel template.</p>
+        <label class="export-option">
+          <input type="checkbox" [formControl]="includeWeather">
+          Include weather data
+        </label>
+        @if (error()) { <p class="v1-alert v1-alert--danger" role="alert">{{ error() }}</p> }
+        @if (exporting()) { <p role="status">Preparing workbook…</p> }
+        <ng-container slideoutFooter>
+          <button type="button" class="v1-btn v1-btn--quiet" [disabled]="exporting()" (click)="close()">Cancel</button>
+          <button type="button" class="v1-btn v1-btn--action transfer-button" [disabled]="!available() || exporting()" (click)="download()">
+            @if (exporting()) { <app-ui-icon name="loading" spin/>Preparing… }
+            @else { <app-ui-icon name="download"/>Download Excel }
+          </button>
+        </ng-container>
+      </app-workspace-slideout>
+    } @else if (current.kind === 'facility-backup') {
+      @let preparing = backups.preparing();
+      <app-confirmation-dialog [title]="'Export ' + current.ownerName" titleId="home-facility-backup-title"
+        cancelAriaLabel="Cancel facility export" [confirmLabel]="preparing ? 'Preparing…' : 'Download JSON backup'"
+        confirmClass="v1-btn--action" confirmIcon="download" [busy]="preparing" [disabled]="preparing"
+        [confirmDisabled]="!available() || !backups.available()" (confirmed)="downloadFacility()" (cancelled)="close()">
+        <p>Download a JSON backup of this facility, including its meters, predictors, analyses, reports, and settings.</p>
+      </app-confirmation-dialog>
+    } @else {
+      <app-import-facility-backup-panel [workspaceImport]="true" [facilityContext]="current.facility"
+        (closed)="close()" (completed)="openImportedFacility($event)" (accountImported)="openImportedAccount($event)"/>
+    }
+  }
+</ng-template>

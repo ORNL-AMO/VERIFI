@@ -9,6 +9,12 @@ import { EChartsChartDirective } from '@app/v1/shared/charts/echarts-chart.direc
 import { HomeUtilitiesComponent } from './utilities/utilities.component';
 import { HomeActionsComponent } from './actions/actions.component';
 import { HomeGoalsComponent } from './goals/goals.component';
+import { HomeRecentActivityComponent } from './recent-activity/recent-activity.component';
+import { HomeFacilityTotalsComponent } from './facility-totals/facility-totals.component';
+import { HomeFacilityMapComponent } from './facility-map/facility-map.component';
+import { HomeQuickLinksComponent } from './quick-links/quick-links.component';
+import { HomeTransferActionsComponent } from './transfer-actions/transfer-actions.component';
+import { ImportFacilityBackupComponent } from '@app/v1/facility/settings/backup/import-facility-backup.component';
 import { PaginationComponent } from '@app/v1/shared/pagination/pagination.component';
 import { HomeDateContext } from './home-date-context.service';
 import { HomeDisplayControlsComponent } from './display-controls/display-controls.component';
@@ -32,5 +38,5 @@ import { PageIdentityComponent } from '@app/v1/shared/page-identity/page-identit
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/workspace-slideout.component';
 
-@NgModule({ providers: [HomeDateContext, HomeEmissionsProjection, HomeEquipmentData, HomeMapAssets], declarations: [HomePortfolioMapComponent, HomeEquipmentComponent, HomeOwnerSummaryComponent, HomeUtilityChartComponent, HomeUtilitiesComponent, HomeActionsComponent, HomeGoalsComponent, HomeDisplayControlsComponent, HomeChartComponent, HomeDashboardComponent, HomeNavComponent, HomeWidgetCardComponent, HomeWidgetAdderComponent, HomeWidgetBoardComponent], imports: [PageIdentityComponent, IconComponent, WorkspaceSlideoutComponent, EChartsChartDirective, PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule, CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent], exports: [HomeDashboardComponent, HomeNavComponent] })
+@NgModule({ providers: [HomeDateContext, HomeEmissionsProjection, HomeEquipmentData, HomeMapAssets], declarations: [HomePortfolioMapComponent, HomeEquipmentComponent, HomeOwnerSummaryComponent, HomeUtilityChartComponent, HomeUtilitiesComponent, HomeActionsComponent, HomeGoalsComponent, HomeRecentActivityComponent, HomeFacilityTotalsComponent, HomeFacilityMapComponent, HomeQuickLinksComponent, HomeTransferActionsComponent, HomeDisplayControlsComponent, HomeChartComponent, HomeDashboardComponent, HomeNavComponent, HomeWidgetCardComponent, HomeWidgetAdderComponent, HomeWidgetBoardComponent], imports: [PageIdentityComponent, IconComponent, WorkspaceSlideoutComponent, ImportFacilityBackupComponent, EChartsChartDirective, PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule, CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent], exports: [HomeDashboardComponent, HomeNavComponent] })
 export class HomeModule { }

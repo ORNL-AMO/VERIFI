@@ -60,19 +60,19 @@ Order is also keyboard and screen-reader order. Full means the whole content wid
 
 ### Home
 
-Audience: portfolio and facility managers who need goals and work requiring attention. Goal cards show category, reduction target/target year, goal baseline year, current modeled rolling improvement, analysis name, analysis baseline and through-date. No result means setup/unavailable, not zero progress. Negative improvement remains visible; no fabricated linear schedule or extra goal type.
+Audience: portfolio and facility managers who need goals and work requiring attention. The shipped Home stacks its energy and applicable water progress bars to the left of To-dos. The cards show category, target and baseline years, signed rolling 12-month improvement, through-month and a named analysis link. Coverage warnings and different baselines explain why the target comparison is unavailable. No result means setup/unavailable, not zero progress. The stored widget order below drives editor and saved layouts.
 
 | Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
-| 1 HOME.actions | Prioritized actions, Full | V1 findings for owner / N | Existing active v1 To-dos, errors before warnings, then existing source order; show owner context and links. Include all matching actions in a paged list using existing inventory paging patterns; no independent dismissal policy. No findings is a scoped ready state only after evaluation succeeds. | H04–H06 |
-| 2 HOME.energy-goal | Energy goal summary, Half | Owner goal + Reporting energy / L | Missing target links to owner goal settings; missing reporting selection links to Analysis. Valid results may still show without a goal, labeled No goal set. | H07 |
-| 3 HOME.energy-trend | Rolling improvement line, Half | Reporting energy, existing rolling-12-month improvement / R | Requires current eligible monthly analysis results; preserve signed values and gaps. Same built-in recipe as GP.energy-rolling. | H07, H09 |
-| 4 HOME.water-goal | Water goal summary, Half, conditional | Owner goal + Reporting water / L | Same goal/result separation as energy; water visibility rule applies. | H07 |
-| 5 HOME.water-trend | Rolling improvement line, Half, conditional | Reporting water / R | Same built-in recipe as GP.water-rolling; no reporting selection keeps a placeholder. | H07, H09 |
-
-The rolling improvement trend projects the existing monthly result field rolling12MonthImprovement, preserving its sign and exclusions. If a source currently exposes only split savings/loss measures, Home4 must add an explicit compatible projection of that existing field before this recipe renders; do not reconstruct it by summing traces or invent a new calculation.
+| 1 HOME.actions | To-dos, compact at top right on wide Home screens | V1 findings for owner / N | Show the active v1 To-dos as concise links with severity icons and entity names. List errors before warnings and preserve source order within severity. Page through all matches, five at a time, with a total count. Use the current To-do preferences and confirm evaluation succeeded before showing an empty list. | H04–H06 |
+| 2 HOME.energy-goal | Energy Reduction card, Half in saved layouts | Owner goal + Reporting energy / L | Missing target links to owner goal settings; missing reporting selection links to Analysis. Valid results may still show without a goal, labeled No goal set. | H07 |
+| 3 HOME.water-goal | Water Reduction card, Half in saved layouts, conditional | Owner goal + Reporting water / L | Same goal/result separation as energy; water visibility rule applies. | H07 |
 
 Owner name and scope are in the dashboard header; the initial layout does not repeat contact/NAICS/counts or every workspace shortcut as default widgets.
+
+The built-in Home also displays Recent Activity with links to the latest five dated, navigable resources in the current owner scope. Meter and predictor readings contribute to their parent resource's latest timestamp.
+
+A row of icon links between the header and cards leads to common workspace destinations and follows the current account or facility scope.
 
 ### Goal Progress
 
@@ -81,7 +81,7 @@ Audience: portfolio managers comparing facility progress and facility managers i
 | Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
 | 1 GP.facilities | Facility progress table, Full; account only | Each owned facility's goals + reporting selections / L | Keep missing/invalid rows with setup links; dates remain per row. No facility produces creation guidance. | H04, H07 |
-| 2–3 GP.energy-goal, GP.energy-rolling | Goal summary, Half; rolling improvement line, Half | Same bindings/recipes as corresponding Home widgets / L, R | Same prerequisites; independent layout/overrides using the immutable trend recipe without saved-chart creation. | H07, H09 |
+| 2–3 GP.energy-goal, GP.energy-rolling | Goal summary, Half; rolling improvement line, Half | Owner goal + Reporting energy / L, R | Same goal prerequisites as Home. The trend projects `rolling12MonthImprovement` with its original sign and exclusions, using the existing built-in recipe without saved-chart creation. | H07, H09 |
 | 4 GP.energy-monthly | Actual and calculated use, monthly lines, Full | Reporting energy, actual + calculated / R | Requires valid results; calculated is adjusted modeled use. No baseline edits or source-basis conversions. | H08 |
 | 5 GP.energy-savings | Savings/loss percentage bars, Half | Reporting energy, existing monthly savings/loss measures / R | Keep losses negative and banking exclusions authoritative; no dollar-savings conversion. | H09 |
 | 6 GP.energy-annual | Annual and total improvement lines, Half | Reporting energy / A | Preserve distinct authoritative percentage measures; no averaging into a new score. | H07; added detailed improvement view |
@@ -154,7 +154,7 @@ Blank has a dashboard header, Add widget action and empty-state guidance. It cre
 | Shortcuts | Explicit internal workspace destination / N, validated for current account/owner/resource; unavailable target explains why | H02 |
 | Other saved visualization | Explicit same-account saved identity; source scope and saved settings visible, inheritance off initially | Existing visualization reuse |
 
-O06's legacy Create Overview Report dialog is deferred until the new overview exists and overview reports are migrated. Do not add a shortcut claiming that report is implemented. Existing Reports navigation remains available for its supported workflows. H03's export/email workflows and Plotly-specific drawing tools (O07) remain outside Home widgets.
+O06's legacy Create Overview Report dialog is deferred until the new overview exists and overview reports are migrated. Do not add a shortcut claiming that report is implemented. Existing Reports navigation remains available for its supported workflows. The Home header provides the utility Excel export and JSON backup import. Email Data and Plotly-specific drawing tools (O07) remain outside Home widgets.
 
 ## Annotated layouts
 
@@ -164,10 +164,10 @@ These schematics describe widget spans and order, not a new visual system. Use t
 Account Home, wide content area
 Home sidebar         Dashboard header: owner / name / actions
   Home               Home Settings → browsing controls / dashboard actions
-  Goal Progress      [1 Prioritized actions                         ]
-  Energy Use         [2 Energy goal       ][3 Energy improvement   ]
-  Costs              [4 Water goal        ][5 Water improvement    ]
-  Emissions          Water row is conditional; other rows keep order.
+  Goal Progress      [Quick links to workspace destinations]
+  Energy Use         [Energy progress] [To-dos] [Recent Activity]
+  Costs              [Water progress, when applicable]
+  Emissions
   Water
   Add dashboard
 
@@ -212,7 +212,7 @@ Home2/Home3 supply implemented persistence and navigation/layout. Before built-i
 
 A chart widget identifies either a built-in recipe/version bound to its owner or one saved visualization in its own account. The recipe or saved definition owns base source/chart intent; the dashboard owns widget position, size and compatible overrides. Built-in customization affects only the chosen instance unless the user explicitly creates/reuses a saved definition. For an existing saved link, Edit linked visualization identifies other dashboard usage and committed edits update those linked appearances; Duplicate visualization creates independent intent. A table or summary projects existing domain data under its own typed settings and is not a frozen chart result.
 
-Home/Goal Progress may use the same immutable rolling-trend recipe, with independent instance layout/overrides and explicit owner binding. This requires no saved-chart deduplication or starter-chart creation. Creating/restoring a built-in template selects its shipped composition without manufacturing saved chart records. Duplicating a dashboard copies its preferences and overrides, retains explicit saved links, and never deduplicates against unrelated user charts by name or appearance.
+Goal Progress and explicitly added rolling-trend widgets may use the same immutable recipe, with independent instance layout/overrides and explicit owner binding. This requires no saved-chart deduplication or starter-chart creation. Creating/restoring a built-in template selects its shipped composition without manufacturing saved chart records. Duplicating a dashboard copies its preferences and overrides, retains explicit saved links, and never deduplicates against unrelated user charts by name or appearance.
 
 Built-in configurations are not library records. Existing Home-origin saved records retain their provenance, library visibility and durable identity. User-created saved copies are ordinary same-account reusable records. Source records, numerical results, ECharts objects and executable functions are not stored in dashboard layouts.
 
@@ -320,7 +320,7 @@ These are semantic requirements, not executable types or final wire shapes. Foll
 | Partial coverage | Available values with coverage, through-date and gaps; retain unavailable rows | A partial subtotal is labeled; unlike periods/baselines are not a fair ranking |
 | Invalid/missing source | Preserve binding/row and explanation; repair or choose a valid reporting selection | No same-name or latest-modified substitution |
 | Unsupported override/version | Explain incompatible control/version; explicit recovery to a supported base configuration | No destructive normalization or silently dropped intent |
-| Calculation error | Preserve widget intent, show retry for the current owner/source | Old failed/pending result cannot publish after context changes |
+| Calculation error | Preserve widget intent and offer recovery for the current owner/source. Goal results link to their analysis for review. | Old failed/pending result cannot publish after context changes |
 | Ready | Values, units, effective basis, provenance and periods; accessible chart/table detail | True zero and negative values remain visible; totals require valid aggregation |
 | Saving / rejected save | Indicate progress, prevent duplicate submission; retain unsaved valid input and retry after rejection | Acknowledgment cannot erase newer edits |
 | Conflict / committed but unpublished | Review current revisions or recover publication using existing command boundary | Never replay already committed creation/restore/update writes |

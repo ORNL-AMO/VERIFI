@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { homeAccountOwner, homeDefinition } from '@domain/home/testing/home-fixtures';
 import { HomeTemplateCatalog, HOME_COMPLETE_RECIPES } from './home-template-catalog.service';
 import { decodeHomeDashboard } from '@domain/home/home-validation';
-import { buildHomeChart } from '@domain/home/home-chart-recipes';
 
 describe('complete Home recipe catalog', () => {
   it.each([homeAccountOwner, { kind: 'facility' as const, guid: 'facility-a' }])('ships the complete owner-bound Home independently of other templates for $kind', owner => {
@@ -15,22 +14,10 @@ describe('complete Home recipe catalog', () => {
     expect(blueprint.dashboard.widgets.map(widget => [widget.id, widget.templateKey, widget.kind, widget.size, widget.visibility])).toEqual([
       ['HOME.actions', 'HOME.actions', 'actions', 'full', 'always'],
       ['HOME.energy-goal', 'HOME.energy-goal', 'goal', 'half', 'always'],
-      ['HOME.energy-trend', 'HOME.energy-trend', 'built-in-chart', 'half', 'always'],
-      ['HOME.water-goal', 'HOME.water-goal', 'goal', 'half', 'water'],
-      ['HOME.water-trend', 'HOME.water-trend', 'built-in-chart', 'half', 'water']
+      ['HOME.water-goal', 'HOME.water-goal', 'goal', 'half', 'water']
     ]);
     for (const widget of blueprint.dashboard.widgets) {
       if (widget.kind === 'goal') expect(widget.binding).toEqual({ kind: 'reporting', owner, category: widget.id.includes('water') ? 'water' : 'energy' });
-      if (widget.kind === 'built-in-chart') {
-        expect(widget.reference.owner).toEqual(owner);
-        expect(widget.inherit).toEqual([]);
-        const chart = buildHomeChart(widget.reference, 'account-a');
-        expect(chart.state).toBe('ready');
-        if (chart.state === 'ready') {
-          expect(chart.definition.period).toEqual({ kind: 'all-history' });
-          expect(chart.definition.sources[0]).toMatchObject({ measure: 'rolling-improvement', reporting: { kind: 'reporting', owner } });
-        }
-      }
     }
     expect(catalog.builtInViews('account-a', owner).map(view => view.reference)).toEqual([{ kind: 'built-in', template: 'home', version: 1 }]);
     expect(catalog.starterBlueprints('account-a', owner)).toBeUndefined();

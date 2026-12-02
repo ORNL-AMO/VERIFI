@@ -22,11 +22,13 @@ export class FacilitySettingsBackupComponent extends FacilitySettingsDetailBase 
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private backupOpener?: HTMLElement;
+  private importOpener?: HTMLElement;
+  private importPortal?: TemplatePortal;
 
   @ViewChild('backupConfirmModal') private readonly backupConfirmModal!: TemplateRef<unknown>;
+  @ViewChild('importPanel') private readonly importPanel!: TemplateRef<unknown>;
 
   showBackupConfirm = false;
-  showImportPanel = false;
   readonly backups = inject(ManualBackupDownloadService);
   backupRequest: ManualBackupRequest | null = null;
   backupName = '';
@@ -35,8 +37,9 @@ export class FacilitySettingsBackupComponent extends FacilitySettingsDetailBase 
 
   override ngOnDestroy(): void {
     super.ngOnDestroy();
+    this.closeImportPanel(false);
+    if (this.showBackupConfirm) this.modalPortal.hide();
     this.showBackupConfirm = false;
-    this.modalPortal.hide();
   }
 
   openBackupConfirm(): void {
@@ -67,16 +70,25 @@ export class FacilitySettingsBackupComponent extends FacilitySettingsDetailBase 
   }
 
   openImportPanel(): void {
-    this.showImportPanel = true;
+    if (this.modalPortal.activePortal()) return;
+    this.importOpener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.importPortal = new TemplatePortal(this.importPanel, this.viewContainerRef);
+    this.modalPortal.show(this.importPortal, { blockWorkspace: true });
     this.saveError = '';
   }
 
-  closeImportPanel(): void {
-    this.showImportPanel = false;
+  closeImportPanel(restoreFocus = true): void {
+    if (this.importPortal && this.modalPortal.activePortal() === this.importPortal) this.modalPortal.hide();
+    this.importPortal = undefined;
+    const opener = this.importOpener;
+    this.importOpener = undefined;
+    if (restoreFocus && opener) {
+      afterNextRender(() => { if (opener.isConnected) opener.focus(); }, { injector: this.injector });
+    }
   }
 
   openImportedFacility(facility: IdbFacility): void {
-    this.closeImportPanel();
+    this.closeImportPanel(false);
     this.navigation.setFacility(facility.guid);
   }
 }

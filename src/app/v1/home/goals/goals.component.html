@@ -9,7 +9,8 @@
       @if (context.goal.state === 'ready' && context.goal.baseline !== analysis.baselineYear) { <p>Goal and analysis use different baseline years; their percentages have different baseline context.</p> }
     }
     @if (context.message) { <p role="status">{{ context.message }}</p> }
-    @if (results()[context.key]; as result) {
+    @let result = results()[context.key];
+    @if (result) {
       @if (result.state === 'ready') {
         <dl><dt>Rolling 12-month improvement</dt><dd>{{ result.improvement | number:'1.0-2' }}%</dd>
           <dt>Through</dt><dd>{{ result.through | date:'MMM yyyy' }}</dd><dt>Units / basis</dt><dd>{{ result.units }} · {{ result.basis }}</dd>
@@ -17,12 +18,80 @@
           @if (result.towardTarget !== undefined) { <dt>Percent toward target</dt><dd>{{ result.towardTarget | number:'1.0-2' }}%</dd> }
         </dl>
         @if (result.horizon && result.horizon.getTime() !== result.through.getTime()) { <p>Later returned months have no finite improvement; the latest eligible result is shown.</p> }
-      } @else { <p role="status">{{ result.message }}</p> }
-      @if (result.state === 'error') { <button type="button" class="v1-btn" (click)="retry.update(increment)">Retry current results</button> }
+      } @else { <p [attr.role]="result.state === 'error' ? 'alert' : 'status'">{{ result.message }}</p> }
     }
-    <a [routerLink]="context.analysisRoute" [queryParams]="context.query">{{ context.bindingKind === 'exact' ? 'Open named analysis' : 'Review owner reporting analysis' }}</a>
+    @if (result?.state === 'error' && context.selectedAnalysisRoute; as route) {
+      <a [routerLink]="route">Check analysis</a>
+    } @else {
+      <a [routerLink]="context.analysisRoute" [queryParams]="context.query">{{ context.bindingKind === 'exact' ? 'Open named analysis' : 'Review owner reporting analysis' }}</a>
+    }
 </ng-template>
-@if (widget().kind === 'table') {
+@if (progressView(); as view) {
+  @let context = view.context;
+  @let goal = context.goal;
+  @let title = context.category === 'water' ? 'Water Reduction' : 'Energy Reduction';
+  <article class="goal-progress" [attr.data-category]="context.category">
+    <header class="goal-progress__header">
+      <h2><app-ui-icon name="target" [size]="16"/>{{ title }}</h2>
+      @if (view.goalMet) {
+        <span class="goal-progress__achievement">
+          <span class="goal-progress__medal"><app-ui-icon name="trophy" [size]="14"/></span>
+          Goal Achiever
+        </span>
+      }
+      @if (view.ready; as result) { <span class="goal-progress__date">Through {{ result.through | date:'MMM yyyy' }}</span> }
+    </header>
+
+    <div class="goal-progress__body">
+      <div class="goal-progress__track" [attr.role]="view.fill === undefined ? null : 'progressbar'"
+        [attr.aria-label]="view.fill === undefined ? null : title + ' toward goal'"
+        [attr.aria-valuenow]="view.fill" [attr.aria-hidden]="view.fill === undefined ? 'true' : null">
+        <div class="goal-progress__fill" [style.--goal-fill]="(view.fill ?? 0) / 100"></div>
+      </div>
+      <dl class="goal-progress__scale">
+        @if (goal.state === 'ready') {
+          <div class="goal-progress__baseline"><dt>Baseline</dt><dd>{{ context.fiscalYears ? 'FY ' : '' }}{{ goal.baseline }}</dd></div>
+        }
+        <div class="goal-progress__reading">
+          <dt class="visually-hidden">{{ view.ready ? 'Latest 12-month improvement' : 'Improvement unavailable' }}</dt>
+          <dd><strong>{{ view.ready ? (view.ready.improvement | number:'1.0-2') + '%' : '—' }}</strong></dd>
+        </div>
+        @if (goal.state === 'ready') {
+          <div class="goal-progress__target"><dt>Goal</dt><dd>{{ context.fiscalYears ? 'FY ' : '' }}{{ goal.year }} ({{ goal.target | number:'1.0-2' }}%)</dd></div>
+        }
+      </dl>
+
+      <div class="goal-progress__details">
+        @if (goal.state !== 'ready') {
+          <p class="goal-progress__notice">{{ goal.state === 'missing' ? 'No goal set.' : 'Goal settings need review.' }} <a [routerLink]="context.settingsRoute">{{ goal.state === 'missing' ? 'Set a goal' : 'Review goal settings' }}</a></p>
+        }
+
+        @if (view.baselineMismatch) {
+          <p class="goal-progress__notice"><app-ui-icon name="warning" [size]="14"/> The analysis uses a {{ context.analysis?.baselineYear }} baseline. Target progress requires matching baselines.</p>
+        }
+        @if (view.ready?.partial || view.laterMonths) {
+          <p class="goal-progress__notice"><app-ui-icon name="warning" [size]="14"/>
+            @if (view.ready?.partial) { The rolling period has incomplete meter or predictor data. }
+            @if (view.laterMonths) { Later months have no usable improvement result. }
+          </p>
+        }
+        @if (view.statusMessage; as message) {
+          <p class="goal-progress__notice" [attr.role]="view.result?.state === 'error' ? 'alert' : 'status'">
+            @if (view.result?.state === 'error') { <app-ui-icon name="warning" [size]="14"/> }
+            {{ message }}
+          </p>
+        }
+      </div>
+    </div>
+    <footer class="goal-progress__analysis">
+      @if (context.selectedAnalysisRoute; as route) {
+        <a [routerLink]="route"><app-ui-icon name="analysis" [size]="15"/>{{ view.result?.state === 'error' ? 'Check analysis' : context.analysis?.name }}</a>
+      } @else {
+        <a [routerLink]="context.analysisRoute" [queryParams]="context.query"><app-ui-icon name="analysis" [size]="15"/>Choose a reporting analysis</a>
+      }
+    </footer>
+  </article>
+} @else if (widget().kind === 'table') {
   <div class="table-region" role="region" aria-label="Facility progress" tabindex="0"><table>
     <caption>Latest reporting results, goals and readiness for every owned facility</caption>
     <thead><tr><th scope="col">Facility / category</th><th scope="col">Goal, analysis and latest result</th></tr></thead>

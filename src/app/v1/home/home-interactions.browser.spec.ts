@@ -13,7 +13,6 @@ import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceLoaderService } from '@data/account-workspace/account-workspace-loader.service';
 import { HomeCommands } from '@data/account-workspace/home-commands.service';
-import { SavedVisualizationCommands } from '@data/account-workspace/saved-visualization-commands.service';
 import { HomeCommandHandler } from '@data/account-workspace/handlers/home-command-handler.service';
 import { VisualizationCommandHandler } from '@data/account-workspace/handlers/visualization-command-handler.service';
 import { readHomeDashboard, readHomeOwner } from '@data/home/home-record';
@@ -33,6 +32,8 @@ import { protectedNavigationPreflightGuard } from '@app/v1/shared/navigation/uns
 import { homeAccountOwner } from '@domain/home/testing/home-fixtures';
 import { homeDisplayDraft, homeDisplayRaw } from './display-controls/display-controls.component';
 import { homeOwnerRoute } from '@app/v1/routing/workspace-route';
+import { HOME_RECIPES } from './home-recipes';
+import { HOME_COMPLETE_RECIPES, type CompleteHomeRecipe } from './home-template-catalog.service';
 
 @Component({ standalone: false, template: '<div class="v1-workspace__main" style="height: 450px; overflow: auto" [attr.inert]="modal.workspaceBlocked() ? &quot;&quot; : null"><router-outlet/></div><ng-template [cdkPortalOutlet]="modal.activePortal()"/>' })
 class HomeInteractionHost { readonly modal = inject(ModalPortalService); }
@@ -43,7 +44,18 @@ class HomeInteractionModule {}
 const account = { ...getNewIdbAccount(), id: 1, guid: 'account-a', name: 'Account A' };
 const facility = { ...getNewIdbFacility(account), id: 1, guid: 'facility-a' };
 const reference = { kind: 'built-in' as const, template: 'home' as const, version: 1 };
-const widgetId = 'HOME.energy-trend';
+const widgetId = 'test-energy-trend';
+const homeRecipe = HOME_RECIPES[0];
+const homeWithReportingChart: CompleteHomeRecipe = {
+  ...homeRecipe,
+  build(accountGuid, owner) {
+    const blueprint = homeRecipe.build(accountGuid, owner);
+    return { ...blueprint, dashboard: { ...blueprint.dashboard, widgets: [...blueprint.dashboard.widgets, {
+      id: widgetId, templateKey: widgetId, kind: 'built-in-chart', title: 'Energy rolling improvement', size: 'half', visibility: 'always',
+      reference: { kind: 'built-in', recipe: 'reporting-energy-rolling', version: 1, owner }, inherit: [], overrides: {}
+    }] } };
+  }
+};
 const routes = ['account/:accountGuid', 'facility/:facilityGuid'].flatMap(owner => [
   { path: `v1/workspace/${owner}/home/overview`, component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard, homeDefaultGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' as const },
   { path: `v1/workspace/${owner}/home/built-in/:template/:version`, component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' as const },
@@ -52,17 +64,18 @@ const routes = ['account/:accountGuid', 'facility/:facilityGuid'].flatMap(owner 
 
 describe('production Home preferences, library save and return in Chromium', () => {
   let harness: IndexedDbTestHarness, store: AccountWorkspaceStore, workspace: AccountWorkspaceService, router: Router, fixture: ComponentFixture<HomeInteractionHost>;
-  beforeEach(async () => {
+  async function start(includeReportingChart = false) {
     TestBed.configureTestingModule({ imports: [HomeInteractionModule], providers: [provideRouter([...routes,
       { path: 'v1/workspace/account/:accountGuid/visualization/workbench/:visualizationGuid', component: SavedDestination, canActivate: [protectedNavigationPreflightGuard] }]),
-      { provide: LocalStorageService, useValue: { retrieve: () => null, store: () => {}, clear: () => {} } }
+      { provide: LocalStorageService, useValue: { retrieve: () => null, store: () => {}, clear: () => {} } },
+      { provide: HOME_COMPLETE_RECIPES, useValue: includeReportingChart ? [homeWithReportingChart] : HOME_RECIPES }
     ] });
     harness = await IndexedDbTestHarness.create('home4-interactions'); await harness.seed({ accounts: [account], facilities: [facility] });
     store = TestBed.inject(AccountWorkspaceStore); workspace = TestBed.inject(AccountWorkspaceService); router = TestBed.inject(Router);
     await workspace.selectAccount(account.guid);
     fixture = TestBed.createComponent(HomeInteractionHost); fixture.nativeElement.className = 'v1-root';
     await router.navigate(homeOwnerRoute(homeAccountOwner)); await settle();
-  });
+  }
   afterEach(async () => { await (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media: '' }); fixture?.destroy(); vi.restoreAllMocks(); await harness?.destroy(); await page.viewport(1200, 900); });
   async function settle() { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); }
   async function click(name: string) {
@@ -77,6 +90,7 @@ describe('production Home preferences, library save and return in Chromium', () 
   function definition() { const read = readHomeDashboard(store.homeDashboards()[0]); if (read.state !== 'valid') throw new Error('Expected readable customization'); return read.value; }
 
   it('keeps Home Settings modal, retains incomplete browsing input without writes, and closes on owner changes', async () => {
+    await start();
     await page.viewport(390, 900);
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('app-home-display-controls')).toBeNull();
@@ -110,9 +124,10 @@ describe('production Home preferences, library save and return in Chromium', () 
   });
 
   it('views without writes, cancels a protected built-in draft, saves preferences once, reloads, restores and preserves deletion intent', async () => {
+    await start();
     expect(router.url).toContain('/home/built-in/home/1');
     expect(await harness.getAll('homeOwners')).toEqual([]); expect(await harness.getAll('homeDashboards')).toEqual([]); expect(await harness.getAll('savedVisualizations')).toEqual([]);
-    await click('Customize chart in dashboard'); await page.getByLabelText('Dashboard name', { exact: true }).fill('Unsaved Home');
+    await click('Edit dashboard'); await page.getByLabelText('Dashboard name', { exact: true }).fill('Unsaved Home');
     const leave = router.navigate(homeOwnerRoute({ kind: 'facility', guid: facility.guid }));
     await vi.waitFor(() => { fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('Leave unsaved Home changes?'); });
     expect(page.getByRole('dialog')).toBeDefined(); await click('Keep current Home state'); await expect(leave).resolves.toBe(false);
@@ -137,6 +152,7 @@ describe('production Home preferences, library save and return in Chromium', () 
   });
 
   it('keeps browsing local, retains invalid dates, saves defaults through a stable rejected proposal and recovers publication without replay', async () => {
+    await start();
     const browse = TestBed.inject(HomeBrowseSession), editor = TestBed.inject(HomeEditor), handler = TestBed.inject(HomeCommandHandler);
     const draft = homeDisplayDraft({ ...homeDisplayRaw({}), period: 'fixed', start: '2024-01', end: '2024-12' }, {});
     browse.update(draft); browse.update({ ...draft, raw: { ...draft.raw, end: '' }, valid: false }); await settle();
@@ -153,6 +169,7 @@ describe('production Home preferences, library save and return in Chromium', () 
   });
 
   it('creates one reusable visualization only after explicit save, checks stale Home revisions and refreshes without a second write', async () => {
+    await start(true);
     const library = TestBed.inject(HomeLibrarySave), handler = TestBed.inject(VisualizationCommandHandler);
     await click('Save as visualization'); await page.getByLabelText('Visualization name', { exact: true }).fill('Reusable progress');
     expect(store.savedVisualizations()).toEqual([]); await click('Cancel library save'); expect(store.savedVisualizations()).toEqual([]);
@@ -171,6 +188,7 @@ describe('production Home preferences, library save and return in Chromium', () 
   });
 
   it('explicitly replaces a built-in widget with the reviewed saved link without another library write', async () => {
+    await start(true);
     const library = TestBed.inject(HomeLibrarySave);
     await click('Save as visualization'); await click('Save to visualization library');
     await vi.waitFor(() => { fixture.detectChanges(); expect(library.saved()).toBeDefined(); });
@@ -185,6 +203,7 @@ describe('production Home preferences, library save and return in Chromium', () 
   });
 
   it('returns to the reviewed Home widget with session filters, then falls back after deletion without reviving it', async () => {
+    await start(true);
     const browse = TestBed.inject(HomeBrowseSession), navigation = TestBed.inject(VisualizationNavigationService), home = TestBed.inject(HomeContext);
     const draft = homeDisplayDraft({ ...homeDisplayRaw({}), period: 'all-history' }, {}); browse.update(draft);
     const token = { accountGuid: account.guid, owner: homeAccountOwner, reference, widgetId, chartGuid: 'chart-a' };

@@ -1,0 +1,26 @@
+<article class="activity-card" aria-labelledby="home-recent-activity-title">
+  <header class="activity-header">
+    <app-ui-icon name="clock" [size]="16"/>
+    <h2 id="home-recent-activity-title">Recent Activity</h2>
+  </header>
+  @let activity = items();
+  @if (activity.length) {
+    <ul class="activity-list">
+      @for (item of activity; track item.key) {
+        <li>
+          <a class="activity-row" [routerLink]="item.route">
+            <span class="activity-item-icon"><app-ui-icon [name]="item.icon" [size]="16"/></span>
+            <span class="activity-item">
+              <span class="activity-name">{{ item.name }}</span>
+              <span class="activity-meta">{{ item.context }}</span>
+              <time class="activity-meta" [attr.datetime]="item.datetime" [attr.title]="item.modified | date:'medium'">{{ item.modified | date:'MMM d, y' }}</time>
+            </span>
+            <app-ui-icon class="activity-chevron" name="chevronRight" [size]="14"/>
+          </a>
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="activity-empty"><app-ui-icon name="clock" [size]="28"/> No recent activity</p>
+  }
+</article>

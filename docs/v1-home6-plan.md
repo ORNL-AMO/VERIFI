@@ -21,7 +21,7 @@ At planning time on November 30, 2026, Home4 PRs [#2995](https://github.com/ORNL
 
 ## Page 1 Home
 
-Home version 1 is implemented through the existing complete-recipe boundary. Its shipped composition and first-entry behavior are owned by [Home workspace](v1-home-workspace.md#navigation-and-available-templates), with the exact five-position table in the [specification](v1-home-dashboard-spec.md#home). The focused Home PR records actual validation, review and publication evidence. Goal Progress and later pages remain unregistered.
+Home version 1 is implemented through the existing complete-recipe boundary. Its shipped composition and first-entry behavior are owned by [Home workspace](v1-home-workspace.md#navigation-and-available-templates), with the widget table in the [specification](v1-home-dashboard-spec.md#home). The focused Home PR records actual validation, review and publication evidence. Goal Progress and later pages remain unregistered.
 
 To inspect the first page, open a new/unconfigured account or facility and select Home. It resolves directly to `home/built-in/home/1`; no dashboard or visualization save is required. Account scope, valid single-facility presentation and conditional water follow the accepted ownership rules. Configured/imported/hidden/deleted and initialized-empty sets retain their deliberate choices; use explicit template creation or restore when reviewing those owners.
 
@@ -33,7 +33,7 @@ To inspect the first page, open a new/unconfigured account or facility and selec
 
 Use the specification's complete Goal Progress table and stable `GP.*` identities. At account scope, place the Full facility-progress table first; then the Half energy goal/rolling pair, Full monthly actual/calculated lines, Half savings/loss bars and Half annual/total improvement lines. Repeat the detailed sequence for conditional water. Facility/single-facility presentation omits only the account facility-progress table.
 
-- [ ] Register only the complete composition. Reuse Home's rolling recipes with independent layout/overrides, and add missing immutable reporting-analysis chart configurations through existing providers.
+- [ ] Register only the complete composition. Reuse the existing rolling recipes with independent layout/overrides, and add missing immutable reporting-analysis chart configurations through existing providers.
 - [ ] Include every owned facility in progress rows, including missing/invalid rows, using each facility's own reporting selection and latest through-date. Account analysis charts retain the account analysis's selected child roster; rows do not redefine that roster.
 - [ ] Preserve R monthly and A annual semantics, banking/exclusion behavior and distinct authoritative annual versus total improvement. Never average facility percentages or invent modeled dollar savings.
 - [ ] Expose optional annual actual/calculated consumption in the protected editor, distinct from annual improvement. Reconcile H07–H10 dispositions and verify independent energy/water readiness.

@@ -8,9 +8,45 @@ import { HomeGoalsComponent } from './goals.component';
 import { homeSnapshot } from '../testing/home-testing';
 import { getNewIdbFacility } from '@data/models/idbModels/facility';
 import { getNewIdbAnalysisItem } from '@data/models/idbModels/analysisItem';
+import { getNewIdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
 import { AnalysisDataSession } from '@app/v1/visualizations/analysis/analysis-data-session.service';
 
 describe('Home goal demand', () => {
+  it.each([
+    { kind: 'account', progressBar: true },
+    { kind: 'facility', progressBar: true },
+    { kind: 'facility', progressBar: false }
+  ] as const)('links a failed $kind goal to its reporting analysis (progress bar: $progressBar)', async ({ kind, progressBar }) => {
+    const initial = homeSnapshot();
+    const analysisGuid = 'reporting-analysis';
+    const account = { ...initial.account, selectedEnergyAnalysisId: analysisGuid };
+    const facility = { ...initial.facilities[0], selectedEnergyAnalysisId: analysisGuid };
+    const owner = { kind, guid: kind === 'account' ? account.guid : facility.guid };
+    const snapshot = { ...initial, account, facilities: [facility],
+      accountAnalyses: [{ ...getNewIdbAccountAnalysisItem('energy', account, [facility]), guid: analysisGuid }],
+      facilityAnalyses: [{ ...getNewIdbAnalysisItem(account, facility, [], [], 'energy'), guid: analysisGuid }]
+    };
+    const acquire = vi.fn().mockResolvedValue({ state: 'error', message: 'Calculation failed. Retry from current inputs.' });
+    TestBed.configureTestingModule({ imports: [HomeModule], providers: [provideRouter([]),
+      { provide: HomeContext, useValue: { owner: () => owner, selectedGuid: () => 'board', workspace: {
+        snapshot: () => snapshot, revision: () => 1, isReady: () => true } } },
+      { provide: AnalysisDataSession, useValue: { acquire } }
+    ] });
+
+    const fixture = TestBed.createComponent(HomeGoalsComponent);
+    fixture.componentRef.setInput('widget', { id: 'goal', kind: 'goal', binding: { kind: 'reporting', owner, category: 'energy' } });
+    fixture.componentRef.setInput('progressBar', progressBar);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('There was an error calculating results for this analysis.');
+    const link = [...root.querySelectorAll('a')].find(item => item.textContent?.trim() === 'Check analysis');
+    expect(link?.getAttribute('href')).toBe(`/v1/workspace/${kind}/${owner.guid}/analysis/workbench/${analysisGuid}/setup`);
+    expect(root.querySelector('button')).toBeNull();
+  });
+
   it('includes every owned facility independently of account chart membership and drops late results', async () => {
     const initial = homeSnapshot(), first = initial.facilities[0];
     const analysis = {...getNewIdbAnalysisItem(initial.account, first, [], [], 'energy'), guid: 'analysis'};
