@@ -17,9 +17,10 @@ description: Select and run VERIFI tests, builds, and focused manual checks acro
 
 | Change | Required validation |
 | --- | --- |
+| Documentation-only | Validate links, commands, and relevant workflow behavior under the [testing guide's documentation exception](../../../docs/testing.md#what-a-change-requires); no unrelated application suites or builds |
 | Ordinary logic or Angular behavior | `npm run test:ci` |
 | IndexedDB or Web Worker behavior | `npm run test:browser:ci` in addition to fast tests |
-| Final test gate | `npm run test:all:ci` |
+| Final code-change test gate | `npm run test:all:ci` |
 | Informational calculation, IndexedDB, and Worker coverage | `npm run test:coverage` when coverage evidence is requested; never treat it as a required gate |
 | Web behavior | `npm run build-prod` |
 | Shared renderer or Electron behavior | `npm run build-prod-electron` in addition to the web build |
@@ -28,6 +29,8 @@ description: Select and run VERIFI tests, builds, and focused manual checks acro
 Install Chromium with `npx playwright install chromium` only when the local browser dependency is missing. Do not use `npm run lint` as a gate while it points to the unavailable TSLint builder.
 
 ## Release pipeline changes
+
+For desktop packaging, read the [desktop pre-release guide](../../../docs/desktop-prerelease.md), inspect the shared packaging workflow plus both production and manual callers, and run `npm run test:desktop-tooling`. Keep QA identity/feed/profile/instrumentation out of production packages. Verify retained manifest provenance, artifact expiration, and source/version ordering; packaging-only evidence never satisfies installed-app or real-update acceptance. Test reruns reuse verified packages even when later installed tests failed; baseline reuse requires a successful source run.
 
 Read the [release process](../../../docs/release-process.md) and inspect the caller plus every affected reusable workflow. Preserve the invariants that each `master` version advances by SemVer precedence, the preceding release tag points to the preceding commit with a successful completed CI/CD run, release tags target the current run's immutable commit, and production web deployment requires the web artifact and the complete desktop release to succeed for the same workflow run. Do not assume GitHub concurrency is FIFO. Check package/lockfile consistency, normal and hotfix promotion paths, skipped-job handling on `develop`, artifact names and retention, token permissions, signing and draft-release gates, and production concurrency. Validate workflow syntax and documentation links before running the final test and build matrix.
 
@@ -46,3 +49,9 @@ Read the [release process](../../../docs/release-process.md) and inspect the cal
 - Report checks that cannot run and the exact missing dependency or environment.
 
 Complete with a validation table listing each command or manual scenario, its result, and any remaining gap.
+
+## Installed-app/update harness
+
+Use `build-and-test` or a new `test-only` dispatch against retained packages. Start with the Windows pilot; full acceptance requires every platform and scenario. Partial pilot reports never satisfy the upgrade gate. Check source/workflow SHA provenance, compatible QA instrumentation, actual native installation/updater exit/relaunch, read-only GUID/settings comparisons, and real backup failure/recovery. Keep test jobs credential-free and preserve renderer security; never substitute extracted AppImage execution, mocked updater events, or separately launching candidate B. Before publishing harness changes, record the focused tests and local pilot limitations, then require the signed baseline matrix before merging.
+
+For required-check changes, verify the default-branch policy, candidate-SHA targeting, complete-matrix aggregation, canceled/missing evidence, shared-head PRs, and older-run ordering. Keep publisher code on trusted base/default commits with check-write permission only in reporting jobs. Register the publisher before relying on it to gate a later upgrade PR; branch pilot evidence cannot satisfy the required check.

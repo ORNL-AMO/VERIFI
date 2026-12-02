@@ -47,11 +47,23 @@ Manual dispatch runs QA after the test gate. When dispatched from `develop` or `
 
 ## Artifacts and ownership
 
+On-demand desktop QA uses the separate [desktop pre-release workflow](desktop-prerelease.md). It shares packaging/signing with production but cannot publish a release or deploy the website. Build-only results prove package production; full installed-app runs exercise real updates and data preservation. Trusted metadata reporting enforces exact-candidate upgrade evidence after default-branch registration and required-check configuration. Signed baseline and upgrade matrices remain rollout requirements.
+
 The [build template](../.github/workflows/template_build.yml) creates `web-dist` for the release web deployment and `dist` for QA. The deployment workflow only consumes the appropriate artifact; it never rebuilds the application.
 
 The desktop workflow owns its renderer and installer artifacts. Refer to its upload steps for the current platform outputs rather than copying that changing inventory into documentation.
 
 Artifacts expire according to the `retention-days` values on their upload steps. When retrying a deployment, first confirm its required artifacts are still available in the workflow run. If they have expired, rerun the full workflow so deployment cannot consume output from a different commit.
+
+## macOS hosted runner and verification
+
+The [desktop workflow](../.github/workflows/release_desktop.yml) pins macOS packaging to `macos-26`, an Apple Silicon hosted runner, and installs the Node version configured by the project. It continues to produce universal Intel/Apple Silicon installers. The build-host migration tracked in [#2825](https://github.com/ORNL-AMO/VERIFI/issues/2825) does not intentionally change supported application OS versions; the Electron upgrade remains separate in [#2530](https://github.com/ORNL-AMO/VERIFI/issues/2530).
+
+Before notarization, the job uses `lipo -verify_arch x86_64 arm64` to check the packaged executable and `codesign --verify --deep --strict` to verify the application signature. It requires exactly one matching DMG, an `Accepted` notarization response, and successful stapling and ticket validation before uploading the macOS artifacts.
+
+The first production run after the migration must confirm dependency installation, universal packaging, signing, notarization, artifact collection, and draft-release creation succeed. Confirm production web deployment starts only after the desktop workflow succeeds. Before publishing the draft, review its installers, blockmaps, and updater metadata, then install and launch the Mac package on Intel and Apple Silicon, including a supported older macOS version. These signing and installer checks require the production workflow and maintainer verification; pull-request checks do not exercise them.
+
+GitHub retired macOS 14 runners on November 2, 2026. Fix and retry a failed release under the existing release policy rather than reverting to the retired runner. See the [retirement notice](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement/) and [runner reference](https://github.com/actions/runner-images#available-images).
 
 ## Concurrent releases
 
