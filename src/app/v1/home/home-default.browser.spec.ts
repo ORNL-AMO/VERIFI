@@ -512,6 +512,7 @@ describe('complete production Home first entry', () => {
     await start({ accounts: [account], facilities: [facility] });
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
     const lifecycle = TestBed.inject(ApplicationLifecycleService);
+    const selectAccount = vi.spyOn(TestBed.inject(AccountWorkspaceService), 'selectAccount');
     let failActivation!: (error: Error) => void;
     const activation = vi.spyOn(lifecycle, 'activatePersistedAccount').mockImplementationOnce(() =>
       new Promise((_resolve, reject) => failActivation = reject));
@@ -534,6 +535,7 @@ describe('complete production Home first entry', () => {
     await dialog.getByRole('button', { name: 'Refresh workspace' }).click(); await settle();
     await vi.waitFor(() => expect(router.url).toContain(`/account/${importedGuid}/home/built-in/home/1`));
     expect(store.account()?.guid).toBe(importedGuid);
+    expect(selectAccount).toHaveBeenCalledExactlyOnceWith(importedGuid);
     expect(await harness.getAll('accounts')).toHaveLength(2);
   });
 

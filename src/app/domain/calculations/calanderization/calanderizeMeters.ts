@@ -287,6 +287,7 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
                 energyUse: totals.totalEnergyUse,
                 energyCost: totals.totalCost,
                 date: new Date(year, month),
+                hasMeterData: !!previousMonthReading && !!nextMonthsReading,
                 readingType: readingType,
                 ...totals.totalEmissions
             });
@@ -513,6 +514,7 @@ function calanderizeMeterDataFullMonth(meter: IdbUtilityMeter, meterData: Array<
                 energyUse: totalEnergyUse,
                 energyCost: totalCost,
                 date: new Date(year, month),
+                hasMeterData: currentMonthsReadings.length > 0,
                 readingType: readingType,
                 ...totalEmissions
             });
@@ -603,6 +605,7 @@ function calanderizeFullYear(meter: IdbUtilityMeter, meterData: Array<IdbUtility
                 energyUse: monthlyEnergyUse,
                 energyCost: monthlyCost,
                 date: new Date(year, month.monthNumValue),
+                hasMeterData: true,
                 readingType: readingType,
                 ...emissions
             });

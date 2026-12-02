@@ -170,6 +170,8 @@ export class MonthlyAccountAnalysisClass {
 
     getMonthlyAnalysisSummaryData(): Array<MonthlyAnalysisSummaryData> {
         return this.accountMonthSummaries.map(summaryDataItem => {
+            const participating = this.monthlyFacilityAnalysisClasses.filter(item =>
+                !item.facility.isNewFacility || item.startDate <= summaryDataItem.date);
             return {
                 date: summaryDataItem.date,
                 energyUse: summaryDataItem.monthlyAnalysisCalculatedValues.energyUse,
@@ -188,6 +190,7 @@ export class MonthlyAccountAnalysisClass {
                 rollingSavings: checkAnalysisValue(summaryDataItem.monthlyAnalysisCalculatedValues.rollingSavings),
                 rolling12MonthImprovement: checkAnalysisValue(summaryDataItem.monthlyAnalysisCalculatedValues.rolling12MonthImprovement) * 100,
                 rollingAdjusted: summaryDataItem.monthlyAnalysisCalculatedValues.rollingAdjusted,
+                meterDataComplete: participating.length > 0 && participating.every(item => item.hasCompleteMeterData(summaryDataItem.date)),
                 dataAdjustment: summaryDataItem.dataAdjustment,
                 modelYearDataAdjustment: summaryDataItem.modelYearDataAdjustment,
                 // adjustedStar: summaryDataItem.monthlyAnalysisCalculatedValues.adjustedStar,

@@ -73,6 +73,8 @@ export interface MonthlyAnalysisSummaryData {
   rolling12MonthImprovement: number,
   /** Unrounded denominator for the aggregate facility or account rolling improvement. */
   rollingAdjusted?: number,
+  /** The calendarized inputs for all participating active meters cover this month. */
+  meterDataComplete?: boolean,
   modelYearDataAdjustment: number,
   dataAdjustment: number,
   baselineAdjustmentInput: number,

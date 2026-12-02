@@ -1,5 +1,6 @@
 import { homeGoalContext, homeGoalResult } from './home-goals';
-import { analysisFixture } from '../visualizations/testing/analysis-fixtures';
+import { accountAnalysisFixture, analysisFixture } from '../visualizations/testing/analysis-fixtures';
+import { calculateAccountAnalysisResults } from '../calculations/analysis-calculations/account-analysis-results-calculation';
 import { calculateFacilityAnalysisResults } from '../calculations/analysis-calculations/facility-analysis-results-calculation';
 import { homeSnapshot } from '@app/v1/home/testing/home-testing';
 import type { FacilityVisualizationResults } from '../visualizations/analysis/facility-analysis-source';
@@ -41,7 +42,7 @@ describe('Home goals', () => {
     const fixture = analysisFixture(), calculated = calculateFacilityAnalysisResults(fixture.request);
     const monthly = Array.from({ length: 13 }, (_, index) => ({ ...calculated.monthlyAnalysisSummaryData[0],
       date: new Date(2024, index, 1), rolling12MonthImprovement: index, rollingAdjusted: 1200,
-      missingValueWarning: index === 12, missingPredictors: [] }));
+      meterDataComplete: true, missingValueWarning: index === 12, missingPredictors: [] }));
     const value: FacilityVisualizationResults = { scope: 'facility', analysis: fixture.analysis, facility: fixture.facility,
       annual: [], groups: [], groupOnly: false, monthly };
     expect(homeGoalResult(value, 25, true)).toMatchObject({ state: 'ready', through: monthly[11].date,
@@ -61,5 +62,27 @@ describe('Home goals', () => {
     };
     expect(homeGoalResult(result(12), 25, true).state).toBe('empty');
     expect(homeGoalResult(result(13), 25, true)).toMatchObject({ state: 'ready', through: new Date(2021, 0, 1), improvement: 0, partial: false });
+  });
+
+  it('requires observed meter months before crediting facility progress against its goal', () => {
+    const { request, analysis, facility, meters } = analysisFixture();
+    const calanderizedMeters = meters.map(meter => ({ ...meter, monthlyData: meter.monthlyData.filter(month =>
+      month.year !== 2022 || month.monthNumValue !== 1) }));
+    const calculated = calculateFacilityAnalysisResults({ ...request, calanderizedMeters });
+    const value: FacilityVisualizationResults = { scope: 'facility', analysis, facility, annual: [], groups: [], groupOnly: false,
+      monthly: calculated.monthlyAnalysisSummaryData };
+    expect(value.monthly.find(month => month.date.getFullYear() === 2022 && month.date.getMonth() === 1))
+      .toMatchObject({ energyUse: 0, missingValueWarning: false, meterDataComplete: false });
+    expect(homeGoalResult(value, 25, true)).toMatchObject({ state: 'ready', through: new Date(2022, 0, 1), horizon: new Date(2022, 2, 1),
+      improvement: 20, towardTarget: 80, partial: false });
+  });
+
+  it('requires complete meter inputs from each selected facility for account reporting coverage', () => {
+    const { request, analysis } = accountAnalysisFixture();
+    const meterData = request.meterData.filter(reading => reading.meterId !== 'meter-0' || reading.year !== 2022 || reading.month !== 2);
+    const calculated = calculateAccountAnalysisResults({ ...request, meterData });
+    expect(homeGoalResult({ scope: 'account', analysis, account: request.account, selectedFacilityGuids: ['facility-a', 'facility-b'],
+      annual: [], monthly: calculated.monthlyAnalysisSummaryData }, 25, true)).toMatchObject({ state: 'ready', through: new Date(2022, 0, 1),
+      horizon: new Date(2022, 2, 1), improvement: 20, towardTarget: 80, partial: false });
   });
 });

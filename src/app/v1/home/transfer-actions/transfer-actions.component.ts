@@ -4,11 +4,13 @@ import {
   afterRenderEffect, computed, effect, inject, signal, untracked
 } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { Router } from '@angular/router';
+import { presentedHomeOwner } from '@domain/home/home-dashboard';
 import { BrowserBackupDownloadService } from '@data/backup/browser-backup-download.service';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { ExportToExcelTemplateV3Service } from '@shared/helper-services/export-to-excel-template-v3.service';
 import { ImportFacilityBackupComponent } from '@app/v1/facility/settings/backup/import-facility-backup.component';
-import { RouteState } from '@app/v1/routing/workspace-route';
+import { homeOwnerRoute, RouteState } from '@app/v1/routing/workspace-route';
 import { ManualBackupDownloadService } from '@app/v1/shared/backup/manual-backup-download.service';
 import { NotificationService } from '@app/v1/shared/notifications/notification.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
@@ -151,8 +153,12 @@ export class HomeTransferActionsComponent {
   }
 
   async openImportedAccount(guid: string): Promise<void> {
+    const workspace = this.home.workspace;
+    const account = workspace.account();
+    if (account?.guid !== guid) return;
+    const owner = presentedHomeOwner(account, workspace.facilities()) ?? { kind: 'account', guid };
     this.close(false);
-    await this.injector.get(WorkspaceNavigationService).openWorkspace(guid);
+    await this.injector.get(Router).navigate(homeOwnerRoute(owner));
   }
 
   async openImportedFacility(facility: IdbFacility): Promise<void> {
