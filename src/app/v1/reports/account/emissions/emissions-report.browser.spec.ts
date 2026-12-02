@@ -33,7 +33,8 @@ describe('Emissions report in Chromium', () => {
     const service = session.injector.get(EmissionsReportService);
     const root: HTMLElement = view.harness.fixture.nativeElement;
     root.className = ['v1-root', 'v1-palette-blueprint', ...classes].join(' ');
-    Object.assign(root.style, { width: '100%', minWidth: '0', display: 'block' });
+    // Model a bounded workspace that can contain fixed layers during route motion.
+    Object.assign(root.style, { width: '75%', minWidth: '0', display: 'block', transform: 'translateZ(0)' });
     await vi.waitFor(() => { view.harness.detectChanges(); expect(service.years()).toEqual([2022, 2023, 2024]); });
     expect(view.updateSetup).not.toHaveBeenCalled();
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Emissions revised');
@@ -66,13 +67,29 @@ describe('Emissions report in Chromium', () => {
     await page.screenshot({ path: `../../../../../../.angular/emissions-${_theme.replace(' ', '-')}.png` });
     const mount = root.parentElement!;
     const portal = TestBed.createComponent(EmissionsPortalHost); portal.autoDetectChanges();
-    mount.appendChild(root); root.appendChild(portal.nativeElement);
+    const portalRoot = portal.nativeElement as HTMLElement;
+    portalRoot.querySelector<HTMLElement>('.v1-root')!.className = root.className;
+    // The production shell keeps its portal outside the workspace's scroll/transform boundary.
+    mount.appendChild(root); mount.appendChild(portalRoot);
     await vi.waitFor(() => { view.harness.detectChanges(); expect(root.querySelector('footer')?.textContent).toContain('Present'); });
     const present = [...root.querySelectorAll<HTMLButtonElement>('footer button')].find(button => button.textContent?.trim() === 'Present')!;
     const writes = view.updateSetup.mock.calls.length, revision = view.store.revision();
-    present.focus(); present.click(); await portal.whenStable();
-    expect(portal.nativeElement.querySelectorAll('.report-document')).toHaveLength(9);
+    await page.getByRole('button', { name: 'Present', exact: true }).click(); await portal.whenStable();
+    expect(portalRoot.querySelectorAll('.report-document')).toHaveLength(9);
+    const surface = portalRoot.querySelector<HTMLElement>('[role="dialog"]')!;
+    const close = surface.querySelector<HTMLButtonElement>('[aria-label="Close presentation"]')!;
+    await vi.waitFor(() => {
+      const surfaceBounds = surface.getBoundingClientRect();
+      expect(surfaceBounds.width).toBeCloseTo(document.documentElement.clientWidth, 0);
+      expect(surfaceBounds.height).toBeCloseTo(window.innerHeight, 0);
+      const bounds = close.getBoundingClientRect();
+      expect(bounds.top).toBeGreaterThanOrEqual(0);
+      expect(bounds.left).toBeGreaterThanOrEqual(0);
+      expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
+      expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);
+    });
     await page.getByRole('button', { name: 'Close presentation', exact: true }).click(); await portal.whenStable();
+    expect(portalRoot.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(present); expect(view.updateSetup).toHaveBeenCalledTimes(writes); expect(view.store.revision()).toBe(revision);
     portal.destroy();
   });
