@@ -52,7 +52,7 @@ describe('account report workbench', () => {
     if (!['betterPlants', 'accountEmissionFactors'].includes(value)) {
       const headings = [...harness.routeNativeElement!.querySelectorAll('.setup-section-heading')];
       expect(headings.map(heading => heading.textContent?.trim())).toEqual([
-        'Report information', ...(['performance', 'analysis', 'accountSavings'].includes(value) ? ['Analysis *'] : []), value === 'analysis' ? 'Included content' : 'Report-specific settings'
+        'Report information', ...(['performance', 'analysis', 'accountSavings'].includes(value) ? ['Analysis *'] : []), ['performance', 'analysis'].includes(value) ? 'Included content' : 'Report-specific settings'
       ]);
       for (const heading of headings) expect(heading.parentElement!.getAttribute('aria-labelledby')).toBe(heading.id);
       expect(harness.routeNativeElement!.querySelector('main > app-report-setup-delete')).not.toBeNull();
@@ -79,6 +79,9 @@ describe('account report workbench', () => {
       expect(harness.routeNativeElement!.textContent).not.toContain('Report content pending');
     } else if (value === 'analysis') {
       expect(harness.routeNativeElement!.querySelector('app-account-modeling-report-preview')).not.toBeNull();
+    } else if (value === 'performance') {
+      expect(harness.routeNativeElement!.querySelector('app-performance-preview')).not.toBeNull();
+      expect(harness.routeNativeElement!.textContent).not.toContain('Report content pending');
     } else {
       expect(harness.routeNativeElement!.textContent).toContain('Report content pending');
       expect(harness.routeNativeElement!.textContent).toContain('Setup readiness does not indicate');

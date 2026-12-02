@@ -1,0 +1,7 @@
+<h4 class="performance-table-title">{{ ranking().title }}</h4>
+<div class="table-scroll" role="region" tabindex="0" [attr.aria-label]="label()">
+  <table><caption class="v1-sr-only">{{ ranking().title }}</caption>
+    <thead><tr>@for (column of columns; track column.field) { <th scope="col" [attr.aria-sort]="sort().field === column.field ? (sort().descending ? 'descending' : 'ascending') : 'none'"><button type="button" (click)="setSort(column.field)" [attr.aria-label]="'Sort ' + column.field">{{ column.label }}</button></th> }</tr></thead>
+    <tbody>@for (row of rows(); track row.rank) { <tr><th scope="row">{{ row.rank }}</th><td>{{ row.high || '—' }}</td><td>{{ row.highValue }}</td><td>{{ row.low || '—' }}</td><td>{{ row.lowValue }}</td></tr> } @empty { <tr><td colspan="5">No performers are highlighted.</td></tr> }</tbody>
+  </table>
+</div>

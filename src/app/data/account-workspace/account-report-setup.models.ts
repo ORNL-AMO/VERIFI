@@ -1,7 +1,9 @@
 import { ReportType } from '@data/models/constantsAndTypes';
 import { IdbAccountReport } from '@data/models/idbModels/accountReport';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
-import { AnalysisReportSetup, BetterPlantsReportSetup } from '@data/models/overview-report';
+import { AnalysisReportSetup, BetterPlantsReportSetup, PerformanceReportSetup } from '@data/models/overview-report';
+
+export type PerformanceSetupChanges = Partial<Omit<PerformanceReportSetup, 'analysisItemId'>>;
 
 export type BetterPlantsSetupChanges = {
   readonly [K in Exclude<keyof BetterPlantsReportSetup, 'analysisItemId'>]?: K extends 'includeFacilityNames' | 'includeAllYears' | 'includePerformanceTable' ? boolean : BetterPlantsReportSetup[K] | null;
@@ -23,6 +25,7 @@ export interface AccountReportSetupChanges {
   readonly reportYear?: number | null;
   readonly betterPlants?: BetterPlantsSetupChanges;
   readonly modeling?: ModelingSetupChanges;
+  readonly performance?: PerformanceSetupChanges;
 }
 export interface AccountReportSetupResult {
   readonly report: IdbAccountReport;

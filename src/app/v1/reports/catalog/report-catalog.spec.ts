@@ -1,6 +1,9 @@
 import { ACCOUNT_REPORT_TYPES, FACILITY_REPORT_TYPES, reportDefinition, reportTypeChoices, reportTypePresentation } from './report-catalog';
 
 describe('report catalog', () => {
+  it('enables account Performance with Data Checks and analysis return', () => {
+    expect(reportDefinition('account', 'performance')).toMatchObject({ contentImplemented: true, hasDataChecks: true, supportsAnalysisReturn: true });
+  });
   it('enables account and facility Modeling without a review stage', () => {
     expect(reportDefinition('facility', 'modeling')).toMatchObject({ contentImplemented: true, hasDataChecks: false, supportsAnalysisReturn: true });
     expect(reportDefinition('account', 'analysis')).toMatchObject({ label: 'Modeling', icon: 'modelingReport', contentImplemented: true, hasDataChecks: false });

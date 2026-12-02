@@ -1,0 +1,11 @@
+@import '../../../shared/workbench/report-workbench-stage.css';
+@import '../../../shared/editing/report-setup.css';
+.report-setup-fields { align-items: start; }
+.performance-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1.5rem 2rem; }
+.performance-content fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.performance-content legend { float: none; width: auto; margin: 0 0 1rem; color: var(--v1-text); font-size: 1rem; font-weight: 700; line-height: 1.4; }
+.performance-options { display: grid; gap: .75rem; }
+.report-section .report-setup-option { display: flex; align-items: flex-start; margin: 0; }
+.report-section .report-setup-option > input { width: 1rem; margin: .2rem 0 0; }
+.performance-performer-count { max-width: 30rem; margin-block: 1.25rem; }
+@media (max-width: 720px) { .performance-content { grid-template-columns: minmax(0, 1fr); } }

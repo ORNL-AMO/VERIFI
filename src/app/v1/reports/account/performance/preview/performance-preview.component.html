@@ -1,0 +1,27 @@
+@let state = report.state();
+@let content = sections();
+@if (state.state !== 'ready' || !state.value?.performance) {
+  <section class="report-section"><h2>Performance report</h2><p [attr.role]="state.state === 'error' ? 'alert' : 'status'">{{ state.message || 'Preparing report…' }}</p>
+    @if (state.state === 'review-required') { <a class="v1-btn v1-btn--action" [routerLink]="report.checksRoute()">Review Data Checks</a> }
+    @if (state.state === 'error') { <a [routerLink]="setupRoute()">Review report setup</a><button type="button" class="v1-btn v1-btn--secondary" (click)="report.retry()">Retry report</button> }
+  </section>
+} @else if (!content.length) {
+  <section class="report-section"><h2>{{ context.report()?.name }}</h2><p role="status">No report content is enabled.</p><a [routerLink]="setupRoute()">Choose report content in Setup</a></section>
+} @else {
+  @for (section of content; track section.id; let first = $first) {
+    <article class="report-document" [attr.aria-label]="section.title">
+      @if (first) { <header class="document-title"><h2>{{ context.report()?.name }}</h2><p>{{ description() }}</p></header> }
+      <section class="document-section"><h3>{{ section.title }}</h3>
+        @if (section.id === 'utility') { <ng-container [ngTemplateOutlet]="detailTable"/> }
+        <div class="rankings">@for (ranking of section.rankings; track ranking.metric) {
+          <app-performance-ranking [ranking]="ranking" [label]="section.title + ': ' + ranking.title"/>
+        }</div>
+        @for (chart of section.charts; track chart.title) { <app-performance-chart [view]="chart"/> }
+        @if (section.id !== 'utility') { <ng-container [ngTemplateOutlet]="detailTable"/> }
+        <ng-template #detailTable>
+          <app-performance-table [label]="section.title + ' details'" [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals" [showState]="section.id === 'facility'"/>
+        </ng-template>
+      </section>
+    </article>
+  }
+}

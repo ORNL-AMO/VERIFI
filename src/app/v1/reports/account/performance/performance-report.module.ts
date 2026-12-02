@@ -1,0 +1,18 @@
+import { NgModule } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { ReactiveFormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { EChartsChartDirective } from '@app/v1/shared/charts/echarts-chart.directive';
+import { IconComponent } from '@app/v1/shared/icons/icon.component';
+import { ReportsSharedModule } from '@app/v1/reports/shared/reports-shared.module';
+import { AccountReportSharedModule } from '../shared/account-report-shared.module';
+import { PerformanceSetupComponent } from './setup/performance-setup.component';
+import { PerformanceDataChecksComponent } from './data-checks/performance-data-checks.component';
+import { PerformancePreviewComponent } from './preview/performance-preview.component';
+import { PerformanceTableComponent } from './table/performance-table.component';
+import { PerformanceChartComponent } from './chart/performance-chart.component';
+import { PerformanceRankingComponent } from './ranking/performance-ranking.component';
+
+@NgModule({ declarations: [PerformanceSetupComponent, PerformanceDataChecksComponent, PerformancePreviewComponent, PerformanceTableComponent, PerformanceChartComponent, PerformanceRankingComponent],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, EChartsChartDirective, IconComponent, ReportsSharedModule, AccountReportSharedModule] })
+export class PerformanceReportModule { }

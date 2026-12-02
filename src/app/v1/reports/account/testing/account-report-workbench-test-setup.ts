@@ -29,10 +29,11 @@ export async function setupAccountReportWorkbench(snapshot: AccountWorkspaceSnap
     const report = store.accountReports().find(item => item.guid === guid)!;
     const key = accountReportAnalysisSetupKey(report.reportType);
     const updated = { ...report, ...(changes.reportYear !== undefined ? { reportYear: changes.reportYear ?? undefined } : {}),
+      ...(changes.performance ? { performanceReportSetup: { ...report.performanceReportSetup, ...changes.performance } } : {}),
       ...(changes.modeling ? { analysisReportSetup: { ...report.analysisReportSetup, ...changes.modeling } } : {}), ...(changes.name !== undefined ? { name: changes.name } : {}),
       ...(changes.startYear !== undefined ? { startYear: changes.startYear ?? undefined } : {}),
       ...(changes.endYear !== undefined ? { endYear: changes.endYear ?? undefined } : {}),
-      ...(key && changes.analysis !== undefined ? { [key]: { ...report[key], ...(key === 'analysisReportSetup' ? changes.modeling : {}), analysisItemId: changes.analysis?.analysisGuid } } : {}) };
+      ...(key && changes.analysis !== undefined ? { [key]: { ...report[key], ...(key === 'performanceReportSetup' ? changes.performance : {}), ...(key === 'analysisReportSetup' ? changes.modeling : {}), analysisItemId: changes.analysis?.analysisGuid } } : {}) };
     store.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [updated] }] }); return updated;
   });
   const deleteReport = vi.fn(async (guid: string) => {

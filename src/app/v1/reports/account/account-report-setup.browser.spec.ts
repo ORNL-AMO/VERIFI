@@ -237,6 +237,24 @@ describe('account report setup transactions in Chromium', () => {
     await expect(actions.updateSetup('account-report', { reportYear: 2024.5 })).rejects.toMatchObject({ code: 'validation-failed' });
     expect((await harness.getAll('accountReports')).find(report => report.guid === saved.guid)!['analysisReportSetup']).toEqual(saved.analysisReportSetup);
   });
+  it('merges Performance options with durable settings, preserving links through copy and reopen', async () => {
+    const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';
+    const { actions, transactions } = await setup(snapshot);
+    await transactions.runTransaction(['accountReports'], 'readwrite', tx => tx.put('accountReports', {
+      ...snapshot.accountReports[0], performanceReportSetup: { ...snapshot.accountReports[0].performanceReportSetup,
+        analysisItemId: 'unavailable-saved-link', includeSavings: false, compatibilityOption: 'preserved' }
+    }));
+    const saved = await actions.updateSetup('account-report', { reportYear: 2018, performance: { includeActual: true, numberOfTopPerformers: 0 } });
+    expect(saved.performanceReportSetup).toMatchObject({ analysisItemId: 'unavailable-saved-link', includeSavings: false,
+      compatibilityOption: 'preserved', includeActual: true, numberOfTopPerformers: 0 });
+    const copy = await actions.copy(saved.guid); await harness.reopen();
+    expect((await harness.getAll('accountReports')).find(item => item.guid === copy.guid)).toMatchObject({ reportYear: 2018, performanceReportSetup: saved.performanceReportSetup });
+    for (const options of [{ numberOfTopPerformers: 11 }, { numberOfTopPerformers: '2' }, { includeSavings: null }, { analysisItemId: 'foreign' }]) {
+      await expect(actions.updateSetup('account-report', { name: 'Not committed', performance: options as never })).rejects.toMatchObject({ code: 'validation-failed' });
+    }
+    await expect(actions.updateSetup('account-report', { modeling: { includeExecutiveSummary: false } })).rejects.toThrow();
+    expect((await harness.getAll('accountReports')).find(item => item.guid === saved.guid)!['name']).toBe(saved.name);
+  });
   it('rejects Modeling patches on other account report formats', async () => {
     const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'betterPlants';
     const { actions } = await setup(snapshot);

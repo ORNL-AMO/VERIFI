@@ -191,7 +191,7 @@ export class ReportCommandHandler {
         }
       }
       if (changes.reportYear !== undefined || changes.betterPlants !== undefined) {
-        if (report.reportType !== 'betterPlants' && (report.reportType !== 'analysis' || changes.betterPlants !== undefined)) {
+        if (!['betterPlants', 'analysis', 'performance'].includes(report.reportType) || (changes.betterPlants !== undefined && report.reportType !== 'betterPlants')) {
           throw new WorkspaceWriteError('validation-failed', 'These settings do not belong to this report type.');
         }
         if (changes.reportYear !== undefined) {
@@ -215,6 +215,20 @@ export class ReportCommandHandler {
           }
           updated = { ...updated, betterPlantsReportSetup: options };
         }
+      }
+      if (changes.performance !== undefined) {
+        if (report.reportType !== 'performance') throw new WorkspaceWriteError('validation-failed', 'These settings belong to a Performance report.');
+        const options = { ...updated.performanceReportSetup };
+        const booleans = ['includeFacilityPerformanceDetails', 'includeUtilityPerformanceDetails', 'includeGroupPerformanceDetails',
+          'groupPerformanceByYear', 'includeActual', 'includeAdjusted', 'includeContribution', 'includeSavings', 'includeTopPerformersTable'];
+        for (const [key, value] of Object.entries(changes.performance)) {
+          if (value === undefined) continue;
+          const valid = key === 'numberOfTopPerformers' ? Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 10
+            : booleans.includes(key) && typeof value === 'boolean';
+          if (!valid) throw new WorkspaceWriteError('validation-failed', 'A Performance setting is invalid.');
+          options[key] = value;
+        }
+        updated = { ...updated, performanceReportSetup: options };
       }
       if (changes.modeling !== undefined) {
         if (report.reportType !== 'analysis') throw new WorkspaceWriteError('validation-failed', 'These settings belong to a Modeling report.');

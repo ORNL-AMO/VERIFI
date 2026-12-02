@@ -17,7 +17,7 @@ export interface ReportDefinition {
 const ACCOUNT_REPORT_CATALOG = {
   betterPlants: { label: 'Better Plants', icon: 'betterPlantsReport', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true },
   dataOverview: { label: 'Data Overview', icon: 'report', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: false, supportsAnalysisReturn: false },
-  performance: { label: 'Performance', icon: 'report', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: false, supportsAnalysisReturn: true },
+  performance: { label: 'Performance', icon: 'report', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true },
   betterClimate: { label: 'Emissions', icon: 'report', requiresOtherImpacts: true, hasDataChecks: false, contentImplemented: false, supportsAnalysisReturn: false },
   analysis: { label: 'Modeling', icon: 'modelingReport', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: true },
   accountEmissionFactors: { label: 'Emission Factors', icon: 'emissionsFactorsReport', requiresOtherImpacts: true, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: false },

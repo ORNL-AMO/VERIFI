@@ -9,6 +9,15 @@ import { analysisReviewFingerprint } from '@platform/reports/analysis-review-fin
 import { AnalysisReviewCommandHandler } from './analysis-review-command-handler.service';
 
 describe('shared analysis review transactions', () => {
+  it.each([false, true])('preserves Performance baseline review on the canonical owner (single: %s)', async single => {
+    const { handler, inputs } = await setup(single);
+    await expect(handler.confirm('account', 'account-analysis', inputs, [2022])).rejects.toThrow('reporting periods');
+    const result = await handler.confirm('account', 'account-analysis', inputs, [2022], 'performance');
+    expect(result.scope).toBe(single ? 'facility' : 'account');
+    expect(result.analysis.dataCheckReviews?.map(item => item.reportYear)).toEqual([2022]);
+    await harness.reopen();
+    expect((await harness.getAll(single ? 'analysisItems' : 'accountAnalysisItems'))[0]['dataCheckReviews']).toEqual(result.analysis.dataCheckReviews);
+  });
   let harness: IndexedDbTestHarness;
   afterEach(async () => { vi.restoreAllMocks(); await harness?.destroy(); });
   async function setup(single = false, original = analysisReportFixture()) {

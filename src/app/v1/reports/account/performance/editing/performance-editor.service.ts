@@ -1,0 +1,137 @@
+import { Injectable, computed, inject } from '@angular/core';
+import { FormControl, FormGroup, Validators } from '@angular/forms';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { PerformanceReportSetup } from '@data/models/overview-report';
+import { IdbAccountReport } from '@data/models/idbModels/accountReport';
+import { AccountReportSetupChanges } from '@data/account-workspace/account-report-setup.models';
+import { ReportAutosaveController } from '@app/v1/reports/shared/editing/report-autosave-controller';
+import { AccountReportActionsService } from '../../account-report-actions.service';
+import { AccountReportWorkbenchContext } from '../../workbench/account-report-workbench-context.service';
+
+export interface PerformanceDraft extends Omit<PerformanceReportSetup, 'analysisItemId'> { reportYear: number | null; }
+interface PerformanceReportDraft { name: string; analysis: string | null; performance: PerformanceDraft; }
+export function performanceDraft(report?: IdbAccountReport): PerformanceDraft {
+  const setup = report?.performanceReportSetup;
+  return { reportYear: report?.reportYear ?? null,
+    includeFacilityPerformanceDetails: setup?.includeFacilityPerformanceDetails ?? true,
+    includeUtilityPerformanceDetails: setup?.includeUtilityPerformanceDetails ?? true,
+    includeGroupPerformanceDetails: setup?.includeGroupPerformanceDetails ?? false,
+    groupPerformanceByYear: setup?.groupPerformanceByYear ?? false,
+    includeTopPerformersTable: setup?.includeTopPerformersTable ?? true,
+    numberOfTopPerformers: setup?.numberOfTopPerformers ?? 5,
+    includeActual: setup?.includeActual ?? false, includeAdjusted: setup?.includeAdjusted ?? true,
+    includeContribution: setup?.includeContribution ?? true, includeSavings: setup?.includeSavings ?? true };
+}
+
+@Injectable()
+export class PerformanceEditor {
+  private readonly context = inject(AccountReportWorkbenchContext);
+  private readonly actions = inject(AccountReportActionsService);
+  private hydrated: PerformanceReportDraft = { name: '', analysis: null, performance: performanceDraft() };
+  readonly form = new FormGroup({
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/\S/)] }),
+    analysis: new FormControl<string | null>(null),
+    performance: new FormGroup({
+      reportYear: new FormControl<number | null>(null),
+      includeFacilityPerformanceDetails: new FormControl(true, { nonNullable: true }),
+      includeUtilityPerformanceDetails: new FormControl(true, { nonNullable: true }),
+      includeGroupPerformanceDetails: new FormControl(false, { nonNullable: true }),
+      groupPerformanceByYear: new FormControl(false, { nonNullable: true }),
+      includeTopPerformersTable: new FormControl(true, { nonNullable: true }),
+      numberOfTopPerformers: new FormControl(5, { nonNullable: true }),
+      includeActual: new FormControl(false, { nonNullable: true }),
+      includeAdjusted: new FormControl(true, { nonNullable: true }),
+      includeContribution: new FormControl(true, { nonNullable: true }),
+      includeSavings: new FormControl(true, { nonNullable: true })
+    })
+  });
+  readonly name = this.form.controls.name;
+  readonly controller = new ReportAutosaveController<PerformanceReportDraft>({
+    key: this.context.key,
+    saved: computed(() => { const report = this.context.report(); return report ? { name: report.name, analysis: this.context.savedAnalysisValue(), performance: performanceDraft(report) } : undefined; }),
+    canWrite: this.context.workspace.canWrite, hasPending: this.context.workspace.hasPending, changes: this.form.valueChanges,
+    read: () => ({ name: this.form.controls.name.value, analysis: this.form.controls.analysis.value,
+      performance: this.form.controls.performance.getRawValue() }),
+    normalize: draft => ({ ...draft, name: draft.name.trim() }),
+    valid: draft => !!draft.name.trim() && validPerformanceDraft(draft.performance),
+    hydrate: draft => { this.hydrated = draft ?? { name: '', analysis: null, performance: performanceDraft() }; this.form.reset(this.hydrated, { emitEvent: false }); },
+    setEnabled: enabled => enabled ? this.form.enable({ emitEvent: false }) : this.form.disable({ emitEvent: false }),
+    persist: async (draft, _saved, force) => {
+      const key = this.context.key();
+      const submittedRawName = this.form.controls.name.value;
+      // Only explicit field edits become commands; an unrelated committed refresh must not rewrite a saved link.
+      const changes: { name?: string; analysis?: AccountReportSetupChanges['analysis']; reportYear?: number | null; performance?: AccountReportSetupChanges['performance'] } = {};
+      if (draft.name !== this.hydrated.name) changes.name = draft.name;
+      if (force || draft.analysis !== this.hydrated.analysis) {
+        const option = this.context.analysisOptions().find(item => item.value === draft.analysis);
+        if (draft.analysis && (!option || option.unavailable)) throw new Error('The selected analysis is no longer available. Choose another analysis or discard your changes.');
+        changes.analysis = option?.selection ?? null;
+      }
+      const options: AccountReportSetupChanges['performance'] = {};
+      for (const [field, value] of Object.entries(draft.performance)) {
+        if (value === this.hydrated.performance[field]) continue;
+        if (field === 'reportYear') changes.reportYear = value as number | null;
+        else options[field] = value;
+      }
+      if (Object.keys(options).length) changes.performance = options;
+      const saved = await this.actions.updateSetup(this.context.guid(), changes);
+      if (key !== this.context.key()) return draft;
+      let analysis = draft.analysis;
+      // Refresh untouched controls without replacing newer input typed during this save.
+      if (changes.analysis === undefined && this.form.controls.analysis.value === draft.analysis) {
+        analysis = this.context.savedAnalysisValue();
+        this.form.controls.analysis.setValue(analysis, { emitEvent: false });
+        this.hydrated = { ...this.hydrated, analysis };
+      }
+      if (changes.name === undefined && this.form.controls.name.value === submittedRawName) {
+        this.form.controls.name.setValue(saved.name, { emitEvent: false });
+      }
+      // Advance submitted fields even if newer raw edits are waiting behind this save.
+      const committedPerformance = performanceDraft(saved);
+      for (const [field, value] of Object.entries(committedPerformance)) {
+        const control = this.form.controls.performance.controls[field];
+        if (control.value === draft.performance[field]) control.setValue(value, { emitEvent: false });
+      }
+      this.hydrated = { name: saved.name,
+        analysis: changes.analysis !== undefined ? draft.analysis : this.hydrated.analysis,
+        performance: committedPerformance };
+      return { name: saved.name, analysis, performance: committedPerformance };
+    }
+  });
+  readonly state = this.controller.state;
+  readonly error = this.controller.error;
+  readonly saving = this.controller.saving;
+  readonly isDirty = this.controller.isDirty;
+  readonly needsProtection = this.controller.needsProtection;
+  readonly canEdit = this.controller.canEdit;
+  private readonly draftChanges = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+  readonly setupValid = computed(() => {
+    this.draftChanges();
+    const state = this.state(), report = this.context.report(), draft = this.form.getRawValue();
+    if (!report || !draft.name.trim() || state === 'invalid' || state === 'error') return false;
+    if (this.context.findings().some(item => item.code === 'report.configuration.invalid' || item.code === 'report.dates.invalid')) return false;
+    const choice = this.context.analysisOptions().find(option => option.value === draft.analysis && !option.unavailable)?.selection;
+    if (!choice || this.context.needsPairRefresh()) return false;
+    const analysis = choice.scope === 'facility'
+      ? this.context.workspace.facilityAnalyses().find(item => item.guid === choice.analysisGuid && item.facilityId === choice.facilityGuid)
+      : this.context.workspace.accountAnalyses().find(item => item.guid === choice.analysisGuid);
+    return validPerformanceDraft(draft.performance)
+      && Number.isInteger(analysis?.baselineYear)
+      && draft.performance.reportYear !== null
+      && draft.performance.reportYear >= analysis!.baselineYear;
+  });
+  flush(): Promise<boolean> { return this.controller.flush(); }
+  retry(): void { this.controller.retry(); }
+  discard(): void { this.controller.discard(); }
+  pauseAutosave(): void { this.controller.pauseAutosave(); }
+  resumeAutosave(): void { this.controller.resumeAutosave(); }
+  beginDeletion(): Promise<boolean> { return this.controller.beginDeletion(); }
+  cancelDeletion(): void { this.controller.cancelDeletion(); }
+  completeDeletion(): void { this.controller.completeDeletion(); }
+  refreshLink(): void { if (this.context.needsPairRefresh() && !this.needsProtection()) this.controller.refresh(); }
+}
+
+function validPerformanceDraft(draft: PerformanceDraft): boolean {
+  return (draft.reportYear === null || (Number.isInteger(draft.reportYear) && draft.reportYear >= 1800 && draft.reportYear <= 9999))
+    && Number.isInteger(draft.numberOfTopPerformers) && draft.numberOfTopPerformers >= 0 && draft.numberOfTopPerformers <= 10;
+}
