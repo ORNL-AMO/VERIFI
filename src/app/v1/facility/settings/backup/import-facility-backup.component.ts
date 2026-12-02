@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, EventEmitter, Output, afterRenderEffect, computed, input, inject, signal, viewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { BackupImportCoordinator, BackupImportPublicationError, BackupImportReceipt } from '@data/backup/backup-import-coordinator.service';
-import { FacilityOverwriteBaseline, FacilityOverwriteConflict } from '@data/backup/backup-import-command.service';
+import { FacilityImportDestinationConflict, FacilityOverwriteBaseline, FacilityOverwriteConflict } from '@data/backup/backup-import-command.service';
 import { FutureBackupVersionError, PreparedBackupFile, skippedPredictorReadingsNotice } from '@data/backup/backup-preparation.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { IdbFacility } from '@data/models/idbModels/facility';
@@ -169,18 +169,19 @@ export class ImportFacilityBackupComponent {
     if (!this.canImport) return;
     const target = this.target;
     const backup = this.backupFile();
-    const accountGuid = this.account()?.guid;
-    if (this.needsOverwriteReview && backup && target && accountGuid) {
+    const account = this.account();
+    if (this.needsOverwriteReview && backup && target && account) {
       const workspaceRevision = this.workspace.revision();
       this.preparingReview.set(true);
       try {
-        const baseline = await this.backupImportCoordinator.reviewFacilityOverwrite(accountGuid, target);
+        const baseline = await this.backupImportCoordinator.reviewFacilityOverwrite(account, target);
         if (!this.needsOverwriteReview || backup !== this.backupFile() || target !== this.target || workspaceRevision !== this.workspace.revision()) return;
         this.backupFileNotice.set(skippedPredictorReadingsNotice(backup));
         this.overwriteReview.set({ backup, target, workspaceRevision, baseline });
       } catch (error) {
-        if (error instanceof FacilityOverwriteConflict) await this.refreshOverwrite(accountGuid);
-        else this.backupFileNotice.set('The facility could not be checked. Try reviewing the overwrite again.');
+        if (!await this.resolveImportConflict(error, account.guid)) {
+          this.backupFileNotice.set('The facility could not be checked. Try reviewing the overwrite again.');
+        }
       } finally {
         this.preparingReview.set(false);
       }
@@ -224,15 +225,19 @@ export class ImportFacilityBackupComponent {
       if (backup.backupFileType === 'Account') {
         imported = { scope: 'account', accountGuid: (await this.backupImportCoordinator.importNewAccount(backup)).guid };
       } else {
-        const importedFacility = replace
-          ? await this.backupImportCoordinator.replaceFacility(backup, account, currentFacility!, ...(review ? [review.baseline] as const : []))
-          : await this.backupImportCoordinator.importNewFacility(backup, account.guid);
+        let importedFacility: IdbFacility;
+        if (replace) {
+          importedFacility = await this.backupImportCoordinator.replaceFacility(backup, account, currentFacility!, ...(review ? [review.baseline] as const : []));
+        } else if (this.workspaceImport()) {
+          importedFacility = await this.backupImportCoordinator.importNewFacility(backup, account.guid, 0, account);
+        } else {
+          importedFacility = await this.backupImportCoordinator.importNewFacility(backup, account.guid);
+        }
         imported = { scope: 'facility', accountGuid: account.guid, facility: importedFacility };
       }
     } catch (error) {
       if (error instanceof BackupImportPublicationError) this.committedImport.set(error.receipt);
-      else if (error instanceof FacilityOverwriteConflict) await this.refreshOverwrite(account.guid);
-      else {
+      else if (!await this.resolveImportConflict(error, account.guid)) {
         console.warn('VERIFI could not import the backup.', error);
         this.backupFileError.set('There was an error importing this backup file.');
       }
@@ -267,13 +272,26 @@ export class ImportFacilityBackupComponent {
     else this.completed.emit(imported.facility);
   }
 
-  private async refreshOverwrite(accountGuid: string): Promise<void> {
+  private async resolveImportConflict(error: unknown, accountGuid: string): Promise<boolean> {
+    if (!(error instanceof FacilityOverwriteConflict) && !(error instanceof FacilityImportDestinationConflict)) return false;
     this.overwriteReview.set(undefined);
+    if (error instanceof FacilityImportDestinationConflict && error.unavailable) {
+      this.backupFileError.set('The destination account is no longer available. Open another workspace to import this backup.');
+      return true;
+    }
     try {
       await this.backupImportCoordinator.refreshFacilityWorkspace(accountGuid);
-      this.backupFileNotice.set('Facility data changed. Review the updated facility before overwriting.');
+      if (!this.canAddFacility()) {
+        const facilities = this.facilities();
+        this.importMode.setValue('replace');
+        this.targetGuid.setValue(facilities.length === 1 ? facilities[0].guid : '');
+      }
+      this.backupFileNotice.set(error instanceof FacilityOverwriteConflict
+        ? 'Facility data changed. Review the updated facility before overwriting.'
+        : 'The destination account changed. Review your import choices.');
     } catch {
-      this.backupFileNotice.set('Facility data changed. Reopen this account to refresh it before overwriting.');
+      this.backupFileNotice.set('The destination account or facility changed. Reopen the account to refresh it before importing.');
     }
+    return true;
   }
 }

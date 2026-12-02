@@ -47,7 +47,9 @@ export function homeGoalResult(value: AnalysisVisualizationResults, target?: num
     }
     return { coveredMonths, partial: completeMonths !== 12 };
   };
-  const finite = monthly.filter(row => Number.isFinite(row.rolling12MonthImprovement));
+  // Aggregate analysis uses a zero placeholder before it computes a rolling denominator.
+  const finite = monthly.filter(row => Number.isFinite(row.rolling12MonthImprovement)
+    && (!preferCompleteWindow || Number.isFinite(row.rollingAdjusted) && row.rollingAdjusted !== 0));
   const complete = preferCompleteWindow ? finite.find(row => !coverage(new Date(row.date)).partial) : undefined;
   const latest = complete ?? finite[0];
   if (!latest) return { state: 'empty' as const, message: 'No eligible rolling improvement result is available.' };

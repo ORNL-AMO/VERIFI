@@ -71,6 +71,8 @@ export interface MonthlyAnalysisSummaryData {
   yearToDatePercentSavings: number,
   rollingSavings: number,
   rolling12MonthImprovement: number,
+  /** Unrounded denominator for the aggregate facility or account rolling improvement. */
+  rollingAdjusted?: number,
   modelYearDataAdjustment: number,
   dataAdjustment: number,
   baselineAdjustmentInput: number,

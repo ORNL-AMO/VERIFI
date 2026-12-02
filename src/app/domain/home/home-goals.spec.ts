@@ -40,7 +40,8 @@ describe('Home goals', () => {
   it('prefers the latest complete Home reporting window over a newer finite partial result', () => {
     const fixture = analysisFixture(), calculated = calculateFacilityAnalysisResults(fixture.request);
     const monthly = Array.from({ length: 13 }, (_, index) => ({ ...calculated.monthlyAnalysisSummaryData[0],
-      date: new Date(2024, index, 1), rolling12MonthImprovement: index, missingValueWarning: index === 12, missingPredictors: [] }));
+      date: new Date(2024, index, 1), rolling12MonthImprovement: index, rollingAdjusted: 1200,
+      missingValueWarning: index === 12, missingPredictors: [] }));
     const value: FacilityVisualizationResults = { scope: 'facility', analysis: fixture.analysis, facility: fixture.facility,
       annual: [], groups: [], groupOnly: false, monthly };
     expect(homeGoalResult(value, 25, true)).toMatchObject({ state: 'ready', through: monthly[11].date,
@@ -48,5 +49,17 @@ describe('Home goals', () => {
     expect(homeGoalResult(value, 25)).toMatchObject({ state: 'ready', through: monthly[12].date, partial: true });
     monthly[0].missingValueWarning = true;
     expect(homeGoalResult(value, 25, true)).toMatchObject({ state: 'ready', through: monthly[12].date, partial: true });
+  });
+
+  it('distinguishes baseline placeholders from a calculated zero improvement', () => {
+    const { request, analysis, facility, meters } = analysisFixture();
+    const result = (months: number): FacilityVisualizationResults => {
+      const calanderizedMeters = meters.map(meter => ({ ...meter, monthlyData: meter.monthlyData.slice(0, months)
+        .map(month => ({ ...month, energyUse: 100, energyConsumption: 100 })) }));
+      const calculated = calculateFacilityAnalysisResults({ ...request, calanderizedMeters });
+      return { scope: 'facility', analysis, facility, annual: [], groups: [], groupOnly: false, monthly: calculated.monthlyAnalysisSummaryData };
+    };
+    expect(homeGoalResult(result(12), 25, true).state).toBe('empty');
+    expect(homeGoalResult(result(13), 25, true)).toMatchObject({ state: 'ready', through: new Date(2021, 0, 1), improvement: 0, partial: false });
   });
 });

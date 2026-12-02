@@ -12,7 +12,7 @@ import { LoadingService } from '@app/core-components/loading/loading.service';
 import { ToastNotificationsService } from '@shared/notifications/toast-notifications.service';
 import { BackupPreparationService, PreparedBackupFile, skippedPredictorReadingsNotice } from './backup-preparation.service';
 import { BackupComparisonService, FacilityBackupDifference } from './backup-comparison.service';
-import { BackupImportCommandService, FacilityOverwriteBaseline } from './backup-import-command.service';
+import { BackupImportCommandService, FacilityImportAccount, FacilityOverwriteBaseline } from './backup-import-command.service';
 
 export interface PreparedBackupSelection {
   readonly selectedFacility: IdbFacility;
@@ -98,15 +98,15 @@ export class BackupImportCoordinator {
     }
   }
 
-  async importNewFacility(backup: PreparedBackupFile, selectedAccountGuid: string, currIdx = 0): Promise<IdbFacility> {
+  async importNewFacility(backup: PreparedBackupFile, selectedAccountGuid: string, currIdx = 0, expectedAccount?: FacilityImportAccount): Promise<IdbFacility> {
     return this.runFacilityImport(backup, selectedAccountGuid,
       { entityKind: 'facility', changeKind: 'add', label: 'Importing facility' },
-      () => this.backupImportCommand.importFacilityBackupFile(backup, selectedAccountGuid, currIdx)
+      () => this.backupImportCommand.importFacilityBackupFile(backup, selectedAccountGuid, currIdx, expectedAccount)
     );
   }
 
-  reviewFacilityOverwrite(accountGuid: string, target: IdbFacility): Promise<FacilityOverwriteBaseline> {
-    return this.backupImportCommand.reviewFacilityOverwrite(accountGuid, target);
+  reviewFacilityOverwrite(account: FacilityImportAccount, target: IdbFacility): Promise<FacilityOverwriteBaseline> {
+    return this.backupImportCommand.reviewFacilityOverwrite(account, target);
   }
 
   refreshFacilityWorkspace(accountGuid: string): Promise<void> {
