@@ -14,7 +14,7 @@ show_notary_failure() {
 trap 'show_notary_failure "$?"' EXIT
 
 EXECUTABLE=$(plutil -extract CFBundleExecutable raw -o - "${APPS[0]}/Contents/Info.plist")
-lipo -verify_arch x86_64 arm64 "${APPS[0]}/Contents/MacOS/$EXECUTABLE"
+lipo "${APPS[0]}/Contents/MacOS/$EXECUTABLE" -verify_arch x86_64 arm64
 codesign --verify --deep --strict --verbose=2 "${APPS[0]}"
 codesign -dv --verbose=4 "${APPS[0]}" 2> "$RUNNER_TEMP/desktop-codesign.txt"
 grep -q '^Authority=Developer ID Application:' "$RUNNER_TEMP/desktop-codesign.txt"
