@@ -56,7 +56,14 @@ describe('account Modeling workflow in Chromium', () => {
     expect(view.store.accountAnalyses()[0].dataCheckReviews).toBeUndefined();
     const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('footer app-report-output-actions button'));
     expect(buttons.map(button => button.textContent?.trim())).toEqual(['PDF', 'PowerPoint', 'Excel']);
-    for (const [index, button] of buttons.entries()) { expect(button.disabled).toBe(false); button.click(); await vi.waitFor(() => expect(delivered).toHaveLength(index + 1)); }
+    for (const [index, button] of buttons.entries()) {
+      await vi.waitFor(() => {
+        view.harness.detectChanges();
+        expect(button.disabled, `${button.textContent?.trim()} export should be enabled`).toBe(false);
+      });
+      button.click();
+      await vi.waitFor(() => expect(delivered).toHaveLength(index + 1));
+    }
     expect(await delivered[0].blob.slice(0, 5).text()).toBe('%PDF-'); expect(delivered[1].fileName).toContain('.pptx'); expect(delivered[2].fileName).toContain('_Executive_Summary_VERIFI.xlsx');
     expect(delivered.every(artifact => artifact.fileName.includes('Portfolio'))).toBe(true);
     await view.open('report'); expect(workbench.workbench.session()).toBe(session);
