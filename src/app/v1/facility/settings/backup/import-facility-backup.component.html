@@ -56,6 +56,12 @@
           <small>{{ meterCount }} meters / {{ predictorCount }} predictors</small>
         </div>
       </article>
+      @if (backupFileNotice) {
+        <div class="v1-alert v1-alert--warning" role="status">
+          <app-ui-icon name="warning"></app-ui-icon>
+          <span>{{ backupFileNotice }}</span>
+        </div>
+      }
 
       <fieldset class="v1-settings-panel">
         <legend>Import method</legend>

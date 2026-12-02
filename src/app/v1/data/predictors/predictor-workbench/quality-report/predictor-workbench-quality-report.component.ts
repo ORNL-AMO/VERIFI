@@ -56,7 +56,7 @@ export class PredictorWorkbenchQualityReportComponent {
   readonly report = computed<PredictorDataQualityReport | undefined>(() => {
     const predictor = this.predictor();
     return predictor
-      ? buildPredictorDataQualityReport(this.readings(), predictor)
+      ? buildPredictorDataQualityReport(this.readings(), predictor, this.context.weatherGapHours?.())
       : undefined;
   });
   readonly findings = computed<readonly PredictorQualityFindingView[]>(() => {

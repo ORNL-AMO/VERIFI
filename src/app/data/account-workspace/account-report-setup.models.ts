@@ -1,12 +1,15 @@
 import { ReportType } from '@data/models/constantsAndTypes';
 import { IdbAccountReport } from '@data/models/idbModels/accountReport';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
-import { BetterPlantsReportSetup } from '@data/models/overview-report';
+import { AnalysisReportSetup, BetterPlantsReportSetup } from '@data/models/overview-report';
 import { EmissionsSetupChanges } from './emissions-report-setup.models';
 
 export type BetterPlantsSetupChanges = {
   readonly [K in Exclude<keyof BetterPlantsReportSetup, 'analysisItemId'>]?: K extends 'includeFacilityNames' | 'includeAllYears' | 'includePerformanceTable' ? boolean : BetterPlantsReportSetup[K] | null;
 };
+
+export type ModelingSetupChanges = Partial<Pick<AnalysisReportSetup,
+  'includeProblemsInformation' | 'includeExecutiveSummary' | 'includeDataValidationTables'>>;
 
 export type ReportAnalysisSelection =
   | { readonly scope: 'account'; readonly analysisGuid: string }
@@ -22,6 +25,7 @@ export interface AccountReportSetupChanges {
   readonly baselineYear?: number | null;
   readonly betterClimate?: EmissionsSetupChanges;
   readonly betterPlants?: BetterPlantsSetupChanges;
+  readonly modeling?: ModelingSetupChanges;
 }
 export interface AccountReportSetupResult {
   readonly report: IdbAccountReport;

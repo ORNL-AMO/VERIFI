@@ -8,7 +8,9 @@ import { AccountReportSetupComponent } from './workbench/setup/account-report-se
 import { ACCOUNT_EMISSION_FACTORS_REPORT } from './emission-factors/emission-factors-report.definition';
 import { EMISSIONS_REPORT } from './emissions/emissions-report.definition';
 
-export const ACCOUNT_REPORT_FEATURES: readonly ReportFeatureDefinition[] = [BETTER_PLANTS_REPORT, ACCOUNT_EMISSION_FACTORS_REPORT, EMISSIONS_REPORT];
+import { ACCOUNT_MODELING_REPORT } from './modeling/modeling-report.definition';
+
+export const ACCOUNT_REPORT_FEATURES: readonly ReportFeatureDefinition[] = [BETTER_PLANTS_REPORT, ACCOUNT_EMISSION_FACTORS_REPORT, ACCOUNT_MODELING_REPORT, EMISSIONS_REPORT];
 export const PENDING_ACCOUNT_REPORT: ReportFeatureDefinition = {
   type: 'pending', providers: [AccountReportEditor,
     { provide: ACCOUNT_ANALYSIS_EDITOR, useExisting: AccountReportEditor },

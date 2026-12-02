@@ -120,6 +120,23 @@ describe('predictor weather models', () => {
     expect(preview.update).toEqual([expect.objectContaining({ guid: 'calculated', amount: 0 })]);
   });
 
+  it('saves source evidence during a refresh even when the amount and visible warning do not change', () => {
+    const predictor = weatherPredictor();
+    const month = { year: 2026, month: 1 };
+    const original = { ...reading('old', month.year, month.month, 0, false), weatherDataWarning: true };
+    const preview = buildWeatherMaintenancePreview(
+      predictor, [original], { range: { start: month, end: month }, sourceCheck: 'all' },
+      [], 4
+    );
+    expect(preview.update).toEqual([expect.objectContaining({
+      guid: original.guid, amount: 0, weatherDataWarning: true,
+      weatherSourceEvidence: { longestGapMinutes: 0, missingSource: true }
+    })]);
+    expect(preview.warningCount).toBe(1);
+    expect(preview.rows[0].warningChanged).toBe(false);
+    expect(original).not.toHaveProperty('weatherSourceEvidence');
+  });
+
   it('blocks ambiguous duplicate months', () => {
     const predictor = weatherPredictor();
     expect(() => buildWeatherMaintenancePreview(

@@ -1,0 +1,9 @@
+@for (panel of views(); track panel.id) {
+  <section><h3>{{ panel.title }} ({{ panel.unit }})</h3><p>Signed compatible contributions. Gaps remain unavailable; partial values are identified in the complete table.</p>
+    <div class="dimension-chart" aria-hidden="true" [appV1ECharts]="panel.option"></div>
+    <div class="dimension-table" role="region" [attr.aria-label]="panel.title + ' complete values'" tabindex="0"><table><caption>{{ panel.title }} · complete chart alternative ({{ panel.unit }})</caption><thead><tr><th scope="col">Facility / period</th><th scope="col">Interval</th>@for (series of panel.series; track series.id) {<th scope="col">{{ series.label }}</th>}</tr></thead><tbody>
+      @for (row of panel.rows; track row.id) {<tr><th scope="row">{{ row.label }}</th><td>{{ row.start }} through {{ row.end }}</td>@for (value of row.values; track $index) {<td>{{ value.value }}<span>{{ value.coverage }}</span></td>}</tr>}
+    </tbody></table></div>
+  </section>
+}
+@if (!panels().length) {<p role="status">No current dimensional observations are available. Review the owner’s utility inputs.</p>}

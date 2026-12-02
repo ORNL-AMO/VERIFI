@@ -56,6 +56,9 @@ function homeViewPreferencesValid(value: unknown): boolean {
     && refs(value.catalog) && value.catalog.every(item => item.kind === 'built-in') && refs(value.order) && refs(value.hidden) && refs(value.deleted)
     && (value.default === undefined || homeDashboardReferenceValid(value.default));
 }
+function dataDisplayValid(widget: JsonObject): boolean {
+  return (widget.inherit === undefined || Array.isArray(widget.inherit) && new Set(widget.inherit).size === widget.inherit.length && widget.inherit.every(key => ['period', 'units', 'energyTreatment', 'emissionsTreatment'].includes(key))) && (widget.overrides === undefined || homeDefaultsValid(widget.overrides));
+}
 function widgetValid(widget: unknown): boolean {
   if (!object(widget) || !homeText(widget.id) || !['half', 'full'].includes(widget.size)
     || !['always', 'water', 'emissions'].includes(widget.visibility) || widget.title !== undefined && typeof widget.title !== 'string'
@@ -83,12 +86,19 @@ function widgetValid(widget: unknown): boolean {
     case 'goal': return keys(widget, [...base, 'binding']) && homeAnalysisBindingValid(widget.binding);
     case 'actions': case 'owner-summary': return keys(widget, [...base, 'settings']) && object(widget.settings)
       && keys(widget.settings, ['scope']) && widget.settings.scope === 'owner';
-    case 'table': return keys(widget, [...base, 'settings']) && object(widget.settings) && keys(widget.settings, ['view', 'measure', 'period', 'categories'])
+    case 'utility-chart': {
+      if (!keys(widget, [...base, 'settings', 'inherit', 'overrides']) || !dataDisplayValid(widget) || !object(widget.settings) || !keys(widget.settings, ['view', 'measure', 'period'])) return false;
+      const {view, measure, period} = widget.settings;
+      return period === 'all-years' ? view === 'emissions-annual' && measure === 'emissions' : period === 'utility-window' && (view === 'facility-source' && ['energy', 'cost'].includes(measure) || ['water-subtypes', 'facility-subtype'].includes(view) && measure === 'water' || ['emissions-categories', 'emissions-monthly', 'facility-category'].includes(view) && measure === 'emissions');
+    }
+    case 'summary': return keys(widget, [...base, 'settings', 'inherit', 'overrides']) && dataDisplayValid(widget) && object(widget.settings) && keys(widget.settings, ['measure', 'period']) && ['energy', 'cost', 'emissions', 'water'].includes(widget.settings.measure) && widget.settings.period === 'utility-window';
+    case 'table': return keys(widget, [...base, 'settings', 'inherit', 'overrides']) && dataDisplayValid(widget) && object(widget.settings) && keys(widget.settings, ['view', 'measure', 'period', 'categories', 'presentation'])
+      && (widget.settings.presentation === undefined || widget.settings.view === 'equipment-summary' && widget.settings.measure === 'energy' && (widget.settings.presentation === 'equipment-history' ? widget.settings.period === 'all-years' : ['summary', 'equipment-types'].includes(widget.settings.presentation) && widget.settings.period === 'latest-equipment-year'))
       && (widget.settings.categories === undefined || widget.settings.view === 'facility-progress' && Array.isArray(widget.settings.categories) && widget.settings.categories.length > 0 && new Set(widget.settings.categories).size === widget.settings.categories.length && widget.settings.categories.every(value => ['energy', 'water'].includes(value)))
       && ['facility-progress', 'utility-detail', 'utility-summary', 'equipment-summary'].includes(widget.settings.view)
       && ['energy', 'cost', 'emissions', 'water'].includes(widget.settings.measure)
       && ['utility-window', 'all-years', 'latest-result', 'latest-equipment-year'].includes(widget.settings.period);
-    case 'map': return keys(widget, [...base, 'settings']) && object(widget.settings) && keys(widget.settings, ['measure'])
+    case 'map': return keys(widget, [...base, 'settings', 'inherit', 'overrides']) && dataDisplayValid(widget) && object(widget.settings) && keys(widget.settings, ['measure'])
       && ['energy', 'cost', 'emissions', 'water'].includes(widget.settings.measure);
     default: return false;
   }

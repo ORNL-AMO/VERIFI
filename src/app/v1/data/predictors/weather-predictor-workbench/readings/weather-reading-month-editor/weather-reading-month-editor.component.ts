@@ -188,9 +188,11 @@ export class WeatherReadingMonthEditorComponent implements OnChanges {
     }
     this.saved.emit({ ...selected, values: this.columns.map(column => {
       const guid = column.predictor.guid;
+      const source = this.calculatedByPredictor().get(guid);
       return { predictorGuid: guid, amount: value.values[guid].amount!,
         calculated: this.mode === 'add' && !value.values[guid].override,
-        weatherDataWarning: this.calculatedByPredictor().get(guid)?.weatherDataWarning ?? false };
+        weatherDataWarning: source?.weatherDataWarning ?? false,
+        ...(source?.weatherSourceEvidence && { weatherSourceEvidence: source.weatherSourceEvidence }) };
     }) });
   }
 

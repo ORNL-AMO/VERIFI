@@ -1,0 +1,18 @@
+@if (home.owner()?.kind !== 'account') {<p role="status">Portfolio maps require an account dashboard. Saved settings are retained.</p>} @else {
+  <p>{{ home.ownerName() }} · {{ context() }}</p>
+  @let state = current();
+  @if (state.state === 'ready') {<p>Selected utility window: {{ state.range.start }} through {{ state.range.end }}. Current saved utility data; coverage and unavailable contributions are listed below.</p>} @else {<p [attr.role]="state.state === 'error' ? 'alert' : 'status'">{{ state.message }}</p>@if (state.state === 'error') {<button type="button" class="v1-btn" (click)="runtime.retry()">Retry current utility data</button>}}
+  @if (hasAcquisitionError()) {<p role="status">Some current utility values could not be acquired.</p><button type="button" class="v1-btn" (click)="runtime.retry()">Retry current utility data</button>}
+  <p>Positions use existing US ZIP centroids. Equal-size markers locate facilities; color indicates known signed values in the stated units, including partial coverage identified in the table. Hollow markers have unavailable values. Facilities sharing a ZIP may overlap; every facility remains in the table.</p>
+  @if (assetState() === 'error') {<p role="alert">{{ assetError() }} Complete facility tables remain available.</p><button type="button" class="v1-btn" (click)="retryAssets()">Retry map</button>} @else if (assetState() === 'loading') {<p role="status">Loading map coordinates and outline…</p>}
+  @for (panel of panels(); track panel.id) {<section><h3>{{ panel.direction || context() }} ({{ panel.unit }})</h3>
+    <p>{{ panel.mapped }}/{{ panel.rows.length }} facilities have coordinates · {{ panel.observed }} mapped observed values.@if (panel.constant) { All mapped observed values: {{ panel.constant }}. }</p>
+    @if (assetState() === 'ready' && !runtime.printing.active()) {<div class="portfolio-map" aria-hidden="true" [appV1ECharts]="panel.option"></div>}
+    <div class="map-table" role="region" [attr.aria-label]="(panel.direction || context()) + ' complete facility values'" tabindex="0"><table><caption>Complete portfolio map alternative · {{ panel.direction || context() }} ({{ panel.unit }})</caption><thead><tr><th scope="col">Facility</th><th scope="col">Selected-period value</th><th scope="col">Coverage</th><th scope="col">Saved ZIP / existing coordinate</th></tr></thead><tbody>
+      @for (row of panel.rows; track row.facility.guid) {<tr><th scope="row"><a [routerLink]="row.route" [queryParams]="row.query">{{ row.facility.name }}</a></th><td>{{ row.value }} {{ panel.unit }}</td><td>{{ row.coverage }}</td><td>{{ row.facility.zip || 'No saved ZIP' }} · {{ row.location }}</td></tr>}
+    </tbody></table></div>
+  </section>} @empty {<p role="status">No currently owned facilities.</p>}
+  <a [routerLink]="dataRoute()">Review account utility data</a>
+  @if (widget().settings.measure === 'emissions') {<a [routerLink]="settingsRoute()">Review account emissions settings</a>}
+  <p>Land outline: Natural Earth. Complete values, units, periods and unavailable rows are preserved in the printed tables.</p>
+}

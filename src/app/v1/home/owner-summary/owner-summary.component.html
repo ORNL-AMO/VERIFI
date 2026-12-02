@@ -1,0 +1,4 @@
+@if (model(); as owner) {
+  <dl><dt>Owner</dt><dd>{{ owner.record.name }}</dd><dt>Address</dt><dd>{{ owner.address || 'No saved address' }}</dd><dt>Contact</dt><dd>{{ owner.record.contactName || 'No saved contact name' }} · {{ owner.record.contactEmail || 'No saved email' }} · {{ owner.record.contactPhone || 'No saved phone' }}</dd><dt>NAICS</dt><dd>{{ owner.naics || 'No saved NAICS codes' }}</dd><dt>Current records</dt><dd>{{ owner.facilities }} facilities · {{ owner.meters }} meters · {{ owner.predictors }} predictors · {{ owner.equipment }} equipment items</dd><dt>Utility sources</dt><dd>{{ owner.sources.join(', ') || 'No saved utility sources' }}</dd></dl>
+  <a [routerLink]="owner.settingsRoute">Review owner Settings</a> <a [routerLink]="owner.dataRoute" [queryParams]="owner.query">Review owner Data</a>
+} @else {<p role="status">Owner details are unavailable.</p>}

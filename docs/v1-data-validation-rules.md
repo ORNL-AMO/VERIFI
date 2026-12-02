@@ -27,6 +27,9 @@ Data inventories and their support panel show data findings only: account/facili
 - Warning dismissal is an account-owned presentation preference. It does not change validation inputs, rule evaluation, stored source data, or domain exceptions. Full account backups preserve it; facility-only backups do not transfer it.
 - Settings > Data Validation controls expected-range status warnings for meter consumption, meter cost, and predictor values together. The setting defaults to enabled; facilities inherit the account unless they explicitly override it. Its inheritance is independent of data staleness.
 - Disabling expected-range warnings suppresses the three statistical-outlier findings, including locally generated report alerts while status is unavailable. Quality Report statistics, expected ranges, chart markers, and accessible outlier information remain unchanged. Other warnings and errors still apply. Re-enabling resumes existing evidence-based dismissal behavior without clearing saved dismissals.
+- Workspace status uses shared outlier statistics and finding evidence without constructing Quality Report charts or date labels. It skips outlier calculations when the effective expected-range setting is disabled.
+- Settings > Data Validation controls weather station gap warnings independently of staleness and expected-range warnings. The default is on at 12 hours. Facilities inherit the account unless they override it. An edited cutoff saves when you leave the field or press Enter. Turning warnings off retains the last valid submitted cutoff. A warning applies only when an elapsed interval exceeds the cutoff, including at the start and end of the month.
+- Turning off gap warnings removes time-gap alerts and highlights, not missing source data, revised weather readings, or missing predictor months. Missing values are identified from the original hourly readings, before numeric conversion. Older readings store one combined warning: it is displayed as saved while warnings are on and hidden while they are off. Use the existing source refresh to apply the configured cutoff to those readings. Newly calculated and refreshed readings retain separate source evidence so settings changes take effect without rewriting readings, reloading hourly data, or clearing dismissals.
 - Todos are grouped and sorted by severity, affected record, and stable rule code.
 
 ## Account and facility rules
@@ -40,6 +43,8 @@ Data inventories and their support panel show data findings only: account/facili
 | `facility.predictors.missing` | Add predictors | Error / readiness | The facility has no predictors. This remains a facility-wide readiness finding. | Yes; Facility Data > Predictors. |
 
 Account summaries include account findings and all descendant facility, data, analysis, and report findings. Facility summaries include their descendant meter, predictor, analysis, and report findings. Aggregation does not create duplicate parent findings.
+
+Status can reuse facility, data, and facility-analysis findings when their workspace inputs, canonical calendarization coverage, and evaluation date are unchanged. Account analysis and report readiness are still evaluated on the current revision using those findings.
 
 ## Meter rules
 
@@ -68,7 +73,7 @@ Required meter configuration includes applicable name, source, starting and ener
 | `predictor.data.negative` | Review negative predictor data | Error / quality | A value is negative and negative values are not allowed. | Yes; Predictor Readings, with Predictor Settings available to allow valid negative values. |
 | `predictor.currency.stale` | Update stale predictor data | Warning / currency | The latest entry is older than the configured threshold. Facility lag is included as evidence when both apply. | Yes; Predictor Readings. |
 | `predictor.currency.behind-facility` | Bring predictor data current | Warning / currency | Predictor data ends before the facility's latest meter month and is not already stale. | Yes; Predictor Readings. |
-| `predictor.weather.warning` | Review weather data | Warning / quality | A weather predictor contains an incomplete-source warning or revised source data that has not been reconciled or ignored. | Yes; Predictor Readings supports manual overrides, reviewed source refresh, range maintenance, and restoration of calculated values. |
+| `predictor.weather.warning` | Review weather data | Warning / quality | A weather predictor has a source gap above the effective cutoff, missing source data, a legacy combined warning while gap warnings are on, or revised source data that has not been reconciled or ignored. | Yes; Predictor Readings supports manual overrides, reviewed source refresh, range maintenance, and restoration of calculated values. |
 | `predictor.quality.outlier` | Review predictor outliers | Warning / quality | One or more finite values fall outside Median +/- 5 MAD. When MAD is zero, no values are classified as outliers. Evidence includes the count and affected periods. | Context only; Predictor Quality Report. |
 
 Independent predictor problems are all reported; one warning cannot hide an error. Active Predictor findings contribute to the Facility Data sidebar counts for both the Predictors parent and affected Predictor child. Predictor warnings can be discarded from Readings or Quality Report and restored from the Todos panel; discarded occurrences are excluded from those counts until their evidence changes.
@@ -99,7 +104,7 @@ Independent predictor problems are all reported; one warning cannot hide an erro
 
 Regression-only group setup findings link to the Regression tab; meter assignment, intensity, baseload, and banking findings continue to link to Group Setup.
 
-Generated regression groups require a selected model, model year, constant, and required coefficients. User-defined regression groups require start/end months and years, constant, coefficients, and complete meter/predictor data for the selected period.
+Generated regression groups require a selected model, model year, constant, and required coefficients. User-defined regression groups require start/end months and years, constant, coefficients, and complete meter/predictor data for the selected period. V1 checks coverage using the analysis facility's readings, without running the legacy group status pass.
 
 ## Report rules
 

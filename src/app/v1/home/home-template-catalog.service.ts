@@ -15,7 +15,7 @@ export const HOME_COMPLETE_RECIPES = new InjectionToken<readonly CompleteHomeRec
 @Injectable({ providedIn: 'root' })
 export class HomeTemplateCatalog {
   private readonly recipes = inject(HOME_COMPLETE_RECIPES);
-  readonly choices = [{ template: 'blank' as HomeTemplate, label: 'Blank', description: 'An empty layout. Add notes, internal shortcuts, or links to saved visualizations.' },
+  readonly choices = [{ template: 'blank' as HomeTemplate, label: 'Blank', description: 'An empty layout. Add available widgets, internal shortcuts, or links to saved visualizations.' },
     ...this.recipes.filter(recipe => recipe.complete).map(({ template, label, description }) => ({ template, label, description }))];
 
   /** No partial compositions and no saved-definition graphs are eligible for read-only default views. */

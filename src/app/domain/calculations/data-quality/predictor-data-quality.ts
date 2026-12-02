@@ -1,5 +1,6 @@
 import { IdbPredictor, WeatherDataType } from '@data/models/idbModels/predictor';
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
+import { DEFAULT_WEATHER_GAP_HOURS, hasWeatherSourceWarning } from '../weather/weather-gap-warnings';
 
 export interface PredictorDataQualityStatistics {
   readonly min: number;
@@ -52,16 +53,13 @@ export interface PredictorDataQualityReport {
 
 export function buildPredictorDataQualityReport(
   readings: readonly IdbPredictorData[],
-  predictor: IdbPredictor
+  predictor: IdbPredictor,
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): PredictorDataQualityReport {
   const data = [...readings];
   const finiteReadings = data.filter(reading => Number.isFinite(reading.amount));
   const statistics = calculatePredictorDataQualityStatistics(finiteReadings.map(reading => reading.amount));
-  const chartRows = buildPredictorDataQualityChartRows(finiteReadings, statistics);
-  const outlierPeriods = [...new Set(finiteReadings
-    .filter(reading => isPredictorDataQualityOutlier(reading.amount, statistics))
-    .sort(compareReadings)
-    .map(reading => isValidPeriod(reading) ? monthKey(reading.year, reading.month) : `invalid:${reading.guid}`))];
+  const chartRows = buildPredictorDataQualityChartRows(finiteReadings, statistics, gapHours);
 
   return {
     predictor,
@@ -71,14 +69,33 @@ export function buildPredictorDataQualityReport(
     unit: predictorDataQualityUnit(predictor),
     statistics,
     outlierCount: statistics.outliers,
-    outlierPeriods,
+    outlierPeriods: predictorOutlierPeriods(finiteReadings, statistics),
     duplicateMonths: duplicateMonths(data),
     missingMonths: missingMonths(data),
     negativeMonths: groupedMonths(data.filter(reading => Number.isFinite(reading.amount) && reading.amount < 0)),
-    weatherWarningMonths: groupedMonths(data.filter(reading => !!reading.weatherDataWarning)),
+    weatherWarningMonths: groupedMonths(data.filter(reading => hasWeatherSourceWarning(reading, gapHours))),
     weatherChangedMonths: groupedMonths(data.filter(reading => !!reading.weatherDataChanged)),
     chartRows
   };
+}
+
+export function getPredictorDataQualityOutliers(readings: readonly IdbPredictorData[]): {
+  readonly count: number;
+  readonly periods: readonly string[];
+} {
+  const statistics = calculatePredictorDataQualityStatistics(readings.map(reading => reading.amount));
+  return { count: statistics.outliers, periods: predictorOutlierPeriods(readings, statistics) };
+}
+
+function predictorOutlierPeriods(
+  readings: readonly IdbPredictorData[],
+  statistics: PredictorDataQualityStatistics
+): string[] {
+  if (!statistics.outliers) return [];
+  return [...new Set(readings
+    .filter(reading => Number.isFinite(reading.amount) && isPredictorDataQualityOutlier(reading.amount, statistics))
+    .sort(compareReadings)
+    .map(reading => isValidPeriod(reading) ? monthKey(reading.year, reading.month) : `invalid:${reading.guid}`))];
 }
 
 export function calculatePredictorDataQualityStatistics(values: readonly number[]): PredictorDataQualityStatistics {
@@ -129,7 +146,8 @@ export function predictorDataQualityUnit(predictor: IdbPredictor): string {
 
 function buildPredictorDataQualityChartRows(
   readings: readonly IdbPredictorData[],
-  statistics: PredictorDataQualityStatistics
+  statistics: PredictorDataQualityStatistics,
+  gapHours: number | null
 ): PredictorDataQualityChartRow[] {
   return readings
     .filter(isValidPeriod)
@@ -144,7 +162,7 @@ function buildPredictorDataQualityChartRows(
         value: reading.amount,
         outlier: isPredictorDataQualityOutlier(reading.amount, statistics),
         negative: reading.amount < 0,
-        weatherWarning: !!reading.weatherDataWarning,
+        weatherWarning: hasWeatherSourceWarning(reading, gapHours),
         weatherChanged: !!reading.weatherDataChanged
       };
     });

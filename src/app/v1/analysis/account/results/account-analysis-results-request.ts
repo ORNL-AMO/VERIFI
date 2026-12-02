@@ -1,10 +1,21 @@
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
+import { IdbPredictorData } from '@data/models/idbModels/predictorData';
+import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { AccountAnalysisResultsWorkerRequest } from '@platform/web-workers/account-analysis-results-worker.contract';
 import { analysisDependencyClosure } from '@app/v1/analysis/facility/workbench/results/calculation/facility-analysis-results-request';
 
 export function buildAccountAnalysisResultsRequest(
+  analysis: IdbAccountAnalysisItem,
+  snapshot: AccountWorkspaceSnapshot,
+  reportYear?: number
+): AccountAnalysisResultsWorkerRequest {
+  return structuredClone(projectAccountAnalysisResultsInputs(analysis, snapshot, reportYear));
+}
+
+/** Project readonly inputs for immediate calculation or posting to a Worker. */
+export function projectAccountAnalysisResultsInputs(
   analysis: IdbAccountAnalysisItem,
   snapshot: AccountWorkspaceSnapshot,
   reportYear?: number
@@ -27,32 +38,39 @@ export function buildAccountAnalysisResultsRequest(
   const meters = snapshot.meters.filter(meter => facilityGuids.has(meter.facilityId) && groupGuids.has(meter.groupId));
   const meterGuids = new Set(meters.map(meter => meter.guid));
   return {
-    accountAnalysisItem: structuredClone(analysis),
-    account: structuredClone(snapshot.account),
-    accountFacilities: structuredClone(snapshot.facilities.filter(facility => facilityGuids.has(facility.guid))),
-    accountPredictorEntries: structuredClone(snapshot.predictorData.filter(entry => facilityGuids.has(entry.facilityId) && predictorGuids.has(entry.predictorId))),
-    allAccountAnalysisItems: structuredClone([...dependencyByGuid.values()]),
+    accountAnalysisItem: analysis,
+    account: snapshot.account,
+    accountFacilities: snapshot.facilities.filter(facility => facilityGuids.has(facility.guid)),
+    accountPredictorEntries: snapshot.predictorData.filter(entry => facilityGuids.has(entry.facilityId) && predictorGuids.has(entry.predictorId)),
+    allAccountAnalysisItems: [...dependencyByGuid.values()],
     calculateAllMonthlyData: true,
-    meters: structuredClone(meters),
-    meterData: structuredClone(snapshot.meterData.filter(entry => meterGuids.has(entry.meterId))),
-    accountPredictors: structuredClone(snapshot.predictors.filter(predictor => facilityGuids.has(predictor.facilityId) && predictorGuids.has(predictor.guid))),
+    meters,
+    meterData: snapshot.meterData.filter(entry => meterGuids.has(entry.meterId)),
+    accountPredictors: snapshot.predictors.filter(predictor => facilityGuids.has(predictor.facilityId) && predictorGuids.has(predictor.guid)),
     reportYear
   };
 }
 
-export function accountAnalysisResultsFingerprint(request: AccountAnalysisResultsWorkerRequest): string {
-  const serialized = JSON.stringify(stableCalculationValue({
+export type AccountAnalysisReadingJsonCache = WeakMap<Readonly<IdbPredictorData | IdbUtilityMeterData>, string>;
+
+/** Reuse reading JSON only for readonly records from the workspace snapshot. */
+export function accountAnalysisResultsFingerprint(
+  request: AccountAnalysisResultsWorkerRequest,
+  readingJsonCache?: AccountAnalysisReadingJsonCache
+): string {
+  const setupJson = stableCalculationObjectJson({
     accountAnalysis: request.accountAnalysisItem,
     account: request.account,
     facilities: request.accountFacilities,
     facilityAnalyses: request.allAccountAnalysisItems,
-    predictorData: request.accountPredictorEntries,
     predictors: request.accountPredictors,
     meters: request.meters,
-    meterData: request.meterData,
     calculateAllMonthlyData: request.calculateAllMonthlyData,
     reportYear: request.reportYear
-  }));
+  });
+  const predictorDataJson = calculationReadingsJson(request.accountPredictorEntries, readingJsonCache);
+  const meterDataJson = calculationReadingsJson(request.meterData, readingJsonCache);
+  const serialized = `[${setupJson},${predictorDataJson},${meterDataJson}]`;
   let hash = 2166136261;
   for (let index = 0; index < serialized.length; index++) {
     hash ^= serialized.charCodeAt(index);
@@ -63,13 +81,35 @@ export function accountAnalysisResultsFingerprint(request: AccountAnalysisResult
 
 const DISPLAY_ONLY_KEYS = new Set(['name', 'createdDate', 'modifiedDate', 'checked', 'isAnalysisVisited', 'dataCheckReviews']);
 
-function stableCalculationValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stableCalculationValue).sort((first, second) => JSON.stringify(first).localeCompare(JSON.stringify(second)));
+function calculationReadingsJson(
+  readings: readonly Readonly<IdbPredictorData | IdbUtilityMeterData>[],
+  cache: AccountAnalysisReadingJsonCache | undefined
+): string {
+  return `[${readings.map(reading => {
+    const cached = cache?.get(reading);
+    if (cached !== undefined) return cached;
+    const serialized = stableCalculationObjectJson(reading);
+    cache?.set(reading, serialized);
+    return serialized;
+  }).sort().join(',')}]`;
+}
+
+function stableCalculationJson(value: unknown): string | undefined {
+  if (Array.isArray(value)) return `[${value.map(item => stableCalculationJson(item) ?? 'null').sort().join(',')}]`;
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
-      .filter(([key, nested]) => !DISPLAY_ONLY_KEYS.has(key) && !(key === 'id' && (nested === undefined || typeof nested === 'number')))
-      .sort(([first], [second]) => first.localeCompare(second))
-      .map(([key, nested]) => [key, stableCalculationValue(nested)]));
+    return stableCalculationObjectJson(value);
   }
-  return value;
+  return JSON.stringify(value);
+}
+
+function stableCalculationObjectJson(value: object): string {
+  const record = value as Record<string, unknown>;
+  const fields: string[] = [];
+  for (const key of Object.keys(record).sort()) {
+    const nested = record[key];
+    if (nested === undefined || DISPLAY_ONLY_KEYS.has(key) || (key === 'id' && typeof nested === 'number')) continue;
+    const serialized = stableCalculationJson(nested);
+    if (serialized !== undefined) fields.push(`${JSON.stringify(key)}:${serialized}`);
+  }
+  return `{${fields.join(',')}}`;
 }

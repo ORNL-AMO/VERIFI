@@ -73,6 +73,7 @@ export interface WeatherMaintenancePreviewRow {
   readonly proposed?: IdbPredictorData;
   readonly difference?: number;
   readonly warningChanged: boolean;
+  readonly sourceWarning?: boolean;
   readonly manualOverride: boolean;
 }
 
@@ -98,7 +99,8 @@ export function buildWeatherStationGroupPreview(
   hourlyData: readonly HourlyWeatherReading[],
   accountGuid: string,
   facilityGuid: string,
-  workspaceRevision: number
+  workspaceRevision: number,
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): WeatherStationGroupPreview {
   const rangeError = validateWeatherMonthRange(draft.range);
   if (rangeError) throw new Error(rangeError);
@@ -137,7 +139,8 @@ export function buildWeatherStationGroupPreview(
         hourlyData,
         accountGuid,
         facilityGuid,
-        workspaceRevision
+        workspaceRevision,
+        gapHours
       );
       addPredictors.push(...generation.predictors);
       addReadings.push(...generation.readings);
@@ -155,14 +158,15 @@ export function buildWeatherStationGroupPreview(
       hourlyData,
       workspaceRevision,
       'settings',
-      proposed
+      proposed,
+      gapHours
     );
     updatePredictors.push(proposed);
     addReadings.push(...maintenance.add);
     updateReadings.push(...maintenance.update);
     reconciledDeleteReadings.push(...maintenance.delete);
     maintenance.rows
-      .filter(row => row.proposed?.weatherDataWarning)
+      .filter(row => row.sourceWarning)
       .forEach(row => warningKeys.add(weatherMonthKey(row.month.year, row.month.month)));
   }
 
@@ -190,7 +194,8 @@ export function buildWeatherMaintenancePreview(
   hourlyData: readonly HourlyWeatherReading[],
   workspaceRevision: number,
   mode: WeatherMaintenanceMode = 'maintenance',
-  proposedPredictor: IdbPredictor = predictor
+  proposedPredictor: IdbPredictor = predictor,
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): WeatherMaintenancePreview {
   const rangeError = validateWeatherMonthRange(request.range);
   if (rangeError) throw new Error(rangeError);
@@ -213,29 +218,32 @@ export function buildWeatherMaintenancePreview(
     const existing = existingByKey.get(key);
     const calculated = generatedByKey.get(key)!;
     if (!existing) {
-      rows.push(toPreviewRow(month, 'added', undefined, calculated));
+      rows.push(toPreviewRow(month, 'added', undefined, calculated, gapHours));
       continue;
     }
     if (existing.weatherOverride && mode !== 'restore') {
-      rows.push(toPreviewRow(month, 'preserved-override', existing, existing));
+      rows.push(toPreviewRow(month, 'preserved-override', existing, existing, gapHours));
       continue;
     }
     if (!refreshKeys.has(key) && mode !== 'settings' && mode !== 'restore') {
-      rows.push(toPreviewRow(month, 'unchanged', existing, existing));
+      rows.push(toPreviewRow(month, 'unchanged', existing, existing, gapHours));
       continue;
     }
     const proposed = {
       ...structuredClone(existing),
       amount: calculated.amount,
       weatherDataWarning: calculated.weatherDataWarning,
+      weatherSourceEvidence: calculated.weatherSourceEvidence,
       weatherOverride: false,
       weatherDataChanged: false
     };
     const changed = existing.amount !== proposed.amount
       || !!existing.weatherDataWarning !== !!proposed.weatherDataWarning
+      || existing.weatherSourceEvidence?.longestGapMinutes !== proposed.weatherSourceEvidence?.longestGapMinutes
+      || existing.weatherSourceEvidence?.missingSource !== proposed.weatherSourceEvidence?.missingSource
       || !!existing.weatherOverride !== !!proposed.weatherOverride
       || !!existing.weatherDataChanged;
-    rows.push(toPreviewRow(month, changed ? 'changed' : 'unchanged', existing, proposed));
+    rows.push(toPreviewRow(month, changed ? 'changed' : 'unchanged', existing, proposed, gapHours));
   }
 
   const rangeStart = weatherMonthValue(request.range.start);
@@ -273,7 +281,7 @@ export function buildWeatherMaintenancePreview(
     add,
     update,
     delete: deleted,
-    warningCount: rows.filter(row => row.proposed?.weatherDataWarning).length
+    warningCount: rows.filter(row => row.sourceWarning).length
   };
 }
 
@@ -300,8 +308,10 @@ function toPreviewRow(
   month: WeatherMonth,
   kind: WeatherReadingChangeKind,
   existing?: IdbPredictorData,
-  proposed?: IdbPredictorData
+  proposed?: IdbPredictorData,
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): WeatherMaintenancePreviewRow {
+  const sourceWarning = !!proposed && hasWeatherSourceWarning(proposed, gapHours);
   return {
     key: weatherMonthKey(month.year, month.month),
     month,
@@ -310,8 +320,8 @@ function toPreviewRow(
     existing,
     proposed,
     difference: existing && proposed ? proposed.amount - existing.amount : undefined,
-    warningChanged: !!existing && !!proposed
-      && !!existing.weatherDataWarning !== !!proposed.weatherDataWarning,
+    warningChanged: !!existing && !!proposed && hasWeatherSourceWarning(existing, gapHours) !== sourceWarning,
+    sourceWarning,
     manualOverride: !!existing?.weatherOverride
   };
 }
@@ -329,3 +339,4 @@ function assertReconciliableReadings(readings: readonly IdbPredictorData[]): voi
     keys.add(key);
   }
 }
+import { DEFAULT_WEATHER_GAP_HOURS, hasWeatherSourceWarning } from '@domain/calculations/weather/weather-gap-warnings';

@@ -5,9 +5,9 @@ describe('report catalog', () => {
     expect(reportDefinition('account', 'betterClimate')).toMatchObject({ label: 'Emissions', contentImplemented: true,
       requiresOtherImpacts: true, hasDataChecks: false, supportsAnalysisReturn: false });
   });
-  it('enables diagnostic facility Modeling without enabling the account report or a review stage', () => {
+  it('enables account and facility Modeling without a review stage', () => {
     expect(reportDefinition('facility', 'modeling')).toMatchObject({ contentImplemented: true, hasDataChecks: false, supportsAnalysisReturn: true });
-    expect(reportDefinition('account', 'analysis')?.contentImplemented).toBe(false);
+    expect(reportDefinition('account', 'analysis')).toMatchObject({ label: 'Modeling', icon: 'modelingReport', contentImplemented: true, hasDataChecks: false });
   });
   it('implements both emission factor reports with shared icon and no checks', () => {
     expect(reportDefinition('facility', 'emissionFactors')).toMatchObject({ contentImplemented: true, hasDataChecks: false,
@@ -21,7 +21,7 @@ describe('report catalog', () => {
   });
   it('keeps account and facility Analysis capabilities separate', () => {
     expect(reportDefinition('account', 'analysis')).toMatchObject({
-      icon: 'report', hasDataChecks: false, contentImplemented: false, supportsAnalysisReturn: true
+      icon: 'modelingReport', hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: true
     });
     expect(reportDefinition('facility', 'analysis')).toMatchObject({
       icon: 'facilityAnalysisReport', hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true

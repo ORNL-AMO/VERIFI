@@ -1,11 +1,30 @@
 import { AnalysisGroup, AnalysisGroupPredictorVariable } from "@data/models/analysis";
 import { CalanderizedMeter, MonthlyData } from "@data/models/calanderization";
+import { getNewIdbAccount } from "@data/models/idbModels/account";
 import { IdbFacility } from "@data/models/idbModels/facility";
 import { IdbPredictorData } from "@data/models/idbModels/predictorData";
 import {
     getIncludedAnalysisInputIds,
-    getLatestCompleteAnalysisYear
+    getLatestCompleteAnalysisYear,
+    getYearsWithFullData,
+    getYearsWithFullDataAccount
 } from "./calculationsHelpers";
+
+describe("complete meter years", () => {
+    it("counts unique months using the owner's fiscal year and filters facility inputs", () => {
+        const facility = getFacility("facility-1", "nonCalendarYear", 6, true);
+        const account = { ...getNewIdbAccount(), fiscalYear: facility.fiscalYear,
+            fiscalYearMonth: facility.fiscalYearMonth, fiscalYearCalendarEnd: facility.fiscalYearCalendarEnd };
+        const fiscalYear = [...getCalendarYearDates(2024).slice(6), ...getCalendarYearDates(2025).slice(0, 6)];
+        const owned = getCalanderizedMeter("meter-1", "group-1", facility.guid, [
+            ...fiscalYear.slice(0, -1), fiscalYear[0], new Date(NaN)
+        ]);
+        const other = getCalanderizedMeter("meter-2", "group-2", "facility-2", [fiscalYear[11]]);
+
+        expect(getYearsWithFullData([owned, other], facility)).toEqual([]);
+        expect(getYearsWithFullDataAccount([other, owned], account)).toEqual([2025]);
+    });
+});
 
 describe("getLatestCompleteAnalysisYear", () => {
     const facility = getFacility("facility-1");

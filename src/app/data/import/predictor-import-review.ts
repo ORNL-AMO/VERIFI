@@ -46,10 +46,12 @@ export function applyImportedWeatherReadingSemantics(
   predictor: IdbPredictor
 ): IdbPredictorData {
   if (predictor.predictorType !== 'Weather') return reading;
-  return {
+  const override = {
     ...reading,
     weatherOverride: true,
     weatherDataWarning: false,
     weatherDataChanged: false
   };
+  delete override.weatherSourceEvidence;
+  return override;
 }

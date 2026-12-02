@@ -9,11 +9,11 @@ import {
   AccountAnalysisResultsWorkerResponse
 } from '@platform/web-workers/account-analysis-results-worker.contract';
 import { CALCULATION_WORKER_TIMEOUT_MS, runWorker } from '@platform/web-workers/run-worker';
-import { Observable, catchError, concat, defer, distinctUntilChanged, map, of, switchMap, tap, timeout } from 'rxjs';
+import { Observable, asyncScheduler, catchError, concat, defer, distinctUntilChanged, map, of, subscribeOn, switchMap, tap, timeout } from 'rxjs';
 import { AccountAnalysisWorkbenchContext } from '../../account-analysis-workbench-context.service';
 import { AccountAnalysisAutosaveService } from '../../editing/account-analysis-autosave.service';
 import { AccountAnalysisFacilitySelectionService } from '../../select-facility-items/account-analysis-facility-selection.service';
-import { accountAnalysisResultsFingerprint, buildAccountAnalysisResultsRequest } from '@app/v1/analysis/account/results/account-analysis-results-request';
+import { AccountAnalysisReadingJsonCache, accountAnalysisResultsFingerprint, projectAccountAnalysisResultsInputs } from '@app/v1/analysis/account/results/account-analysis-results-request';
 
 export type AccountAnalysisWaitingReason = 'workspace' | 'autosave' | 'status' | 'blocked';
 
@@ -41,6 +41,7 @@ export class AccountAnalysisResultsService {
   private readonly autosave = inject(AccountAnalysisAutosaveService);
   private readonly selection = inject(AccountAnalysisFacilitySelectionService);
   private readonly cache = new Map<string, Extract<AccountAnalysisResultState, { readonly state: 'ready' }>>();
+  private readonly readingJsonCache: AccountAnalysisReadingJsonCache = new WeakMap();
   private readonly input = computed<ResultInput>(() => this.buildInput());
   private readonly stateStream = toObservable(this.input).pipe(
     distinctUntilChanged((first, second) => first.key === second.key),
@@ -73,8 +74,8 @@ export class AccountAnalysisResultsService {
     if (!['idle', 'saved'].includes(this.autosave.state())) return waiting(analysisGuid, 'autosave');
     if (this.context.status.state() !== 'ready') return waiting(analysisGuid, 'status');
     if (this.context.hasBlockingErrors() || !this.selection.resultsReady()) return waiting(analysisGuid, 'blocked');
-    const request = buildAccountAnalysisResultsRequest(analysis, snapshot);
-    const fingerprint = accountAnalysisResultsFingerprint(request);
+    const request = projectAccountAnalysisResultsInputs(analysis, snapshot);
+    const fingerprint = accountAnalysisResultsFingerprint(request, this.readingJsonCache);
     return { key: `ready:${fingerprint}`, state: 'ready', analysisGuid, fingerprint, request };
   }
 
@@ -86,6 +87,8 @@ export class AccountAnalysisResultsService {
       )
       : of<AccountAnalysisResultsWorkerResponse>({ ok: true, value: calculateAccountAnalysisResults(request) }));
     return response$.pipe(
+      // Posting large requests clones them on the renderer. Keep that out of the save publication task.
+      subscribeOn(asyncScheduler),
       timeout(CALCULATION_WORKER_TIMEOUT_MS),
       map(response => normalizeAccountAnalysisWorkerResponse(response, request.accountAnalysisItem.guid, fingerprint)),
       catchError(error => of({

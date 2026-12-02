@@ -8,6 +8,7 @@ export interface PredictorQualityContext {
   readonly readings: Signal<readonly IdbPredictorData[]>;
   readonly findings: Signal<readonly StatusItem[]>;
   readonly expectedRangeEnabled: Signal<boolean>;
+  readonly weatherGapHours?: Signal<number | null>;
   readonly idPrefix: Signal<string>;
   readonly settingsLabel: string;
   openReadings(): void;

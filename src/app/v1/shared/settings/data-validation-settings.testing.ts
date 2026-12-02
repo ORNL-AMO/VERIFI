@@ -19,15 +19,17 @@ export function configureDataValidationSettingsTest() {
     const facilityUpdate = vi.fn(async updated => { facility.set(updated); return updated; });
     const compoundUpdate = vi.fn();
     const refreshAccountCatalog = vi.fn(async () => undefined);
+    const recoverCommittedPublication = vi.fn(async (_accountGuid: string) => {});
     const execute = vi.fn(async (_metadata, persist) => ({ value: await persist() }));
     TestBed.configureTestingModule({ providers: [
       DataValidationSettingsEditor,
       { provide: AccountWorkspaceStore, useValue: { account, selectedFacility: facility, facilities: computed(() => [facility()]), status: () => 'ready', canWrite } },
-      { provide: WorkspaceCommandBoundary, useValue: { execute } },
+      { provide: WorkspaceCommandBoundary, useValue: { execute, recoverCommittedPublication } },
       { provide: AccountCommandHandler, useValue: { update: accountUpdate } },
       { provide: FacilityCommandHandler, useValue: { update: facilityUpdate } },
       { provide: DataValidationSettingsCommandHandler, useValue: { updateSingleFacility: compoundUpdate } },
       { provide: ApplicationLifecycleService, useValue: { refreshAccountCatalog } }
     ] });
-    return { account, facility, canWrite, accountUpdate, facilityUpdate, compoundUpdate, refreshAccountCatalog, execute };
+    return { account, facility, canWrite, accountUpdate, facilityUpdate, compoundUpdate, refreshAccountCatalog, execute,
+      recoverCommittedPublication };
 }

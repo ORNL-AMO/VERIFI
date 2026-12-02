@@ -13,7 +13,19 @@ import { IdbHomeOwner } from '@data/models/idbModels/homeOwner';
 import { homeBackupRelationshipsError } from './home-backup';
 
 export type PreparedBackupFile = BackupFile & { dataVersion: typeof CURRENT_DATA_VERSION; savedVisualizations: IdbSavedVisualization[];
-  homeDashboards: IdbHomeDashboard[]; homeOwners: IdbHomeOwner[] };
+  homeDashboards: IdbHomeDashboard[]; homeOwners: IdbHomeOwner[];
+  skippedPredictorReadingsByFacility?: ReadonlyMap<string, number> };
+
+export function skippedPredictorReadingsNotice(...backups: PreparedBackupFile[]): string {
+  let count = 0;
+  for (const backup of backups) {
+    for (const skipped of backup.skippedPredictorReadingsByFacility?.values() ?? []) count += skipped;
+  }
+  if (!count) return '';
+  return count === 1
+    ? '1 predictor reading cannot be restored because its predictor is missing from the backup.'
+    : `${count} predictor readings cannot be restored because their predictors are missing from the backup.`;
+}
 
 export class InvalidBackupError extends Error {
   constructor(message = 'Selected file is not a valid VERIFI backup.') {
@@ -89,8 +101,10 @@ export class BackupPreparationService {
     backup.dataVersion = CURRENT_DATA_VERSION;
     if (backup.backupFileType === 'Facility') backup.savedVisualizations = (backup.savedVisualizations ?? []).map(record =>
       savedVisualizationFacilityGuid(record, [backup.facility]) === backup.facility.guid ? savedVisualizationForFacilityExport(record, backup.facility.guid) : record);
-    validateCoreRelationships(backup);
-    return backup as PreparedBackupFile;
+    const skipped = validateCoreRelationships(backup);
+    const prepared = backup as PreparedBackupFile;
+    if (skipped.size) prepared.skippedPredictorReadingsByFacility = skipped;
+    return prepared;
   }
 
   extractFacility(backup: PreparedBackupFile, facilityGuid: string): PreparedBackupFile {
@@ -99,7 +113,7 @@ export class BackupPreparationService {
     }
     const facility = backup.facilities.find(item => item.guid === facilityGuid);
     if (!facility) { throw new InvalidBackupError('The selected facility is not present in this backup.'); }
-    return this.prepare({
+    const extracted = this.prepare({
       ...structuredClone(backup),
       backupFileType: 'Facility', account: undefined, facilities: [], facility,
       meters: backup.meters.filter(item => item.facilityId === facilityGuid),
@@ -117,6 +131,9 @@ export class BackupPreparationService {
       homeOwners: backup.homeOwners.filter(item => item.facilityId === facilityGuid),
       accountReports: [], accountAnalysisItems: []
     });
+    const skipped = backup.skippedPredictorReadingsByFacility?.get(facilityGuid);
+    if (skipped) extracted.skippedPredictorReadingsByFacility = new Map([[facilityGuid, skipped]]);
+    return extracted;
   }
 
   private cloneAndValidateEnvelope(input: unknown): BackupFile {
@@ -125,6 +142,7 @@ export class BackupPreparationService {
     if (backup.origin !== 'VERIFI' || (backup.backupFileType !== 'Account' && backup.backupFileType !== 'Facility')) {
       throw new InvalidBackupError();
     }
+    delete backup['skippedPredictorReadingsByFacility'];
     if (backup.backupFileType === 'Account' && (!backup.account || typeof backup.account !== 'object')) {
       throw new InvalidBackupError('This account backup does not contain an account record.');
     }
@@ -215,7 +233,7 @@ function applyMigrationDataToBackup(backup: BackupFile, data: MigrationData): vo
   backup.homeOwners = data.homeOwners;
 }
 
-function validateCoreRelationships(backup: BackupFile): void {
+function validateCoreRelationships(backup: BackupFile): ReadonlyMap<string, number> {
   const visualizationGuids = new Set<string>();
   for (const [index, record] of (backup.savedVisualizations ?? []).entries()) {
     const error = savedVisualizationEnvelopeError(record);
@@ -227,7 +245,8 @@ function validateCoreRelationships(backup: BackupFile): void {
   const facilityIds = new Set(facilities.map(item => item.guid));
   const groupIds = new Set(backup.groups.map(item => item.guid));
   const meterIds = new Set(backup.meters.map(item => item.guid));
-  const predictorIds = new Set(backup.predictors.map(item => item.guid));
+  const predictorsById = new Map(backup.predictors.map(item => [item.guid, item]));
+  const predictorIds = new Set(predictorsById.keys());
   const rootAccountId = backup.backupFileType === 'Account' ? backup.account.guid : backup.facility.accountId;
   const homeError = homeBackupRelationshipsError(rootAccountId, facilities, backup.homeDashboards ?? [], backup.homeOwners ?? [],
     backup.backupFileType === 'Facility' ? backup.facility.guid : undefined);
@@ -257,7 +276,21 @@ function validateCoreRelationships(backup: BackupFile): void {
   requireAll(facilityOwned, item => facilityIds.has(item.facilityId), 'A record references a facility that is not in the backup.');
   requireAll(backup.meters, meter => !meter.groupId || groupIds.has(meter.groupId), 'A meter references a missing meter group.');
   requireAll(backup.meterData, reading => meterIds.has(reading.meterId), 'A meter reading references a missing meter.');
-  requireAll(backup.predictorDataV2, reading => predictorIds.has(reading.predictorId), 'A predictor reading references a missing predictor.');
+  const skipped = new Map<string, number>();
+  backup.predictorDataV2 = backup.predictorDataV2.filter(reading => {
+    if (typeof reading.predictorId !== 'string' || !reading.predictorId.trim()) {
+      throw new BackupRelationshipError('A predictor reading has an invalid predictor identifier.');
+    }
+    const predictor = predictorsById.get(reading.predictorId);
+    if (predictor) {
+      if (predictor.facilityId !== reading.facilityId) {
+        throw new BackupRelationshipError('A predictor reading references a predictor in another facility.');
+      }
+      return true;
+    }
+    skipped.set(reading.facilityId, (skipped.get(reading.facilityId) ?? 0) + 1);
+    return false;
+  });
   for (const equipment of backup.facilityEnergyUseEquipment) {
     const error = energyUseBackupReferencesError(equipment, backup.facilityEnergyUseGroups, backup.groups);
     if (error) throw new BackupRelationshipError(error);
@@ -272,6 +305,7 @@ function validateCoreRelationships(backup: BackupFile): void {
       return normalizeVisualizationAnalysisGroup(group, analysis.guid, predictorIds, facility, analysis.baselineYear, backup.savedVisualizations ?? []);
     });
   }
+  return skipped;
 }
 
 function requireAll<T>(items: Array<T>, predicate: (item: T) => boolean, message: string): void {

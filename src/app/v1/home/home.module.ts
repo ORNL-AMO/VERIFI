@@ -1,3 +1,12 @@
+import { HomeMapAssets } from './home-map-assets.service';
+import { HomePortfolioMapComponent } from './portfolio-map/portfolio-map.component';
+import { HomeEquipmentData } from './home-equipment-data.service';
+import { HomeEquipmentComponent } from './equipment/equipment.component';
+import { HomeOwnerSummaryComponent } from './owner-summary/owner-summary.component';
+import { HomeUtilityChartComponent } from './utility-chart/utility-chart.component';
+import { HomeEmissionsProjection } from './home-emissions.service';
+import { EChartsChartDirective } from '@app/v1/shared/charts/echarts-chart.directive';
+import { HomeUtilitiesComponent } from './utilities/utilities.component';
 import { HomeActionsComponent } from './actions/actions.component';
 import { HomeGoalsComponent } from './goals/goals.component';
 import { PaginationComponent } from '@app/v1/shared/pagination/pagination.component';
@@ -20,5 +29,5 @@ import { RouterModule } from '@angular/router';
 import { HomeDashboardComponent } from './dashboard/dashboard.component';
 import { HomeNavComponent } from './home-nav/home-nav.component';
 
-@NgModule({ providers: [HomeDateContext], declarations: [HomeActionsComponent, HomeGoalsComponent, HomeDisplayControlsComponent, HomeChartComponent, HomeDashboardComponent, HomeNavComponent, HomeWidgetCardComponent, HomeWidgetAdderComponent, HomeWidgetBoardComponent], imports: [PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule, CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent], exports: [HomeDashboardComponent, HomeNavComponent] })
+@NgModule({ providers: [HomeDateContext, HomeEmissionsProjection, HomeEquipmentData, HomeMapAssets], declarations: [HomePortfolioMapComponent, HomeEquipmentComponent, HomeOwnerSummaryComponent, HomeUtilityChartComponent, HomeUtilitiesComponent, HomeActionsComponent, HomeGoalsComponent, HomeDisplayControlsComponent, HomeChartComponent, HomeDashboardComponent, HomeNavComponent, HomeWidgetCardComponent, HomeWidgetAdderComponent, HomeWidgetBoardComponent], imports: [EChartsChartDirective, PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule, CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent], exports: [HomeDashboardComponent, HomeNavComponent] })
 export class HomeModule { }

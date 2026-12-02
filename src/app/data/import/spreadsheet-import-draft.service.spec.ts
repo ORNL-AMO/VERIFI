@@ -374,7 +374,8 @@ describe('SpreadsheetImportDraftService', () => {
       weatherStationName: 'Chicago O’Hare', heatingBaseTemperature: 60
     });
     const existingReading = predictorReading({
-      id: 42, guid: 'existing-reading', predictorId: weather.guid, year: 2026, month: 1, amount: 10
+      id: 42, guid: 'existing-reading', predictorId: weather.guid, year: 2026, month: 1, amount: 10,
+      weatherSourceEvidence: { longestGapMinutes: 1440, missingSource: true }
     });
     const draftService = new SpreadsheetImportDraftService(
       {
@@ -404,12 +405,15 @@ describe('SpreadsheetImportDraftService', () => {
       importWizardName: 'HDD 60'
     }));
     expect(draft.predictorData[0]).toEqual(expect.objectContaining({
+      id: existingReading.id,
       guid: existingReading.guid,
       amount: 18,
       weatherOverride: true,
       weatherDataWarning: false,
       weatherDataChanged: false
     }));
+    expect(draft.predictorData[0]).not.toHaveProperty('weatherSourceEvidence');
+    expect(existingReading.weatherSourceEvidence).toEqual({ longestGapMinutes: 1440, missingSource: true });
   });
 });
 

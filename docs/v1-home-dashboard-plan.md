@@ -6,8 +6,8 @@ Delivery tracker for [Home1 #2912](https://github.com/ORNL-AMO/VERIFI/issues/291
 
 - The [Home dashboard specification](v1-home-dashboard-spec.md) owns the accepted intended templates, layouts, bindings, filters, lifecycle, future interface requirements and acceptance scenarios.
 - The [Home content map](v1-home-content-map.md) owns source-backed legacy dispositions and adapter gaps.
-- Built-in Home/Overview views use shipped configurations; viewing them creates no saved visualizations. Layout preferences and explicit chart customization are saved separately. The specification owns this planned product contract; Home4 extends storage compatibility; complete default-view activation remains gated on its rendering and composition work.
-- Current runtime behavior remains owned by existing visualization, workspace, status, calculation and persistence references. Home1 has delivered a specification; [Home2 persistence](v1-home-persistence.md) implements storage and compatibility contracts. [Home3 workspace](v1-home-workspace.md) implements navigation/layout editing; Home4 compatibility, shared rendering and protected interactions are merged; Home5 widgets and Home6 compositions remain pending. Human review/QA and issue closure are separate from specification delivery.
+- Built-in Home/Overview views use shipped configurations; viewing them creates no saved visualizations. Layout preferences and explicit chart customization are saved separately. The specification owns this planned product contract; Merged Home4 supplies storage compatibility and rendering; complete default-view activation remains gated on Home6 composition work.
+- Current runtime behavior remains owned by existing visualization, workspace, status, calculation and persistence references. Home1 has delivered a specification; [Home2 persistence](v1-home-persistence.md) implements storage and compatibility contracts. [Home3 workspace](v1-home-workspace.md) implements navigation/layout editing; Home4 compatibility, shared rendering and protected interactions are merged; Home5 widget capabilities are implemented; Home6 compositions and final human acceptance remain pending. Human review/QA and issue closure are separate from specification delivery.
 - Implement the new overview experience before migrating overview reports. Overview reports have not been migrated; their formats and creation flow remain later Reports work. Home must not advertise an unavailable v1 overview-report action.
 
 As phases land, move their implemented contracts into the appropriate current references and retire completed planning material after preserving unique invariants and open acceptance. Do not use this tracker as a competing behavior specification.
@@ -42,7 +42,7 @@ Before enabling built-in views, define stable recipe/version identity distinct f
 
 Implemented contracts are owned by [Home persistence](v1-home-persistence.md), including record/default handling, serialized bindings, atomic lifecycle commands, workspace recovery, verified backup/copy/remapping, and owner/source deletion. Native acceptance covers restart, rollback, revision conflicts, repeated initialization, publication recovery, shared links, missing sources, unknown formats and older backups. Human review/QA remains required before phase acceptance and issue closure.
 
-These implemented commands retain their current saved-reference and six-recipe initialization grammar. Home4 adds built-in chart references and versioned owner view preferences while preserving the existing graphs. The milestone above extends those contracts without rebuilding persistence or enabling the old initializer as a shortcut.
+These implemented commands retain their current saved-reference and six-recipe initialization grammar. Merged Home4 supports built-in chart references and versioned owner view preferences while preserving the existing graphs. The milestone above extends those contracts without rebuilding persistence or enabling the old initializer as a shortcut.
 
 ### Home3 navigation and layout
 
@@ -65,7 +65,9 @@ Merged Home4 infrastructure does not establish Home6 composition/parity acceptan
 
 ### Home5 summaries and supporting widgets
 
-[Issue #2916](https://github.com/ORNL-AMO/VERIFI/issues/2916). Depends on Home1, Home3, and Vis5. Chart-backed integration uses Home4.
+[Issue #2916](https://github.com/ORNL-AMO/VERIFI/issues/2916). Depends on Home1–Home4 and Vis5.
+
+Actions, reporting goals/progress and measured utility summary/detail/source-comparison capabilities are implemented in their owning workspace contract; water subtype/emissions category and selected-period facility adapters are implemented; annual equipment/owner summaries and optional account maps with complete accessible tables are implemented; final delivery review/QA retains the acceptance below. Complete compositions and human QA remain separate.
 
 Prioritize the actions/goals needed by the complete first Home, then the summaries/tables needed by each next overview. Optional maps and broader adapters need not block templates that do not use them; required composition elements must not be omitted.
 

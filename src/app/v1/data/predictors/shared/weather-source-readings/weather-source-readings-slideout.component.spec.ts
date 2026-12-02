@@ -1,8 +1,9 @@
-import { Directive, Input } from '@angular/core';
+import { Directive, Input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { IdbPredictor } from '@data/models/idbModels/predictor';
+import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { HourlyWeatherDataService } from '@platform/weather/hourly-weather-data.service';
 import { EChartsChartDirective, V1EChartsOption } from '@app/v1/shared/charts/echarts-chart.directive';
 import {
@@ -47,6 +48,23 @@ describe('WeatherSourceReadingsSlideoutComponent', () => {
     expect(chart.missingValueCount).toBe(1);
   });
 
+  it('projects the custom cutoff and off state without changing the source points', () => {
+    const hourly = [
+      reading('2026-01-01T00:00:00', { dry_bulb_temp: 40, humidity: 45 }),
+      reading('2026-01-02T00:00:00', { dry_bulb_temp: 41, humidity: undefined })
+    ];
+    const month = { year: 2026, month: 1 };
+    const series = predictor('relativeHumidity');
+    const below = buildWeatherSourceReadingChart(series, month, hourly, 23);
+    const at = buildWeatherSourceReadingChart(series, month, hourly, 24);
+    const off = buildWeatherSourceReadingChart(series, month, hourly, null);
+    expect(below.gaps).toHaveLength(2);
+    expect(at.gaps).toHaveLength(1);
+    expect(off.gaps).toEqual([]);
+    expect(off.points).toEqual(below.points);
+    expect(off.missingValueCount).toBe(1);
+  });
+
   it('extends the chart through the end of the month for a trailing source-data gap', () => {
     const chart = buildWeatherSourceReadingChart(
       predictor('CDD'),
@@ -82,6 +100,10 @@ describe('WeatherSourceReadingsSlideoutComponent', () => {
   });
 
   it('loads the selected station month and renders the accessible time chart', async () => {
+    const account = signal({ weatherGapSettings: { enabled: true, thresholdHours: 12 } });
+    TestBed.configureTestingModule({
+      providers: [{ provide: AccountWorkspaceStore, useValue: { account, selectedFacility: () => undefined } }]
+    });
     const load = vi.fn(() => of([
       reading('2026-01-01T00:00:00', { dry_bulb_temp: 40 }),
       reading('2026-01-02T02:00:00', { dry_bulb_temp: 42 })
@@ -106,6 +128,14 @@ describe('WeatherSourceReadingsSlideoutComponent', () => {
     expect(gapDetails).toHaveLength(2);
     expect(normalizedText(gapDetails[0])).toContain('There is a gap from Jan 1, 2026, 12:00 AM to Jan 2, 2026, 2:00 AM.');
     expect(normalizedText(gapDetails[1])).toContain('There is a gap from Jan 2, 2026, 2:00 AM to Feb 1, 2026, 12:00 AM.');
+
+    account.set({ weatherGapSettings: { enabled: false, thresholdHours: 12 } });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Gap warnings are off');
+    expect(fixture.nativeElement.querySelector('.weather-source-readings__gap-list')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.v1-alert--warning')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="img"]')).not.toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it('renders the source detail inline without opening another slideout', async () => {
@@ -149,7 +179,15 @@ describe('WeatherSourceReadingsSlideoutComponent', () => {
     expect(fixture.nativeElement.querySelector('[role="img"]')).not.toBeNull();
   });
 
-  it('shows an empty state when the station has no hourly readings for the month', async () => {
+  it.each([true, false])('warns when no hourly readings are available with gap warnings enabled=%s', async enabled => {
+    TestBed.configureTestingModule({
+      providers: [{
+        provide: AccountWorkspaceStore, useValue: {
+          account: () => ({ weatherGapSettings: { enabled, thresholdHours: 12 } }),
+          selectedFacility: () => undefined
+        }
+      }]
+    });
     const fixture = setup(vi.fn(() => of([])));
     fixture.componentRef.setInput('predictor', predictor('HDD'));
     fixture.componentRef.setInput('month', { year: 2026, month: 1 });
@@ -158,7 +196,9 @@ describe('WeatherSourceReadingsSlideoutComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('No hourly source readings');
+    const warning = fixture.nativeElement.querySelector('.v1-alert--warning');
+    expect(warning?.textContent).toContain('No hourly source readings are available');
+    expect(fixture.nativeElement.querySelector('.weather-source-readings__gap-list')).toBeNull();
     expect(fixture.nativeElement.querySelector('[role="img"]')).toBeNull();
   });
 });

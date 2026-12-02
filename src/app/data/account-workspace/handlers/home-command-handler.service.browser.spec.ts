@@ -47,6 +47,23 @@ describe('Home atomic native commands and workspace publication', () => {
   }
   function current(guid: string) { return store.homeDashboards().find(record => record.guid === guid)!; }
 
+  it('round trips utility and dimensional settings without materializing sources or results', async () => {
+    const widget: HomeWidget = {id: 'summary', kind: 'summary', size: 'full', visibility: 'always', settings: {measure: 'energy', period: 'utility-window'}, inherit: ['period', 'units'], overrides: {displaySettings: {units: {energy: {kind: 'pinned', value: 'kWh'}}}}};
+    const dimension: HomeWidget = {id: 'dimension', kind: 'utility-chart', size: 'full', visibility: 'always', settings: {view: 'facility-category', measure: 'emissions', period: 'utility-window'}, inherit: ['period', 'emissionsTreatment']};
+    const blueprint = {template: 'blank' as const, version: 1, dashboard: homeDefinition(), charts: []};
+    expect((await commands.submit(commands.prepareCreate(homeAccountOwner, blueprint))).state).toBe('committed');
+    const original = store.homeDashboards()[0];
+    expect((await commands.submit(commands.prepareUpdate(original, homeDefinition([widget, dimension, {id: 'equipment', kind: 'table', size: 'full', visibility: 'always', settings: {view: 'equipment-summary', measure: 'energy', period: 'all-years', presentation: 'equipment-history'}}, {id: 'map', kind: 'map', size: 'full', visibility: 'always', settings: {measure: 'water'}, inherit: ['period', 'units']}])))).state).toBe('committed');
+    expect((await commands.submit(commands.prepareDuplicate(current(original.guid)))).state).toBe('committed');
+    await harness.reopen();
+    const loaded = await TestBed.inject(AccountWorkspaceLoaderService).load(account.guid);
+    expect(loaded.homeDashboards).toHaveLength(2);
+    for (const record of loaded.homeDashboards) expect(definition(record).widgets[0]).toMatchObject({kind: 'summary', settings: widget.settings, inherit: widget.inherit, overrides: widget.overrides});
+    for (const record of loaded.homeDashboards) expect(definition(record).widgets[1]).toMatchObject({...dimension, id: expect.any(String)});
+    for (const record of loaded.homeDashboards) expect(definition(record).widgets[2]).toMatchObject({kind: 'table', settings: {view: 'equipment-summary', period: 'all-years', presentation: 'equipment-history'}});
+    for (const record of loaded.homeDashboards) expect(definition(record).widgets[3]).toMatchObject({kind: 'map', settings: {measure: 'water'}, inherit: ['period', 'units']});
+    expect(loaded.savedVisualizations).toEqual([]); expect(loaded.facilityAnalyses).toEqual([]); expect(loaded.meterData).toEqual([]);
+  });
   it('saves, duplicates, restores and reloads built-in references without creating library records', async () => {
     const blueprint = { ...storageBlueprints()[0], charts: [], dashboard: homeDefinition([{
       id: 'HOME.energy-trend', kind: 'built-in-chart' as const, size: 'half' as const, visibility: 'always' as const,

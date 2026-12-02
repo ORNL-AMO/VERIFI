@@ -3,6 +3,7 @@ import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import {
   buildPredictorDataQualityReport,
   calculatePredictorDataQualityStatistics,
+  getPredictorDataQualityOutliers,
   predictorDataQualityUnit
 } from './predictor-data-quality';
 
@@ -47,6 +48,22 @@ describe('predictor data quality', () => {
     expect(report.chartRows.map(row => row.reading.guid)).toEqual(['early', 'middle', 'late-a', 'late-b']);
   });
 
+  it('filters gap warnings without changing monthly values, statistics or revised-source notices', () => {
+    const readings = [
+      reading({ month: 1, amount: 10, weatherDataWarning: true, weatherSourceEvidence: { longestGapMinutes: 1080, missingSource: false } }),
+      reading({ month: 2, amount: 12, weatherSourceEvidence: { longestGapMinutes: 0, missingSource: true } }),
+      reading({ month: 3, amount: 8, weatherDataChanged: true })
+    ];
+    const weather = { ...predictor(), predictorType: 'Weather' as const };
+    const on = buildPredictorDataQualityReport(readings, weather, 12);
+    const off = buildPredictorDataQualityReport(readings, weather, null);
+    expect(on.weatherWarningMonths.map(month => month.month)).toEqual([1, 2]);
+    expect(off.weatherWarningMonths.map(month => month.month)).toEqual([2]);
+    expect(off.weatherChangedMonths.map(month => month.month)).toEqual([3]);
+    expect(off.statistics).toEqual(on.statistics);
+    expect(off.chartRows.map(row => row.value)).toEqual(on.chartRows.map(row => row.value));
+  });
+
   it('includes duplicate finite readings in statistics without synthesizing missing months', () => {
     const report = buildPredictorDataQualityReport([
       reading({ guid: 'one', month: 1, amount: 2 }),
@@ -60,6 +77,26 @@ describe('predictor data quality', () => {
     expect(report.chartRows).toHaveLength(3);
     expect(report.hasData).toBe(true);
     expect(report.hasUsableData).toBe(true);
+  });
+
+  it('keeps duplicate and invalid outlier periods as status evidence without changing chart markers', () => {
+    const readings = [0, 1, 2, 1, 2, 3, 4, 0].map((amount, index) =>
+      reading({ guid: `regular-${index}`, month: index + 1, amount })
+    ).concat([
+      reading({ guid: 'late-b', month: 7, amount: 110 }),
+      reading({ guid: 'invalid-period', month: 13, amount: 130 }),
+      reading({ guid: 'earlier', month: 5, amount: 120 }),
+      reading({ guid: 'late-a', month: 7, amount: 100 }),
+      reading({ guid: 'non-finite', month: 4, amount: Infinity })
+    ]);
+
+    const summary = getPredictorDataQualityOutliers(readings);
+    const report = buildPredictorDataQualityReport(readings, predictor());
+
+    expect(summary).toEqual({ count: 4, periods: ['2026-05', '2026-07', 'invalid:invalid-period'] });
+    expect(report.outlierCount).toBe(summary.count);
+    expect(report.outlierPeriods).toEqual(summary.periods);
+    expect(report.chartRows.filter(row => row.outlier).map(row => row.reading.guid)).toEqual(['earlier', 'late-a', 'late-b']);
   });
 
   it('uses stored units and Weather fallbacks', () => {

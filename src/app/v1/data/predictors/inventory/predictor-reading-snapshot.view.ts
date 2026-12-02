@@ -6,12 +6,14 @@ import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.s
 import { StatusEvaluationState, StatusItem } from '@app/v1/status/status.models';
 import { InventoryReadingSnapshot, InventoryRecentReading, InventoryTileFact, InventoryTileLink } from '@app/v1/shared/inventory/inventory.models';
 import { inventoryFindingAction } from '@app/v1/shared/inventory/inventory-finding.view';
+import { hasWeatherSourceWarning } from '@domain/calculations/weather/weather-gap-warnings';
 
 type Navigation = Pick<WorkspaceNavigationService, 'facilityInventoryLink' | 'facilityDataToolRoute' | 'facilityMeterRoute' | 'facilityPredictorRoute' | 'facilityWeatherPredictorRoute' | 'facilityWeatherPredictorQualityRoute'>;
 const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /** Display saved monthly records without calendarization, weather generation or aggregation. */
-export function buildPredictorSnapshots(entries: readonly PredictorInventoryEntry[], readings: readonly IdbPredictorData[], state: StatusEvaluationState, navigation: Navigation): ReadonlyMap<string, InventoryReadingSnapshot> {
+export function buildPredictorSnapshots(entries: readonly PredictorInventoryEntry[], readings: readonly IdbPredictorData[], state: StatusEvaluationState, navigation: Navigation,
+  gapHoursFor?: (facility: PredictorInventoryEntry['facility']) => number | null): ReadonlyMap<string, InventoryReadingSnapshot> {
   const byPredictor = new Map<string, IdbPredictorData[]>();
   for (const reading of readings) {
     const items = byPredictor.get(reading.predictorId) ?? [];
@@ -19,16 +21,16 @@ export function buildPredictorSnapshots(entries: readonly PredictorInventoryEntr
   }
   return new Map(entries.map(entry => {
     const saved = (byPredictor.get(entry.guid) ?? []).filter(reading => reading.accountId === entry.card.predictor.accountId && reading.facilityId === entry.facility.guid);
-    return [entry.guid, predictorSnapshot(entry, saved, state, navigation)];
+    return [entry.guid, predictorSnapshot(entry, saved, state, navigation, gapHoursFor?.(entry.facility))];
   }));
 }
 
-function predictorSnapshot(entry: PredictorInventoryEntry, readings: readonly IdbPredictorData[], state: StatusEvaluationState, navigation: Navigation): InventoryReadingSnapshot {
+function predictorSnapshot(entry: PredictorInventoryEntry, readings: readonly IdbPredictorData[], state: StatusEvaluationState, navigation: Navigation, gapHours?: number | null): InventoryReadingSnapshot {
   const predictor = entry.card.predictor;
   const dated = readings.filter(reading => validPredictorReadingDate(reading) && reading.year <= 9999)
     .sort((a, b) => b.year - a.year || b.month - a.month || a.guid.localeCompare(b.guid));
   const active = state === 'ready' ? entry.card.statusFindings : [];
-  const annotations = readingAnnotations(entry, readings, active);
+  const annotations = readingAnnotations(entry, readings, active, gapHours);
   const unit = predictorDataQualityUnit(predictor);
   const recentReadings: InventoryRecentReading[] = dated.slice(0, 3).map(reading => {
     const findings = annotations.get(reading) ?? [];
@@ -72,7 +74,7 @@ function findingAction(entry: PredictorInventoryEntry, finding: StatusItem, navi
   return inventoryFindingAction(finding, navigation);
 }
 
-function readingAnnotations(entry: PredictorInventoryEntry, readings: readonly IdbPredictorData[], active: readonly StatusItem[]): ReadonlyMap<IdbPredictorData, StatusItem[]> {
+function readingAnnotations(entry: PredictorInventoryEntry, readings: readonly IdbPredictorData[], active: readonly StatusItem[], gapHours?: number | null): ReadonlyMap<IdbPredictorData, StatusItem[]> {
   const annotations = new Map<IdbPredictorData, StatusItem[]>();
   if (!active.length) return annotations;
   const add = (reading: IdbPredictorData, finding: StatusItem) => {
@@ -91,7 +93,7 @@ function readingAnnotations(entry: PredictorInventoryEntry, readings: readonly I
   }
   for (const finding of active) for (const reading of readings) {
     if (finding.code === 'predictor.data.negative' && !entry.card.predictor.canBeNegative && reading.amount < 0) add(reading, finding);
-    if (finding.code === 'predictor.weather.warning' && !entry.card.predictor.ignoreWeatherDataWarning && (reading.weatherDataWarning || reading.weatherDataChanged)) add(reading, finding);
+    if (finding.code === 'predictor.weather.warning' && !entry.card.predictor.ignoreWeatherDataWarning && (reading.weatherDataChanged || hasWeatherSourceWarning(reading, gapHours))) add(reading, finding);
   }
   return annotations;
 }

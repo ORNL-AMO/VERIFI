@@ -7,7 +7,7 @@ import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-comm
 import { IdbAccount } from '@data/models/idbModels/account';
 import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
-import { evaluateWorkspaceStatus } from './status.evaluator';
+import { FacilityStatusSnapshot, evaluateWorkspaceFacilityStatus, evaluateWorkspaceStatus } from './status.evaluator';
 import { presentFindings } from './status.catalog';
 import { StatusEvaluationState, StatusFinding, StatusItem, summarizeFindings } from './status.models';
 import { createStatusWarningDismissal, partitionStatusFindings, statusFindingEvidenceSignature } from './status.dismissals';
@@ -45,6 +45,20 @@ export class WorkspaceStatusService {
     && this.coverage().state === 'ready'
     && this.coverage().accountGuid === this.workspace.account()?.guid
     && this.coverage().inputFingerprint === this.calendarization.currentInputFingerprint());
+  private readonly facilityStatusInputs = computed<FacilityStatusSnapshot | undefined>(() => {
+    const snapshot = this.workspace.snapshot();
+    if (!snapshot) return undefined;
+    const { account, facilities, meters, meterData, meterGroups, predictors, predictorData, customFuels, facilityAnalyses } = snapshot;
+    return { account, facilities, meters, meterData, meterGroups, predictors, predictorData, customFuels, facilityAnalyses };
+  }, {
+    equal: (first, next) => first === next || (!!first && !!next
+      && (Object.keys(first) as (keyof FacilityStatusSnapshot)[]).every(key => first[key] === next[key]))
+  });
+  private readonly calendarizedMeters = computed(() => this.coverage().meters);
+  private readonly facilityStatus = computed(() => {
+    const inputs = this.facilityStatusInputs();
+    return inputs && evaluateWorkspaceFacilityStatus(inputs, this.calendarizedMeters(), this.evaluationDate());
+  });
   private readonly evaluationResult = computed(() => {
     const snapshot = this.workspace.snapshot();
     if (!snapshot || !this.canEvaluate()) return undefined;
@@ -52,10 +66,10 @@ export class WorkspaceStatusService {
       return {
         evaluation: evaluateWorkspaceStatus({
           snapshot,
-          calendarizedMeters: this.coverage().meters,
+          calendarizedMeters: this.calendarizedMeters(),
           revision: this.workspace.revision(),
           asOfDate: this.evaluationDate()
-        })
+        }, this.facilityStatus())
       };
     } catch (error) {
       return { error };

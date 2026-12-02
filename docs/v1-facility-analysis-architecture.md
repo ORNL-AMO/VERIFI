@@ -145,6 +145,8 @@ Regression uses two distinct Worker operations:
 
 User-defined model construction is a shared pure function used by the synchronous service and validation calculation. Generated-to-user-defined conversion, model invalidation, and selection are centralized in `regression-draft.ts`; pages must not clear model fields ad hoc.
 
+The generated-model selection table always displays informational `modelNotes`, including negative coefficients, separately from critical `modelValidationNotes` and predictor-range `dataValidationNotes`. Issue filters control the latter columns and candidate inclusion; informational notes alone do not change validity or hide a candidate. All three finding types use compact icon rows with semantic theme colors, matching their severity in model review.
+
 Predictor selection changes invalidate generated models. In user-defined models, they preserve the constant and every predictor coefficient, including excluded predictors; only selected predictors contribute to the equation and validation. Excluded coefficient controls retain their values while disabled, so selecting the predictor again restores its term.
 
 The user-defined model editor uses the shared themed input, select, and textarea controls, including focus and disabled states, to keep values readable in light, dark, and high-contrast modes.

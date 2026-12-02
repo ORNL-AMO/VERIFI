@@ -14,13 +14,16 @@ import type { PredictorVisualizationSource, VisualizationDefinition } from './vi
 import type { VisualizationSourceEvidence } from './visualization-source-provider';
 
 describe('exploration across current source families', () => {
-  it('pairs actual monthly utility, saved predictor and authoritative analysis observations without conversions or cross-source totals', async () => {
+  afterEach(() => vi.useRealTimers());
+  it.each([28, 30, 31])('pairs actual monthly utility, saved predictor and authoritative analysis observations without conversions or cross-source totals on day %s', async day => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 0, day, 12));
     const fixture = analysisFixture();
     const meter = { ...fixture.snapshot.meters[0], meterReadingDataApplication: 'fullMonth' as const };
     const predictor = { ...getNewIdbPredictor('account-a', 'facility-a'), guid: 'production', name: 'Production', unit: 'widgets' };
     const snapshot = { ...fixture.snapshot, account: { ...fixture.snapshot.account, energyUnit: 'MMBtu' }, facilities: [{ ...fixture.facility, energyUnit: 'MMBtu' }],
       meters: [meter], predictors: [predictor],
-      meterData: Array.from({ length: 6 }, (_, month) => ({ ...getNewIdbUtilityMeterData(meter, []), guid: `bill-${month}`, year: 2020, month: month + 1, totalEnergyUse: 100 })),
+      meterData: Array.from({ length: 6 }, (_, month) => ({ ...getNewIdbUtilityMeterData(meter, []), guid: `bill-${month}`, year: 2020, month: month + 1, day: 1, totalEnergyUse: 100 })),
       predictorData: Array.from({ length: 6 }, (_, month) => ({ ...getNewIdbPredictorData(predictor), guid: `production-${month}`, year: 2020, month: month + 1, amount: month * 10 })) };
     const utility = utilityVisualizationFixture().sources[0]; if (utility.kind !== 'utility') throw new Error('Utility fixture expected');
     const utilitySource = { ...utility, settings: { unit: { kind: 'owner' as const } } };

@@ -28,6 +28,29 @@ describe('Home backup contracts and verified mappings', () => {
     expect(homeOwnerResolutionState(second, second.state as any).views?.default).toBeUndefined();
     expect(homeOwnerResolutionState(second, second.state as any).views?.order).toEqual([view]);
   });
+  it('transfers owner-relative utility settings without freezing current meter membership', () => {
+    const widget = {id: 'summary', kind: 'summary' as const, size: 'full' as const, visibility: 'always' as const,
+      settings: {measure: 'water' as const, period: 'utility-window' as const}, inherit: ['period', 'units'] as const, overrides: {displaySettings: {units: {volume: {kind: 'pinned' as const, value: 'kgal'}}}}};
+    const source = getNewIdbHomeDashboard('account-a', owner, homeDefinition([widget]));
+    const copied = transferHomeDashboard(source, 'account-b', maps, 'utility-copy', []);
+    expect(copied.facilityId).toBe('facility-b'); expect((copied.definition as any).widgets).toEqual([widget]);
+  });
+  it('copies dimensional configuration without materializing memberships, dates or results', () => {
+    const widget = {id: 'dimension', kind: 'utility-chart' as const, size: 'full' as const, visibility: 'always' as const, settings: {view: 'emissions-annual' as const, measure: 'emissions' as const, period: 'all-years' as const}, overrides: {emissionsTreatment: 'location' as const}};
+    const source = getNewIdbHomeDashboard('account-a', owner, homeDefinition([widget]));
+    const result = transferHomeDashboard(source, 'account-b', maps, 'dimension-copy', []);
+    expect((result.definition as any).widgets).toEqual([widget]); expect(readHomeWidget(result, 'dimension').state).toBe('valid');
+  });
+  it('preserves annual equipment presentation and read-only owner settings through copy', () => {
+    const widgets = [{id: 'equipment', kind: 'table' as const, size: 'full' as const, visibility: 'always' as const, settings: {view: 'equipment-summary' as const, measure: 'energy' as const, period: 'all-years' as const, presentation: 'equipment-history' as const}}, {id: 'owner', kind: 'owner-summary' as const, size: 'full' as const, visibility: 'always' as const, settings: {scope: 'owner' as const}}];
+    const copied = transferHomeDashboard(getNewIdbHomeDashboard('account-a', owner, homeDefinition(widgets)), 'account-b', maps, 'equipment-copy', []);
+    expect((copied.definition as any).widgets).toEqual(widgets); expect(copied.facilityId).toBe('facility-b');
+  });
+  it('transfers map display intent without persisting coordinate or result rows', () => {
+    const widget = {id: 'map', kind: 'map' as const, size: 'full' as const, visibility: 'always' as const, settings: {measure: 'emissions' as const}, inherit: ['period', 'emissionsTreatment'] as const, overrides: {emissionsTreatment: 'location' as const}};
+    const copied = transferHomeDashboard(getNewIdbHomeDashboard('account-a', homeAccountOwner, homeDefinition([widget])), 'account-b', maps, 'map-copy', []);
+    expect((copied.definition as any).widgets).toEqual([widget]); expect(readHomeWidget(copied, 'map').state).toBe('valid');
+  });
   it('preserves combined progress configuration without storing result rows on transfer', () => {
     const widget = { id: 'progress', kind: 'table' as const, size: 'full' as const, visibility: 'always' as const,
       settings: { view: 'facility-progress' as const, measure: 'energy' as const, categories: ['energy', 'water'] as const, period: 'latest-result' as const } };
