@@ -60,6 +60,12 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Check Windows signing certificate validity
+        if: matrix.platform == 'windows'
+        shell: bash
+        env:
+          WIN_CERT_BASE64: ${{ secrets.WIN_CERT_BASE64 }}
+        run: node scripts/desktop/package-windows.cjs
       - uses: ./.github/actions/desktop-source
         with:
           source-sha: ${{ inputs.source-sha }}
@@ -236,7 +242,9 @@ jobs:
           $installers = @(Get-ChildItem source/output/*.exe)
           if ($installers.Count -ne 1) { throw 'Expected one signed installer.' }
           $signature = Get-AuthenticodeSignature $installers[0].FullName
-          if ($signature.Status -ne 'Valid') { throw "Invalid Authenticode signature: $($signature.Status)" }
+          if ($signature.Status -ne 'Valid') {
+            throw "Invalid Authenticode signature: $($signature.Status). $($signature.StatusMessage)"
+          }
           $publisher = $signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
           if ($publisher -cne $env:VERIFI_EXPECTED_PUBLISHER) { throw 'Installer publisher does not match updater identity.' }
           @{ platform='windows'; verified=$true; signature=$true; publisher=$publisher } | ConvertTo-Json | Set-Content source/desktop-verification.json -Encoding utf8

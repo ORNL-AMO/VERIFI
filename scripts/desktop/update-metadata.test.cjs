@@ -4,10 +4,11 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { gunzipSync } = require('node:zlib');
-const { createHash } = require('node:crypto');
+const { createHash, X509Certificate } = require('node:crypto');
+const { rootCertificates } = require('node:tls');
 const yaml = require('js-yaml');
 const { artifactPath, describe, finalizeMetadata, darwinMinimum } = require('./update-metadata.cjs');
-const { publisherFromCertificate } = require('./package-windows.cjs');
+const { publisherFromCertificate, validateSigningCertificate } = require('./package-windows.cjs');
 
 test('rejects metadata pointing outside the artifact directory', () => {
     for (const value of ['../test.exe', '/tmp/test.exe', 'folder\\test.exe', '%2e%2e%2ftest.exe']) {
@@ -18,9 +19,25 @@ test('rejects metadata pointing outside the artifact directory', () => {
 });
 
 test('extracts the publisher from a public certificate without needing its private key', () => {
-    const certificate = require('node:tls').rootCertificates[0];
-    const expected = new (require('node:crypto').X509Certificate)(certificate).toLegacyObject().subject.CN;
+    const certificate = rootCertificates[0];
+    const expected = new X509Certificate(certificate).toLegacyObject().subject.CN;
     assert.equal(publisherFromCertificate(Buffer.from(certificate).toString('base64')), expected);
+});
+
+test('validates the certificate at signing time while allowing publisher lookups after expiration', () => {
+    const certificate = new X509Certificate(rootCertificates[0]);
+    const encoded = Buffer.from(rootCertificates[0]).toString('base64');
+    const validFrom = Date.parse(certificate.validFrom);
+    const validUntil = Date.parse(certificate.validTo);
+
+    assert.throws(() => validateSigningCertificate(undefined, validFrom), /WIN_CERT_BASE64/);
+    assert.throws(() => validateSigningCertificate(encoded, validFrom - 1), /not valid until/);
+    assert.doesNotThrow(() => validateSigningCertificate(encoded, validFrom));
+    assert.doesNotThrow(() => validateSigningCertificate(encoded, validUntil));
+    assert.throws(() => validateSigningCertificate(encoded, validUntil + 1), {
+        message: new RegExp(`WIN_CERT_BASE64 expired on ${new Date(validUntil).toISOString()}`),
+    });
+    assert.equal(publisherFromCertificate(encoded), certificate.toLegacyObject().subject.CN);
 });
 
 test('refreshes signed artifact sizes, all checksums, and readable v2 blockmaps', async t => {

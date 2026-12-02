@@ -59,6 +59,12 @@ The desktop workflow owns its renderer and installer artifacts. Refer to its upl
 
 Artifacts expire according to the `retention-days` values on their upload steps. When retrying a deployment, first confirm its required artifacts are still available in the workflow run. If they have expired, rerun the full workflow so deployment cannot consume output from a different commit.
 
+## Windows signing
+
+Before building the Windows renderer and installer, the packaging workflow checks the validity dates on the public signing certificate in `WIN_CERT_BASE64`. If the certificate has expired or is not yet valid, configure the current certificate and ensure the signing runner can use its matching key.
+
+After rotating the certificate, start a fresh production run on the intended `master` commit so it signs a new installer. The Windows runner validates the embedded Authenticode signature and publisher before creating updater metadata or uploading the installers.
+
 ## macOS hosted runner and verification
 
 The [desktop workflow](../.github/workflows/release_desktop.yml) pins macOS packaging to `macos-26`, an Apple Silicon hosted runner, and installs the Node version configured by the project. It continues to produce universal Intel/Apple Silicon installers. The build-host migration tracked in [#2825](https://github.com/ORNL-AMO/VERIFI/issues/2825) does not intentionally change supported application OS versions; the Electron upgrade remains separate in [#2530](https://github.com/ORNL-AMO/VERIFI/issues/2530).

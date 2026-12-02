@@ -82,6 +82,12 @@ test('production publication remains downstream of all package verification and 
     assert.equal(publish.with.draft, true); assert.equal(publish.with.target_commitish, '${{ github.sha }}');
     assert.deepEqual(packaging.jobs.sign_windows.needs, 'native');
     assert.deepEqual(packaging.jobs.finalize_windows.needs, 'sign_windows');
+    const nativeSteps = packaging.jobs.native.steps;
+    const certificateCheck = nativeSteps.findIndex(step => step.run === 'node scripts/desktop/package-windows.cjs');
+    const rendererSetup = nativeSteps.findIndex(step => step.uses === './.github/actions/desktop-source');
+    assert.ok(certificateCheck >= 0 && certificateCheck < rendererSetup);
+    assert.equal(nativeSteps[certificateCheck].if, "matrix.platform == 'windows'");
+    assert.equal(nativeSteps[certificateCheck].env.WIN_CERT_BASE64, '${{ secrets.WIN_CERT_BASE64 }}');
     for (const job of Object.values(packaging.jobs)) {
         assert.equal(job.steps[0].if, "inputs.qa-version != '' && github.run_attempt != 1");
         assert.match(job.steps[0].run, /exit 1/);
