@@ -290,7 +290,9 @@ export class DataValidationSettingsEditor {
           }
           if (this.destroyed || this.refreshRequired !== refresh) continue;
           if (refresh.catalog) await this.lifecycle.refreshAccountCatalog();
-          if (this.refreshRequired === refresh) this.refreshRequired = undefined;
+          if (this.destroyed || this.refreshRequired !== refresh) continue;
+          this.refreshRequired = undefined;
+          for (const group of this.dirty) this.acknowledge(group);
         } catch {
           if (this.refreshRequired !== refresh) continue;
           this.queued.clear();
@@ -302,7 +304,7 @@ export class DataValidationSettingsEditor {
       const [group, change] = next;
       this.queued.delete(group);
       if (this.signature(change) === this.saved.get(group)) {
-        this.acknowledge(group, change);
+        this.acknowledge(group);
         continue;
       }
       const key = this.scopeKey;
@@ -345,7 +347,7 @@ export class DataValidationSettingsEditor {
         });
         published = true;
         if (refreshCatalog) await this.lifecycle.refreshAccountCatalog();
-        if (key === this.scopeKey && !this.destroyed) this.acknowledge(group, change);
+        if (key === this.scopeKey && !this.destroyed) this.acknowledge(group);
       } catch {
         if (committed && key === this.scopeKey && !this.destroyed) {
           this.refreshRequired = { accountGuid: account.guid, workspace: !published, catalog: refreshCatalog };
@@ -356,9 +358,9 @@ export class DataValidationSettingsEditor {
     this.settleSaveState();
   }
 
-  private acknowledge(group: DataValidationSettingsGroup, change: DataValidationSettingsChange): void {
-    if ((group !== 'weatherGap' || !this.weatherGapForm.invalid)
-      && this.signature(this.change(group)) === this.signature(change)) this.dirty.delete(group);
+  private acknowledge(group: DataValidationSettingsGroup): void {
+    if (!this.queued.has(group) && (group !== 'weatherGap' || !this.weatherGapForm.invalid)
+      && this.signature(this.change(group)) === this.saved.get(group)) this.dirty.delete(group);
   }
 
   private applyAvailability(writable: boolean): void {

@@ -209,6 +209,29 @@ describe('DataValidationSettingsEditor', () => {
     expect(editor.hasUnsavedChanges()).toBe(false);
   });
 
+  it.each([false, true])('acknowledges recovered weather settings when another group saves, newer cutoff draft=%s', async editing => {
+    const { editor, update, storedAccount, recoverCommittedPublication } = setupRefreshFailure('account', 'workspace');
+    const { thresholdHours } = editor.weatherGapForm.controls;
+    thresholdHours.setValue(24);
+    editor.commitWeatherGapThreshold();
+    await editor.save('weatherGap');
+    expect(editor.saveState()).toBe('error');
+
+    if (editing) thresholdHours.setValue(36);
+    editor.expectedRangeForm.controls.enabled.setValue(false);
+    await editor.save('expectedRange');
+    TestBed.tick();
+
+    expect(recoverCommittedPublication).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(storedAccount().weatherGapSettings?.thresholdHours).toBe(24);
+    expect(storedAccount().expectedRangeSettings?.enabled).toBe(false);
+    expect(editor.saveState()).not.toBe('error');
+    expect(editor.saveError()).toBe('');
+    expect(editor.hasUnsavedChanges()).toBe(editing);
+    expect(thresholdHours.value).toBe(editing ? 36 : 24);
+  });
+
   it('retains a failed reversal for retry after the previous edit committed without refreshing', async () => {
     const { editor, update, storedAccount } = setupRefreshFailure('account', 'workspace');
     editor.expectedRangeForm.controls.enabled.setValue(false);

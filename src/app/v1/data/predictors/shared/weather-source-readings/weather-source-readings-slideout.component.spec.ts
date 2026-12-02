@@ -179,7 +179,15 @@ describe('WeatherSourceReadingsSlideoutComponent', () => {
     expect(fixture.nativeElement.querySelector('[role="img"]')).not.toBeNull();
   });
 
-  it('shows an empty state when the station has no hourly readings for the month', async () => {
+  it.each([true, false])('warns when no hourly readings are available with gap warnings enabled=%s', async enabled => {
+    TestBed.configureTestingModule({
+      providers: [{
+        provide: AccountWorkspaceStore, useValue: {
+          account: () => ({ weatherGapSettings: { enabled, thresholdHours: 12 } }),
+          selectedFacility: () => undefined
+        }
+      }]
+    });
     const fixture = setup(vi.fn(() => of([])));
     fixture.componentRef.setInput('predictor', predictor('HDD'));
     fixture.componentRef.setInput('month', { year: 2026, month: 1 });
@@ -188,7 +196,9 @@ describe('WeatherSourceReadingsSlideoutComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('No hourly source readings');
+    const warning = fixture.nativeElement.querySelector('.v1-alert--warning');
+    expect(warning?.textContent).toContain('No hourly source readings are available');
+    expect(fixture.nativeElement.querySelector('.weather-source-readings__gap-list')).toBeNull();
     expect(fixture.nativeElement.querySelector('[role="img"]')).toBeNull();
   });
 });

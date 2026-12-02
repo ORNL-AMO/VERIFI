@@ -70,11 +70,12 @@ export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDest
   });
   readonly chartOption = computed<V1EChartsOption | undefined>(() => {
     const chart = this.chart();
-    return chart ? buildWeatherSourceReadingChartOption(chart) : undefined;
+    return chart?.readingCount ? buildWeatherSourceReadingChartOption(chart) : undefined;
   });
   readonly summary = computed(() => {
     const chart = this.chart();
     if (!chart) return '';
+    if (chart.readingCount === 0) return 'No hourly source readings are available for this station and month.';
     const hours = this.gapHours();
     const gapText = `${chart.gaps.length} ${chart.gaps.length === 1 ? 'gap' : 'gaps'} longer than ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
     const missingText = chart.missingValueCount === 1
@@ -153,7 +154,7 @@ export function buildWeatherSourceReadingChart(
     sourceLabel: source.label,
     unit: source.unit,
     points,
-    gaps: gapHours === null ? [] : weatherSourceIntervals(calculationTimes, monthStart, monthEnd)
+    gaps: gapHours === null || monthReadings.length === 0 ? [] : weatherSourceIntervals(calculationTimes, monthStart, monthEnd)
       .filter(interval => exceedsWeatherGap(interval.minutes, gapHours)),
     readingCount: monthReadings.length,
     missingValueCount: points.filter(point => point.value === null).length
