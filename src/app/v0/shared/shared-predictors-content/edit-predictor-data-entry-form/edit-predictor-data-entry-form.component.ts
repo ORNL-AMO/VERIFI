@@ -62,6 +62,7 @@ export class EditPredictorDataEntryFormComponent {
         // let stationId: string = this.predictor.weatherStationId;
         let entryDate: Date = getDateFromPredictorData(this.predictorData);
         let degreeDays: Array<DetailDegreeDay> | 'error' = await this.weatherDataService.getDegreeDaysForMonth(entryDate, this.predictor.weatherStationId, this.predictor.weatherStationName, this.predictor.heatingBaseTemperature, this.predictor.coolingBaseTemperature);
+        delete this.predictorData.weatherSourceEvidence;
         // let degreeDays: 'error' | Array<DetailDegreeDay> = await this.degreeDaysService.getDailyDataFromMonth(entryDate.getMonth(), entryDate.getFullYear(), this.predictor.heatingBaseTemperature, this.predictor.coolingBaseTemperature, stationId)
         if (degreeDays != 'error') {
           this.predictorData.amount = getDegreeDayAmount(degreeDays, this.predictor.weatherDataType);
@@ -119,6 +120,7 @@ export class EditPredictorDataEntryFormComponent {
     if (this.predictor.predictorType == 'Weather') {
       this.predictorData.weatherOverride = true;
       this.predictorData.weatherDataWarning = false;
+      delete this.predictorData.weatherSourceEvidence;
       this.predictorData.weatherDataChanged = false;
     }
     this.setChanged();

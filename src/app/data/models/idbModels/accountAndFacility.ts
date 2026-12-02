@@ -53,5 +53,12 @@ export interface AccountAndFacility {
     selectedWaterAnalysisId?: string,
     /** Settings for time-based data staleness checks */
     dataStalenessSettings?: DataStalenessSettings,
-    expectedRangeSettings?: ExpectedRangeSettings
+    expectedRangeSettings?: ExpectedRangeSettings,
+    weatherGapSettings?: WeatherGapSettings
+}
+
+export interface WeatherGapSettings {
+    enabled: boolean;
+    thresholdHours: number;
+    useAccountSettings?: boolean;
 }

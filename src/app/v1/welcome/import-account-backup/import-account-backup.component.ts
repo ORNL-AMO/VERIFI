@@ -1,6 +1,6 @@
 import { Component, EventEmitter, Output, inject } from '@angular/core';
 import { BackupImportCoordinator } from '@data/backup/backup-import-coordinator.service';
-import { FutureBackupVersionError, PreparedBackupFile } from '@data/backup/backup-preparation.service';
+import { FutureBackupVersionError, PreparedBackupFile, skippedPredictorReadingsNotice } from '@data/backup/backup-preparation.service';
 import { IdbAccount } from '@data/models/idbModels/account';
 import { ModalFocusTrapDirective } from '@app/v1/shared/a11y/modal-focus-trap.directive';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
@@ -20,6 +20,7 @@ export class ImportAccountBackupComponent {
 
   backupFile: PreparedBackupFile | undefined;
   backupFileError = '';
+  backupFileNotice = '';
   selectedFileName = '';
   isImporting = false;
 
@@ -45,6 +46,7 @@ export class ImportAccountBackupComponent {
     const file = files?.[0];
     this.backupFile = undefined;
     this.backupFileError = '';
+    this.backupFileNotice = '';
     this.selectedFileName = file?.name || '';
 
     if (!file) {
@@ -66,6 +68,7 @@ export class ImportAccountBackupComponent {
       }
 
       this.backupFile = preparedBackup;
+      this.backupFileNotice = skippedPredictorReadingsNotice(preparedBackup);
     } catch (error) {
       console.warn('v1 welcome could not read account backup.', error);
       this.backupFileError = error instanceof FutureBackupVersionError

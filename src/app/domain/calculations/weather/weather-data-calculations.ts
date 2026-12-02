@@ -1,6 +1,27 @@
 import { DetailDegreeDay, WeatherDataSelection, WeatherStation } from '@data/models/degreeDays';
-import { HourlyWeatherReading } from '@platform/weather/hourly-weather-data.models';
+import { WeatherSourceEvidence } from '@data/models/idbModels/predictorData';
+import { HourlyWeatherReading, WeatherDataParameter } from '@platform/weather/hourly-weather-data.models';
 import { ConvertValue } from '../conversions/convertValue';
+import { DEFAULT_WEATHER_GAP_HOURS, exceedsWeatherGap, weatherSourceIntervals } from './weather-gap-warnings';
+
+export function isUsableWeatherSourceReading(reading: HourlyWeatherReading): boolean {
+  return !Number.isNaN(asLegacyNumber(reading.dry_bulb_temp));
+}
+
+export function weatherSourceParameter(selection: WeatherDataSelection): WeatherDataParameter {
+  switch (selection) {
+    case 'relativeHumidity': return 'humidity';
+    case 'wetBulbTemp': return 'wet_bulb_temp';
+    case 'dewPointTemp': return 'dew_point_temp';
+    case 'precipitation': return 'precipitation';
+    default: return 'dry_bulb_temp';
+  }
+}
+
+export function weatherSourceValue(reading: HourlyWeatherReading, parameter: WeatherDataParameter): number | null {
+  const value = reading[parameter];
+  return Number.isFinite(reading.dry_bulb_temp) && typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
 
 /**
  * Legacy-compatible monthly weather calculations shared by v0 and v1.
@@ -41,7 +62,7 @@ export function getDetailedDataForMonth(
     .map(reading => ({ ...reading, time: new Date(reading.time) }))
     .filter(reading => reading.time.getMonth() === month
       && reading.time.getFullYear() === year
-      && !Number.isNaN(asLegacyNumber(reading.dry_bulb_temp)));
+      && isUsableWeatherSourceReading(reading));
   const results: DetailDegreeDay[] = [];
   const minutesPerDay = 1440;
 
@@ -65,10 +86,10 @@ export function getDetailedDataForMonth(
       : asLegacyNumber(reading.dew_point_temp);
 
     const minutesBetween = getMinutesBetweenDates(previousDate, reading.time);
-    let gapInData = minutesBetween > 720;
+    let gapInData = exceedsWeatherGap(minutesBetween, DEFAULT_WEATHER_GAP_HOURS);
     if (index === monthReadings.length - 1) {
       const endDate = new Date(reading.time.getFullYear(), reading.time.getMonth() + 1, 1, 0, 0);
-      if (getMinutesBetweenDates(reading.time, endDate) > 720) gapInData = true;
+      if (exceedsWeatherGap(getMinutesBetweenDates(reading.time, endDate), DEFAULT_WEATHER_GAP_HOURS)) gapInData = true;
     }
 
     const dryBulbTemp = asLegacyNumber(reading.dry_bulb_temp);
@@ -117,7 +138,30 @@ export function hasWeatherDataWarning(
   degreeDays: readonly DetailDegreeDay[],
   weatherDataSelection: WeatherDataSelection
 ): boolean {
-  if (degreeDays.length === 0 || degreeDays.some(degreeDay => degreeDay.gapInData)) return true;
+  return degreeDays.some(degreeDay => degreeDay.gapInData) || hasMissingWeatherSource(degreeDays, weatherDataSelection);
+}
+
+export function getWeatherSourceEvidence(
+  hourlyData: readonly HourlyWeatherReading[],
+  month: number,
+  year: number,
+  weatherDataSelection: WeatherDataSelection
+): WeatherSourceEvidence {
+  const start = new Date(year, month, 1);
+  const end = new Date(year, month + 1, 1);
+  const readings = hourlyData.filter(reading => reading.time >= start && reading.time < end);
+  const times = readings.filter(isUsableWeatherSourceReading).map(reading => reading.time)
+    .sort((a, b) => a.getTime() - b.getTime());
+  const intervals = times.length ? weatherSourceIntervals(times, start, end) : [];
+  const parameter = weatherSourceParameter(weatherDataSelection);
+  return {
+    longestGapMinutes: intervals.reduce((max, interval) => Math.max(max, interval.minutes), 0),
+    missingSource: readings.length === 0 || readings.some(reading => weatherSourceValue(reading, parameter) === null)
+  };
+}
+
+function hasMissingWeatherSource(degreeDays: readonly DetailDegreeDay[], weatherDataSelection: WeatherDataSelection): boolean {
+  if (degreeDays.length === 0) return true;
   if (weatherDataSelection === 'relativeHumidity') {
     return degreeDays.some(degreeDay => isMissingWeatherValue(degreeDay.relativeHumidity));
   }

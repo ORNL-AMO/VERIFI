@@ -45,7 +45,7 @@ describe('ImportAccountBackupComponent', () => {
     expect(fixture.componentInstance.backupFileError).toContain('newer version of VERIFI');
   });
 
-  it('imports a valid account backup and emits the new account', async () => {
+  it('warns about skipped predictor readings without blocking account import', async () => {
     const completed = vi.fn();
     fixture.componentInstance.completed.subscribe(completed);
     prepareTextBackup.mockReturnValue({
@@ -53,11 +53,20 @@ describe('ImportAccountBackupComponent', () => {
       backupFileType: 'Account',
       account: { guid: 'backup-account', name: 'Backup Account' },
       facilities: [{ guid: 'facility-a' }],
-      meters: [{ guid: 'meter-a' }]
+      meters: [{ guid: 'meter-a' }],
+      skippedPredictorReadingsByFacility: new Map([['facility-a', 12]])
     });
 
-    await fixture.componentInstance.setImportFile(fileEvent('account.json'));
-    await fixture.componentInstance.importBackupFile();
+    const panel: HTMLElement = fixture.nativeElement;
+    const fileInput = panel.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(fileInput, 'files', { value: fileEvent('account.json') });
+    fileInput.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(panel.querySelector('[role="status"]')?.textContent).toContain('12 predictor readings cannot be restored');
+    const importButton = panel.querySelector<HTMLButtonElement>('.v1-btn--primary')!;
+    expect(importButton.disabled).toBe(false);
+    importButton.click();
+    await fixture.whenStable();
 
     expect(importNewAccount).toHaveBeenCalled();
     expect(completed).toHaveBeenCalledWith(expect.objectContaining({ guid: 'imported-account' }));

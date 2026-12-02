@@ -6,6 +6,8 @@ import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-w
 import { isStandardPredictor, type IdbPredictor } from '@data/models/idbModels/predictor';
 import type { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { predictorDataQualityUnit } from '@domain/calculations/data-quality/predictor-data-quality';
+import { hasWeatherSourceWarning } from '@domain/calculations/weather/weather-gap-warnings';
+import { effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 import type { PredictorVisualizationSource, VisualizationChart, VisualizationScope } from '../visualization-definition';
 import type { VisualizationChartSupport, VisualizationObservation, VisualizationSourceCapabilities,
   VisualizationSourceRequest, VisualizationSourceResolution } from '../visualization-source-provider';
@@ -109,12 +111,12 @@ export function predictorPeriodIssue(request: Pick<VisualizationSourceRequest, '
   if (checkCompletedMonths && period.kind === 'rolling' && period.includeIncomplete) return 'Choose completed months for the predictor rolling range.';
   return undefined;
 }
-function readingNotes(predictor: IdbPredictor, reading: IdbPredictorData): string[] {
+function readingNotes(predictor: IdbPredictor, reading: IdbPredictorData, gapHours: number | null): string[] {
   const notes: string[] = [];
   const savedNote = reading.notes?.trim();
   if (savedNote) notes.push(savedNote);
   if (reading.amount < 0) notes.push('Negative saved amount');
-  if (reading.weatherDataWarning || predictor.weatherDataWarning) notes.push('Saved weather warning');
+  if (hasWeatherSourceWarning(reading, gapHours) || (gapHours !== null && predictor.weatherDataWarning)) notes.push('Saved weather warning');
   if (reading.weatherDataChanged) notes.push('Saved weather data changed');
   if (reading.weatherOverride) notes.push('Manual weather override');
   if (predictor.noLongerInUse && validPredictorMonth(reading) && validPredictorMonth({ year: predictor.noLongerInUseYear, month: predictor.noLongerInUseMonth })
@@ -124,23 +126,23 @@ function readingNotes(predictor: IdbPredictor, reading: IdbPredictorData): strin
   return notes;
 }
 
-function readingEvidence(record: IdbPredictor, reading: IdbPredictorData): string {
-  const notes = readingNotes(record, reading);
+function readingEvidence(record: IdbPredictor, reading: IdbPredictorData, gapHours: number | null): string {
+  const notes = readingNotes(record, reading, gapHours);
   return `${reading.guid}: ${String(reading.amount)} (${reading.year}-${String(reading.month).padStart(2, '0')})${notes.length ? ` · ${notes.join(' · ')}` : ''}`;
 }
 
-function monthlyObservation(record: IdbPredictor, entries: readonly IdbPredictorData[], month: number): VisualizationObservation {
+function monthlyObservation(record: IdbPredictor, entries: readonly IdbPredictorData[], month: number, gapHours: number | null): VisualizationObservation {
   if (entries.length > 1) {
     const evidence = [...entries].sort((a, b) => a.guid.localeCompare(b.guid)).map(r => {
-      const notes = readingNotes(record, r);
+      const notes = readingNotes(record, r, gapHours);
       return `${r.guid}: ${String(r.amount)}${notes.length ? ` (${notes.join(', ')})` : ''}`;
     }).join('; ');
     return { state: 'excluded', value: null, reason: `Duplicate readings for ${civilMonthRange(month).start.slice(0, 7)} (${evidence}). No value chosen or combined.` };
   }
   if (!entries.length) return { state: 'missing', value: null, reason: 'No saved reading for this month.' };
   const reading = entries[0];
-  if (!Number.isFinite(reading.amount)) return { state: 'excluded', value: null, reason: `Nonfinite saved amount: ${readingEvidence(record, reading)}.` };
-  const notes = readingNotes(record, reading);
+  if (!Number.isFinite(reading.amount)) return { state: 'excluded', value: null, reason: `Nonfinite saved amount: ${readingEvidence(record, reading, gapHours)}.` };
+  const notes = readingNotes(record, reading, gapHours);
   return { state: 'observed', value: reading.amount, provenance: record.predictorType === 'Weather' ? 'weather' : 'predictor', partial: false,
     ...(notes.length ? { notes } : {}) };
 }
@@ -163,11 +165,15 @@ export function resolvePredictor(snapshot: AccountWorkspaceSnapshot, request: Vi
   if (missing.length) return { identity, state: 'missing-source', references: missing.map(id => ({ kind: 'predictor', id })), message: 'Repair the selected predictor references.' };
   const records = guids.map(guid => byGuid.get(guid)!);
   if (records.some(record => !supportedPredictor(record))) return unsupported('Math and Conversion predictors are placeholders and are not supported.');
+  const gapHoursByFacility = new Map(snapshot.facilities.map(facility =>
+    [facility.guid, effectiveWeatherGapHours(snapshot.account, facility)]));
   const omissions: { resourceGuid: string; label: string; issue: string; readings: string[] }[] = [];
   const omit = (record: IdbPredictor, issue: string, readings: readonly IdbPredictorData[]) => {
     let group = omissions.find(item => item.resourceGuid === record.guid && item.issue === issue);
     if (!group) { group = { resourceGuid: record.guid, label: record.name, issue, readings: [] }; omissions.push(group); }
-    for (const reading of [...readings].sort((a, b) => a.guid.localeCompare(b.guid))) group.readings.push(readingEvidence(record, reading));
+    for (const reading of [...readings].sort((a, b) => a.guid.localeCompare(b.guid))) {
+      group.readings.push(readingEvidence(record, reading, gapHoursByFacility.get(record.facilityId)!));
+    }
   };
   const omitExcluded = (record: IdbPredictor, readings: readonly IdbPredictorData[]) => {
     if (readings.length > 1) omit(record, 'Duplicate month', readings);
@@ -179,7 +185,7 @@ export function resolvePredictor(snapshot: AccountWorkspaceSnapshot, request: Vi
     const invalid = readings.filter(reading => !validPredictorMonth(reading));
     if (invalid.length) omit(record, 'Invalid saved month', invalid);
     const months = [...grouped.keys()].sort((a, b) => a - b);
-    return { record, grouped, first: months[0], last: months.at(-1) };
+    return { record, grouped, first: months[0], last: months.at(-1), gapHours: gapHoursByFacility.get(record.facilityId)! };
   });
   const series = records.map(record => ({ id: predictorSeriesId(source.id, record.guid), sourceId: source.id, metric: 'value', resourceGuid: record.guid,
     label: record.name, unit: predictorUnit(record), dimension: 'predictor', additive: false }));
@@ -220,7 +226,7 @@ export function resolvePredictor(snapshot: AccountWorkspaceSnapshot, request: Vi
       const { record, grouped } = history;
       const observation: VisualizationObservation = history.first === undefined || month < history.first || month > history.last!
         ? { state: 'alignment-padding', value: null, reason: 'Outside this predictor’s saved monthly history.' }
-        : monthlyObservation(record, grouped.get(month) ?? [], month);
+        : monthlyObservation(record, grouped.get(month) ?? [], month, history.gapHours);
       values[predictorSeriesId(source.id, record.guid)] = observation;
       if (observation.state === 'excluded') omitExcluded(record, grouped.get(month) ?? []);
     }

@@ -1,4 +1,5 @@
-import { effectiveExpectedRangeSettings, effectiveStalenessSettings } from '@shared/settings-forms/data-validation-settings';
+import { effectiveExpectedRangeSettings, effectiveStalenessSettings, effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
+import { hasWeatherSourceWarning } from '@domain/calculations/weather/weather-gap-warnings';
 import { CalanderizedMeter, MonthlyData } from '@data/models/calanderization';
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { AnalysisGroup, JStatRegressionModel } from '@data/models/analysis';
@@ -11,8 +12,8 @@ import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { AnalysisSetupErrors, GroupAnalysisErrors } from '@data/models/validation';
-import { buildMeterDataQualityReport } from '@domain/calculations/data-quality/meter-data-quality';
-import { buildPredictorDataQualityReport } from '@domain/calculations/data-quality/predictor-data-quality';
+import { getStatistics } from '@domain/calculations/data-quality/meter-data-quality';
+import { getPredictorDataQualityOutliers } from '@domain/calculations/data-quality/predictor-data-quality';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
 import { getDataQualityReportSettings } from '@data/models/idbModels/facilityReport';
 import { getLatestCompleteAnalysisYear, getYearsWithFullData } from '@domain/calculations/shared-calculations/calculationsHelpers';
@@ -23,7 +24,7 @@ import { getFacilityReportErrors } from '@domain/calculations/status-check-calcu
 import {
   checkDateRangeValidity,
   checkTwelveMonthSelection,
-  getGroupErrors,
+  emptyGroupAnalysisErrors,
   validateMeterDataForSelectedDates,
   validatePredictorDataForSelectedDates
 } from '@domain/calculations/status-check-calculations/validation/groupAnalysisValidation';
@@ -47,33 +48,73 @@ interface EvaluationContext {
   readonly revision: number;
 }
 
+export type FacilityStatusSnapshot = Pick<AccountWorkspaceSnapshot,
+  'account' | 'facilities' | 'meters' | 'meterData' | 'meterGroups' | 'predictors' | 'predictorData' | 'customFuels' | 'facilityAnalyses'>;
+
 interface RecordStatusIndex {
   readonly meterErrors: ReadonlySet<string>;
   readonly predictorErrors: ReadonlySet<string>;
 }
 
-export function evaluateWorkspaceStatus(context: EvaluationContext): StatusEvaluation {
-  const { snapshot, calendarizedMeters, asOfDate, revision } = context;
+function groupBy<T>(items: readonly T[], keyFor: (item: T) => string): Map<string, T[]> {
+  const index = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyFor(item);
+    const group = index.get(key);
+    if (group) group.push(item);
+    else index.set(key, [item]);
+  }
+  return index;
+}
+
+export function evaluateWorkspaceStatus(
+  context: EvaluationContext,
+  facilityStatus = evaluateWorkspaceFacilityStatus(context.snapshot, context.calendarizedMeters, context.asOfDate)
+): StatusEvaluation {
+  const { snapshot, asOfDate, revision } = context;
+  const { findings: facilityFindings, facilityErrors, facilityWarnings } = facilityStatus;
+  const { findings: accountAnalysisFindings, accountErrors, accountWarnings } = evaluateAccountAnalyses(snapshot, facilityErrors, facilityWarnings);
+  return {
+    accountGuid: snapshot.account.guid,
+    revision,
+    evaluatedAt: asOfDate.toISOString(),
+    findings: deduplicateFindings([
+      ...evaluateAccount(snapshot),
+      ...facilityFindings,
+      ...accountAnalysisFindings,
+      ...evaluateReports(snapshot, facilityErrors, facilityWarnings, accountErrors, accountWarnings)
+    ])
+  };
+}
+
+export function evaluateWorkspaceFacilityStatus(
+  snapshot: FacilityStatusSnapshot,
+  calendarizedMeters: readonly CalanderizedMeter[],
+  asOfDate: Date
+): { findings: readonly StatusFinding[]; facilityErrors: ReadonlyMap<string, AnalysisSetupErrors>; facilityWarnings: ReadonlySet<string> } {
   const findings: StatusFinding[] = [];
-  findings.push(...evaluateAccount(snapshot));
+  const meterDataByFacility = groupBy(snapshot.meterData, reading => reading.facilityId);
+  const predictorDataByFacility = groupBy(snapshot.predictorData, reading => reading.facilityId);
+  const calendarizedByFacility = groupBy(calendarizedMeters, item => item.meter.facilityId);
 
   for (const facility of snapshot.facilities) {
     const facilityMeters = snapshot.meters.filter(meter => meter.facilityId === facility.guid);
-    const facilityMeterData = snapshot.meterData.filter(reading => reading.facilityId === facility.guid);
+    const meterReadings = groupBy(meterDataByFacility.get(facility.guid) ?? [], reading => reading.meterId);
     const facilityGroups = snapshot.meterGroups.filter(group => group.facilityId === facility.guid);
     const facilityPredictors = snapshot.predictors.filter(predictor => predictor.facilityId === facility.guid);
-    const facilityPredictorData = snapshot.predictorData.filter(data => data.facilityId === facility.guid);
-    const facilityCalendarized = calendarizedMeters.filter(item => item.meter.facilityId === facility.guid);
+    const predictorReadings = groupBy(predictorDataByFacility.get(facility.guid) ?? [], reading => reading.predictorId);
+    const facilityCalendarized = calendarizedByFacility.get(facility.guid) ?? [];
     const calendarizedByMeter = new Map(facilityCalendarized.map(item => [item.meter.guid, item]));
     const latestFacilityMonth = latestCalendarizedMonth(facilityCalendarized);
     const staleness = effectiveStalenessSettings(snapshot.account, facility);
     const expectedRangeEnabled = effectiveExpectedRangeSettings(snapshot.account, facility).enabled;
+    const weatherGapHours = effectiveWeatherGapHours(snapshot.account, facility);
 
     findings.push(...evaluateFacility(snapshot.account, facility, facilityMeters, facilityGroups.length, facilityPredictors));
     for (const meter of facilityMeters) {
       findings.push(...evaluateMeter(
         meter,
-        facilityMeterData.filter(reading => reading.meterId === meter.guid),
+        meterReadings.get(meter.guid) ?? [],
         calendarizedByMeter.get(meter.guid),
         snapshot.customFuels,
         latestFacilityMonth,
@@ -83,7 +124,7 @@ export function evaluateWorkspaceStatus(context: EvaluationContext): StatusEvalu
       ));
     }
     for (const predictor of facilityPredictors) {
-      findings.push(...evaluatePredictor(predictor, facilityPredictorData.filter(data => data.predictorId === predictor.guid), latestFacilityMonth, staleness, expectedRangeEnabled, asOfDate));
+      findings.push(...evaluatePredictor(predictor, predictorReadings.get(predictor.guid) ?? [], latestFacilityMonth, staleness, expectedRangeEnabled, weatherGapHours, asOfDate));
     }
   }
 
@@ -91,16 +132,8 @@ export function evaluateWorkspaceStatus(context: EvaluationContext): StatusEvalu
     meterErrors: new Set(findings.filter(item => item.entity.kind === 'meter' && item.severity === 'error').map(item => item.entity.guid)),
     predictorErrors: new Set(findings.filter(item => item.entity.kind === 'predictor' && item.severity === 'error').map(item => item.entity.guid))
   };
-  const analysisResult = evaluateAnalyses(snapshot, calendarizedMeters, recordIndex);
-  findings.push(...analysisResult.findings);
-  findings.push(...evaluateReports(snapshot, analysisResult.facilityErrors, analysisResult.facilityWarnings, analysisResult.accountErrors, analysisResult.accountWarnings));
-
-  return {
-    accountGuid: snapshot.account.guid,
-    revision,
-    evaluatedAt: asOfDate.toISOString(),
-    findings: deduplicateFindings(findings)
-  };
+  const analysisResult = evaluateFacilityAnalyses(snapshot, calendarizedMeters, recordIndex, predictorDataByFacility, calendarizedByFacility);
+  return { ...analysisResult, findings: [...findings, ...analysisResult.findings] };
 }
 
 function evaluateAccount(snapshot: AccountWorkspaceSnapshot): StatusFinding[] {
@@ -181,12 +214,14 @@ function evaluateMeter(
   const latest = latestCalendarizedMonth(calendarizedMeter ? [calendarizedMeter] : []) ?? latestMeterDate(readings);
   findings.push(...currencyFindings('meter', entity, latest, facilityLatest, meter.ignoreDateStatusChecks, meter.noLongerInUse, meter.noLongerInUseMonth, meter.noLongerInUseYear, staleness, asOfDate));
 
-  const quality = buildMeterDataQualityReport(readings, meter);
-  if (expectedRangeEnabled && quality.energyOutlierCount > 0) {
-    findings.push(makeFinding('meter.quality.consumption-outlier', 'warning', 'quality', entity, { count: quality.energyOutlierCount }));
-  }
-  if (expectedRangeEnabled && quality.costOutlierCount > 0) {
-    findings.push(makeFinding('meter.quality.cost-outlier', 'warning', 'quality', entity, { count: quality.costOutlierCount }));
+  if (expectedRangeEnabled) {
+    const { energyStats, costStats } = getStatistics(readings, meter);
+    if (energyStats.outliers > 0) {
+      findings.push(makeFinding('meter.quality.consumption-outlier', 'warning', 'quality', entity, { count: energyStats.outliers }));
+    }
+    if (costStats.outliers > 0) {
+      findings.push(makeFinding('meter.quality.cost-outlier', 'warning', 'quality', entity, { count: costStats.outliers }));
+    }
   }
   return findings;
 }
@@ -197,6 +232,7 @@ function evaluatePredictor(
   facilityLatest: Date | undefined,
   staleness: { enabled: boolean; thresholdMonths: DataStalenessMonths },
   expectedRangeEnabled: boolean,
+  weatherGapHours: number | null,
   asOfDate: Date
 ): StatusFinding[] {
   const entity = predictorEntity(predictor);
@@ -223,46 +259,54 @@ function evaluatePredictor(
   findings.push(...currencyFindings('predictor', entity, latest, facilityLatest, predictor.ignoreDateStatusChecks, predictor.noLongerInUse, predictor.noLongerInUseMonth, predictor.noLongerInUseYear, staleness, asOfDate));
   if (predictor.predictorType === 'Weather'
     && !predictor.ignoreWeatherDataWarning
-    && data.some(item => item.weatherDataWarning || item.weatherDataChanged)) {
+    && data.some(item => item.weatherDataChanged || hasWeatherSourceWarning(item, weatherGapHours))) {
     findings.push(makeFinding('predictor.weather.warning', 'warning', 'quality', entity));
   }
-  const quality = buildPredictorDataQualityReport(data, predictor);
-  if (expectedRangeEnabled && quality.outlierCount > 0) {
-    findings.push(makeFinding('predictor.quality.outlier', 'warning', 'quality', entity, {
-      count: quality.outlierCount,
-      periods: quality.outlierPeriods
-    }));
+  if (expectedRangeEnabled) {
+    const outliers = getPredictorDataQualityOutliers(data);
+    if (outliers.count > 0) {
+      findings.push(makeFinding('predictor.quality.outlier', 'warning', 'quality', entity, outliers));
+    }
   }
   return findings;
 }
 
-function evaluateAnalyses(snapshot: AccountWorkspaceSnapshot, calendarizedMeters: readonly CalanderizedMeter[], recordIndex: RecordStatusIndex): {
+function evaluateFacilityAnalyses(
+  snapshot: FacilityStatusSnapshot,
+  calendarizedMeters: readonly CalanderizedMeter[],
+  recordIndex: RecordStatusIndex,
+  predictorDataByFacility: ReadonlyMap<string, IdbPredictorData[]>,
+  calendarizedByFacility: ReadonlyMap<string, CalanderizedMeter[]>
+): {
   findings: StatusFinding[];
   facilityErrors: Map<string, AnalysisSetupErrors>;
   facilityWarnings: Set<string>;
-  accountErrors: Map<string, ReturnType<typeof getAccountAnalysisSetupErrors>>;
-  accountWarnings: Set<string>;
 } {
   const findings: StatusFinding[] = [];
   const facilityErrors = new Map<string, AnalysisSetupErrors>();
   const facilityWarnings = new Set<string>();
+  const allCalendarized = [...calendarizedMeters];
   for (const analysis of snapshot.facilityAnalyses) {
     const facility = snapshot.facilities.find(item => item.guid === analysis.facilityId);
     if (!facility) continue;
+    const facilityMeters = snapshot.meters.filter(meter => meter.facilityId === facility.guid);
+    const facilityCalendarized = calendarizedByFacility.get(facility.guid) ?? [];
+    const facilityPredictorData = predictorDataByFacility.get(facility.guid) ?? [];
     const groupErrors: GroupAnalysisErrors[] = [];
     let groupWarning = false;
     for (const group of analysis.groups) {
-      const latestCompleteYear = latestCompleteGroupYear(analysis, group, snapshot, calendarizedMeters);
-      const bankingLatestCompleteYears = {
-        consumer: latestCompleteYear,
+      const bankingLatestCompleteYears: BankingLatestCompleteYears = analysis.hasBanking && group.applyBanking
+        && group.analysisType !== 'skip' && group.analysisType !== 'skipAnalysis' ? {
+        consumer: latestCompleteGroupYear(analysis, group, snapshot, calendarizedMeters),
         source: latestCompleteBankingSourceYear(analysis, group, snapshot, calendarizedMeters)
-      } satisfies BankingLatestCompleteYears;
-      const errors = completeGroupErrors(
+      } : { consumer: undefined, source: undefined };
+      const errors = evaluateGroupErrors(
         group,
         analysis,
-        getGroupErrors(group, analysis, [...calendarizedMeters], [...snapshot.predictorData]),
-        snapshot,
-        calendarizedMeters,
+        snapshot.facilityAnalyses,
+        facilityMeters,
+        facilityCalendarized,
+        facilityPredictorData,
         bankingLatestCompleteYears
       );
       groupErrors.push(errors);
@@ -292,16 +336,15 @@ function evaluateAnalyses(snapshot: AccountWorkspaceSnapshot, calendarizedMeters
         findings.push(makeFinding('analysis-group.model.invalid', 'warning', 'quality', entity));
         groupWarning = true;
       }
-      const inputs = groupInputIds(group, snapshot.meters.filter(meter => meter.facilityId === facility.guid));
+      const inputs = groupInputIds(group, facilityMeters);
       if ([...inputs.meterIds].some(id => recordIndex.meterErrors.has(id)) || [...inputs.predictorIds].some(id => recordIndex.predictorErrors.has(id))) {
         findings.push(makeFinding('analysis-group.inputs.invalid', 'warning', 'quality', entity));
         groupWarning = true;
       }
     }
-    const facilityCalendarized = calendarizedMeters.filter(item => item.meter.facilityId === facility.guid);
-    const availableCompleteYears = getYearsWithFullData([...facilityCalendarized], facility) ?? [];
+    const availableCompleteYears = getYearsWithFullData(facilityCalendarized, facility);
     const baselineUnavailable = validNumber(analysis.baselineYear) && !availableCompleteYears.includes(analysis.baselineYear);
-    const calculatedErrors = getAnalysisSetupErrors(analysis, [...calendarizedMeters], facility, groupErrors);
+    const calculatedErrors = getAnalysisSetupErrors(analysis, allCalendarized, facility, groupErrors);
     const errors: AnalysisSetupErrors = {
       ...calculatedErrors,
       analysisId: analysis.guid,
@@ -351,7 +394,15 @@ function evaluateAnalyses(snapshot: AccountWorkspaceSnapshot, calendarizedMeters
     }
     if (!changed) break;
   }
+  return { findings, facilityErrors, facilityWarnings };
+}
 
+function evaluateAccountAnalyses(
+  snapshot: AccountWorkspaceSnapshot,
+  facilityErrors: ReadonlyMap<string, AnalysisSetupErrors>,
+  facilityWarnings: ReadonlySet<string>
+) {
+  const findings: StatusFinding[] = [];
   const accountErrors = new Map<string, ReturnType<typeof getAccountAnalysisSetupErrors>>();
   const accountWarnings = new Set<string>();
   for (const analysis of snapshot.accountAnalyses) {
@@ -380,13 +431,13 @@ function evaluateAnalyses(snapshot: AccountWorkspaceSnapshot, calendarizedMeters
       accountWarnings.add(analysis.guid);
     }
   }
-  return { findings, facilityErrors, facilityWarnings, accountErrors, accountWarnings };
+  return { findings, accountErrors, accountWarnings };
 }
 
 function evaluateReports(
   snapshot: AccountWorkspaceSnapshot,
-  facilityAnalysisErrors: Map<string, AnalysisSetupErrors>,
-  facilityAnalysisWarnings: Set<string>,
+  facilityAnalysisErrors: ReadonlyMap<string, AnalysisSetupErrors>,
+  facilityAnalysisWarnings: ReadonlySet<string>,
   accountAnalysisErrors: Map<string, ReturnType<typeof getAccountAnalysisSetupErrors>>,
   accountAnalysisWarnings: Set<string>
 ): StatusFinding[] {
@@ -444,21 +495,19 @@ function reportErrorFindings(entity: StatusEntityRef, errors: any): StatusFindin
   return findings;
 }
 
-function completeGroupErrors(
+function evaluateGroupErrors(
   group: AnalysisGroup,
   analysis: IdbAnalysisItem,
-  calculated: GroupAnalysisErrors,
-  snapshot: AccountWorkspaceSnapshot,
+  facilityAnalyses: readonly IdbAnalysisItem[],
+  meters: readonly IdbUtilityMeter[],
   calendarizedMeters: readonly CalanderizedMeter[],
+  facilityPredictorData: readonly IdbPredictorData[],
   latestCompleteYears: BankingLatestCompleteYears
 ): GroupAnalysisErrors {
-  if (group.analysisType === 'skip' || group.analysisType === 'skipAnalysis') return calculated;
-  const errors = { ...calculated };
-  const groupMeters = snapshot.meters.filter(meter => meter.facilityId === analysis.facilityId && meter.groupId === group.idbGroupId && !meter.noLongerInUse);
-  const groupCalendarized = calendarizedMeters.filter(item => item.meter.facilityId === analysis.facilityId && item.meter.groupId === group.idbGroupId && !item.meter.noLongerInUse);
-  const facilityPredictorData = snapshot.predictorData.filter(item => item.facilityId === analysis.facilityId);
+  const errors = { ...emptyGroupAnalysisErrors(), groupId: group.idbGroupId, analysisId: analysis.guid };
+  if (group.analysisType === 'skip' || group.analysisType === 'skipAnalysis') return errors;
 
-  errors.missingGroupMeters = groupMeters.length === 0;
+  errors.missingGroupMeters = !meters.some(meter => meter.groupId === group.idbGroupId && !meter.noLongerInUse);
   if (group.analysisType !== 'absoluteEnergyConsumption') {
     errors.missingProductionVariables = !group.predictorVariables?.some(variable => variable.productionInAnalysis);
   }
@@ -472,6 +521,7 @@ function completeGroupErrors(
       errors.missingRegressionModelSelection = !selectedModel;
       errors.hasInvalidRegressionModel = selectedModel?.isValid === false;
     } else {
+      const groupCalendarized = calendarizedMeters.filter(item => item.meter.groupId === group.idbGroupId && !item.meter.noLongerInUse);
       errors.missingRegressionModelYear = false;
       errors.missingRegressionModelStartMonth = !validNumber(group.regressionModelStartMonth);
       errors.missingRegressionStartYear = !validNumber(group.regressionStartYear);
@@ -482,9 +532,9 @@ function completeGroupErrors(
       errors.isDateRangeValid = datesComplete && checkDateRangeValidity(group);
       errors.isTwelveMonthSelected = datesComplete && checkTwelveMonthSelection(group);
       errors.allMeterReadingsPresent = datesComplete && groupCalendarized.length > 0
-        && validateMeterDataForSelectedDates(group, [...groupCalendarized]);
+        && validateMeterDataForSelectedDates(group, groupCalendarized);
       errors.allPredictorReadingsPresent = datesComplete
-        && validatePredictorDataForSelectedDates(group, [...facilityPredictorData]);
+        && validatePredictorDataForSelectedDates(group, facilityPredictorData);
       errors.invalidModelDateSelection = !errors.isDateRangeValid || !errors.isTwelveMonthSelected
         || !errors.allMeterReadingsPresent || !errors.allPredictorReadingsPresent;
     }
@@ -500,7 +550,7 @@ function completeGroupErrors(
     const configuration = evaluateBankedGroupConfiguration(
       analysis,
       group,
-      snapshot.facilityAnalyses,
+      facilityAnalyses,
       latestCompleteYears
     );
     errors.missingBankingBaselineYear = !validNumber(group.newBaselineYear);
@@ -708,7 +758,7 @@ function bankingSourceGroupIssue(
 function latestCompleteGroupYear(
   analysis: IdbAnalysisItem,
   group: AnalysisGroup,
-  snapshot: AccountWorkspaceSnapshot,
+  snapshot: FacilityStatusSnapshot,
   calendarizedMeters: readonly CalanderizedMeter[]
 ): number | undefined {
   return latestCompleteGroupsYear(analysis, [group], snapshot, calendarizedMeters);
@@ -717,7 +767,7 @@ function latestCompleteGroupYear(
 function latestCompleteBankingSourceYear(
   analysis: IdbAnalysisItem,
   group: AnalysisGroup,
-  snapshot: AccountWorkspaceSnapshot,
+  snapshot: FacilityStatusSnapshot,
   calendarizedMeters: readonly CalanderizedMeter[]
 ): number | undefined {
   const source = evaluateBankingSource(analysis, snapshot.facilityAnalyses).source;
@@ -732,7 +782,7 @@ function latestCompleteBankingSourceYear(
 function latestCompleteGroupsYear(
   analysis: IdbAnalysisItem,
   groups: readonly AnalysisGroup[],
-  snapshot: AccountWorkspaceSnapshot,
+  snapshot: FacilityStatusSnapshot,
   calendarizedMeters: readonly CalanderizedMeter[]
 ): number | undefined {
   const facility = snapshot.facilities.find(item => item.guid === analysis.facilityId);

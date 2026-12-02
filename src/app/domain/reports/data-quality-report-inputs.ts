@@ -3,6 +3,7 @@ import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
+import { effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 
 export interface DataQualityMeterInput {
   readonly meter: IdbUtilityMeter;
@@ -12,12 +13,14 @@ export interface DataQualityMeterInput {
 export interface DataQualityPredictorInput {
   readonly predictor: IdbPredictor;
   readonly readings: readonly IdbPredictorData[];
+  readonly weatherGapHours: number | null;
 }
 
 export function buildDataQualityPredictorInputs(snapshot: AccountWorkspaceSnapshot, facilityGuid: string,
   predictorGuids: readonly string[]): DataQualityPredictorInput[] {
   const accountGuid = snapshot.account.guid;
-  if (!snapshot.facilities.some(item => item.guid === facilityGuid && item.accountId === accountGuid)) {
+  const facility = snapshot.facilities.find(item => item.guid === facilityGuid && item.accountId === accountGuid);
+  if (!facility) {
     throw new Error('The report facility is unavailable. Review Setup before continuing.');
   }
   const owned = (item: { accountId: string; facilityId: string }) => item.accountId === accountGuid && item.facilityId === facilityGuid;
@@ -32,7 +35,9 @@ export function buildDataQualityPredictorInputs(snapshot: AccountWorkspaceSnapsh
   return [...selected].map(guid => {
     const predictor = snapshot.predictors.find(item => item.guid === guid && owned(item));
     if (!predictor) throw new Error('A selected predictor is unavailable. Review Setup before continuing.');
-    return structuredClone({ predictor, readings: readings.get(guid) ?? [] });
+    return structuredClone({
+      predictor, readings: readings.get(guid) ?? [], weatherGapHours: effectiveWeatherGapHours(snapshot.account, facility)
+    });
   });
 }
 

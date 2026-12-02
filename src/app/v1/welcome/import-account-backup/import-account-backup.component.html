@@ -56,6 +56,12 @@
           <small>{{ facilityCount }} facilities / {{ meterCount }} meters</small>
         </div>
       </article>
+      @if (backupFileNotice) {
+        <div class="v1-alert v1-alert--warning" role="status">
+          <app-ui-icon name="warning"></app-ui-icon>
+          <span>{{ backupFileNotice }}</span>
+        </div>
+      }
     }
 
     <div class="v1-drawer__actions">

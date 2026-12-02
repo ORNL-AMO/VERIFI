@@ -24,8 +24,9 @@
         <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" (click)="retry()">Try again</button>
       </div>
     } @else if (chart(); as sourceChart) {
-      <div class="v1-alert v1-alert--warning" role="status">
-        <app-ui-icon name="warning"></app-ui-icon>
+      @let hasSourceWarning = sourceChart.readingCount === 0 || sourceChart.gaps.length > 0 || sourceChart.missingValueCount > 0;
+      <div class="v1-alert" [class.v1-alert--warning]="hasSourceWarning" [class.v1-alert--info]="!hasSourceWarning" role="status">
+        <app-ui-icon [name]="hasSourceWarning ? 'warning' : 'info'"></app-ui-icon>
         <span>{{ summary() }}</span>
       </div>
       @if (sourceChart.gaps.length > 0) {
@@ -41,13 +42,7 @@
           }
         </ul>
       }
-      @if (sourceChart.readingCount === 0) {
-        <article class="v1-empty-state" role="status">
-          <app-ui-icon name="gap"></app-ui-icon>
-          <h3>No hourly source readings</h3>
-          <p>The weather service did not return any readings for this station and month.</p>
-        </article>
-      } @else if (chartOption(); as option) {
+      @if (chartOption(); as option) {
         <div
           class="weather-source-readings__chart"
           [appV1ECharts]="option"

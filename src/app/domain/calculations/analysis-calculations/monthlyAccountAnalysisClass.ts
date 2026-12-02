@@ -15,7 +15,7 @@ import { IdbPredictorData } from "@data/models/idbModels/predictorData";
 import { IdbPredictor } from "@data/models/idbModels/predictor";
 import { IdbAnalysisItem } from "@data/models/idbModels/analysisItem";
 import { IdbAccountAnalysisItem } from "@data/models/idbModels/accountAnalysisItem";
-import { AnalysisCalculationOptions } from "./analysisCalculationOptions";
+import { AccountAnalysisCalculationOptions } from "./analysisCalculationOptions";
 
 export class MonthlyAccountAnalysisClass {
 
@@ -39,10 +39,10 @@ export class MonthlyAccountAnalysisClass {
         meters: Array<IdbUtilityMeter>,
         meterData: Array<IdbUtilityMeterData>,
         accountPredictors: Array<IdbPredictor>,
-        options: AnalysisCalculationOptions = {}
+        options: AccountAnalysisCalculationOptions = {}
     ) {
         this.setReportYear(options.reportYear, meters, meterData, account, accountAnalysisItem, accountFacilities, allAccountAnalysisItems, accountPredictorEntries);
-        this.setMonthlyFacilityAnlysisClasses(accountAnalysisItem, accountFacilities, accountPredictorEntries, allAccountAnalysisItems, calculateAllMonthlyData, meters, meterData, accountPredictors, account.assessmentReportVersion);
+        this.setMonthlyFacilityAnlysisClasses(accountAnalysisItem, accountFacilities, accountPredictorEntries, allAccountAnalysisItems, calculateAllMonthlyData, meters, meterData, accountPredictors, account.assessmentReportVersion, options.facilityMeters);
         this.setStartAndEndDate(account, accountAnalysisItem, calculateAllMonthlyData);
         this.setBaselineYear(account);
         this.setAnnualUsageValues();
@@ -102,15 +102,19 @@ export class MonthlyAccountAnalysisClass {
         meters: Array<IdbUtilityMeter>,
         meterData: Array<IdbUtilityMeterData>,
         accountPredictors: Array<IdbPredictor>,
-        assessmentReportVersion: AssessmentReportVersion) {
+        assessmentReportVersion: AssessmentReportVersion,
+        preparedFacilityMeters?: AccountAnalysisCalculationOptions['facilityMeters']) {
         this.monthlyFacilityAnalysisClasses = new Array();
         this.facilitySummaries = new Array();
         accountAnalysisItem.facilityAnalysisItems.forEach(item => {
             if (item.analysisItemId != undefined && item.analysisItemId != 'skip') {
                 let analysisItem: IdbAnalysisItem = allAccountAnalysisItems.find(accountItem => { return item.analysisItemId == accountItem.guid });
                 let facility: IdbFacility = accountFacilities.find(facility => { return facility.guid == item.facilityId });
-                let facilityMeters: Array<IdbUtilityMeter> = meters.filter(meter => { return meter.facilityId == facility.guid });
-                let calanderizedMeterData: Array<CalanderizedMeter> = getCalanderizedMeterData(facilityMeters, meterData, facility, false, { energyIsSource: analysisItem.energyIsSource, neededUnits: getNeededUnits(analysisItem) }, [], [], accountFacilities, assessmentReportVersion, []);
+                let calanderizedMeterData = preparedFacilityMeters?.get(item);
+                if (!calanderizedMeterData) {
+                    let facilityMeters: Array<IdbUtilityMeter> = meters.filter(meter => { return meter.facilityId == facility.guid });
+                    calanderizedMeterData = getCalanderizedMeterData(facilityMeters, meterData, facility, false, { energyIsSource: analysisItem.energyIsSource, neededUnits: getNeededUnits(analysisItem) }, [], [], accountFacilities, assessmentReportVersion, []);
+                }
                 let monthlyFacilityAnalysisClass: MonthlyFacilityAnalysisClass = new MonthlyFacilityAnalysisClass(
                     analysisItem,
                     facility,

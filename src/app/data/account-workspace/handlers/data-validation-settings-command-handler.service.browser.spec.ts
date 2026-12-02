@@ -8,7 +8,11 @@ import { DataValidationSettingsCommandHandler } from './data-validation-settings
 
 describe('atomic single-facility data quality settings in Chromium', () => {
   let harness: IndexedDbTestHarness;
-  const account = { ...getNewIdbAccount(), id: 1, guid: 'account-a', isSingleFacilityCompany: true };
+  const account = {
+    ...getNewIdbAccount(), id: 1, guid: 'account-a', isSingleFacilityCompany: true,
+    statusWarningDismissals: [{ findingId: 'predictor.weather.warning:predictor:test',
+      evidenceSignature: '{}', discardedAt: '2026-01-01T00:00:00Z' }]
+  };
   const facility = { ...getNewIdbFacility(account), id: 2, guid: 'facility-a' };
   const change = { group: 'expectedRange' as const, settings: { enabled: false, useAccountSettings: false } };
 
@@ -26,6 +30,19 @@ describe('atomic single-facility data quality settings in Chromium', () => {
     expect(await harness.getAll('accounts')).toEqual([{ ...account, modifiedDate: result.account.modifiedDate, expectedRangeSettings: { enabled: false } }]);
     expect(await harness.getAll('facilities')).toEqual([{ ...facility, modifiedDate: result.facility.modifiedDate, expectedRangeSettings: change.settings }]);
     expect(result.account.modifiedDate).toEqual(result.facility.modifiedDate);
+  });
+
+  it('stores the weather gap setting in both records without touching saved dismissals or existing validation settings', async () => {
+    const settings = { enabled: false, thresholdHours: 24, useAccountSettings: false };
+    const result = await TestBed.inject(DataValidationSettingsCommandHandler)
+      .updateSingleFacility(account, facility, { group: 'weatherGap', settings }, account.guid);
+    await harness.reopen();
+    expect(await harness.getAll('accounts')).toEqual([{
+      ...account, modifiedDate: result.account.modifiedDate, weatherGapSettings: { enabled: false, thresholdHours: 24 }
+    }]);
+    expect(await harness.getAll('facilities')).toEqual([{
+      ...facility, modifiedDate: result.facility.modifiedDate, weatherGapSettings: settings
+    }]);
   });
 
   it('rolls back the account when the facility write fails and permits retry', async () => {

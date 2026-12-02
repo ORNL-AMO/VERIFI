@@ -41,10 +41,11 @@ describe('analysis report Worker', () => {
   });
   it.each(['checks', 'better-plants'] as const)('round-trips %s with the same values as synchronous execution', async operation => {
     const inputs = buildAnalysisReportInputs(analysisReportFixture(), 'account-analysis');
-    const request: AnalysisReportWorkerRequest = { operation, inputs, years: [2023] };
+    const years = operation === 'checks' ? [2023] : [2024, 2023];
+    const request: AnalysisReportWorkerRequest = { operation, inputs, years };
     const worker = await createWorker();
     const response = await run(worker, request);
-    expect(response).toEqual({ ok: true, operation, value: operation === 'checks' ? [calculateAnalysisDataChecks(inputs, 2023)] : calculateBetterPlantsReport(inputs, [2023]) });
+    expect(response).toEqual({ ok: true, operation, value: operation === 'checks' ? [calculateAnalysisDataChecks(inputs, 2023)] : calculateBetterPlantsReport(inputs, years) });
   });
   it('returns an actionable calculation failure', async () => {
     const inputs = buildAnalysisReportInputs(analysisReportFixture(), 'account-analysis');

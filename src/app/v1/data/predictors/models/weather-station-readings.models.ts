@@ -1,5 +1,6 @@
 import { IdbPredictor } from '@data/models/idbModels/predictor';
-import { getNewIdbPredictorData, IdbPredictorData } from '@data/models/idbModels/predictorData';
+import { getNewIdbPredictorData, IdbPredictorData, WeatherSourceEvidence } from '@data/models/idbModels/predictorData';
+import { DEFAULT_WEATHER_GAP_HOURS, hasWeatherSourceWarning } from '@domain/calculations/weather/weather-gap-warnings';
 import { formatPredictorMonth, formatPredictorReadingAmount, predictorMonthKey, validPredictorReadingDate } from './predictor-reading.models';
 import { weatherDataTypeLabel } from './predictor-card.models';
 import { weatherPredictorUnit } from './predictor-settings.models';
@@ -47,6 +48,7 @@ export interface WeatherStationMonthValue {
   readonly amount: number;
   readonly calculated?: boolean;
   readonly weatherDataWarning?: boolean;
+  readonly weatherSourceEvidence?: WeatherSourceEvidence;
 }
 
 export interface WeatherStationMonthDraft {
@@ -68,7 +70,8 @@ export interface WeatherStationMonthChangeSet {
 
 export function buildWeatherStationReadingMatrix(
   predictors: readonly IdbPredictor[],
-  readings: readonly IdbPredictorData[]
+  readings: readonly IdbPredictorData[],
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): WeatherStationReadingMatrix {
   const orderedPredictors = [...predictors].sort((first, second) =>
     (first.name || '').localeCompare(second.name || '') || first.guid.localeCompare(second.guid));
@@ -87,7 +90,8 @@ export function buildWeatherStationReadingMatrix(
     const cells = orderedPredictors.map(predictor => buildCell(
       predictor.guid,
       validReadings.filter(reading => reading.predictorId === predictor.guid
-        && reading.year === year && reading.month === month)
+        && reading.year === year && reading.month === month),
+      gapHours
     ));
     return {
       key: predictorMonthKey(year, month),
@@ -149,7 +153,12 @@ export function buildWeatherStationMonthChangeSet(
       reading.amount = amount;
       reading.notes = '';
       reading.weatherOverride = !value.calculated;
-      reading.weatherDataWarning = value.calculated && !!value.weatherDataWarning;
+      if (value.calculated) {
+        reading.weatherSourceEvidence = value.weatherSourceEvidence;
+        reading.weatherDataWarning = hasWeatherSourceWarning({
+          weatherDataWarning: !!value.weatherDataWarning, weatherSourceEvidence: value.weatherSourceEvidence
+        });
+      }
       reading.weatherDataChanged = false;
       add.push(reading);
       continue;
@@ -160,6 +169,7 @@ export function buildWeatherStationMonthChangeSet(
       amount,
       weatherOverride: true,
       weatherDataWarning: false,
+      weatherSourceEvidence: undefined,
       weatherDataChanged: false
     });
   }
@@ -199,14 +209,14 @@ export function buildWeatherStationMonthDeleteChangeSet(
   };
 }
 
-function buildCell(predictorGuid: string, readings: readonly IdbPredictorData[]): WeatherStationReadingCell {
+function buildCell(predictorGuid: string, readings: readonly IdbPredictorData[], gapHours: number | null): WeatherStationReadingCell {
   const ordered = [...readings].sort((first, second) => (first.id ?? Number.MAX_SAFE_INTEGER) - (second.id ?? Number.MAX_SAFE_INTEGER)
     || first.guid.localeCompare(second.guid));
   const reading = ordered[0];
   const missing = ordered.length === 0;
   const duplicate = ordered.length > 1;
   const invalidValue = !!reading && !Number.isFinite(reading.amount);
-  const weatherWarning = ordered.some(item => !!item.weatherDataWarning);
+  const weatherWarning = ordered.some(item => hasWeatherSourceWarning(item, gapHours));
   const weatherDataChanged = ordered.some(item => !!item.weatherDataChanged);
   const manualOverride = ordered.some(item => !!item.weatherOverride);
   return {

@@ -14,7 +14,7 @@ import { IdbAnalysisItem } from "@data/models/idbModels/analysisItem";
 import { CalanderizedMeter } from "@data/models/calanderization";
 import { getCalanderizedMeterData } from "../calanderization/calanderizeMeters";
 import { getNeededUnits } from "../shared-calculations/calanderizationFunctions";
-import { AnalysisCalculationOptions } from "./analysisCalculationOptions";
+import { AccountAnalysisCalculationOptions } from "./analysisCalculationOptions";
 
 export class AnnualAccountAnalysisSummaryClass {
 
@@ -33,9 +33,9 @@ export class AnnualAccountAnalysisSummaryClass {
         meters: Array<IdbUtilityMeter>,
         meterData: Array<IdbUtilityMeterData>,
         accountPredictors: Array<IdbPredictor>,
-        options: AnalysisCalculationOptions = {}) {
+        options: AccountAnalysisCalculationOptions = {}) {
         this.setReportYear(options.reportYear, accountAnalysisItem, meters, meterData, account, accountFacilities, allAccountAnalysisItems, accountPredictorEntries);
-        this.setMonthlyAnalysisSummaryData(accountAnalysisItem, account, accountFacilities, accountPredictorEntries, allAccountAnalysisItems, calculateAllMonthlyData, meters, meterData, accountPredictors);
+        this.setMonthlyAnalysisSummaryData(accountAnalysisItem, account, accountFacilities, accountPredictorEntries, allAccountAnalysisItems, calculateAllMonthlyData, meters, meterData, accountPredictors, options.facilityMeters);
         this.setBaselineYear(accountAnalysisItem);
         this.setAnnualAnalysisSummaryDataClasses(accountPredictorEntries, accountPredictors);
     }
@@ -43,7 +43,7 @@ export class AnnualAccountAnalysisSummaryClass {
     setMonthlyAnalysisSummaryData(analysisItem: IdbAccountAnalysisItem, account: IdbAccount, accountFacilities: Array<IdbFacility>,
         accountPredictorEntries: Array<IdbPredictorData>, allAccountAnalysisItems: Array<IdbAnalysisItem>, calculateAllMonthlyData: boolean,
         meters: Array<IdbUtilityMeter>,
-        meterData: Array<IdbUtilityMeterData>, accountPredictors: Array<IdbPredictor>) {
+        meterData: Array<IdbUtilityMeterData>, accountPredictors: Array<IdbPredictor>, facilityMeters?: AccountAnalysisCalculationOptions['facilityMeters']) {
         let monthlyAnalysisSummaryClass: MonthlyAccountAnalysisClass = new MonthlyAccountAnalysisClass(
             analysisItem,
             account,
@@ -54,7 +54,7 @@ export class AnnualAccountAnalysisSummaryClass {
             meters,
             meterData,
             accountPredictors,
-            { reportYear: this.reportYear }
+            { reportYear: this.reportYear, facilityMeters }
         );
         this.monthlyAnalysisSummaryData = monthlyAnalysisSummaryClass.getMonthlyAnalysisSummaryData();
         this.facilitySummaries = monthlyAnalysisSummaryClass.facilitySummaries;

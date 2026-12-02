@@ -92,6 +92,19 @@ describe('AccountAnalysisResultsService browser Worker lifecycle', () => {
     expect(service.state().state).toBe('loading');
     expect(FakeWorker.instances).toHaveLength(1);
   });
+
+  it('does not post queued work when the selection becomes blocked before the next task', async () => {
+    const resultsReady = signal(true);
+    configure(signal(analysisFixture()), signal('saved'), signal('ready'), resultsReady);
+    const service = TestBed.inject(AccountAnalysisResultsService);
+    TestBed.flushEffects();
+    expect(service.state().state).toBe('loading');
+
+    resultsReady.set(false);
+    await settleSignals();
+    expect(service.state()).toMatchObject({ state: 'waiting', reason: 'blocked' });
+    expect(FakeWorker.instances).toHaveLength(0);
+  });
 });
 
 function configure(draft: ReturnType<typeof signal<any>>, autosaveState: ReturnType<typeof signal<any>>, statusState: ReturnType<typeof signal<any>>, resultsReady: ReturnType<typeof signal<boolean>>): void {
@@ -125,7 +138,9 @@ function completeResponse(itemId: string): unknown {
 }
 
 async function settleSignals(): Promise<void> {
-  TestBed.flushEffects(); await Promise.resolve(); TestBed.flushEffects();
+  TestBed.flushEffects();
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+  TestBed.flushEffects();
 }
 
 class FakeWorker {
