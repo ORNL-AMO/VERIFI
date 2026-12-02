@@ -48,7 +48,8 @@ export class AccountAnalysisWorkbenchNavigationService {
     this.context.stages(),
     this.activeStageId(),
     this.readiness(),
-    this.context.findings()
+    this.context.findings(),
+    { includeAttention: true }
   ).map(stage => ({ ...stage, queryParams: this.reportReturn?.queryParams() })));
   readonly stageIndex = computed(() => this.stages().findIndex(stage => stage.id === this.activeStageId()));
   readonly currentStage = computed(() => this.stages()[this.stageIndex()]);

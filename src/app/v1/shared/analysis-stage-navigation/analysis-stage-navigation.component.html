@@ -12,10 +12,12 @@
             @if (stage.markerLabel) { <span class="visually-hidden">{{ stage.markerLabel }}</span> }
           </span>
           <span class="v1-analysis-stages__label">{{ stage.label }}</span>
-          @if (stage.hasBlockingErrors && stage.attentionDescription) {
-            <span class="visually-hidden">{{ stage.attentionDescription }}</span>
-          } @else {
-            <app-status-attention [summary]="stage.attention" [contextLabel]="stage.label" [display]="layout() === 'vertical' ? 'count' : 'indicator'"></app-status-attention>
+          @if (layout() === 'horizontal' && stage.attention; as attention) {
+            @if (stage.hasBlockingErrors) {
+              <span class="visually-hidden">{{ stage.attentionDescription }}</span>
+            } @else {
+              <app-status-attention [summary]="attention" [contextLabel]="stage.label" display="indicator"></app-status-attention>
+            }
           }
         </ng-template>
         @if (stage.canOpen) {

@@ -8,12 +8,9 @@ import type { Params } from '@angular/router';
 import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import type { IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import type { IdbPredictor } from '@data/models/idbModels/predictor';
-import type { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import type { IconName } from '@app/v1/shared/icons/icon-registry';
 import { meterSourceIcon } from '@app/v1/data/meters/models';
-import { buildWeatherStationGroups, predictorIcon } from '@app/v1/data/predictors/models';
-import { summarizeStatusAttention } from '@app/v1/status/status.dismissals';
-import type { StatusAttentionSummary, StatusItem } from '@app/v1/status/status.models';
+import { buildWeatherStationIdentities, predictorIcon } from '@app/v1/data/predictors/models';
 export type ResourceNavGroupId = 'meters' | 'meter-grouping' | 'predictors' | 'energy-uses';
 
 export interface NavigationLink {
@@ -23,7 +20,6 @@ export interface NavigationLink {
   readonly route: readonly string[];
   readonly queryParams?: Params;
   readonly active: boolean;
-  readonly attention?: StatusAttentionSummary;
   readonly outputs?: readonly { readonly guid: string; readonly label: string; readonly icon: IconName }[];
 }
 
@@ -67,28 +63,14 @@ export interface ResourceNavInput {
   readonly meters: readonly IdbUtilityMeter[];
   readonly groups: readonly IdbUtilityMeterGroup[];
   readonly predictors: readonly IdbPredictor[];
-  readonly predictorData: readonly IdbPredictorData[];
-  readonly findings: readonly StatusItem[];
-  readonly statusReady: boolean;
-}
-
-function attention(findings: readonly StatusItem[]): StatusAttentionSummary | undefined {
-  const summary = summarizeStatusAttention(findings);
-  return summary.total > 0 ? summary : undefined;
 }
 
 export function buildResourceNavGroups(input: ResourceNavInput, routes: ResourceNavRoutes): readonly ResourceNavGroup[] {
   const { facilityGuid } = input;
-  const findings = input.statusReady ? input.findings : [];
   const sorted = (items: readonly NavigationLink[]) => [...items].sort((first, second) => first.label.localeCompare(second.label) || first.id.localeCompare(second.id));
-  const parentAttention = (kind: 'meter-tab' | 'predictor-tab', detail: string) => attention(findings.filter(item =>
-    (item.destination.kind === kind && item.destination.facilityGuid === facilityGuid)
-    || (item.destination.kind === 'facility-data' && item.destination.facilityGuid === facilityGuid && item.destination.detail === detail)
-  ));
   const meterChildren: NavigationLink[] = input.meters.map(meter => ({
     id: meter.guid, label: meter.name || 'Untitled meter', icon: meterSourceIcon(meter.source),
-    route: routes.facilityMeterRoute(facilityGuid, meter.guid, 'settings'), active: input.activeMeterGuid === meter.guid,
-    attention: attention(findings.filter(item => item.entity.guid === meter.guid))
+    route: routes.facilityMeterRoute(facilityGuid, meter.guid, 'settings'), active: input.activeMeterGuid === meter.guid
   }));
   const groupChildren: NavigationLink[] = input.groups.map(group => ({
     id: group.guid, label: group.name || 'Untitled group', icon: 'meterGroupItem',
@@ -96,13 +78,11 @@ export function buildResourceNavGroups(input: ResourceNavInput, routes: Resource
   }));
   const standardChildren: NavigationLink[] = input.predictors.filter(predictor => predictor.predictorType !== 'Weather').map(predictor => ({
     id: predictor.guid, label: predictor.name || 'Untitled predictor', icon: predictorIcon(predictor),
-    route: routes.facilityPredictorRoute(facilityGuid, predictor.guid, 'settings'), active: input.activePredictorGuid === predictor.guid,
-    attention: attention(findings.filter(item => item.entity.guid === predictor.guid))
+    route: routes.facilityPredictorRoute(facilityGuid, predictor.guid, 'settings'), active: input.activePredictorGuid === predictor.guid
   }));
-  const weatherChildren: NavigationLink[] = buildWeatherStationGroups(input.predictors, input.predictorData, findings, input.statusReady).map(group => ({
+  const weatherChildren: NavigationLink[] = buildWeatherStationIdentities(input.predictors).map(group => ({
     id: group.routeKey, label: group.stationName, icon: 'cloudRain',
     route: routes.facilityWeatherPredictorRoute(facilityGuid, group.routeKey), active: input.activeWeatherKey === group.routeKey,
-    attention: input.statusReady ? attention(group.statusFindings) : undefined,
     outputs: group.predictors.map(predictor => ({ guid: predictor.guid, label: predictor.name || 'Untitled predictor', icon: predictorIcon(predictor) }))
   }));
   const energyUseEntries = buildEnergyUseInventory(input.accountGuid, [input.facility], input.energyUses, input.energyUseGroups);
@@ -114,8 +94,7 @@ export function buildResourceNavGroups(input: ResourceNavInput, routes: Resource
     {
       id: 'meters', label: 'Meters', icon: 'meter', ...routes.facilityInventoryLink(facilityGuid, 'meters'),
       active: input.detail === 'meters' && !input.activeMeterGuid, routeActive: input.detail === 'meters', facilityGuid,
-      childrenId: `v1-meter-nav-items-${facilityGuid}`, childrenLabel: 'Meter links', children: sorted(meterChildren),
-      attention: parentAttention('meter-tab', 'meters')
+      childrenId: `v1-meter-nav-items-${facilityGuid}`, childrenLabel: 'Meter links', children: sorted(meterChildren)
     },
     {
       id: 'meter-grouping', label: 'Meter Grouping', icon: 'meterGroup', route: routes.facilityDataToolRoute(facilityGuid, 'meter-grouping'),
@@ -125,8 +104,7 @@ export function buildResourceNavGroups(input: ResourceNavInput, routes: Resource
     {
       id: 'predictors', label: 'Predictors', icon: 'predictor', ...routes.facilityInventoryLink(facilityGuid, 'predictors'),
       active: input.detail === 'predictors' && !input.activePredictorGuid && !input.activeWeatherKey, routeActive: input.detail === 'predictors', facilityGuid,
-      childrenId: `v1-predictor-nav-items-${facilityGuid}`, childrenLabel: 'Predictor links', children: sorted([...standardChildren, ...weatherChildren]),
-      attention: parentAttention('predictor-tab', 'predictors')
+      childrenId: `v1-predictor-nav-items-${facilityGuid}`, childrenLabel: 'Predictor links', children: sorted([...standardChildren, ...weatherChildren])
     },
     {
       id: 'energy-uses', label: 'Energy Uses', icon: 'tools', ...routes.facilityInventoryLink(facilityGuid, 'energy-uses'),

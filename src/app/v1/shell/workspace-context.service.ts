@@ -104,7 +104,6 @@ export class WorkspaceContextService {
   readonly contextEnergyUseGroups = computed(() => this.workspace.energyUseGroups().filter(item => this.inContext(item.accountId, item.facilityId)));
   readonly contextEnergyUses = computed(() => this.workspace.energyUseEquipment().filter(item => this.inContext(item.accountId, item.facilityId)));
   readonly contextPredictors = computed(() => this.workspace.predictors().filter(item => this.inContext(item.accountId, item.facilityId)));
-  readonly contextPredictorData = computed(() => this.workspace.predictorData().filter(item => this.inContext(item.accountId, item.facilityId)));
   readonly contextAnalyses = computed(() => this.workspace.facilityAnalyses().filter(item => this.inContext(item.accountId, item.facilityId)));
   readonly contextReports = computed(() => this.workspace.facilityReports().filter(item => this.inContext(item.accountId, item.facilityId)));
   /** Named counts are independent of which summary rows the support panel displays. */
