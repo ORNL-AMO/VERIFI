@@ -51,7 +51,7 @@ export class MonthlyFacilityAnalysisClass {
             const months = predictorMonths.get(entry.predictorId);
             if (months) {
                 const month = entry.year * 12 + entry.month - 1;
-                months.set(month, months.get(month) !== false && Number.isFinite(entry.amount));
+                months.set(month, !months.has(month) && Number.isFinite(entry.amount));
             }
         }
         this.predictorMonths = [...predictorMonths.values()];

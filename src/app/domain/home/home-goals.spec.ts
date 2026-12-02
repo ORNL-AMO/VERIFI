@@ -107,6 +107,19 @@ describe('Home goals', () => {
     expect(result.towardTarget).toBeLessThan(100);
   });
 
+  it('keeps the previous complete account window when a meter has duplicate monthly bills', () => {
+    const { request, analysis } = accountAnalysisFixture();
+    const original = request.meterData.find(reading => reading.meterId === 'meter-0' && reading.year === 2022 && reading.month === 3);
+    const duplicate = { ...original, guid: 'duplicate-meter-reading', id: 999, totalEnergyUse: 80 };
+    const meterData = [...request.meterData, duplicate];
+    const monthly = calculateAccountAnalysisResults({ ...request, meterData }).monthlyAnalysisSummaryData;
+    expect(monthly.at(-1)).toMatchObject({ date: new Date(2022, 2, 1), meterDataComplete: false });
+    const result = homeGoalResult({ scope: 'account', analysis, account: request.account, selectedFacilityGuids: ['facility-a', 'facility-b'],
+      annual: [], monthly }, 19, true);
+    expect(result).toMatchObject({ through: new Date(2022, 1, 1), horizon: new Date(2022, 2, 1), improvement: 20, partial: false });
+    expect(result.towardTarget).toBeGreaterThan(100);
+  });
+
   it('does not count unused production predictors against absolute-consumption progress', () => {
     const { request, analysis, facility } = analysisFixture();
     const predictor = { ...getNewIdbPredictor(facility.accountId, facility.guid), productionInAnalysis: true };
@@ -119,7 +132,7 @@ describe('Home goals', () => {
     expect(result.towardTarget).toBeGreaterThan(100);
   });
 
-  it('uses the reporting model’s predictor entries to qualify the complete window', () => {
+  it.each(['blank', 'duplicate'])('excludes a %s required predictor reading from the complete window', defect => {
     const { request, analysis, facility, meters } = analysisFixture();
     const predictor = getNewIdbPredictor(facility.accountId, facility.guid);
     const reportingAnalysis = { ...analysis, groups: analysis.groups.map(group => ({
@@ -129,8 +142,11 @@ describe('Home goals', () => {
     })) };
     const accountPredictorEntries = meters[0].monthlyData.map(month => ({
       ...getNewIdbPredictorData(predictor), year: month.year, month: month.monthNumValue + 1,
-      amount: month.year === 2022 && month.monthNumValue === 1 ? null : 100,
+      amount: defect === 'blank' && month.year === 2022 && month.monthNumValue === 1 ? null : 100,
     }));
+    if (defect === 'duplicate') {
+      accountPredictorEntries.push({ ...getNewIdbPredictorData(predictor), year: 2022, month: 2, amount: 100 });
+    }
     const calculated = calculateFacilityAnalysisResults({ ...request, analysisItem: reportingAnalysis,
       accountAnalysisItems: [reportingAnalysis], accountPredictors: [predictor], accountPredictorEntries });
     const monthly = calculated.monthlyAnalysisSummaryData;

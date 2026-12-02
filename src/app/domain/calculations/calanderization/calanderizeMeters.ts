@@ -29,7 +29,10 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
         let meterData: Array<IdbUtilityMeterData> = allMeterData.filter(meterData => { return meterData.meterId == meter.guid });
         // Conversion and bill allocation can turn missing amounts into a numeric zero.
         const coverageField = ['Water Intake', 'Water Discharge'].includes(meter.source) ? 'totalVolume' : 'totalEnergyUse';
-        const validReadings = new Set(meterData.filter(reading => Number.isFinite(reading[coverageField])).map(reading => reading.guid));
+        const dateKey = (reading: IdbUtilityMeterData) => getDateFromMeterData(reading).getTime();
+        const dateCounts = _.countBy(meterData, dateKey);
+        const validReadings = new Set(meterData.filter(reading =>
+            Number.isFinite(reading[coverageField]) && dateCounts[dateKey(reading)] === 1).map(reading => reading.guid));
         let neededUnits: string;
         if (calanderizationOptions) {
             energyIsSource = calanderizationOptions.energyIsSource;
@@ -532,7 +535,7 @@ function calanderizeMeterDataFullMonth(meter: IdbUtilityMeter, meterData: Array<
                 energyUse: totalEnergyUse,
                 energyCost: totalCost,
                 date: new Date(year, month),
-                hasMeterData: currentMonthsReadings.length > 0 && currentMonthsReadings.every(reading => validReadings.has(reading.guid)),
+                hasMeterData: currentMonthsReadings.length === 1 && validReadings.has(currentMonthsReadings[0].guid),
                 readingType: readingType,
                 ...totalEmissions
             });
