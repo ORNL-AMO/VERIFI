@@ -7,10 +7,14 @@ legend { float: none; width: 100%; margin-bottom: 1rem; font-size: 1rem; font-we
 .report-section .report-setup-option { display: flex; align-items: flex-start; gap: .65rem; margin: 0; color: var(--v1-text); }
 .report-section .report-setup-option > input { flex: 0 0 1rem; width: 1rem; height: 1rem; margin: .25rem 0 0; }
 .report-setup-option > span { min-width: 0; }
-.settings-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 1.5rem; }
+.settings-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 2rem clamp(2rem, 4vw, 4rem); }
+.settings-columns legend { min-block-size: 3em; }
 .performer-field { margin-top: 1rem; }
 .performer-field .v1-select { width: 6rem; }
 .facility-selections { display: grid; gap: 1rem; margin-block: 1rem; }
 .group-selections { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
 button[aria-pressed='true'] { border-color: var(--v1-primary); background: var(--v1-panel); font-weight: 700; }
-@media (max-width: 850px) { .settings-columns { grid-template-columns: 1fr; } }
+@media (max-width: 992px) {
+  .settings-columns { grid-template-columns: 1fr; }
+  .settings-columns legend { min-block-size: auto; }
+}

@@ -19,7 +19,7 @@ export function emissionsPdfDocument(snapshot: EmissionsReportSnapshot,
     const title = pdfText(section.title);
     sections.push({ type: 'heading', title, tocInclude: true, tocLabel: title, bookmarkLevel: 0, pageBreakBefore: index > 0 });
     for (const table of section.tables) {
-      sections.push(...(table.columnGroups && !section.facilityTable
+      sections.push(...(table.columnGroups
         ? metricTables(table) : [pdfTable(table, section.title)]));
     }
     for (const [chartIndex, chart] of section.charts.entries()) {
@@ -38,11 +38,7 @@ function pdfTable(table: EmissionsTable, sectionTitle: string): TableSection {
   const rows = [...table.rows, ...(table.totals ? [table.totals] : [])];
   return {
     type: 'table', title: table.title === sectionTitle ? undefined : pdfText(table.title),
-    headers: table.columnGroups
-      ? [{ content: pdfText(table.columnHeadings?.[0] ?? table.columns[0]), colSpan: 1 },
-        ...table.columnGroups.map(group => ({ content: pdfText(group.label), colSpan: group.span }))]
-      : table.columns.map(pdfText),
-    subHeaders: table.columnGroups ? table.columnHeadings?.map(pdfText) : undefined,
+    headers: table.columns.map(pdfText),
     rows: rows.map(row => row.map(cell => `${cell.indent ? '  '.repeat(cell.indent) : ''}${pdfText(cell.text)}`))
   };
 }
