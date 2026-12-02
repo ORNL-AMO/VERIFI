@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { PortalModule } from '@angular/cdk/portal';
 import { TestBed } from '@angular/core/testing';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { EGridService } from '@shared/helper-services/e-grid.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
@@ -38,10 +38,33 @@ describe('Emissions report in Chromium', () => {
     await vi.waitFor(() => { view.harness.detectChanges(); expect(service.years()).toEqual([2022, 2023, 2024]); });
     expect(view.updateSetup).not.toHaveBeenCalled();
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Emissions revised');
+    await page.getByRole('radio', { name: 'Select meter groups to include', exact: true }).click();
+    const selectedData = root.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1];
+    for (const goal of ['Location-based', 'Market-based']) {
+      await page.getByRole('radio', { name: goal, exact: true }).click();
+      expect(selectedData.checked).toBe(true);
+      expect(service.editor.draft().settings.selectMeterData).toBe(true);
+    }
+    const facility = page.getByRole('checkbox', { name: 'Include facility ' + snapshot.facilities[0].name, exact: true });
+    await facility.click();
+    await vi.waitFor(() => { view.harness.detectChanges(); expect(root.querySelector('.group-selections')).toBeNull(); });
+    await userEvent.keyboard(' ');
+    await vi.waitFor(() => { view.harness.detectChanges(); expect(root.querySelector('.group-selections input')).not.toBeNull(); });
+    const group = root.querySelector<HTMLInputElement>('.group-selections input')!;
+    expect(group.checked).toBe(true);
+    group.focus(); await userEvent.keyboard(' ');
+    await vi.waitFor(() => { view.harness.detectChanges(); expect(service.editor.setupValid()).toBe(false); });
+    await userEvent.keyboard(' ');
+    await vi.waitFor(() => { view.harness.detectChanges(); expect(service.editor.setupValid()).toBe(true); });
+    await page.screenshot({ path: `../../../../../../.angular/emissions-setup-${_theme.replace(' ', '-')}.png` });
     await page.getByRole('link', { name: 'Continue', exact: true }).click();
     await vi.waitFor(() => { view.harness.detectChanges(); expect(service.state().state).toBe('ready'); });
     expect(workbench.workbench.session()).toBe(session); expect(view.store.accountReports()[0].name).toBe('Emissions revised');
     expect(root.querySelectorAll('.document-section')).toHaveLength(9);
+    const metricTable = root.querySelector('.column-groups')!.closest('table')!;
+    const boundaries = metricTable.querySelectorAll<HTMLElement>('tbody tr:first-child .metric-group-start');
+    expect(boundaries).toHaveLength(3);
+    for (const boundary of boundaries) expect(getComputedStyle(boundary).borderInlineStartWidth).toBe('3px');
     expect(root.textContent).toContain('Scope 2 Location Based Facility Emissions');
     expect(root.querySelector('footer app-report-output-actions')).not.toBeNull();
     expect(root.querySelector('footer app-report-output-actions')?.textContent).toContain('PDF');
@@ -64,7 +87,6 @@ describe('Emissions report in Chromium', () => {
     expect(chart.parentElement!.querySelectorAll('.chart-data tbody tr')).toHaveLength(3);
     const documentSurface = root.querySelector<HTMLElement>('.report-document')!;
     expect(documentSurface.scrollWidth).toBeLessThanOrEqual(documentSurface.clientWidth + 1);
-    await page.screenshot({ path: `../../../../../../.angular/emissions-${_theme.replace(' ', '-')}.png` });
     const mount = root.parentElement!;
     const portal = TestBed.createComponent(EmissionsPortalHost); portal.autoDetectChanges();
     const portalRoot = portal.nativeElement as HTMLElement;

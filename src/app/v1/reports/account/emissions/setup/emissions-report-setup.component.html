@@ -66,27 +66,30 @@
     <div class="report-setup-body">
       <fieldset aria-labelledby="emissions-data">
         <div class="option-list">
-          <label class="report-setup-option"><input type="radio" [formControl]="options.selectMeterData"
+          <label class="report-setup-option"><input type="radio" name="emissions-meter-data" [formControl]="options.selectMeterData"
               [value]="false"><span>Include all account meter data</span></label>
-          <label class="report-setup-option"><input type="radio" [formControl]="options.selectMeterData"
+          <label class="report-setup-option"><input type="radio" name="emissions-meter-data" [formControl]="options.selectMeterData"
               [value]="true"><span>Select meter groups to include</span></label>
         </div>
       </fieldset>
       @if (draft.settings.selectMeterData) {
-      <div class="facility-selections">
+      <div class="facility-selections mt-4 ms-5">
         @for (facility of facilities(); track facility.guid) {
-        <section class="facility-selection" [attr.aria-label]="facility.name + ' meter groups'">
-          <button type="button" class="v1-btn v1-btn--secondary" [attr.aria-pressed]="facility.included"
-            [disabled]="!editor.canEdit()" (click)="editor.toggleFacility(facility.guid)">{{ facility.included ? '✓ ' :
-            '' }}{{ facility.name }}</button>
+        <section class="facility-selection" [attr.aria-labelledby]="'emissions-facility-' + facility.guid">
+          <label class="report-setup-option facility-selection__name">
+            <input type="checkbox" [formControl]="selections.controls.facilities.controls[facility.guid]"
+              [attr.aria-label]="'Include facility ' + facility.name">
+            <span [id]="'emissions-facility-' + facility.guid">{{ facility.name }}</span>
+          </label>
           @if (facility.included) {
-          <div class="group-selections">
+          <fieldset class="group-selections" [attr.aria-label]="'Meter groups for ' + facility.name">
             @for (group of facility.groups; track group.guid) {
-            <button type="button" class="v1-btn v1-btn--quiet" [attr.aria-pressed]="group.included"
-              [disabled]="!editor.canEdit()" (click)="editor.toggleFacility(facility.guid, group.guid)">{{
-              group.included ? '✓ ' : '' }}{{ group.name }}</button>
+            <label class="report-setup-option">
+              <input type="checkbox" [formControl]="selections.controls.groups.controls[group.guid]">
+              <span>{{ group.name }}</span>
+            </label>
             } @empty { <p class="report-setup-help">This facility has no meter groups.</p> }
-          </div>
+          </fieldset>
           }
         </section>
         } @empty { <p role="status">This account has no facilities.</p> }
@@ -112,9 +115,9 @@
       <fieldset>
         <legend class="report-setup-label">Reporting toward a market-based or location-based goal?</legend>
         <div class="option-list">
-          <label class="report-setup-option"><input type="radio" [formControl]="options.emissionsDisplay"
+          <label class="report-setup-option"><input type="radio" name="emissions-goal-basis" [formControl]="options.emissionsDisplay"
               value="market"><span>Market-based</span></label>
-          <label class="report-setup-option"><input type="radio" [formControl]="options.emissionsDisplay"
+          <label class="report-setup-option"><input type="radio" name="emissions-goal-basis" [formControl]="options.emissionsDisplay"
               value="location"><span>Location-based</span></label>
         </div>
       </fieldset>

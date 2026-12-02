@@ -7,9 +7,17 @@ export class EmissionsReportTableComponent {
   readonly table = input.required<EmissionsTable>();
   readonly accessibleOnly = input(false);
   readonly sort = signal<{ column: number; direction: 'ascending' | 'descending' } | undefined>(undefined);
-  readonly columns = computed(() => this.table().columns.map((label, index) => ({ label: this.table().columnHeadings?.[index] ?? label,
-    accessibleLabel: label, index,
-    sort: this.sort()?.column === index ? this.sort().direction : 'none' })));
+  readonly columns = computed(() => {
+    const table = this.table(), sort = this.sort(), groupStarts = new Set<number>();
+    let offset = 1;
+    for (const group of table.columnGroups ?? []) {
+      groupStarts.add(offset);
+      offset += group.span;
+    }
+    return table.columns.map((label, index) => ({ label: table.columnHeadings?.[index] ?? label,
+      accessibleLabel: label, index, groupStart: groupStarts.has(index),
+      sort: sort?.column === index ? sort.direction : 'none' }));
+  });
   readonly headerColumns = computed(() => this.table().columnGroups?.length ? this.columns().slice(1) : this.columns());
   readonly rows = computed(() => {
     const sort = this.sort(), rows = this.table().rows;

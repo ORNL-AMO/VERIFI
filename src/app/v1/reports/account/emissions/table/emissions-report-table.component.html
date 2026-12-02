@@ -13,12 +13,12 @@
               </button>
             } @else { {{ first.label }} }
           </th>
-          @for (group of reportTable.columnGroups; track group.label) { <th scope="colgroup" [attr.colspan]="group.span">{{ group.label }}</th> }
+          @for (group of reportTable.columnGroups; track group.label) { <th class="metric-group-start" scope="colgroup" [attr.colspan]="group.span">{{ group.label }}</th> }
         </tr>
       }
       <tr>
       @for (column of headerColumns(); track column.index) {
-        <th scope="col" [attr.aria-label]="column.accessibleLabel" [attr.aria-sort]="reportTable.sortable ? column.sort : null">
+        <th scope="col" [class.metric-group-start]="column.groupStart" [attr.aria-label]="column.accessibleLabel" [attr.aria-sort]="reportTable.sortable ? column.sort : null">
           @if (reportTable.sortable) {
             <button type="button" [attr.aria-label]="column.accessibleLabel" (click)="sortBy(column.index)">{{ column.label }}
               @if (column.sort !== 'none') { <span aria-hidden="true">{{ column.sort === 'ascending' ? '↑' : '↓' }}</span> }
@@ -33,7 +33,7 @@
           @if (first) {
             <th scope="row" [class.row-label--nested]="cell.indent === 1" [class.row-label--detail]="cell.indent === 2" [class.cell-emphasized]="cell.emphasized">{{ cell.text }}</th>
           } @else {
-            <td [class.cell-emphasized]="cell.emphasized" [class.fill-cell]="cell.fillPercent !== undefined" [class.shade-positive]="cell.shade === 'positive'" [class.shade-negative]="cell.shade === 'negative'"
+            <td [class.metric-group-start]="columns()[$index]?.groupStart" [class.cell-emphasized]="cell.emphasized" [class.fill-cell]="cell.fillPercent !== undefined" [class.shade-positive]="cell.shade === 'positive'" [class.shade-negative]="cell.shade === 'negative'"
               [style.--emissions-fill]="cell.fillPercent === undefined ? null : cell.fillPercent + '%'"
               [style.--emissions-shade]="cell.shadePercent === undefined ? null : cell.shadePercent + '%'">{{ cell.text }}</td>
           }
@@ -43,7 +43,7 @@
     @if (reportTable.totals; as totals) {
       <tfoot><tr>
         @for (cell of totals; track $index; let first = $first) {
-          <th [attr.scope]="first ? 'row' : null">{{ cell.text }}</th>
+          <th [class.metric-group-start]="columns()[$index]?.groupStart" [attr.scope]="first ? 'row' : null">{{ cell.text }}</th>
         }
       </tr></tfoot>
     }

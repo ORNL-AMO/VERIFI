@@ -2,6 +2,7 @@
 .table-scroll { overflow: auto; max-width: 100%; margin-block: 0; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { border: 1px solid var(--v1-border); padding: .6rem .75rem; vertical-align: middle; }
+.metric-group-start { border-inline-start: 3px solid color-mix(in srgb, var(--v1-text) 40%, var(--v1-border)); }
 thead th { background: color-mix(in srgb, var(--v1-facility) 13%, var(--v1-surface)); color: var(--v1-text); text-align: center; font-weight: 700; line-height: 1.4; }
 thead .column-groups th { background: color-mix(in srgb, var(--v1-facility) 20%, var(--v1-surface)); }
 thead th:first-child[rowspan] { min-width: 12rem; text-align: left; }
