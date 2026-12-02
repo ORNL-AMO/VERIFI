@@ -34,6 +34,7 @@ test('rebuilds the ZIP from the stapled app before reporting all Mac distributio
     execFileSync('bash', [path.join(__dirname, 'notarize-mac.sh'), f.source], { env: f.env, stdio: 'pipe' });
     assert.equal(await fs.readFile(path.join(f.source, 'output/VERIFI QA.zip'), 'utf8'), 'stapled app ticket');
     const calls = (await fs.readFile(f.log, 'utf8')).trim().split('\n').map(JSON.parse);
+    assert.deepEqual(calls.find(call => call[0] === 'lipo'), ['lipo', path.join(f.app, 'Contents/MacOS/VERIFI QA'), '-verify_arch', 'x86_64', 'arm64']);
     const staple = calls.findIndex(call => call[0] === 'xcrun' && call[1] === 'stapler' && call[2] === 'staple' && call[3] === f.app);
     const zip = calls.findIndex(call => call[0] === 'ditto');
     assert(staple >= 0 && zip > staple);
