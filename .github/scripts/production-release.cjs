@@ -23,19 +23,7 @@ function completionTag(version) {
   return `production-complete/v${version}`;
 }
 
-function predecessorTag(commit) {
-  return `production-predecessor/${commit}`;
-}
-
-function previousCommit(event, currentCommit) {
-  if (event === 'workflow_dispatch') {
-    const tag = predecessorTag(currentCommit);
-    const recorded = tagCommit(tag);
-    if (!recorded) {
-      throw new Error(`Missing ${tag}. See docs/release-process.md for verified predecessor recovery.`);
-    }
-    return recorded;
-  }
+function previousCommit(event) {
   const refs = {
     push: process.env.BEFORE_SHA,
     pull_request: process.env.BASE_SHA,
@@ -48,7 +36,7 @@ function previousCommit(event, currentCommit) {
 }
 
 function verifyRelease(event, commit, version) {
-  const previous = previousCommit(event, commit);
+  const previous = previousCommit(event);
   const previousVersion = versionAt(previous);
   validateVersionAdvance(version, previousVersion);
 
@@ -61,6 +49,10 @@ function verifyRelease(event, commit, version) {
     throw new Error(`Tag ${previousCompletionTag} must point to ${previous} to confirm its production deployment. See docs/release-process.md for rollout and recovery.`);
   }
 
+  verifyTarget(event, commit, version);
+}
+
+function verifyTarget(event, commit, version) {
   for (const tag of [`v${version}`, completionTag(version)]) {
     const taggedCommit = tagCommit(tag);
     if (taggedCommit && (event === 'pull_request' || taggedCommit !== commit)) {
@@ -81,18 +73,20 @@ function recordTag(tag, commit) {
 
 try {
   const commit = git('rev-parse', 'HEAD');
+  const event = process.env.GITHUB_EVENT_NAME;
+  const version = versionAt(commit);
   switch (process.argv[2]) {
     case 'verify':
-      verifyRelease(process.env.GITHUB_EVENT_NAME, commit, versionAt(commit));
+      verifyRelease(event, commit, version);
+      break;
+    case 'verify-target':
+      verifyTarget(event, commit, version);
       break;
     case 'record':
-      recordTag(completionTag(versionAt(commit)), commit);
-      break;
-    case 'record-predecessor':
-      recordTag(predecessorTag(commit), previousCommit('push', commit));
+      recordTag(completionTag(version), commit);
       break;
     default:
-      throw new Error('Usage: production-release.cjs verify | record | record-predecessor');
+      throw new Error('Usage: production-release.cjs verify | verify-target | record');
   }
 } catch (error) {
   console.error(error.message);

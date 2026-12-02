@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 # Jobs opt in to only the token access they require. Production jobs need write
-# access to preserve predecessor and completion tags and create the draft release.
+# access to create the draft release and record the completion tag.
 permissions: {}
 
 # GitHub does not guarantee FIFO concurrency ordering. This group prevents
@@ -23,30 +23,12 @@ concurrency:
   queue: max
 
 jobs:
-  record_production_predecessor:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    permissions:
-      contents: write
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-      - name: Preserve the pre-push master commit
-        env:
-          BEFORE_SHA: ${{ github.event.before }}
-        run: node .github/scripts/production-release.cjs record-predecessor
-
-  # Develop checks shared version metadata; master additionally enforces the
-  # release-only branch policy before any release artifacts are built.
+  # Manual production runs bypass release ordering for the selected master tip.
   release_policy:
-    needs: record_production_predecessor
-    # The predecessor job runs only on master pushes.
     if: >-
-      !cancelled() &&
-      (needs.record_production_predecessor.result == 'success' || needs.record_production_predecessor.result == 'skipped') &&
-      (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master')
+      github.event_name == 'pull_request' ||
+      github.ref == 'refs/heads/develop' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/master')
     permissions:
       contents: read
     runs-on: ubuntu-22.04
@@ -73,6 +55,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
+          fetch-tags: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' }}
       - name: Get Node version
         id: node
         run: node -p '"version=" + require("./package.json").engines.node' >> "$GITHUB_OUTPUT"
@@ -81,6 +64,11 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: npm
+      - name: Validate the manual production release target
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        run: |
+          node .github/scripts/check-release-version.cjs metadata
+          node .github/scripts/production-release.cjs verify-target
       - name: Test release policy
         run: node --test .github/scripts/check-release-version.test.cjs .github/scripts/production-release.test.cjs
       - name: Install dependencies
@@ -92,14 +80,24 @@ jobs:
 
   qa:
     needs: test
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
     permissions:
       contents: read
     uses: ./.github/workflows/release_qa.yml
 
   web_build:
     needs: [release_policy, test]
-    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master'
+    if: >-
+      !cancelled() &&
+      needs.test.result == 'success' &&
+      (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') &&
+      (
+        needs.release_policy.result == 'success' ||
+        (
+          needs.release_policy.result == 'skipped' &&
+          github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        )
+      )
     permissions:
       contents: read
     uses: ./.github/workflows/template_build.yml
@@ -110,7 +108,14 @@ jobs:
 
   desktop:
     needs: [release_policy, test]
-    if: github.ref == 'refs/heads/master'
+    if: >-
+      !cancelled() &&
+      needs.test.result == 'success' &&
+      github.ref == 'refs/heads/master' &&
+      (
+        needs.release_policy.result == 'success' ||
+        (needs.release_policy.result == 'skipped' && github.event_name == 'workflow_dispatch')
+      )
     permissions:
       contents: write
     uses: ./.github/workflows/release_desktop.yml
