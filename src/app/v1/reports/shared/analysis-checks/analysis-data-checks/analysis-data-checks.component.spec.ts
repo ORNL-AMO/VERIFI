@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { calculateAnalysisDataChecks } from '@domain/reports/analysis-data-checks';
 import { buildAnalysisReportInputs } from '@domain/reports/analysis-report-inputs';
-import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
+import { analysisReportFixture, regressionAnalysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
 import { ReportsSharedModule } from '@app/v1/reports/shared/reports-shared.module';
 import { AnalysisDataChecksComponent } from './analysis-data-checks.component';
 
@@ -55,6 +55,30 @@ describe('analysis check presentation', () => {
     panel.querySelector<HTMLButtonElement>('button')!.click(); fixture.detectChanges();
     expect(root.querySelector('.validation-detail')).toBeNull();
     expect((document.activeElement as HTMLElement).dataset['checkKey']).toContain('2023');
+  });
+
+  it.each([
+    { reportMean: 9, status: 'Pass', moderateIssues: 0 },
+    { reportMean: 0, status: 'Fail', moderateIssues: 1 }
+  ])('uses the overall validation result ($status) when the model minimum row fails', async ({ reportMean, status, moderateIssues }) => {
+    await TestBed.configureTestingModule({ imports: [ReportsSharedModule], providers: [provideRouter([])] }).compileComponents();
+    const snapshot = regressionAnalysisReportFixture();
+    const productionId = snapshot.predictors[0].guid;
+    const predictorData = snapshot.predictorData.map(reading => {
+      if (reading.year === 2022 && reading.predictorId === productionId) return { ...reading, amount: reading.amount + reading.month - 1 };
+      if (reading.year === 2023) return { ...reading, amount: reading.predictorId === productionId ? reportMean : 20 };
+      return reading;
+    });
+    const check = calculateAnalysisDataChecks(buildAnalysisReportInputs({ ...snapshot, predictorData }, 'account-analysis'), 2023);
+    const fixture = TestBed.createComponent(AnalysisDataChecksComponent);
+    fixture.componentRef.setInput('checks', [check]); fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('.validation-toggle')!.click(); fixture.detectChanges();
+
+    expect(root.querySelector('.validation-detail tbody .check-failed')?.closest('tr')?.textContent).toContain('Minimum of Model Variable');
+    expect([...root.querySelectorAll('.validation-detail tfoot td')].map(cell => cell.textContent?.trim())).toEqual([status, 'Pass']);
+    expect(root.querySelector('.issue-total--warning dd')?.textContent).toBe(String(moderateIssues));
+    expect(root.querySelectorAll('.issue-card--warning')).toHaveLength(moderateIssues);
   });
 
   it('separates facilities sharing a group ID, hides clean groups, and uses the highest issue severity', async () => {
