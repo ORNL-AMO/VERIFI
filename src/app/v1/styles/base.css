@@ -156,21 +156,27 @@
   border: 0 !important;
 }
 
-/* Saved figures can span pages; release the workspace viewport only for their print route. */
+/* Saved figures and Home can span pages; release the viewport only for these print routes. */
 @media print {
-  .v1-root:has(app-visualization-workbench),
-  .v1-root:has(app-visualization-workbench) .v1-route-stage,
-  .v1-root:has(app-visualization-workbench) app-workspace-shell,
-  .v1-root:has(app-visualization-workbench) .v1-workspace,
-  .v1-root:has(app-visualization-workbench) .v1-workspace__main {
+  .v1-root:has(app-visualization-workbench, app-home-dashboard),
+  .v1-root:has(app-visualization-workbench, app-home-dashboard) .v1-route-stage,
+  .v1-root:has(app-visualization-workbench, app-home-dashboard) app-workspace-shell,
+  .v1-root:has(app-visualization-workbench, app-home-dashboard) .v1-workspace,
+  .v1-root:has(app-visualization-workbench, app-home-dashboard) .v1-workspace__main {
     display: block;
     height: auto;
     min-height: 0;
     overflow: visible;
   }
-  .v1-root:has(app-visualization-workbench) app-shell-header,
-  .v1-root:has(app-visualization-workbench) app-primary-rail,
-  .v1-root:has(app-visualization-workbench) app-section-nav,
-  .v1-root:has(app-visualization-workbench) app-support-panel,
-  .v1-root:has(app-visualization-workbench) .v1-workspace__notifications { display: none; }
+  .v1-root:has(app-visualization-workbench, app-home-dashboard) app-shell-header,
+  .v1-root:has(app-visualization-workbench, app-home-dashboard) app-primary-rail,
+  .v1-root:has(app-visualization-workbench, app-home-dashboard) app-section-nav,
+  .v1-root:has(app-visualization-workbench, app-home-dashboard) app-support-panel,
+  .v1-root:has(app-visualization-workbench, app-home-dashboard) .v1-workspace__notifications,
+  .v1-root:has(app-home-dashboard) app-panel-resize-handle { display: none; }
+  .v1-root:has(app-home-dashboard),
+  .v1-root:has(app-home-dashboard) .v1-workspace .v1-workspace__main {
+    background-color: var(--v1-surface);
+    background-image: none !important;
+  }
 }

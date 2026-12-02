@@ -1,6 +1,7 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import { HomeTemplateBlueprint } from '@data/home/home-template-graph';
 import { HOME_STARTERS, HomeOwner, HomeTemplate } from '@domain/home/home-dashboard';
+import { HOME_RECIPES } from './home-recipes';
 
 /** Providers promise complete accepted compositions, including every symbolic chart definition. */
 export interface CompleteHomeRecipe {
@@ -10,7 +11,7 @@ export interface CompleteHomeRecipe {
   readonly complete: true;
   build(accountGuid: string, owner: HomeOwner): HomeTemplateBlueprint;
 }
-export const HOME_COMPLETE_RECIPES = new InjectionToken<readonly CompleteHomeRecipe[]>('Complete Home recipes', { providedIn: 'root', factory: () => [] });
+export const HOME_COMPLETE_RECIPES = new InjectionToken<readonly CompleteHomeRecipe[]>('Complete Home recipes', { providedIn: 'root', factory: () => HOME_RECIPES });
 
 @Injectable({ providedIn: 'root' })
 export class HomeTemplateCatalog {
@@ -46,7 +47,7 @@ export class HomeTemplateCatalog {
     return structuredClone(blueprint);
   }
 
-  /** Home6 may activate initialization only when all six complete recipes are available. */
+  /** Legacy explicit initialization requires all six recipes; read-only entry never calls it. */
   starterBlueprints(accountGuid: string, owner: HomeOwner): readonly HomeTemplateBlueprint[] | undefined {
     return HOME_STARTERS.every(template => this.recipes.some(recipe => recipe.complete && recipe.template === template))
       ? HOME_STARTERS.map(template => this.build(template, accountGuid, owner)) : undefined;

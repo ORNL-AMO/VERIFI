@@ -1,19 +1,68 @@
-<p>{{ home.ownerName() }} · Current owner actions</p>
-@if (status.state() === 'ready') {
-  @if (!items().length) { <p role="status">No actions for this owner.</p> }
-  <ol>
-    @for (item of visible(); track item.id) {
-      <li><strong>{{ item.severity === 'error' ? 'Error' : 'Warning' }} · {{ item.title }}</strong>
-        <p>{{ item.entity.name }} · {{ item.description }}</p>
-        @if (item.destination.kind !== 'unavailable') { <button type="button" class="v1-btn v1-btn--quiet" (click)="status.navigateTo(item)">{{ item.actionLabel || 'Review' }}</button> }
-        @else { <p>{{ item.unavailableReason || 'This destination is unavailable.' }}</p> }
-      </li>
-    }
-  </ol>
-  <app-pagination [collectionSize]="items().length" [pageSize]="24" [page]="page()" ariaLabel="Home action pages" (pageChange)="requestedPage.set($event)"/>
-} @else if (status.state() === 'error') {
-  <p role="alert">Actions could not be evaluated. Open To-dos for evaluation details and recovery.</p>
-} @else { <p role="status">Evaluating actions…</p> }
-<p>Warning preferences and status checks are managed in the existing To-dos and Settings workflows.</p>
+@let total = items().length;
+@let currentState = state();
+@if (currentState === 'ready') {
+  @if (total) {
+    <ul class="todo-list" aria-label="Prioritized to-dos">
+      @for (row of rows(); track row.item.id) {
+        @let item = row.item;
+        <li [attr.data-severity]="item.severity">
+          <ng-template #content>
+            <span class="todo-icon">
+              <app-ui-icon [name]="item.severity === 'error' ? 'badgeAlert' : 'warning'" [size]="16"/>
+            </span>
+            <span class="todo-label">
+              <span class="visually-hidden">{{ item.severity === 'error' ? 'Error' : 'Warning' }}. </span>
+              <span class="todo-title">{{ item.title }}</span><span class="todo-entity"> · {{ row.context }}</span>
+            </span>
+            <app-ui-icon class="todo-chevron" name="chevronRight" [size]="14"/>
+          </ng-template>
+          @if (row.href) {
+            <a class="todo-row" [href]="row.href" (click)="openAction($event, item)">
+              <ng-container [ngTemplateOutlet]="content"/>
+            </a>
+          } @else {
+            <button type="button" class="todo-row" (click)="navigation.openTodos()">
+              <ng-container [ngTemplateOutlet]="content"/>
+              <span class="visually-hidden">. Open To-dos for details. {{ item.unavailableReason }}</span>
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="todo-state todo-state--empty" role="status">
+      <span class="todo-empty-icon"><app-ui-icon name="checkmarkBadge" [size]="32"/></span>
+      <span>No to-dos</span>
+    </p>
+  }
+} @else if (currentState === 'error') {
+  <p class="todo-state todo-state--error" role="alert">
+    <app-ui-icon name="warning" [size]="20"/> To-dos couldn’t load.
+  </p>
+} @else {
+  <p class="todo-state" role="status"><app-ui-icon name="clock" [size]="20"/> Checking for to-dos…</p>
+}
 
-<button type="button" class="v1-btn v1-btn--quiet" (click)="navigation.openTodos()">Open To-dos</button>
+@if (total || currentState !== 'ready') {
+  <footer class="todo-footer">
+    <button type="button" class="todo-open" (click)="navigation.openTodos()">
+      Open To-dos <app-ui-icon name="arrowRight" [size]="14"/>
+    </button>
+    @if (total) {
+      @if (pageCount() > 1) {
+        @let showing = range();
+        <nav class="todo-paging" aria-label="To-do pages">
+          <span class="todo-count" role="status"><span class="visually-hidden">Showing to-dos </span>{{ showing.start }}–{{ showing.end }} of {{ total }}</span>
+          <button type="button" class="todo-page" aria-label="Previous to-do page" [attr.aria-disabled]="page() === 1" (click)="changePage(-1)">
+            <app-ui-icon name="chevronLeft" [size]="16"/>
+          </button>
+          <button type="button" class="todo-page" aria-label="Next to-do page" [attr.aria-disabled]="page() === pageCount()" (click)="changePage(1)">
+            <app-ui-icon name="chevronRight" [size]="16"/>
+          </button>
+        </nav>
+      } @else {
+        <span class="todo-count">{{ total }} {{ total === 1 ? 'to-do' : 'to-dos' }}</span>
+      }
+    }
+  </footer>
+}

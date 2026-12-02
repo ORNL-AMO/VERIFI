@@ -1,7 +1,7 @@
 import { AnalysisGroup, MonthlyAnalysisSummaryData } from "@data/models/analysis";
 import { CalanderizedMeter, MonthlyData } from "@data/models/calanderization";
 import { getFiscalYear, getLastBillEntryFromCalanderizedMeterData } from "../shared-calculations/calanderizationFunctions";
-import { checkAnalysisValue, getLatestCompleteAnalysisYear, getMonthlyStartAndEndDate } from "../shared-calculations/calculationsHelpers";
+import { checkAnalysisValue, getIncludedAnalysisInputIds, getLatestCompleteAnalysisYear, getMonthlyStartAndEndDate } from "../shared-calculations/calculationsHelpers";
 import { MonthlyAnalysisSummaryClass } from "./monthlyAnalysisSummaryClass";
 import { MonthlyAnalysisSummaryDataClass } from "./monthlyAnalysisSummaryDataClass";
 import { MonthlyFacilityAnalysisDataClass } from "./monthlyFacilityAnalysisDataClass";
@@ -29,6 +29,7 @@ export class MonthlyFacilityAnalysisClass {
     reportYear: number;
     facility: IdbFacility;
     analysisItem: IdbAnalysisItem;
+    private readonly meterMonths: readonly ReadonlySet<number>[];
     constructor(analysisItem: IdbAnalysisItem, facility: IdbFacility, calanderizedMeters: Array<CalanderizedMeter>, accountPredictorEntries: Array<IdbPredictorData>, calculateAllMonthlyData: boolean, accountPredictors: Array<IdbPredictor>, accountAnalysisItems: Array<IdbAnalysisItem>, options: AnalysisCalculationOptions = {}) {
         this.facility = facility;
         this.analysisItem = analysisItem;
@@ -37,6 +38,10 @@ export class MonthlyFacilityAnalysisClass {
             this.bankedFacilityAnalysisClass = new MonthlyFacilityAnalysisClass(bankedAnalysisItem, facility, calanderizedMeters, accountPredictorEntries, false, accountPredictors, accountAnalysisItems);
         }
         let calanderizedFacilityMeters: Array<CalanderizedMeter> = calanderizedMeters.filter(cMeter => { return cMeter.meter.facilityId == facility.guid })
+        const meterIds = new Set(getIncludedAnalysisInputIds(analysisItem.groups, calanderizedFacilityMeters).includedMeterIds);
+        this.meterMonths = calanderizedFacilityMeters.filter(entry => meterIds.has(entry.meter.guid)).map(entry => new Set(entry.monthlyData
+            .filter(month => month.hasMeterData !== false && Number.isFinite(analysisItem.analysisCategory === 'water' ? month.energyConsumption : month.energyUse))
+            .map(month => month.year * 12 + month.monthNumValue)));
         this.setReportYear(options.reportYear, analysisItem.groups, calanderizedFacilityMeters, accountPredictorEntries)
         this.setFacilityPredictorEntries(accountPredictorEntries, facility);
         this.setFacilityPredictors(accountPredictors, facility);
@@ -155,6 +160,11 @@ export class MonthlyFacilityAnalysisClass {
         }
     }
 
+    hasCompleteMeterData(date: Date): boolean {
+        const month = date.getFullYear() * 12 + date.getMonth();
+        return this.meterMonths.length > 0 && this.meterMonths.every(months => months.has(month));
+    }
+
     getMonthlyAnalysisSummaryData(): Array<MonthlyAnalysisSummaryData> {
         return this.facilityMonthSummaries.map(summaryDataItem => {
             return {
@@ -175,6 +185,10 @@ export class MonthlyFacilityAnalysisClass {
                 yearToDatePercentSavings: checkAnalysisValue(summaryDataItem.monthlyAnalysisCalculatedValues.yearToDatePercentSavings) * 100,
                 rollingSavings: checkAnalysisValue(summaryDataItem.monthlyAnalysisCalculatedValues.rollingSavings),
                 rolling12MonthImprovement: checkAnalysisValue(summaryDataItem.monthlyAnalysisCalculatedValues.rolling12MonthImprovement) * 100,
+                rollingAdjusted: summaryDataItem.monthlyAnalysisCalculatedValues.rollingAdjusted,
+                meterDataComplete: this.hasCompleteMeterData(summaryDataItem.date),
+                predictorDataComplete: summaryDataItem.currentMonthData.length > 0
+                    && summaryDataItem.currentMonthData.every(item => item.predictorDataComplete),
                 dataAdjustment: summaryDataItem.dataAdjustment,
                 modelYearDataAdjustment: summaryDataItem.modelYearDataAdjustment,
                 baselineAdjustmentInput: summaryDataItem.baselineAdjustmentInput,

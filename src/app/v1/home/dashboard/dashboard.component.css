@@ -1,5 +1,8 @@
 :host { display: block; min-width: 0; }
-.v1-section-header { margin: 0; border-radius: 0; }
+.home-dashboard { min-width: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+.home-header { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.home-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.home-settings-button { min-height: 2.75rem; color: var(--v1-inverse-text); border-color: var(--v1-primary-strong); background: var(--v1-primary-strong); }
 h1, h2 { overflow-wrap: anywhere; }
 .home-widget { padding: 1rem; border: 1px solid var(--v1-border); background: var(--v1-surface); }
 .home-widget + .home-widget { border-top: 0; }
@@ -9,9 +12,25 @@ h1, h2 { overflow-wrap: anywhere; }
 .home-toolbar a { min-width: 0; overflow-wrap: anywhere; }
 .home-editor { display: grid; gap: .5rem; }
 .home-editor input { min-width: 0; width: 100%; padding: .5rem; border: 1px solid var(--v1-border); background: var(--v1-control-surface); color: var(--v1-text); }
+.home-feedback { padding-block: .5rem; font-size: .9rem; }
+.home-feedback p { margin: 0; }
+.home-settings-section { min-width: 0; padding-block: 1rem; border-bottom: 1px solid var(--v1-divider); }
+.home-settings-section:first-child { padding-top: 0; }
+.home-settings-section:last-of-type { border-bottom: 0; }
+.home-settings-section h2, .home-settings-section h3 { margin: 0 0 .75rem; font-size: 1.05rem; font-weight: 700; }
+.home-settings-actions { display: grid; gap: .5rem; }
+.home-settings-actions .v1-btn { justify-content: flex-start; }
+.home-settings-section .home-toolbar { margin-top: .75rem; }
+.home-order .home-toolbar { padding-bottom: .5rem; border-bottom: 1px solid var(--v1-divider); }
+.home-order a { flex: 1 1 100%; }
 .home-conflict { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
 .home-conflict section { min-width: 0; padding: .5rem; overflow-wrap: anywhere; }
 .home-conflict-fields { overflow-x: auto; }
 .home-conflict-fields table { width: 100%; table-layout: fixed; }
 .home-conflict-fields th, .home-conflict-fields td { vertical-align: top; padding: .5rem; border: 1px solid var(--v1-border); overflow-wrap: anywhere; }
-@media print { .home-toolbar, .home-editor, .home-order, [role=alert], [role=status] { display: none !important; } }
+@media (max-width: 42rem) { .home-header { grid-template-columns: 1fr; } .home-header-actions { justify-content: flex-start; } }
+@media print {
+  .home-dashboard { padding: 0; }
+  .home-header { margin: 0; }
+  .home-header-actions, .home-settings-panel, .home-toolbar, .home-editor, .home-order, [role=alert], [role=status] { display: none !important; }
+}

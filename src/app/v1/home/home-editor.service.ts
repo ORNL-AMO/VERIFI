@@ -332,43 +332,45 @@ export class HomeEditor {
     const selected = this.home.selected()?.reference;
     return captureHomeViewPreferences(choices.map(entry => ({ reference: entry.reference, available: entry.available, visible: entry.visible })), selected);
   }
-  duplicate(): Promise<void> {
+  async duplicate(): Promise<void> {
     const entry = this.home.selected();
-    if (!entry || entry.read.state !== 'valid' || !this.adopted()) return Promise.resolve();
-    if (entry.record) return this.start(() => this.commands.prepareDuplicate(entry.record!));
+    if (!entry || entry.read.state !== 'valid' || !this.adopted()) return;
+    if (entry.record) { await this.start(() => this.commands.prepareDuplicate(entry.record!)); return; }
     const { builtIn: _builtIn, ...definition } = entry.read.value;
-    return this.start(() => this.commands.prepareCreate(this.home.owner()!, { template: entry.reference.kind === 'built-in' ? entry.reference.template : 'home', version: entry.reference.kind === 'built-in' ? entry.reference.version : 1,
+    await this.start(() => this.commands.prepareCreate(this.home.owner()!, { template: entry.reference.kind === 'built-in' ? entry.reference.template : 'home', version: entry.reference.kind === 'built-in' ? entry.reference.version : 1,
       dashboard: { ...definition, name: `${definition.name} (Copy)` }, charts: [] }, this.viewPreferences()));
   }
-  setDefault(key: string): Promise<void> {
+  async setDefault(key: string): Promise<void> {
     const view = this.home.view(), entry = this.home.entries().find(entry => entry.key === key && entry.read.state === 'valid');
     if (!entry || !this.adopted()) return Promise.resolve();
     const state = view?.state ?? { version: 1 as const, initialized: true, dashboardOrder: [], deletedStarters: [] };
     const preferences = this.viewPreferences();
-    if (preferences) return this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...state, initialized: true, views: { ...preferences, default: entry.reference } }));
-    if (entry.reference.kind !== 'saved' || !view?.state) return Promise.resolve();
+    if (preferences) { await this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...state, initialized: true, views: { ...preferences, default: entry.reference } })); return; }
+    if (entry.reference.kind !== 'saved' || !view?.state) return;
     const repairPaths = view.record?.preservation?.references.some(ref => ref.kind === 'dashboard' && ref.path === 'defaultDashboardGuid') ? ['defaultDashboardGuid'] : undefined;
-    return this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...view.state!, dashboardOrder: completeOrder(view), defaultDashboardGuid: entry.reference.kind === 'saved' ? entry.reference.dashboardGuid : undefined }, repairPaths));
+    await this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...view.state!, dashboardOrder: completeOrder(view), defaultDashboardGuid: entry.reference.kind === 'saved' ? entry.reference.dashboardGuid : undefined }, repairPaths));
   }
-  async moveDashboard(key: string, offset: -1 | 1): Promise<void> {
+  async moveDashboard(key: string, offset: -1 | 1): Promise<boolean> {
     const view = this.home.view(), entries = this.home.entries();
     const index = entries.findIndex(entry => entry.key === key), target = entries[index + offset];
-    if (!this.adopted() || index < 0 || !target) return;
+    if (!this.adopted() || index < 0 || !target) return false;
     const preferences = this.viewPreferences();
+    let saved: boolean;
     if (preferences) {
       const order = [...preferences.order];
       for (const entry of entries) if (!order.some(ref => homeViewKey(ref) === homeViewKey(entry.reference))) order.push(entry.reference);
       const from = order.findIndex(ref => homeEntryKey(ref) === key), to = order.findIndex(ref => homeEntryKey(ref) === target.key);
       [order[from], order[to]] = [order[to], order[from]];
       const state = view?.state ?? { version: 1 as const, initialized: true, dashboardOrder: [], deletedStarters: [] };
-      await this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...state, initialized: true, views: { ...preferences, order } }));
+      saved = await this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...state, initialized: true, views: { ...preferences, order } }));
     } else {
-      if (!view?.state) return;
+      if (!view?.state) return false;
       const order = completeOrder(view), from = order.indexOf(key), to = order.indexOf(target.key);
       [order[from], order[to]] = [order[to], order[from]];
-      await this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...view.state!, dashboardOrder: order }));
+      saved = await this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...view.state!, dashboardOrder: order }));
     }
-    if (!this.session()?.proposal) this.focus('dashboard-order', key);
+    if (saved) this.focus('dashboard-order', key);
+    return saved;
   }
   requestDelete(): void {
     const session = this.current(), selected = this.home.selected();
@@ -495,11 +497,13 @@ export class HomeEditor {
       proposal: undefined, outcome: undefined, conflictLoaded: false, dirty: true, revision: session.revision + 1,
       message: 'Draft retained against the reviewed saved version. Save to replace that version’s layout and settings.' });
   }
-  private async start(prepare: () => HomeCommand): Promise<void> {
+  private async start(prepare: () => HomeCommand): Promise<boolean> {
     const session = this.current();
-    if (!session || !this.canStart() || this.confirmation()) return;
+    if (!session || !this.canStart() || this.confirmation()) return false;
     try { this.put({ ...session, proposal: prepare(), message: undefined }); await this.execute(session.key); }
-    catch (error) { this.put({ ...session, message: message(error) }); }
+    catch (error) { this.put({ ...session, message: message(error) }); return false; }
+    const updated = this.sessions().get(session.key);
+    return !!updated && !updated.proposal;
   }
   private async execute(key: string): Promise<void> {
     const session = this.sessions().get(key), command = session?.proposal;

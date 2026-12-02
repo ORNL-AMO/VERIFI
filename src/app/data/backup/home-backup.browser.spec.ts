@@ -15,7 +15,7 @@ import { AccountWorkspaceLoaderService } from '@data/account-workspace/account-w
 import { HomeCommands } from '@data/account-workspace/home-commands.service';
 import { storageBlueprints } from '@data/home/testing/home-command-fixtures';
 import { readHomeDashboard, readHomeWidget } from '@data/home/home-record';
-import { homeAccountOwner, homeDefinition, homeOwnerState } from '@domain/home/testing/home-fixtures';
+import { chartWidget, homeAccountOwner, homeDefinition, homeOwnerState } from '@domain/home/testing/home-fixtures';
 import { HomeDashboardDefinition, HomeOwner } from '@domain/home/home-dashboard';
 import { BackupPreparationService } from './backup-preparation.service';
 import { WorkspaceBackupSnapshotBuilder } from './backup-snapshot-builder.service';
@@ -164,6 +164,53 @@ describe('Home backup/copy/delete native acceptance', () => {
     expect(linked.every(record => record.template?.customized)).toBe(true);
     expect(definition(linked[0]).widgets).toEqual(definition(before.homeDashboards[0]).widgets);
     expect(after.savedVisualizations.some(chart => chart.guid === before.savedVisualizations[0].guid)).toBe(false);
+  });
+
+  it.each(['removed', 'queued for deletion', 'switched to single-facility mode'] as const)(
+    'does not add a Home-imported facility when the stored account was %s', async change => {
+      const reviewed = await load();
+      const backup = prepare(builder.buildFacilityBackup(reviewed, facility.guid));
+      const before = await harness.getAll('facilities');
+      await TestBed.inject(IndexedDbTransactionService).runTransaction(['accounts'], 'readwrite', async tx => {
+        if (change === 'removed') await tx.deleteByKey('accounts', account.id);
+        else await tx.put('accounts', { ...reviewed.account,
+          ...(change === 'queued for deletion' ? { deleteAccount: true } : { isSingleFacilityCompany: true }) });
+      });
+      await expect(writer().importFacilityBackupFile(backup, account.guid, 0, reviewed.account))
+        .rejects.toMatchObject({ code: 'stale-workspace', unavailable: change !== 'switched to single-facility mode' });
+      expect(await harness.getAll('facilities')).toEqual(before);
+    }
+  );
+
+  it('refuses a reviewed single-facility overwrite if the stored roster changes', async () => {
+    const single = { ...account, isSingleFacilityCompany: true };
+    await TestBed.inject(IndexedDbTransactionService).runTransaction(['accounts'], 'readwrite', tx => tx.put('accounts', single));
+    const source = await load(), service = writer();
+    const backup = prepare(builder.buildFacilityBackup(source, facility.guid));
+    const baseline = await service.reviewFacilityOverwrite(single, source.facilities[0]);
+    await harness.seed({ facilities: [{ ...facility, id: 2, guid: 'late-facility' }] });
+    const before = await harness.getAll('facilities');
+    await expect(service.replaceFacilityBackupFile(backup, account.guid, source.facilities[0], 0, baseline))
+      .rejects.toMatchObject({ code: 'stale-workspace', unavailable: false });
+    expect(await harness.getAll('facilities')).toEqual(before);
+  });
+
+  it('preserves a facility chart and newly linked surviving Home dashboard when overwrite review is stale', async () => {
+    await initialize(facilityOwner);
+    const source = await load(), service = writer();
+    const backup = prepare(builder.buildFacilityBackup(source, facility.guid));
+    const baseline = await service.reviewFacilityOverwrite(source.account, source.facilities[0]);
+    const chartGuid = source.savedVisualizations[0].guid;
+    const definition = homeDefinition([chartWidget(chartGuid, 'linked-chart')]);
+    const linked = getNewIdbHomeDashboard(account.guid, homeAccountOwner, definition);
+    await harness.seed({ homeDashboards: [{ ...linked, template: { template: 'home', version: 1, automatic: true, customized: false,
+      baseline: definition, chartBaselines: [{ guid: chartGuid, revision: source.savedVisualizations[0].revision }] } }] });
+    await expect(service.replaceFacilityBackupFile(backup, account.guid, source.facilities[0], 0, baseline))
+      .rejects.toMatchObject({ code: 'stale-workspace' });
+    const current = await load();
+    expect(current.facilities).toEqual(source.facilities);
+    expect(current.savedVisualizations).toEqual(source.savedVisualizations);
+    expect(current.homeDashboards.find(dashboard => dashboard.guid === linked.guid)?.template?.customized).toBe(false);
   });
 
   it('preserves opaque records and initialized-empty owners through native restore/reopen/reexport without seeding', async () => {

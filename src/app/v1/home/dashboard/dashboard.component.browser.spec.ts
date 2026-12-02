@@ -78,6 +78,10 @@ describe('Home lifecycle with native storage and routing in Chromium', () => {
   afterEach(async () => { await (cdp() as { send(method: string, params: unknown): Promise<void> }).send('Emulation.setEmulatedMedia', { media: '' }); await page.viewport(1200, 900); fixture?.destroy(); vi.restoreAllMocks(); await harness?.destroy(); });
   async function settle() { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); }
   async function click(name: string) {
+    if (['Create dashboard', 'Edit dashboard', 'Duplicate dashboard', 'Restore from template', 'Delete dashboard', 'Set as default', 'Enable editing for imported dashboards', 'Save as dashboard defaults'].includes(name)
+      && !fixture.nativeElement.querySelector('[role=dialog]')) {
+      await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
+    }
     const scope = root.querySelector('[role=dialog]') ? page.getByRole('dialog') : page;
     await scope.getByRole('button', { name, exact: true }).click();
     await vi.waitFor(() => { fixture.detectChanges(); expect(TestBed.inject(HomeEditor).saving()).toBe(false); });
@@ -116,6 +120,38 @@ describe('Home lifecycle with native storage and routing in Chromium', () => {
     await send('mouseMoved', end, 1); await send('mouseReleased', end, 0); await settle();
   }
 
+  it('retains focus while ordering dashboards in Home Settings and exposes rejected commands for retry', async () => {
+    const first = await create('First order board'), second = await create('Second order board');
+    await click('Home Settings');
+    await click('Move Second order board earlier in Home navigation');
+    expect(TestBed.inject(HomeCommands).ownerView({ kind: 'account', guid: account.guid }).state?.dashboardOrder).toEqual([second.guid, first.guid]);
+    expect(document.activeElement?.closest('[data-dashboard-guid]')?.getAttribute('data-dashboard-guid')).toBe(second.guid);
+    expect(root.querySelector('[role=dialog]')?.contains(document.activeElement)).toBe(true);
+    vi.spyOn(TestBed.inject(HomeCommandHandler), 'execute').mockRejectedValueOnce(new Error('Ordering unavailable'));
+    await click('Move Second order board later in Home navigation');
+    expect(root.querySelector('[role=dialog]')).toBeNull();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('could not be saved');
+    await click('Retry save');
+    expect(TestBed.inject(HomeCommands).ownerView({ kind: 'account', guid: account.guid }).state?.dashboardOrder).toEqual([first.guid, second.guid]);
+  });
+
+  it('reveals an order preparation error outside Home Settings without changing the saved order', async () => {
+    const first = await create('First board'), second = await create('Second board');
+    const commands = TestBed.inject(HomeCommands);
+    vi.spyOn(commands, 'prepareConfigure').mockImplementationOnce(() => { throw new Error('Dashboard order is unavailable.'); });
+
+    await click('Home Settings');
+    await click('Move Second board earlier in Home navigation');
+    expect(root.querySelector('[role=dialog]')).toBeNull();
+    await expect.element(page.getByText('Dashboard order is unavailable.', { exact: true })).toBeVisible();
+    expect(document.activeElement).toBe(root.querySelector('.home-settings-button'));
+    expect(commands.ownerView({ kind: 'account', guid: account.guid }).state?.dashboardOrder).toEqual([first.guid, second.guid]);
+
+    await click('Home Settings');
+    await click('Move Second board earlier in Home navigation');
+    expect(commands.ownerView({ kind: 'account', guid: account.guid }).state?.dashboardOrder).toEqual([second.guid, first.guid]);
+  });
+
   it('edits plain notes with keyboard reorder/resize, retains DOM order and restores focus after removal', async () => {
     const board = await create('Keyboard widgets'); await click('Edit dashboard');
     const first = await addNote('First note', '<b>Literal note</b>'), second = await addNote('Second note', 'Second text');
@@ -144,7 +180,10 @@ describe('Home lifecycle with native storage and routing in Chromium', () => {
     const card = widgetCard(note.id);
     for (const palette of PORTFOLIO_PALETTES) for (const dark of [false, true]) {
       root.className = `v1-root v1-palette-${palette}${dark ? ' v1-theme-dark' : ''}`; await settle();
-      for (const selector of ['h2', '.widget-hint', '.home-note']) expect(textContrast(card.querySelector<HTMLElement>(selector)!, card)).toBeGreaterThanOrEqual(4.5);
+      const heading = card.querySelector<HTMLElement>('h2')!;
+      expect(textContrast(heading, heading.parentElement!)).toBeGreaterThanOrEqual(4.5);
+      expect(textContrast(root.querySelector<HTMLButtonElement>('.home-settings-button')!)).toBeGreaterThanOrEqual(4.5);
+      for (const selector of ['.widget-hint', '.home-note']) expect(textContrast(card.querySelector<HTMLElement>(selector)!, card)).toBeGreaterThanOrEqual(4.5);
       expect(textContrast(card.querySelector<HTMLTextAreaElement>('textarea')!)).toBeGreaterThanOrEqual(4.5);
     }
     root.className = 'v1-root';
@@ -173,12 +212,25 @@ describe('Home lifecycle with native storage and routing in Chromium', () => {
     await click('Save dashboard');
     const width = (card: HTMLElement) => { const style = getComputedStyle(card); return card.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth); };
     expect(widgetCard(first.id).getBoundingClientRect().top).toBeCloseTo(widgetCard(second.id).getBoundingClientRect().top, 1);
-    expect(width(widgetCard(first.id))).toBeGreaterThanOrEqual(24 * parseFloat(getComputedStyle(document.documentElement).fontSize));
-    const narrowWidth = Math.floor(52 * parseFloat(getComputedStyle(document.documentElement).fontSize) - 20);
-    await page.viewport(narrowWidth, 1000); await vi.waitFor(() => expect(window.innerWidth).toBe(narrowWidth)); await settle(); expect(widgetCard(second.id).getBoundingClientRect().top).toBeGreaterThan(widgetCard(first.id).getBoundingClientRect().top);
+    expect(widgetCard(second.id).getBoundingClientRect().left - widgetCard(first.id).getBoundingClientRect().right).toBeCloseTo(12, 1);
+    const rounded = parseFloat(getComputedStyle(widgetCard(first.id)).borderTopLeftRadius);
+    expect(rounded).toBe(parseFloat(getComputedStyle(root).getPropertyValue('--v1-radius-sm')));
+    root.classList.add('v1-corners-square'); await settle();
+    expect(parseFloat(getComputedStyle(widgetCard(first.id)).borderTopLeftRadius)).toBeLessThan(rounded);
+    root.classList.remove('v1-corners-square'); await settle();
+    const layout = root.querySelector<HTMLElement>('app-home-widget-board')!;
+    layout.style.width = 'calc(52rem + 16px)'; await settle();
+    expect(widgetCard(first.id).getBoundingClientRect().top).toBeCloseTo(widgetCard(second.id).getBoundingClientRect().top, 1);
+    for (const id of [first.id, second.id]) {
+      expect(width(widgetCard(id))).toBeGreaterThanOrEqual(24 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+    }
+    layout.style.width = 'calc(52rem + 15px)'; await settle();
+    expect(widgetCard(second.id).getBoundingClientRect().top).toBeGreaterThan(widgetCard(first.id).getBoundingClientRect().top);
+    layout.style.removeProperty('width');
     await page.viewport(390, 1000); await vi.waitFor(() => expect(window.innerWidth).toBe(390)); root.classList.add('v1-theme-dark'); await settle();
     expect(widgetCard(second.id).getBoundingClientRect().top).toBeGreaterThan(widgetCard(first.id).getBoundingClientRect().top);
     expect(widgetCard(first.id).scrollWidth).toBeLessThanOrEqual(widgetCard(first.id).clientWidth + 1);
+    expect(widgetCard(second.id).getBoundingClientRect().top - widgetCard(first.id).getBoundingClientRect().bottom).toBeCloseTo(12, 1);
     await click('Edit dashboard'); TestBed.inject(HomeEditor).moveWidget(second.id, 0); await settle();
     const media = cdp() as { send(method: string, params: unknown): Promise<void> };
     await media.send('Emulation.setEmulatedMedia', { media: 'print' });
@@ -285,7 +337,7 @@ describe('Home lifecycle with native storage and routing in Chromium', () => {
     expect(root.textContent).toContain('missing, hidden, or belongs to another owner');
     await router.navigateByUrl(`/v1/workspace/account/account-a/home/dashboard/${second.guid}`); await settle();
     await click('Delete dashboard'); await click('Cancel');
-    expect(document.activeElement?.textContent?.trim()).toBe('Delete dashboard');
+    expect(document.activeElement?.textContent?.trim()).toBe('Home Settings');
     await click('Delete dashboard'); await click('Delete dashboard');
     expect(store.homeDashboards().some(record => record.guid === second.guid)).toBe(false);
     await click('Delete dashboard'); await click('Delete dashboard');

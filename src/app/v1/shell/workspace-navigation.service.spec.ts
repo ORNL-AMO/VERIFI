@@ -641,9 +641,10 @@ describe('WorkspaceNavigationService', () => {
     ['account/account-a/settings/profile', 'account', 'account-a'],
     ['account/account-a/data/portfolio/meters?facility=facility-b', 'facility', 'facility-b'],
     ['facility/facility-a/analysis/dashboard', 'facility', 'facility-a']
-  ])('opens effective-owner Home from %s instead of retaining the current section', async (path, kind, guid) => {
+  ])('shows the destination context icon and opens its Home from %s', async (path, kind, guid) => {
     const url = `/v1/workspace/${path}`;
     router.events.next(new NavigationEnd(1, url, url));
+    expect(service.sections().find(section => section.id === 'home')?.icon).toBe(kind);
     await service.openSection('home');
     expect(router.navigate).toHaveBeenCalledWith(['/v1', 'workspace', kind, guid, 'home', 'overview']);
   });

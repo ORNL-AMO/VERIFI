@@ -57,7 +57,11 @@ describe('Home optional portfolio maps in native Chromium', () => {
     expect(root.querySelectorAll('.map-table tbody tr')).toHaveLength(16); expect(root.textContent).toContain('Foreign-country ZIP not mapped');
     for (const dark of [false, true]) {root.classList.toggle('v1-theme-dark', dark); expect(textContrast(root.querySelector('td')!, root)).toBeGreaterThanOrEqual(4.5);}
     await page.viewport(390, 850); expect(root.getBoundingClientRect().width).toBeLessThanOrEqual(390);
-    const table = root.querySelector<HTMLElement>('.map-table')!; table.focus(); expect(getComputedStyle(table).outlineStyle).toBe('solid'); await userEvent.tab(); expect(document.activeElement?.textContent).toBe(initial.facilities[0].name);
+    const table = root.querySelector<HTMLElement>('.map-table')!;
+    // Enter with the keyboard: programmatic focus alone inherits the browser's prior pointer/keyboard modality.
+    table.focus(); await userEvent.tab({shift: true}); await userEvent.tab();
+    expect(document.activeElement).toBe(table); expect(getComputedStyle(table).outlineStyle).toBe('solid');
+    await userEvent.tab(); expect(document.activeElement?.textContent).toBe(initial.facilities[0].name);
     const editor = TestBed.inject(HomeEditor); editor.beginEdit(); fixture.detectChanges(); const adder = fixture.debugElement.query(By.directive(HomeWidgetAdderComponent)).componentInstance as HomeWidgetAdderComponent;
     adder.form.controls.kind.setValue('map'); adder.form.controls.recipe.setValue('water'); fixture.detectChanges(); expect(adder.canAdd()).toBe(true); adder.add(); fixture.detectChanges(); expect(editor.session()?.definition.widgets).toHaveLength(4);
     await (cdp() as any).send('Emulation.setEmulatedMedia', {media: 'print'}); await vi.waitFor(() => {fixture.detectChanges(); expect(root.querySelectorAll('app-home-portfolio-map')).toHaveLength(3); expect(root.querySelectorAll('.map-table tbody tr')).toHaveLength(16);});

@@ -6,37 +6,81 @@ import { HomeBrowseSession } from '../home-browse-session.service';
 import { DOCUMENT } from '@angular/common';
 import { InteractivityChecker } from '@angular/cdk/a11y';
 import { TemplatePortal } from '@angular/cdk/portal';
-import { Component, DestroyRef, ElementRef, TemplateRef, ViewChild, ViewContainerRef, afterRenderEffect, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, TemplateRef, ViewChild, ViewContainerRef, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
+import { inventoryScopeBreadcrumbs } from '@app/v1/shared/page-identity/page-identity.component';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
+import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { HomeContext } from '../home-context.service';
+import { homeRouteOwner } from '../home-route-owner';
 import { HomePrintState } from '../home-print-state.service';
 import { HomeEditor } from '../home-editor.service';
 
 @Component({ selector: 'app-home-dashboard', standalone: false, templateUrl: './dashboard.component.html', styleUrls: ['./dashboard.component.css'] })
 export class HomeDashboardComponent {
   readonly home = inject(HomeContext);
+  readonly navigation = inject(WorkspaceNavigationService);
   readonly library = inject(HomeLibrarySave);
   readonly browse = inject(HomeBrowseSession);
   readonly returns = inject(HomeReturnService);
   readonly editor = inject(HomeEditor);
   readonly printing = inject(HomePrintState);
+  readonly title = computed(() => {
+    const session = this.editor.session();
+    if (!this.printing.active() && session?.mode === 'edit') return session.definition?.name || 'Home';
+    const name = this.home.definition()?.name;
+    const selected = this.home.selected();
+    if (name === 'Home' && selected?.reference.kind === 'built-in' && selected.reference.template === 'home') {
+      return this.home.ownerName() || (this.home.owner()?.kind === 'facility' ? 'Facility' : 'Account');
+    }
+    return name || 'Home';
+  });
+  readonly breadcrumbs = computed(() => {
+    if (this.home.owner()?.kind !== 'facility') return [];
+    return inventoryScopeBreadcrumbs(
+      this.home.workspace.account()?.name || 'Account',
+      undefined,
+      this.navigation.isSingleSiteWorkspace()
+    );
+  });
+  readonly settingsOpen = signal(false);
   private readonly modal = inject(ModalPortalService);
   private readonly container = inject(ViewContainerRef);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   @ViewChild('confirmation', { static: true }) private confirmation!: TemplateRef<unknown>;
+  @ViewChild('settingsPanel', { static: true }) private settingsPanel!: TemplateRef<unknown>;
   private portal?: TemplatePortal;
+  private settingsElement?: HTMLElement;
+  private settingsPortal?: TemplatePortal;
+  private settingsOpener?: HTMLElement;
+  private settingsContext?: string;
+  private readonly settingsIdentity = computed(() => {
+    const account = this.home.workspace.account(), route = this.home.context.routeState();
+    // Publication briefly clears ready-only projections; route ownership stays stable.
+    return JSON.stringify([account?.guid, this.home.workspace.isSwitching(), this.home.workspace.status() === 'error',
+      account && homeRouteOwner(account, this.home.workspace.facilities(), route), route]);
+  });
   private readonly document = inject(DOCUMENT);
   private readonly checker = inject(InteractivityChecker);
   private modalOpener?: HTMLElement;
   private readonly restoreOpener = signal<HTMLElement | undefined>(undefined);
   constructor() {
     const release = this.editor.attach();
-    inject(DestroyRef).onDestroy(() => { release(); this.hide(); });
+    inject(DestroyRef).onDestroy(() => { release(); this.closeSettings(false); this.hide(); });
+    effect(() => {
+      const active = this.modal.activePortal(), context = this.settingsIdentity();
+      untracked(() => {
+        if (this.settingsPortal && (active !== this.settingsPortal || context !== this.settingsContext)) this.closeSettings(false);
+      });
+    });
     effect(() => {
       const confirmation = this.editor.confirmation();
       untracked(() => {
         const previous = this.portal;
-        if (confirmation && !previous) this.modalOpener = this.document.activeElement instanceof HTMLElement ? this.document.activeElement : undefined;
+        if (confirmation && !previous) {
+          this.modalOpener = this.settingsOpener
+            ?? (this.document.activeElement instanceof HTMLElement ? this.document.activeElement : undefined);
+          this.closeSettings(false);
+        }
         this.hide();
         if (confirmation) {
           this.portal = new TemplatePortal(this.confirmation, this.container);
@@ -47,7 +91,7 @@ export class HomeDashboardComponent {
     let lastFocus: unknown, lastDashboard: string | undefined;
     afterRenderEffect(() => {
       const opener = this.restoreOpener();
-      if (opener && !this.editor.confirmation()) {
+      if (opener && !this.editor.confirmation() && !this.modal.activePortal()) {
         this.restoreOpener.set(undefined);
         if (opener.isConnected && this.checker.isFocusable(opener)) opener.focus();
       }
@@ -66,8 +110,9 @@ export class HomeDashboardComponent {
       if (focus !== lastFocus || dashboard !== lastDashboard) {
         lastFocus = focus; lastDashboard = dashboard;
         const root = this.element.nativeElement;
-        const row = focus?.target === 'dashboard-order' ? [...root.querySelectorAll<HTMLElement>('[data-dashboard-guid]')].find(row => row.dataset['dashboardGuid'] === focus.guid) : undefined;
-        const widget = focus?.guid ? [...root.querySelectorAll<HTMLElement>('[data-widget-id]')].find(card => card.dataset['widgetId'] === focus.guid) : undefined;
+        const row = focus?.target === 'dashboard-order' ? [...(this.settingsElement ?? root).querySelectorAll<HTMLElement>('[data-dashboard-guid]')].find(row => row.dataset['dashboardGuid'] === focus.guid) : undefined;
+        const widgetGrid = root.querySelector('.home-widget-grid--draft') ?? root;
+        const widget = focus?.guid ? [...widgetGrid.querySelectorAll<HTMLElement>('[data-widget-id]')].find(card => card.dataset['widgetId'] === focus.guid) : undefined;
         const widgetTarget = focus?.target === 'widget-editor' ? widget?.querySelector<HTMLElement>('[data-note-field], [data-widget-title]')
           : focus?.target === 'widget' ? widget?.querySelector<HTMLElement>('h2') : focus?.target === 'add-widget' ? root.querySelector<HTMLElement>('#home-add-widget-title') : undefined;
         const target = widgetTarget ?? row?.querySelector<HTMLElement>('button:not(:disabled), a')
@@ -75,6 +120,50 @@ export class HomeDashboardComponent {
         target?.focus();
       }
     });
+  }
+  openSettings(): void {
+    if (!this.home.owner() || this.modal.activePortal()) return;
+    this.settingsOpener = this.document.activeElement instanceof HTMLElement ? this.document.activeElement : undefined;
+    this.settingsContext = this.settingsIdentity();
+    this.settingsOpen.set(true);
+    this.settingsPortal = new TemplatePortal(this.settingsPanel, this.container);
+    this.modal.show(this.settingsPortal, { blockWorkspace: true });
+  }
+  closeSettings(restoreFocus = true): void {
+    const portal = this.settingsPortal, opener = this.settingsOpener;
+    this.settingsPortal = undefined;
+    this.settingsOpener = undefined;
+    this.settingsElement = undefined;
+    this.settingsOpen.set(false);
+    if (portal && this.modal.activePortal() === portal) this.modal.hide();
+    if (restoreFocus && opener) this.restoreOpener.set(opener);
+  }
+  saveDisplayDefaults(): void {
+    this.closeSettings();
+    void this.editor.saveDisplayDefaults(this.browse.effective());
+  }
+  setDefault(key: string): void {
+    this.closeSettings();
+    void this.editor.setDefault(key);
+  }
+  async moveDashboard(key: string, offset: -1 | 1, panel: HTMLElement): Promise<void> {
+    const portal = this.settingsPortal;
+    this.settingsElement = panel;
+    const saved = await this.editor.moveDashboard(key, offset);
+    if (!saved && portal === this.settingsPortal) this.closeSettings();
+  }
+  adopt(): void {
+    this.closeSettings();
+    void this.editor.adopt();
+  }
+  dashboardAction(action: 'create' | 'edit' | 'duplicate' | 'restore'): void {
+    this.closeSettings(action === 'duplicate');
+    switch (action) {
+      case 'create': this.editor.beginCreate(); break;
+      case 'edit': this.editor.beginEdit(); break;
+      case 'duplicate': void this.editor.duplicate(); break;
+      case 'restore': this.editor.beginRestore(); break;
+    }
   }
   private hide(): void { if (this.portal && this.modal.activePortal() === this.portal) this.modal.hide(); this.portal = undefined; }
 }

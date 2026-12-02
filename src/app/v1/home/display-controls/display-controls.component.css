@@ -2,4 +2,9 @@
 fieldset { border: 1px solid var(--v1-border); padding: 0.75rem; }
 label { display: inline-flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; margin: 0.3rem 0.75rem 0.3rem 0; }
 select, input { max-width: 100%; }
+:host(.home-settings-controls) fieldset { min-width: 0; padding: 0; border: 0; }
+:host(.home-settings-controls) legend { float: none; margin-bottom: .75rem; font-size: 1.05rem; font-weight: 700; }
+:host(.home-settings-controls) label { display: grid; gap: .35rem; margin: .85rem 0; }
+:host(.home-settings-controls) select, :host(.home-settings-controls) input { width: 100%; min-height: 2.5rem; }
+:host(.home-settings-controls) p { color: var(--v1-muted); }
 @media print { :host { display: none; } }
