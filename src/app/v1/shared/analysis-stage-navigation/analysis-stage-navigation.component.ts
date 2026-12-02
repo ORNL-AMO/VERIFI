@@ -50,7 +50,8 @@ export class AnalysisStageNavigationComponent {
       ...stage,
       markerIcon,
       markerLabel,
-      attentionDescription: stage.attention ? statusAttentionDescription(stage.attention) : ''
+      attentionDescription: this.layout() === 'horizontal' && stage.hasBlockingErrors && stage.attention
+        ? statusAttentionDescription(stage.attention) : ''
     };
   }));
 }

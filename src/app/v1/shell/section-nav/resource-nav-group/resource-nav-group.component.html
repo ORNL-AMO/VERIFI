@@ -4,7 +4,6 @@
     <a class="v1-nav__link" [class.active]="item.active" [routerLink]="item.route" [queryParams]="item.queryParams" [attr.aria-current]="item.active ? 'page' : null">
       <app-ui-icon [name]="item.icon"></app-ui-icon>
       <span class="v1-nav__item-label">{{ item.label }}</span>
-      <app-status-attention [summary]="item.attention" [contextLabel]="item.label"></app-status-attention>
     </a>
     @if (canToggle()) {
       <button type="button" class="v1-nav__link v1-nav__child-toggle" [attr.aria-expanded]="open()" [attr.aria-controls]="item.childrenId" [attr.aria-label]="toggleLabel()" (click)="toggle()">
@@ -20,7 +19,6 @@
             <div class="v1-nav__item-row"><a class="v1-nav__link v1-nav__child" [class.active]="child.active" [routerLink]="child.route" [queryParams]="child.queryParams" [attr.aria-current]="child.active ? 'page' : null" [title]="child.label">
               <app-ui-icon [name]="child.icon"></app-ui-icon>
               <span class="v1-nav__item-label">{{ child.label }}</span>
-              <app-status-attention [summary]="child.attention" [contextLabel]="child.label"></app-status-attention>
             </a>
             </div>
             @if (child.outputs?.length) {

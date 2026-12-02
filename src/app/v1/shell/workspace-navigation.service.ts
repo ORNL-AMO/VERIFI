@@ -87,7 +87,6 @@ export class WorkspaceNavigationService {
   readonly contextEnergyUseGroups = this.context.contextEnergyUseGroups;
   readonly contextEnergyUses = this.context.contextEnergyUses;
   readonly contextPredictors = this.context.contextPredictors;
-  readonly contextPredictorData = this.context.contextPredictorData;
   readonly contextAnalyses = this.context.contextAnalyses;
   readonly contextReports = this.context.contextReports;
   readonly contextCounts = this.context.contextCounts;

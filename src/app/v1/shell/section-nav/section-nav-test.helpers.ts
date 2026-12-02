@@ -48,7 +48,6 @@ export function setupSectionNavTest() {
   let facilityMeters: ReturnType<typeof signal<Array<{ guid: string; name: string; source: MeterSource }>>>;
   let facilityMeterGroups: ReturnType<typeof signal<Array<{ guid: string; name: string }>>>;
   let facilityPredictors: ReturnType<typeof signal<Array<any>>>;
-  let facilityPredictorData: ReturnType<typeof signal<Array<any>>>;
   let selectedFacilityAnalyses: ReturnType<typeof signal<Array<any>>>;
   let accountAnalyses: ReturnType<typeof signal<Array<any>>>;
   let setFacility: ReturnType<typeof vi.fn>;
@@ -82,7 +81,6 @@ export function setupSectionNavTest() {
     facilityMeters = signal([]);
     facilityMeterGroups = signal([]);
     facilityPredictors = signal([]);
-    facilityPredictorData = signal([]);
     selectedFacilityAnalyses = signal([]);
     accountAnalyses = signal([]);
     setFacility = vi.fn();
@@ -102,7 +100,7 @@ export function setupSectionNavTest() {
             contextFacility: () => contextMode() === 'facility' && selectedFacility() ? { ...selectedFacility(), accountId: account().guid } : undefined,
             contextMeters: facilityMeters, contextMeterGroups: facilityMeterGroups,
             contextEnergyUses: energyUses, contextEnergyUseGroups: energyUseGroups, activeEnergyUseGroupGuid, activeEnergyUseGuid,
-            contextPredictors: facilityPredictors, contextPredictorData: facilityPredictorData,
+            contextPredictors: facilityPredictors,
             contextAnalyses: selectedFacilityAnalyses,
             facilityInventoryLink: (guid: string, resource: string) => isSingleSiteWorkspace()
               ? { route: ['/v1', 'workspace', 'facility', guid, ...(resource === 'analysis' || resource === 'reports' ? [resource, 'dashboard'] : ['data', resource])], queryParams: {} }
@@ -159,7 +157,6 @@ export function setupSectionNavTest() {
             facilityMeters,
             facilityMeterGroups,
             facilityPredictors,
-            facilityPredictorData,
             selectedFacilityAnalyses,
             accountAnalyses,
             facilities,
@@ -170,15 +167,13 @@ export function setupSectionNavTest() {
           provide: WorkspaceStatusService,
           useValue: {
             state: statusState,
-            items: statusItems,
-            meterFindings: (meterGuid: string) => statusItems().filter(item => item.entity.guid === meterGuid),
-            predictorFindings: (predictorGuid: string) => statusItems().filter(item => item.entity.guid === predictorGuid)
+            items: statusItems
           }
         }
       ]
     });
 
-  return { activeEnergyUseGroupGuid, energyUseGroups, activeEnergyUseGuid, energyUses, activePortfolioTab, activeSection, contextMode, facilities, selectedFacility, account, isSingleSiteWorkspace, hasSingleSiteRecovery, singleSiteWorkspaceState, activeDetail, activeMeterGuid, activeMeterGroupGuid, activePredictorGuid, activeWeatherPredictorGroupKey, activeImportFileId, activeImportStep, activeAnalysisGuid, activeAnalysisGroupGuid, activeAnalysisStageScope, activeAccountAnalysisStageScope, facilityMeters, facilityMeterGroups, facilityPredictors, facilityPredictorData, selectedFacilityAnalyses, accountAnalyses, setFacility, statusState, statusItems };
+  return { activeEnergyUseGroupGuid, energyUseGroups, activeEnergyUseGuid, energyUses, activePortfolioTab, activeSection, contextMode, facilities, selectedFacility, account, isSingleSiteWorkspace, hasSingleSiteRecovery, singleSiteWorkspaceState, activeDetail, activeMeterGuid, activeMeterGroupGuid, activePredictorGuid, activeWeatherPredictorGroupKey, activeImportFileId, activeImportStep, activeAnalysisGuid, activeAnalysisGroupGuid, activeAnalysisStageScope, activeAccountAnalysisStageScope, facilityMeters, facilityMeterGroups, facilityPredictors, selectedFacilityAnalyses, accountAnalyses, setFacility, statusState, statusItems };
 }
 
 export function activeLinks(element: HTMLElement): HTMLAnchorElement[] {
