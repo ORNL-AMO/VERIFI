@@ -14,4 +14,3 @@ export const EMISSIONS_TABLE_OPTIONS = [
   { key: 'includePercentContributionsInTables', label: 'Include % contribution' },
   { key: 'skipIntermediateYears', label: 'Only show baseline and last two years in tables' }
 ] as const;
-
