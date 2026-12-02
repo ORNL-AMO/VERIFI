@@ -191,7 +191,8 @@ export class MonthlyAccountAnalysisClass {
                 rolling12MonthImprovement: checkAnalysisValue(summaryDataItem.monthlyAnalysisCalculatedValues.rolling12MonthImprovement) * 100,
                 rollingAdjusted: summaryDataItem.monthlyAnalysisCalculatedValues.rollingAdjusted,
                 meterDataComplete: participating.length > 0 && participating.every(item => item.hasCompleteMeterData(summaryDataItem.date)),
-                predictorDataComplete: participating.every(item => item.hasCompletePredictorData(summaryDataItem.date)),
+                predictorDataComplete: summaryDataItem.currentMonthData.length > 0
+                    && summaryDataItem.currentMonthData.every(item => item.predictorDataComplete),
                 dataAdjustment: summaryDataItem.dataAdjustment,
                 modelYearDataAdjustment: summaryDataItem.modelYearDataAdjustment,
                 // adjustedStar: summaryDataItem.monthlyAnalysisCalculatedValues.adjustedStar,

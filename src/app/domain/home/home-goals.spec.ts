@@ -155,4 +155,27 @@ describe('Home goals', () => {
     expect(homeGoalResult({ scope: 'facility', analysis: reportingAnalysis, facility, annual: [], groups: [], groupOnly: false, monthly },
       25, true)).toMatchObject({ through: new Date(2022, 0, 1), horizon: new Date(2022, 2, 1), improvement: 20, partial: false });
   });
+
+  it('uses the banked group’s actual predictor coverage before the reporting model takes over', () => {
+    const { request, analysis, facility, meters } = analysisFixture();
+    const predictor = getNewIdbPredictor(facility.accountId, facility.guid);
+    const banked = { ...analysis, guid: 'banked-analysis', groups: analysis.groups.map(group => ({
+      ...group, analysisType: 'energyIntensity' as const,
+      predictorVariables: [{ id: predictor.guid, name: predictor.name, production: true, productionInAnalysis: true,
+        regressionCoefficient: 0, unit: 'units' }],
+    })) };
+    const reporting = { ...analysis, hasBanking: true, bankedAnalysisItemId: banked.guid,
+      groups: analysis.groups.map(group => ({ ...group, applyBanking: true, bankedAnalysisYear: 2021, newBaselineYear: 2022 })) };
+    const accountPredictorEntries = meters[0].monthlyData.filter(month => month.year <= 2021)
+      .map(month => ({ ...getNewIdbPredictorData(predictor), year: month.year, month: month.monthNumValue + 1,
+        amount: month.year === 2021 && month.monthNumValue === 9 ? null : 100 }));
+    const { monthlyAnalysisSummaryData: monthly } = calculateFacilityAnalysisResults({ ...request, analysisItem: reporting,
+      accountAnalysisItems: [banked, reporting], accountPredictors: [predictor], accountPredictorEntries, reportYear: 2021 });
+    const evidence = (year: number, month: number) => monthly.find(row => row.date.getFullYear() === year && row.date.getMonth() === month);
+    expect(evidence(2021, 8)?.predictorDataComplete).toBe(true);
+    expect(evidence(2021, 9)?.predictorDataComplete).toBe(false);
+    expect(evidence(2022, 0)?.predictorDataComplete).toBe(true);
+    const value: FacilityVisualizationResults = { scope: 'facility', analysis: reporting, facility, annual: [], groups: [], groupOnly: false, monthly };
+    expect(homeGoalResult(value, 5, true)).toMatchObject({ through: new Date(2021, 8, 1), horizon: new Date(2022, 2, 1), partial: false });
+  });
 });

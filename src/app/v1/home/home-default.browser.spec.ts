@@ -675,22 +675,29 @@ describe('complete production Home first entry', () => {
       expect(fill().style.getPropertyValue('--goal-fill')).toBe('0');
       expect(achievement()).toBeNull();
     });
-    store.publishCommitted(committed, {}); await settle();
+    store.publishCommitted(committed, {});
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fillRatio()).toBeCloseTo(.8);
+      expect(totalsPeriod()).toBe('Apr 2021 – Mar 2022');
+    });
+    const committedGoal = card();
+    const committedTable = fixture.nativeElement.querySelector('app-home-facility-totals table');
+    expect(committedTable).toBeTruthy();
     const editor = TestBed.inject(HomeEditor); editor.beginEdit(); await settle();
-    expect(quickLinks()).toBeNull();
+    expect(quickLinks()!.getBoundingClientRect().height).toBe(0);
     const energyGoal = editor.session()!.definition!.widgets.find(widget => widget.templateKey === 'HOME.energy-goal')!;
     editor.updateWidget({ ...energyGoal, title: 'Unsaved goal title' }); await settle();
     expect(fixture.nativeElement.textContent).toContain('Unsaved goal title');
     await page.viewport(390, 700);
     expect(fixture.nativeElement.getBoundingClientRect().width).toBeLessThanOrEqual(390);
     await emulateMedia('print', [{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(card().querySelector('.goal-progress__reading strong')?.textContent).toBe('20%');
-      expect(getComputedStyle(fill()).transitionDuration).toBe('0s');
-      expect(fillRatio()).toBeCloseTo(.8);
-    });
-    expect(fixture.nativeElement.textContent).not.toContain('Unsaved goal title');
+    expect(card()).toBe(committedGoal);
+    expect(fixture.nativeElement.querySelector('app-home-facility-totals table')).toBe(committedTable);
+    expect(card().querySelector('.goal-progress__reading strong')?.textContent).toBe('20%');
+    expect(getComputedStyle(fill()).transitionDuration).toBe('0s');
+    expect(fillRatio()).toBeCloseTo(.8);
+    expect((fixture.nativeElement as HTMLElement).innerText).not.toContain('Unsaved goal title');
     expect(quickLinks()!.getBoundingClientRect().height).toBe(0);
     expect(editor.session()?.definition?.widgets.find(widget => widget.id === energyGoal.id)?.title).toBe('Unsaved goal title');
     expect(fixture.nativeElement.querySelector('app-home-chart')).toBeNull();

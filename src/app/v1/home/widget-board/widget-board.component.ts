@@ -14,7 +14,7 @@ export class HomeWidgetBoardComponent {
   readonly editing = computed(() => !this.printing.active() && this.editor.session()?.mode === 'edit');
   readonly builtInHome = computed(() => {
     const selected = this.home.selected();
-    return !this.editing() && !selected?.record && selected?.reference.kind === 'built-in' && selected.reference.template === 'home';
+    return !selected?.record && selected?.reference.kind === 'built-in' && selected.reference.template === 'home';
   });
   readonly shortcuts = this.home.shortcutChoices;
   readonly views = computed(() => {
@@ -25,7 +25,7 @@ export class HomeWidgetBoardComponent {
   });
   readonly landing = computed(() => {
     if (!this.builtInHome()) return undefined;
-    const views = this.views();
+    const views = this.home.widgetShells();
     const todos = views.find(view => view.widget.id === 'HOME.actions');
     if (!todos) return undefined;
     return {
