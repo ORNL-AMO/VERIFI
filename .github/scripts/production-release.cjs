@@ -23,13 +23,32 @@ function completionTag(version) {
   return `production-complete/v${version}`;
 }
 
+function manualPreviousRef(currentCommit) {
+  const firstParent = `${currentCommit}^1`;
+  const requested = process.env.PREVIOUS_RELEASE_SHA;
+  if (!requested) return firstParent;
+
+  const ancestors = git('rev-list', '--first-parent', firstParent).split('\n');
+  const previousIndex = ancestors.indexOf(requested);
+  if (previousIndex === -1) {
+    throw new Error('The previous_release_sha must be the full SHA of a first-parent ancestor of the release commit.');
+  }
+
+  for (const ancestor of ancestors.slice(0, previousIndex)) {
+    const version = versionAt(ancestor);
+    if (tagCommit(`v${version}`) === ancestor || tagCommit(completionTag(version)) === ancestor) {
+      throw new Error(`The previous_release_sha would skip the tagged release v${version} at ${ancestor}.`);
+    }
+  }
+  return requested;
+}
+
 function previousCommit(event, currentCommit) {
   const refs = {
     push: process.env.BEFORE_SHA,
     pull_request: process.env.BASE_SHA,
-    workflow_dispatch: `${currentCommit}^1`,
   };
-  const ref = refs[event];
+  const ref = event === 'workflow_dispatch' ? manualPreviousRef(currentCommit) : refs[event];
   if (!ref) {
     throw new Error(`Missing previous production commit for event '${event}'.`);
   }

@@ -10,6 +10,11 @@ on:
       - 'master'
       - 'develop'
   workflow_dispatch:
+    inputs:
+      previous_release_sha:
+        description: Verified pre-push master SHA for recovery after a multi-commit promotion
+        type: string
+        required: false
 
 # Jobs opt in to only the token access they require. The desktop caller creates
 # the draft GitHub Release and the final production job writes its completion tag.
@@ -43,6 +48,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEFORE_SHA: ${{ github.event.before }}
+          PREVIOUS_RELEASE_SHA: ${{ inputs.previous_release_sha }}
         run: node .github/scripts/production-release.cjs verify
 
   test:
