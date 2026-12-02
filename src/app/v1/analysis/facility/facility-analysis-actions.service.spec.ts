@@ -13,9 +13,9 @@ describe('FacilityAnalysisActionsService', () => {
     const boundary = boundaryFake();
     const service = setup([], analysisHandler, boundary);
 
-    const created = await service.createAnalysis('energy');
+    const created = await service.createAnalysis('energy', undefined, '  Plant energy  ');
 
-    expect(created).toMatchObject({ id: 5, accountId: 'account-a', facilityId: 'facility-a', analysisCategory: 'energy' });
+    expect(created).toMatchObject({ id: 5, accountId: 'account-a', facilityId: 'facility-a', analysisCategory: 'energy', name: 'Plant energy' });
     expect(created.groups.map(group => group.idbGroupId)).toEqual(['energy-group']);
     expect(analysisHandler.addFacilityAnalysisWithSingleSitePair)
       .toHaveBeenCalledWith(expect.objectContaining({ analysisCategory: 'energy' }), 'account-a');

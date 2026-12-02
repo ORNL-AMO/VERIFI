@@ -1,17 +1,77 @@
-@let available = availability();
-<app-workspace-slideout title="Add Analysis" [description]="fixedFacilityGuid() ? 'Continue setup in the analysis workbench.' : 'Choose an account or facility analysis to continue setup in its workbench.'" [saving]="saving()" (closed)="cancelled.emit()">
-  <form class="v1-analysis-draft" [formGroup]="form" (ngSubmit)="submit()">
-    @if (!fixedFacilityGuid()) {
-    <label><span>Type</span><select class="v1-select" formControlName="scope"><option value="account">Account</option><option value="facility">Facility</option></select></label>
-    }
-    @if (scope() === 'facility' && !fixedFacilityGuid()) {
-      <label><span>Facility</span><select class="v1-select" formControlName="facilityGuid"><option [ngValue]="null">Select a facility</option>@for (facility of facilities(); track facility.guid) { <option [value]="facility.guid">{{ facility.name }}</option> }</select></label>
-    }
-    @if (showCategory()) {
-      <label><span>Category</span><select class="v1-select" formControlName="category"><option value="energy" [disabled]="!available.energy">Energy</option><option value="water" [disabled]="!available.water">Water</option></select></label>
-    }
-    @if (unavailableMessage(); as message) { <div class="v1-alert v1-alert--info" role="status"><app-ui-icon name="info"/><span>{{ message }}</span></div> }
-    @if (error(); as message) { <div class="v1-alert v1-alert--danger" role="alert"><app-ui-icon name="warning"/><span>{{ message }}</span></div> }
-    <footer><button type="button" class="v1-btn v1-btn--quiet" [disabled]="saving()" (click)="cancelled.emit()">Cancel</button><button type="submit" class="v1-btn v1-btn--action" [disabled]="saving() || (category.value === 'energy' ? !available.energy : !available.water)">@if (saving()) { <app-ui-icon name="loading" spin/> } @else { <app-ui-icon name="add"/> }Add Analysis</button></footer>
+@let currentStep = step();
+<app-workspace-slideout title="Add Analysis" [saving]="saving()" [hasFooter]="true"
+  [initialFocus]="currentStep === 'name' ? '#analysis-draft-name' : '#analysis-choice-heading'" (closed)="cancelled.emit()">
+  @if (selections().length) {
+    <div class="creation-selections" aria-label="Analysis selections">
+      @for (selection of selections(); track selection.id) {
+        <button type="button" class="creation-selection" [class.creation-selection--active]="currentStep === selection.id"
+          [disabled]="!selection.editable || !canChoose()" [attr.aria-label]="selection.editable ? 'Change ' + selection.label : selection.label"
+          [attr.aria-expanded]="selection.editable ? currentStep === selection.id : null" (click)="editSelection(selection.id)">
+          <app-ui-icon [name]="selection.icon"/><span>{{ selection.label }}</span><app-ui-icon [name]="selection.editable ? 'edit' : 'check'"/>
+        </button>
+      }
+    </div>
+  }
+  <form id="analysis-draft" [formGroup]="form" (ngSubmit)="submit()">
+    <fieldset [disabled]="!canChoose()">
+      @switch (currentStep) {
+        @case ('scope') {
+          <legend class="visually-hidden"><h3 id="analysis-choice-heading" #stepHeading tabindex="-1">Analysis scope</h3></legend>
+          <div class="creation-choices creation-choices--scope">
+            <button type="button" class="creation-choice" [attr.aria-pressed]="scope() === 'account'" (click)="selectScope('account')">
+              <app-ui-icon name="account" [size]="36"/><strong>Account Analysis</strong>
+            </button>
+            <button type="button" class="creation-choice" [disabled]="!facilities().length" [attr.aria-pressed]="scope() === 'facility'"
+              [attr.aria-describedby]="facilities().length ? null : 'analysis-facility-help'" (click)="selectScope('facility')">
+              <app-ui-icon name="facility" [size]="36"/><strong>Facility Analysis</strong>
+            </button>
+          </div>
+          @if (!facilities().length) { <p id="analysis-facility-help" class="creation-choice-help">Add a facility first.</p> }
+        }
+        @case ('facility') {
+          <legend class="visually-hidden"><h3 id="analysis-choice-heading" #stepHeading tabindex="-1">Facility</h3></legend>
+          <label class="visually-hidden" for="analysis-facility-search">Find facility</label>
+          <input id="analysis-facility-search" class="form-control v1-input creation-search" type="search" [formControl]="facilitySearch" placeholder="Find facility" autocomplete="off">
+          <div class="creation-choices">
+            @for (facility of matchingFacilities(); track facility.guid) {
+              <button type="button" class="creation-choice" [attr.aria-pressed]="selectedFacility()?.guid === facility.guid" (click)="selectFacility(facility.guid)">
+                <app-ui-icon name="facility" [size]="28"/><strong>{{ facility.name }}</strong>
+              </button>
+            } @empty {
+              <div class="creation-search-empty" role="status"><p>No matching facilities.</p><button type="button" class="v1-btn v1-btn--quiet" (click)="facilitySearch.setValue('')">Clear search</button></div>
+            }
+          </div>
+        }
+        @case ('category') {
+          @let available = availability();
+          <legend class="visually-hidden"><h3 id="analysis-choice-heading" #stepHeading tabindex="-1">Analysis category</h3></legend>
+          <div class="creation-choices">
+            @for (choice of categoryChoices; track choice.value) {
+              <button type="button" class="creation-choice" [disabled]="!available[choice.value]" [attr.aria-pressed]="selectedCategory() === choice.value" (click)="selectCategory(choice.value)">
+                <app-ui-icon [name]="choice.icon" [size]="28"/><strong>{{ choice.label }}</strong>
+              </button>
+            }
+          </div>
+        }
+        @case ('name') {
+          @let invalid = form.controls.name.invalid && form.controls.name.touched;
+          <label for="analysis-draft-name">Analysis name</label>
+          <input #nameInput id="analysis-draft-name" class="form-control v1-input" formControlName="name" autocomplete="off" required
+            [attr.aria-invalid]="invalid" [attr.aria-describedby]="invalid ? 'analysis-draft-name-error' : null">
+          @if (invalid) { <p id="analysis-draft-name-error" class="v1-alert v1-alert--danger" role="alert">Enter an analysis name.</p> }
+        }
+      }
+    </fieldset>
+    @if (unavailableMessage(); as message) { <div class="v1-alert v1-alert--warning" role="status">{{ message }}</div> }
+    @if (error(); as message) { <div class="v1-alert v1-alert--danger" role="alert">{{ message }}</div> }
   </form>
+  <div slideoutFooter class="creation-draft-actions">
+    <button type="button" class="v1-btn v1-btn--quiet" [disabled]="saving()" (click)="cancelled.emit()">Cancel</button>
+    @if (currentStep === 'name') {
+      <button type="submit" form="analysis-draft" class="v1-btn v1-btn--action" [disabled]="!canSubmit()">
+        @if (saving()) { <app-ui-icon name="loading" spin/> }
+        {{ saving() ? 'Creating…' : 'Create analysis' }}
+      </button>
+    }
+  </div>
 </app-workspace-slideout>

@@ -34,7 +34,8 @@ describe('AccountAnalysisActionsService', () => {
 
     const available = setup([{ guid: 'facility-analysis-a', analysisCategory: 'energy' }]);
     analysisHandler.addAccountAnalysis.mockClear();
-    const created = await available.service.createAnalysis('energy');
+    const created = await available.service.createAnalysis('energy', '  Portfolio energy  ');
+    expect(created.name).toBe('Portfolio energy');
     expect(created.facilityAnalysisItems).toEqual([
       { facilityId: 'facility-a', analysisItemId: undefined },
       { facilityId: 'facility-b', analysisItemId: undefined }

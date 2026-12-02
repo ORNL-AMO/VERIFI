@@ -74,7 +74,6 @@ export class AnalysisInventoryComponent implements OnDestroy {
   readonly scopedFacilityGuid = this.navigation.inventoryFacilityGuid;
   readonly showCategory = computed(() => this.scopedFacilityGuid()
     ? new Set(this.entries().map(entry => entry.card.category)).size > 1 : this.workspace.categories().length > 1);
-  readonly showCreationCategory = computed(() => this.workspace.categories().length > 1);
   // A remembered category must never silently filter a dashboard with no category control.
   readonly filters = computed(() => {
     const filters = this.rememberedFilters();
@@ -154,6 +153,8 @@ export class AnalysisInventoryComponent implements OnDestroy {
     energyAvailable: this.facilityActions.categoryAvailable('energy', facility.guid),
     waterAvailable: this.facilityActions.categoryAvailable('water', facility.guid)
   })));
+  readonly showCreationCategory = computed(() => this.workspace.categories().includes('water')
+    || this.creationFacilities().some(facility => facility.waterAvailable));
   readonly activeEligibility = computed(() => {
     const entry = this.activeCandidate();
     return !entry ? undefined : entry.scope === 'account' ? this.actions.activeEligibility(entry.card.analysis) : this.facilityActions.activeEligibility(entry.card.analysis, entry.facility.guid);
@@ -209,8 +210,8 @@ export class AnalysisInventoryComponent implements OnDestroy {
     }
     await this.runAction(async isCurrent => {
       const analysis = request.scope === 'account'
-        ? await this.actions.createAnalysis(request.category)
-        : await this.facilityActions.createAnalysis(request.category, request.facilityGuid);
+        ? await this.actions.createAnalysis(request.category, request.name)
+        : await this.facilityActions.createAnalysis(request.category, request.facilityGuid, request.name);
       if (!isCurrent()) return;
       this.createOpen.set(false);
       // The write is complete; its workbench handoff can now pass the scope guard.

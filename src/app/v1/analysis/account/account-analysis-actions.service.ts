@@ -30,7 +30,7 @@ export class AccountAnalysisActionsService {
     return getActiveAccountAnalysisEligibility(this.requireAccount(false), analysis);
   }
 
-  async createAnalysis(category: AnalysisCategory): Promise<IdbAccountAnalysisItem> {
+  async createAnalysis(category: AnalysisCategory, name?: string): Promise<IdbAccountAnalysisItem> {
     const account = this.requireAccount();
     if (!this.categoryAvailable(category)) {
       throw new WorkspaceWriteError(
@@ -39,6 +39,10 @@ export class AccountAnalysisActionsService {
       );
     }
     const analysis = getNewIdbAccountAnalysisItem(category, account, [...this.workspace.facilities()]);
+    if (name !== undefined) {
+      if (!name.trim()) throw new WorkspaceWriteError('validation-failed', 'Enter an analysis name.');
+      analysis.name = name.trim();
+    }
     const result = await this.boundary.execute({
       entityKind: 'accountAnalysis',
       changeKind: 'add',

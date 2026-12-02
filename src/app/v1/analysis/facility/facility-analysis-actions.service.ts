@@ -35,7 +35,7 @@ export class FacilityAnalysisActionsService {
     return getActiveAnalysisEligibility(this.requireAccount(false), this.requireFacility(false, facilityGuid), analysis);
   }
 
-  async createAnalysis(category: AnalysisCategory, facilityGuid?: string): Promise<IdbAnalysisItem> {
+  async createAnalysis(category: AnalysisCategory, facilityGuid?: string, name?: string): Promise<IdbAnalysisItem> {
     const account = this.requireAccount();
     const facility = this.requireFacility(true, facilityGuid);
     if (!this.categoryAvailable(category, facilityGuid)) {
@@ -48,6 +48,10 @@ export class FacilityAnalysisActionsService {
       [...this.workspace.predictors()],
       category
     );
+    if (name !== undefined) {
+      if (!name.trim()) throw new WorkspaceWriteError('validation-failed', 'Enter an analysis name.');
+      analysis.name = name.trim();
+    }
     const result = await this.boundary.execute({
       entityKind: 'facilityAnalysis', changeKind: 'add', entityGuid: analysis.guid, label: 'Adding facility analysis',
       notification: { successTitle: 'Analysis added', successMessage: analysis.name },

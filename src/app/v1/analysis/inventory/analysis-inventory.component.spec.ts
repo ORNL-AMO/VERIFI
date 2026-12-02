@@ -15,6 +15,8 @@ import { AnalysisDraftSlideoutComponent } from './analysis-draft-slideout/analys
 import { AnalysisInventoryEntry } from '@app/v1/analysis/inventory/analysis-inventory.models';
 import { accountEntry, facilityEntry, inventoryAccount, inventoryFacility, inventoryOutcome } from './analysis-inventory.testing';
 
+const facilityDraft = { scope: 'facility', category: 'energy', facilityGuid: 'facility-b', name: 'Plant energy' } as const;
+
 describe('Unified account Analysis dashboard', () => {
   let fixture: ComponentFixture<AnalysisInventoryComponent>;
   let entries: ReturnType<typeof signal<readonly AnalysisInventoryEntry[]>>;
@@ -79,11 +81,11 @@ describe('Unified account Analysis dashboard', () => {
     facilityActions.createAnalysis.mockResolvedValue({ accountId: 'account-a', facilityId: 'facility-a', guid: 'new-water-analysis' });
     host.openCreate(); fixture.detectChanges();
     const draft = fixture.debugElement.query(By.directive(AnalysisDraftSlideoutComponent)).componentInstance as AnalysisDraftSlideoutComponent;
-    expect(fixture.nativeElement.querySelector('app-analysis-draft-slideout [formControlName="category"]')).not.toBeNull();
-    draft.form.controls.category.setValue('water'); fixture.detectChanges();
+    expect(draft.step()).toBe('category');
+    draft.selectCategory('water'); draft.form.controls.name.setValue('Plant water'); fixture.detectChanges();
     fixture.nativeElement.querySelector('app-analysis-draft-slideout button[type="submit"]').click();
     await fixture.whenStable();
-    expect(facilityActions.createAnalysis).toHaveBeenCalledExactlyOnceWith('water', 'facility-a');
+    expect(facilityActions.createAnalysis).toHaveBeenCalledExactlyOnceWith('water', 'facility-a', 'Plant water');
     expect(actions.createAnalysis).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenLastCalledWith(['/facility', 'facility-a', 'analysis', 'new-water-analysis']);
   });
@@ -151,14 +153,22 @@ describe('Unified account Analysis dashboard', () => {
       host.detailsGuid.set('account:single'); fixture.detectChanges();
       expect(Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('dt')).map(node => node.textContent)).not.toContain('Category');
       expect(fixture.nativeElement.textContent).toContain('Basis and units');
-      host.detailsGuid.set(undefined); host.openCreate(); fixture.detectChanges();
-      expect(fixture.nativeElement.querySelector('app-analysis-draft-slideout [formControlName="category"]')).toBeNull();
+      host.detailsGuid.set(undefined);
       // Adding the second category restores the remembered selection and visible control.
       categories.set(['energy', 'water']); fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('[formControlName="category"]')).not.toBeNull();
       expect(host.filters().category).toBe(category === 'energy' ? 'water' : 'energy');
     });
   }
+
+  it.each(['energy', 'water'] as const)('uses the account’s tracked %s to decide whether to offer a category step', category => {
+    categories.set([category]);
+    facilityActions.categoryAvailable.mockReturnValue(false);
+    fixture.componentInstance.openCreate(); fixture.detectChanges();
+    const draft = fixture.debugElement.query(By.directive(AnalysisDraftSlideoutComponent)).componentInstance as AnalysisDraftSlideoutComponent;
+    draft.selectScope('account');
+    expect(draft.step()).toBe(category === 'water' ? 'category' : 'name');
+  });
   it('hides category rows in facility details and both comparison slideouts for a single-category account', () => {
     const host = fixture.componentInstance;
     categories.set(['energy']); entries.update(items => items.filter(entry => entry.card.category === 'energy'));
@@ -224,25 +234,25 @@ describe('Unified account Analysis dashboard', () => {
     expect(add.textContent?.trim()).toBe('Add Analysis'); expect(add.disabled).toBe(false);
     add.click(); fixture.detectChanges(); expect(host.createOpen()).toBe(true);
     facilityActions.createAnalysis.mockResolvedValue({ accountId: 'account-a', facilityId: 'facility-b', guid: 'new-facility' });
-    await host.create({ scope: 'facility', category: 'energy', facilityGuid: 'facility-b' });
-    expect(facilityActions.createAnalysis).toHaveBeenCalledWith('energy', 'facility-b');
+    await host.create(facilityDraft);
+    expect(facilityActions.createAnalysis).toHaveBeenCalledWith('energy', 'facility-b', 'Plant energy');
     expect(navigate).toHaveBeenLastCalledWith(['/facility', 'facility-b', 'analysis', 'new-facility']);
     expect(actions.createAnalysis).not.toHaveBeenCalled(); expect(host.createOpen()).toBe(false);
     actions.createAnalysis.mockResolvedValue({ accountId: 'account-a', guid: 'new-account' });
-    host.openCreate(); await host.create({ scope: 'account', category: 'water' });
-    expect(actions.createAnalysis).toHaveBeenCalledWith('water');
+    host.openCreate(); await host.create({ scope: 'account', category: 'water', name: 'Portfolio water' });
+    expect(actions.createAnalysis).toHaveBeenCalledWith('water', 'Portfolio water');
     expect(navigate).toHaveBeenLastCalledWith(['/account-analysis', 'new-account']);
   });
   it('keeps creation errors in the slideout and suppresses navigation after an account switch', async () => {
     const host = fixture.componentInstance; host.openCreate();
     facilityActions.createAnalysis.mockRejectedValue(new Error('The facility was removed'));
-    await host.create({ scope: 'facility', category: 'energy', facilityGuid: 'facility-b' }); fixture.detectChanges();
+    await host.create(facilityDraft); fixture.detectChanges();
     expect(host.createOpen()).toBe(true); expect(fixture.nativeElement.textContent).toContain('The facility was removed');
     expect(host.saving()).toBe(false); expect(navigate).not.toHaveBeenCalled();
     let complete!: (value: any) => void;
     facilityActions.createAnalysis.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
-    const pending = host.create({ scope: 'facility', category: 'energy', facilityGuid: 'facility-b' });
-    await host.create({ scope: 'facility', category: 'energy', facilityGuid: 'facility-b' });
+    const pending = host.create(facilityDraft);
+    await host.create(facilityDraft);
     expect(facilityActions.createAnalysis).toHaveBeenCalledTimes(2);
     state.set('switching'); fixture.detectChanges();
     route.set({ accountGuid: 'account-b' }); account.set({ ...inventoryAccount, guid: 'account-b' }); state.set('ready'); fixture.detectChanges();
@@ -272,7 +282,7 @@ describe('Unified account Analysis dashboard', () => {
     const action = operation === 'create' ? facilityActions.createAnalysis : facilityActions.copyAnalysis;
     action.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
     const pending = operation === 'create'
-      ? host.create({ scope: 'facility', category: 'energy', facilityGuid: 'facility-b' }) : host.copy(entries()[3]);
+      ? host.create(facilityDraft) : host.copy(entries()[3]);
     fixture.destroy();
     complete({ accountId: 'account-a', facilityId: 'facility-b', guid: 'committed-analysis' });
     await pending;
@@ -283,7 +293,7 @@ describe('Unified account Analysis dashboard', () => {
     const host = fixture.componentInstance;
     let complete!: (value: any) => void;
     facilityActions.createAnalysis.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
-    const pending = host.create({ scope: 'facility', category: 'energy', facilityGuid: 'facility-b' });
+    const pending = host.create(facilityDraft);
     const scope = host.navigation.inventoryFacilityGuid as WritableSignal<string | undefined>;
     scope.set('facility-a'); fixture.detectChanges();
     scope.set(undefined); fixture.detectChanges();
@@ -296,7 +306,7 @@ describe('Unified account Analysis dashboard', () => {
     const host = fixture.componentInstance;
     let fail!: (error: Error) => void;
     facilityActions.createAnalysis.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
-    const pending = host.create({ scope: 'facility', category: 'energy', facilityGuid: 'facility-b' });
+    const pending = host.create(facilityDraft);
     fixture.destroy(); fail(new Error('Late failure')); await pending;
     expect(host.actionError()).toBeUndefined();
     expect(navigate).not.toHaveBeenCalled();
@@ -307,7 +317,7 @@ describe('Unified account Analysis dashboard', () => {
     if (outcome === 'cancelled') navigate.mockResolvedValue(false);
     else navigate.mockRejectedValue(new Error('Router failed'));
     host.openCreate();
-    await host.create({ scope: 'facility', category: 'energy', facilityGuid: 'facility-b' });
+    await host.create(facilityDraft);
     expect(host.createOpen()).toBe(false);
     expect(host.saving()).toBe(false);
     expect(host.actionError()).toContain('Select it from the list');

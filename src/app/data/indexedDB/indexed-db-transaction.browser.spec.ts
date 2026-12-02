@@ -356,7 +356,7 @@ describe('native multi-store IndexedDB transactions in Chromium', () => {
     ] });
     try {
       const actions = injector.get(FacilityAnalysisActionsService);
-      const original = await actions.createAnalysis('energy', owner.guid); analyses.set([original]);
+      const original = await actions.createAnalysis('energy', owner.guid, 'Unselected plant energy'); analyses.set([original]);
       expect(original.facilityId).toBe(owner.guid); expect(original.groups.map(group => group.idbGroupId)).toEqual([ownerGroup.guid]);
       expect(selected()).toEqual(accountAFixture.facility);
       const copy = await actions.copyAnalysis(original.guid, owner.guid); analyses.set([original, copy]);
@@ -374,7 +374,9 @@ describe('native multi-store IndexedDB transactions in Chromium', () => {
       expect(selected()).toEqual(accountAFixture.facility);
       await harness.reopen();
       expect((await harness.getAll('analysisItems')).some(item => item.guid === copy.guid)).toBe(false);
-      expect(await harness.getAll('analysisItems')).toContainEqual(expect.objectContaining({ guid: original.guid, facilityId: owner.guid, baselineYear: 2022 }));
+      expect(await harness.getAll('analysisItems')).toContainEqual(expect.objectContaining({
+        guid: original.guid, facilityId: owner.guid, baselineYear: 2022, name: 'Unselected plant energy'
+      }));
       expect(await harness.getAll('accountAnalysisItems')).toContainEqual(expect.objectContaining({ facilityAnalysisItems: [{ facilityId: owner.guid, analysisItemId: undefined }] }));
       expect(await harness.getAll('facilities')).toContainEqual(expect.objectContaining({ guid: owner.guid, selectedEnergyAnalysisId: undefined }));
       expect(await harness.getAll('analysisItems')).toContainEqual(accountBFixture.facilityAnalysis);
