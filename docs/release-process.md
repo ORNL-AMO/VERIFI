@@ -49,6 +49,16 @@ Manual dispatch runs QA after the test gate. When dispatched from `develop` or `
 
 For a multi-commit promotion such as a rebase merge, the push workflow records the exact pre-push `master` commit in a `production-predecessor/<release-commit-sha>` tag before it checks release ordering. A manual dispatch on the same `master` tip reads that tag even after the push run expires. If recording the tag fails, retry the push workflow while it is available so it can record the original push information.
 
+If the run is unavailable and never wrote the tag, a core maintainer can restore it using an independent record of the promotion that establishes the exact pre-push `master` SHA. Confirm that the affected release commit is still the current `master` tip, then push the predecessor tag without force.
+
+```sh
+release_commit='<full SHA of the current master tip>'
+previous_commit='<verified full SHA of the pre-push master tip>'
+git push origin "${previous_commit}:refs/tags/production-predecessor/${release_commit}"
+```
+
+Dispatch CI/CD on `master` after restoring the tag. The guard still checks the previous commit's installer and production completion tags. Leave the release blocked if the pre-push SHA cannot be verified.
+
 ## Artifacts and ownership
 
 On-demand desktop QA uses the separate [desktop pre-release workflow](desktop-prerelease.md). It shares packaging/signing with production but cannot publish a release or deploy the website. Build-only results prove package production; full installed-app runs exercise real updates and data preservation. Trusted metadata reporting enforces exact-candidate upgrade evidence after default-branch registration and required-check configuration. Signed baseline and upgrade matrices remain rollout requirements.
