@@ -60,7 +60,8 @@ function releaseRepository(t, { multiCommitPromotion = false } = {}) {
 }
 
 test('release ordering uses the previous commit tag without Actions history for each production trigger', (t) => {
-  const { git, previous, run } = releaseRepository(t);
+  const { git, current, previous, run } = releaseRepository(t);
+  git('tag', `production-predecessor/${current}`, previous);
   const events = [
     ['push', { BEFORE_SHA: previous }],
     ['pull_request', { BASE_SHA: previous }],
@@ -99,6 +100,11 @@ test('a production retry can reuse the current commit tags, while a pull request
   git('tag', 'v0.16.5-beta', current);
   git('tag', currentTag, current);
 
+  const unrecorded = run('verify', 'workflow_dispatch');
+  assert.equal(unrecorded.status, 1);
+  assert.match(unrecorded.stderr, /Missing production-predecessor\//);
+
+  git('tag', `production-predecessor/${current}`, previous);
   const retry = run('verify', 'workflow_dispatch');
   assert.equal(retry.status, 0, retry.stderr);
   const pullRequest = run('verify', 'pull_request', { BASE_SHA: previous });
@@ -116,7 +122,7 @@ test('manual recovery uses the recorded push boundary for a multi-commit promoti
 
   const withoutPredecessor = run('verify', 'workflow_dispatch');
   assert.equal(withoutPredecessor.status, 1);
-  assert.match(withoutPredecessor.stderr, /Release version .* must be greater/);
+  assert.match(withoutPredecessor.stderr, /Missing production-predecessor\//);
 
   for (const attempt of [1, 2]) {
     const result = run('record-predecessor', 'push', eventEnv);
@@ -135,7 +141,7 @@ test('manual recovery cannot skip an unfinished previous promotion', (t) => {
   git('tag', previousTag, previous);
   const firstPush = run('record-predecessor', 'push', { BEFORE_SHA: previous });
   assert.equal(firstPush.status, 0, firstPush.stderr);
-  assert.equal(git('--git-dir=origin.git', 'for-each-ref', 'refs/tags/production-predecessor'), '');
+  assert.equal(git('--git-dir=origin.git', 'rev-parse', `refs/tags/production-predecessor/${current}`), previous);
 
   commitVersion('0.16.6-beta');
   git('commit', '--allow-empty', '-qm', 'Finish next promotion');

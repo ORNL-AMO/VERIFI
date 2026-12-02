@@ -45,9 +45,9 @@ After successful production web deployment, `record_production_completion` tags 
 
 ### Manual dispatch
 
-Manual dispatch runs QA after the test gate. When dispatched from `develop` or `master`, the matching development or production flow also runs. A manual production dispatch defaults to the release commit's first parent as its predecessor and requires the same tags and version checks as a production push. QA keeps its `dist` artifact name, while the release web build uses `web-dist`, so both builds can exist in the same workflow run.
+Manual dispatch runs QA after the test gate. When dispatched from `develop` or `master`, the matching development or production flow also runs. QA keeps its `dist` artifact name, while the release web build uses `web-dist`, so both builds can exist in the same workflow run.
 
-For a multi-commit promotion such as a rebase merge, the push workflow records the exact pre-push `master` commit in a `production-predecessor/<release-commit-sha>` tag before it checks release ordering. A manual dispatch on the same `master` tip reads that tag even after the push run expires. If recording the tag fails, retry the push workflow while it is available so it can record the original push information.
+Every production push records the exact pre-push `master` commit in a `production-predecessor/<release-commit-sha>` tag before it checks release ordering. A manual dispatch on the same `master` tip requires that tag even after the push run expires, then applies the same tag and version checks as a push. If recording the tag fails, retry the push workflow while it is available so it can record the original push information.
 
 If the run is unavailable and never wrote the tag, a core maintainer can restore it using an independent record of the promotion that establishes the exact pre-push `master` SHA. Confirm that the affected release commit is still the current `master` tip, then push the predecessor tag without force.
 

@@ -33,7 +33,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-      - name: Preserve the pre-push master commit for multi-commit promotions
+      - name: Preserve the pre-push master commit
         env:
           BEFORE_SHA: ${{ github.event.before }}
         run: node .github/scripts/production-release.cjs record-predecessor

@@ -29,13 +29,16 @@ function predecessorTag(commit) {
 
 function previousCommit(event, currentCommit) {
   if (event === 'workflow_dispatch') {
-    const recorded = tagCommit(predecessorTag(currentCommit));
-    if (recorded) return recorded;
+    const tag = predecessorTag(currentCommit);
+    const recorded = tagCommit(tag);
+    if (!recorded) {
+      throw new Error(`Missing ${tag}. See docs/release-process.md for verified predecessor recovery.`);
+    }
+    return recorded;
   }
   const refs = {
     push: process.env.BEFORE_SHA,
     pull_request: process.env.BASE_SHA,
-    workflow_dispatch: `${currentCommit}^1`,
   };
   const ref = refs[event];
   if (!ref) {
@@ -76,14 +79,6 @@ function recordTag(tag, commit) {
   console.log(`Recorded ${tag} on ${commit}.`);
 }
 
-function recordPredecessor(commit) {
-  const previous = previousCommit('push', commit);
-  const firstParent = git('rev-parse', '--verify', `${commit}^1`);
-  if (previous !== firstParent) {
-    recordTag(predecessorTag(commit), previous);
-  }
-}
-
 try {
   const commit = git('rev-parse', 'HEAD');
   switch (process.argv[2]) {
@@ -94,7 +89,7 @@ try {
       recordTag(completionTag(versionAt(commit)), commit);
       break;
     case 'record-predecessor':
-      recordPredecessor(commit);
+      recordTag(predecessorTag(commit), previousCommit('push', commit));
       break;
     default:
       throw new Error('Usage: production-release.cjs verify | record | record-predecessor');
