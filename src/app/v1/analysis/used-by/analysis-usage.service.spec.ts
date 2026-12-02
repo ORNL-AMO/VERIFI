@@ -7,6 +7,7 @@ import { AnalysisUsageCommands } from '@data/account-workspace/analysis-usage-co
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
 import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
 import { analysisUsageFixture } from '@data/account-workspace/testing/analysis-usage-fixtures';
+import { FacilityAnalysisActionsService } from '../facility/facility-analysis-actions.service';
 import { ANALYSIS_USAGE_HOST } from './analysis-usage-host';
 import { AnalysisUsageService } from './analysis-usage.service';
 
@@ -18,17 +19,51 @@ function setup(scope: 'facility' | 'account' = 'facility') {
   const navigate = vi.fn().mockResolvedValue(true);
   const commands = { saveReport: vi.fn().mockResolvedValue({}), saveAccountAnalysis: vi.fn().mockResolvedValue({}) };
   const recover = vi.fn().mockResolvedValue(undefined);
+  const setActiveAnalysis = vi.fn().mockResolvedValue(undefined);
   TestBed.configureTestingModule({ providers: [AnalysisUsageService,
     { provide: ANALYSIS_USAGE_HOST, useValue: { scope, analysis, blocked: signal(false), flush } },
     { provide: AccountWorkspaceStore, useValue: store }, { provide: AnalysisUsageCommands, useValue: commands },
     { provide: Router, useValue: { navigate } },
-    { provide: WorkspaceCommandBoundary, useValue: { recoverCommittedPublication: recover } }
+    { provide: WorkspaceCommandBoundary, useValue: { recoverCommittedPublication: recover } },
+    { provide: FacilityAnalysisActionsService, useValue: { setActiveAnalysis } }
   ] });
   const service = TestBed.inject(AnalysisUsageService);
-  return { ...f, store, analysisSignal: analysis, service, flush, navigate, commands, recover };
+  return { ...f, store, analysisSignal: analysis, service, flush, navigate, commands, recover, setActiveAnalysis };
 }
 
 describe('Analysis Used By action sessions', () => {
+  it('explains an ineligible reporting baseline without writing the selection', async () => {
+    const f = setup();
+    const account = { ...f.account, sustainabilityQuestions: { ...f.account.sustainabilityQuestions, energyReductionBaselineYear: 2020 } };
+    f.store.publish({ ...f.snapshot, account });
+    f.service.requestReporting();
+    expect(f.service.confirmReporting()).toBe(true);
+    expect(f.service.view().reporting?.eligibility.reason).toContain('must match the account baseline (2020)');
+    await f.service.saveReporting();
+    expect(f.setActiveAnalysis).not.toHaveBeenCalled();
+  });
+
+  it('keeps the selection unchanged on save failure and refreshes a committed selection without replaying it', async () => {
+    const f = setup();
+    const account = { ...f.account, sustainabilityQuestions: { ...f.account.sustainabilityQuestions, energyReductionBaselineYear: f.analysis.baselineYear } };
+    f.store.publish({ ...f.snapshot, account });
+    f.setActiveAnalysis.mockRejectedValueOnce(new Error('Save failed'))
+      .mockRejectedValueOnce(new WorkspaceWriteError('persistence-failed', 'Refresh failed', undefined, true));
+
+    f.service.requestReporting();
+    await f.service.saveReporting();
+    expect(f.service.error()).toBe('Save failed');
+    expect(f.service.view().reporting?.active).toBe(false);
+    await f.service.saveReporting();
+    expect(f.service.reportingNeedsRefresh()).toBe(true);
+    f.service.cancelReporting();
+    f.service.requestReporting();
+    await f.service.saveReporting();
+    expect(f.recover).toHaveBeenCalledWith(f.account.guid);
+    expect(f.setActiveAnalysis).toHaveBeenCalledTimes(2);
+    expect(f.service.confirmReporting()).toBe(false);
+  });
+
   it('defaults account Modeling creation to Modeling report while retaining the analysis storage type', async () => {
     const f = setup('account'); await f.service.open('report'); f.service.chooseType('account:analysis');
     expect(f.service.form.controls.name.value).toBe('Modeling report');

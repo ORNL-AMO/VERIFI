@@ -15,6 +15,11 @@
       aria-live="polite">{{ workflow.requirement() || '' }}</span>
     @if (workflow.activeStageId() === 'used-by') {
       <div class="analysis-add-actions">
+        @if (usage.view().reporting?.active === false) {
+          <button type="button" class="v1-btn v1-btn--secondary" [disabled]="!usage.canAct() || !!usage.editor()" (click)="usage.requestReporting()">
+            <app-ui-icon name="square"/> Set Active for Reporting
+          </button>
+        }
         @if (usage.showAccountAction()) {
           <button type="button" class="v1-btn v1-btn--secondary" [disabled]="!usage.canAct() || !!usage.editor()" (click)="usage.open('account-analysis')"><app-ui-icon name="add"/> Add Account Analysis</button>
         }

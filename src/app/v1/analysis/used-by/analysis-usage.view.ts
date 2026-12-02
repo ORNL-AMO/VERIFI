@@ -1,5 +1,7 @@
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { AnalysisUsageSource, facilityReportAnalysisGuid } from '@data/account-workspace/analysis-usage.models';
+import { AnalysisCategory } from '@data/models/analysis';
+import { IdbAccount } from '@data/models/idbModels/account';
 import { accountReportReferencesAnalysis } from '@data/models/idbModels/accountReport';
 import { readSavedVisualization } from '@data/visualizations/saved-visualization-record';
 import { singleFacilityAnalysisPairCandidates } from '@data/account-workspace/single-facility-analysis-pairs';
@@ -7,15 +9,44 @@ import { AnalysisLinkedItem, analysisLinkedReport } from '@app/v1/shared/analysi
 import { accountAnalysisWorkbenchRoute, accountReportWorkbenchRoute, facilityAnalysisWorkbenchRoute,
   facilityReportWorkbenchRoute, visualizationWorkbenchRoute } from '@app/v1/routing/workspace-route';
 import { visualizationChartIcon } from '@app/v1/visualizations/visualization-charts';
+import { getActiveAccountAnalysisEligibility } from '../account/account-analysis-actions.service';
+import { ActiveAnalysisEligibility, getActiveAnalysisEligibility } from '../facility/facility-analysis-actions.service';
 
 export interface AnalysisUsageCard extends AnalysisLinkedItem {
   readonly route: readonly string[];
   readonly queryParams?: Readonly<Record<string, string>>;
 }
 
+interface AnalysisReportingUsage {
+  readonly active: boolean;
+  readonly category: AnalysisCategory;
+  readonly ownerName: string;
+  readonly replacementName?: string;
+  readonly eligibility: ActiveAnalysisEligibility;
+}
+
+interface ReportingAnalysis {
+  readonly guid: string;
+  readonly name: string;
+  readonly analysisCategory: AnalysisCategory;
+}
+
+function reportingUsage(
+  owner: Pick<IdbAccount, 'name' | 'selectedEnergyAnalysisId' | 'selectedWaterAnalysisId'>,
+  analysis: ReportingAnalysis,
+  analyses: readonly ReportingAnalysis[],
+  eligibility: ActiveAnalysisEligibility
+): AnalysisReportingUsage {
+  const category = analysis.analysisCategory;
+  const activeGuid = category === 'water' ? owner.selectedWaterAnalysisId : owner.selectedEnergyAnalysisId;
+  const active = activeGuid === analysis.guid;
+  const replacement = active ? undefined : analyses.find(item => item.guid === activeGuid && item.analysisCategory === category);
+  return { active, category, ownerName: owner.name, replacementName: replacement && (replacement.name || 'Untitled analysis'), eligibility };
+}
+
 /** Informational projection only: no result demand, pair repair, or selection writes. */
 export function buildAnalysisUsageView(snapshot: AccountWorkspaceSnapshot | undefined, source: AnalysisUsageSource | undefined): {
-  consumers: readonly AnalysisUsageCard[]; bankingSource?: AnalysisUsageCard;
+  consumers: readonly AnalysisUsageCard[]; bankingSource?: AnalysisUsageCard; reporting?: AnalysisReportingUsage;
 } {
   if (!snapshot || !source || source.accountGuid !== snapshot.account.guid) return { consumers: [] };
   const cards: AnalysisUsageCard[] = [];
@@ -30,7 +61,15 @@ export function buildAnalysisUsageView(snapshot: AccountWorkspaceSnapshot | unde
     }
   }
   let bankingSource: AnalysisUsageCard | undefined;
-  if (source.scope === 'facility' && ownedFacilities.some(item => item.guid === source.facilityGuid)) {
+  let reporting: AnalysisReportingUsage | undefined;
+  if (source.scope === 'account') {
+    const current = accountAnalyses.find(item => item.guid === source.analysisGuid);
+    if (current) {
+      reporting = reportingUsage(snapshot.account, current, accountAnalyses, getActiveAccountAnalysisEligibility(snapshot.account, current));
+    }
+  }
+  const facility = source.scope === 'facility' ? ownedFacilities.find(item => item.guid === source.facilityGuid) : undefined;
+  if (source.scope === 'facility' && facility) {
     if (!singleFacility) for (const analysis of accountAnalyses) {
       if (analysis.facilityAnalysisItems?.some(link => link.facilityId === source.facilityGuid && link.analysisItemId === source.analysisGuid)) {
         cards.push({ key: `account-analysis:${analysis.guid}`, name: analysis.name || 'Untitled account analysis', detail: 'Account analysis',
@@ -44,6 +83,9 @@ export function buildAnalysisUsageView(snapshot: AccountWorkspaceSnapshot | unde
     }
     const analyses = snapshot.facilityAnalyses.filter(item => item.accountId === source.accountGuid && item.facilityId === source.facilityGuid);
     const current = analyses.find(item => item.guid === source.analysisGuid);
+    if (current) {
+      reporting = reportingUsage(facility, current, analyses, getActiveAnalysisEligibility(snapshot.account, facility, current));
+    }
     for (const analysis of analyses) {
       const card: AnalysisUsageCard = { key: `facility-analysis:${analysis.guid}`, name: analysis.name || 'Untitled facility analysis',
         detail: 'Banking consumer', icon: 'analysis', route: facilityAnalysisWorkbenchRoute(source.facilityGuid, analysis.guid) };
@@ -61,5 +103,5 @@ export function buildAnalysisUsageView(snapshot: AccountWorkspaceSnapshot | unde
         icon: visualizationChartIcon(read.definition.chart), route: visualizationWorkbenchRoute(source.accountGuid, record.guid) });
     }
   }
-  return { consumers: [...new Map(cards.map(item => [item.key, item])).values()], bankingSource };
+  return { consumers: [...new Map(cards.map(item => [item.key, item])).values()], bankingSource, reporting };
 }
