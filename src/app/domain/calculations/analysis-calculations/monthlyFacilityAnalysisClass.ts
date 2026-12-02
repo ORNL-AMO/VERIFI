@@ -30,6 +30,7 @@ export class MonthlyFacilityAnalysisClass {
     facility: IdbFacility;
     analysisItem: IdbAnalysisItem;
     private readonly meterMonths: readonly ReadonlySet<number>[];
+    private readonly predictorMonths: readonly ReadonlyMap<number, boolean>[];
     constructor(analysisItem: IdbAnalysisItem, facility: IdbFacility, calanderizedMeters: Array<CalanderizedMeter>, accountPredictorEntries: Array<IdbPredictorData>, calculateAllMonthlyData: boolean, accountPredictors: Array<IdbPredictor>, accountAnalysisItems: Array<IdbAnalysisItem>, options: AnalysisCalculationOptions = {}) {
         this.facility = facility;
         this.analysisItem = analysisItem;
@@ -38,12 +39,22 @@ export class MonthlyFacilityAnalysisClass {
             this.bankedFacilityAnalysisClass = new MonthlyFacilityAnalysisClass(bankedAnalysisItem, facility, calanderizedMeters, accountPredictorEntries, false, accountPredictors, accountAnalysisItems);
         }
         let calanderizedFacilityMeters: Array<CalanderizedMeter> = calanderizedMeters.filter(cMeter => { return cMeter.meter.facilityId == facility.guid })
-        const meterIds = new Set(getIncludedAnalysisInputIds(analysisItem.groups, calanderizedFacilityMeters).includedMeterIds);
+        const { includedMeterIds, includedPredictorIds } = getIncludedAnalysisInputIds(analysisItem.groups, calanderizedFacilityMeters);
+        const meterIds = new Set(includedMeterIds);
         this.meterMonths = calanderizedFacilityMeters.filter(entry => meterIds.has(entry.meter.guid)).map(entry => new Set(entry.monthlyData
             .filter(month => month.hasMeterData !== false && Number.isFinite(analysisItem.analysisCategory === 'water' ? month.energyConsumption : month.energyUse))
             .map(month => month.year * 12 + month.monthNumValue)));
         this.setReportYear(options.reportYear, analysisItem.groups, calanderizedFacilityMeters, accountPredictorEntries)
         this.setFacilityPredictorEntries(accountPredictorEntries, facility);
+        const predictorMonths = new Map(includedPredictorIds.map(id => [id, new Map<number, boolean>()]));
+        for (const entry of this.facilityPredictorEntries) {
+            const months = predictorMonths.get(entry.predictorId);
+            if (months) {
+                const month = entry.year * 12 + entry.month - 1;
+                months.set(month, months.get(month) !== false && Number.isFinite(entry.amount));
+            }
+        }
+        this.predictorMonths = [...predictorMonths.values()];
         this.setFacilityPredictors(accountPredictors, facility);
         this.setStartAndEndDate(facility, analysisItem, calculateAllMonthlyData, calanderizedFacilityMeters);
         this.setGroupSummaries(analysisItem, facility, calanderizedFacilityMeters, calculateAllMonthlyData, accountAnalysisItems);
@@ -165,6 +176,11 @@ export class MonthlyFacilityAnalysisClass {
         return this.meterMonths.length > 0 && this.meterMonths.every(months => months.has(month));
     }
 
+    hasCompletePredictorData(date: Date): boolean {
+        const month = date.getFullYear() * 12 + date.getMonth();
+        return this.predictorMonths.every(months => months.get(month) === true);
+    }
+
     getMonthlyAnalysisSummaryData(): Array<MonthlyAnalysisSummaryData> {
         return this.facilityMonthSummaries.map(summaryDataItem => {
             return {
@@ -187,6 +203,7 @@ export class MonthlyFacilityAnalysisClass {
                 rolling12MonthImprovement: checkAnalysisValue(summaryDataItem.monthlyAnalysisCalculatedValues.rolling12MonthImprovement) * 100,
                 rollingAdjusted: summaryDataItem.monthlyAnalysisCalculatedValues.rollingAdjusted,
                 meterDataComplete: this.hasCompleteMeterData(summaryDataItem.date),
+                predictorDataComplete: this.hasCompletePredictorData(summaryDataItem.date),
                 dataAdjustment: summaryDataItem.dataAdjustment,
                 modelYearDataAdjustment: summaryDataItem.modelYearDataAdjustment,
                 baselineAdjustmentInput: summaryDataItem.baselineAdjustmentInput,

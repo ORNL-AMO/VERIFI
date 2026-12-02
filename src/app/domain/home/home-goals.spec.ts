@@ -4,6 +4,8 @@ import { calculateAccountAnalysisResults } from '../calculations/analysis-calcul
 import { calculateFacilityAnalysisResults } from '../calculations/analysis-calculations/facility-analysis-results-calculation';
 import { homeSnapshot } from '@app/v1/home/testing/home-testing';
 import type { FacilityVisualizationResults } from '../visualizations/analysis/facility-analysis-source';
+import { getNewIdbPredictor } from '@data/models/idbModels/predictor';
+import { getNewIdbPredictorData } from '@data/models/idbModels/predictorData';
 
 describe('Home goals', () => {
   it('keeps goal readiness independent from reporting selection, including wrong category and foreign owner', () => {
@@ -42,13 +44,13 @@ describe('Home goals', () => {
     const fixture = analysisFixture(), calculated = calculateFacilityAnalysisResults(fixture.request);
     const monthly = Array.from({ length: 13 }, (_, index) => ({ ...calculated.monthlyAnalysisSummaryData[0],
       date: new Date(2024, index, 1), rolling12MonthImprovement: index, rollingAdjusted: 1200,
-      meterDataComplete: true, missingValueWarning: index === 12, missingPredictors: [] }));
+      meterDataComplete: true, predictorDataComplete: index !== 12, missingValueWarning: index === 12, missingPredictors: [] }));
     const value: FacilityVisualizationResults = { scope: 'facility', analysis: fixture.analysis, facility: fixture.facility,
       annual: [], groups: [], groupOnly: false, monthly };
     expect(homeGoalResult(value, 25, true)).toMatchObject({ state: 'ready', through: monthly[11].date,
       horizon: monthly[12].date, improvement: 11, partial: false });
     expect(homeGoalResult(value, 25)).toMatchObject({ state: 'ready', through: monthly[12].date, partial: true });
-    monthly[0].missingValueWarning = true;
+    monthly[0].predictorDataComplete = false;
     expect(homeGoalResult(value, 25, true)).toMatchObject({ state: 'ready', through: monthly[12].date, partial: true });
   });
 
@@ -84,5 +86,57 @@ describe('Home goals', () => {
     expect(homeGoalResult({ scope: 'account', analysis, account: request.account, selectedFacilityGuids: ['facility-a', 'facility-b'],
       annual: [], monthly: calculated.monthlyAnalysisSummaryData }, 25, true)).toMatchObject({ state: 'ready', through: new Date(2022, 0, 1),
       horizon: new Date(2022, 2, 1), improvement: 20, towardTarget: 80, partial: false });
+  });
+
+  it('excludes months that allocate a blank backwards-calendarized reading', () => {
+    const { request, analysis } = accountAnalysisFixture();
+    const meters = request.meters.map(meter => ({ ...meter, meterReadingDataApplication: 'backward' as const }));
+    const readings = request.meterData.map(reading => ({ ...reading, day: 15 }));
+    const valueFor = (meterData: typeof readings) => ({
+      scope: 'account' as const, analysis, account: request.account, selectedFacilityGuids: ['facility-a', 'facility-b'],
+      annual: [], monthly: calculateAccountAnalysisResults({ ...request, meters, meterData }).monthlyAnalysisSummaryData,
+    });
+    const damagedReadings = readings.map(reading => reading.meterId === 'meter-0' && reading.year === 2022 && reading.month === 2
+      ? { ...reading, totalEnergyUse: null } : reading);
+    const value = valueFor(damagedReadings);
+    expect(value.monthly.filter(month => month.date.getFullYear() === 2022).map(month => month.meterDataComplete))
+      .toEqual([false, false]);
+    expect(homeGoalResult(valueFor(readings), 15, true)).toMatchObject({ through: new Date(2022, 1, 1), partial: false });
+    const result = homeGoalResult(value, 15, true);
+    expect(result).toMatchObject({ through: new Date(2021, 11, 1), partial: false });
+    expect(result.towardTarget).toBeLessThan(100);
+  });
+
+  it('does not count unused production predictors against absolute-consumption progress', () => {
+    const { request, analysis, facility } = analysisFixture();
+    const predictor = { ...getNewIdbPredictor(facility.accountId, facility.guid), productionInAnalysis: true };
+    const calculated = calculateFacilityAnalysisResults({ ...request, accountPredictors: [predictor] });
+    const monthly = calculated.monthlyAnalysisSummaryData;
+    expect(monthly.at(-1)).toMatchObject({ missingValueWarning: true, predictorDataComplete: true });
+    const value: FacilityVisualizationResults = { scope: 'facility', analysis, facility, annual: [], groups: [], groupOnly: false, monthly };
+    const result = homeGoalResult(value, 15, true);
+    expect(result).toMatchObject({ state: 'ready', through: new Date(2022, 2, 1), improvement: 20, partial: false });
+    expect(result.towardTarget).toBeGreaterThan(100);
+  });
+
+  it('uses the reporting model’s predictor entries to qualify the complete window', () => {
+    const { request, analysis, facility, meters } = analysisFixture();
+    const predictor = getNewIdbPredictor(facility.accountId, facility.guid);
+    const reportingAnalysis = { ...analysis, groups: analysis.groups.map(group => ({
+      ...group, analysisType: 'energyIntensity' as const,
+      predictorVariables: [{ id: predictor.guid, name: predictor.name, production: true, productionInAnalysis: true,
+        regressionCoefficient: 0, unit: 'units' }],
+    })) };
+    const accountPredictorEntries = meters[0].monthlyData.map(month => ({
+      ...getNewIdbPredictorData(predictor), year: month.year, month: month.monthNumValue + 1,
+      amount: month.year === 2022 && month.monthNumValue === 1 ? null : 100,
+    }));
+    const calculated = calculateFacilityAnalysisResults({ ...request, analysisItem: reportingAnalysis,
+      accountAnalysisItems: [reportingAnalysis], accountPredictors: [predictor], accountPredictorEntries });
+    const monthly = calculated.monthlyAnalysisSummaryData;
+    expect(monthly.find(month => month.date.getFullYear() === 2022 && month.date.getMonth() === 1))
+      .toMatchObject({ meterDataComplete: true, predictorDataComplete: false });
+    expect(homeGoalResult({ scope: 'facility', analysis: reportingAnalysis, facility, annual: [], groups: [], groupOnly: false, monthly },
+      25, true)).toMatchObject({ through: new Date(2022, 0, 1), horizon: new Date(2022, 2, 1), improvement: 20, partial: false });
   });
 });

@@ -35,8 +35,10 @@ export function homeGoalResult(value: AnalysisVisualizationResults, target?: num
   const monthIndex = (date: Date) => date.getFullYear() * 12 + date.getMonth();
   for (const row of monthly) {
     const month = monthIndex(new Date(row.date));
-    monthQuality.set(month, monthQuality.get(month) !== false && !row.missingValueWarning && !row.missingPredictors?.length
-      && (!preferCompleteWindow || row.meterDataComplete === true));
+    const complete = preferCompleteWindow
+      ? row.meterDataComplete === true && row.predictorDataComplete === true
+      : !row.missingValueWarning && !row.missingPredictors?.length;
+    monthQuality.set(month, monthQuality.get(month) !== false && complete);
   }
   const coverage = (through: Date) => {
     const lastMonth = monthIndex(through);

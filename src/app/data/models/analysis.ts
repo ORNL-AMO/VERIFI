@@ -75,6 +75,7 @@ export interface MonthlyAnalysisSummaryData {
   rollingAdjusted?: number,
   /** The calendarized inputs for all participating active meters cover this month. */
   meterDataComplete?: boolean,
+  predictorDataComplete?: boolean,
   modelYearDataAdjustment: number,
   dataAdjustment: number,
   baselineAdjustmentInput: number,
