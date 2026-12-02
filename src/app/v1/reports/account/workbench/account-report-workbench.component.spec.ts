@@ -49,7 +49,8 @@ describe('account report workbench', () => {
     const { open, harness, updateSetup, store } = await setupAccountReportWorkbench(snapshot);
     const workbench = await open();
     expect(workbench.context.stages().map(stage => stage.id)).toEqual(['betterPlants', 'performance', 'accountSavings'].includes(value) ? ['setup', 'data-checks', 'report'] : ['setup', 'report']);
-    const icon = value === 'betterPlants' ? 'betterPlantsReport' : value === 'accountEmissionFactors' ? 'emissionsFactorsReport' : value === 'analysis' ? 'modelingReport' : 'report';
+    const icon = value === 'betterPlants' ? 'betterPlantsReport' : value === 'accountEmissionFactors' ? 'emissionsFactorsReport' : value === 'analysis' ? 'modelingReport'
+      : value === 'betterClimate' ? 'emissionsReport' : 'report';
     expect(workbench.context.stages().find(stage => stage.id === 'report')?.icon).toBe(icon);
     expect(workbench.context.resources().find(resource => resource.id === 'account-report')?.icon).toBe(icon);
     expect(harness.routeDebugElement!.query(By.css('h1 app-ui-icon')).componentInstance.name).toBe(icon);
