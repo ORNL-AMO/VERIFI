@@ -66,9 +66,12 @@ export class HomeTransferActionsComponent {
       const panel = this.panel();
       const activePortal = this.modal.activePortal();
       if (!panel) return;
+      // Refreshing a conflicted import can rehydrate the same account while its slideout stays open.
+      const ownerChanged = panel.kind === 'import'
+        ? this.home.workspace.account()?.guid !== panel.accountGuid
+        : this.home.workspace.sessionRevision() !== panel.sessionRevision;
       const contextChanged = this.home.context.routeState() !== panel.route
-        || this.home.workspace.sessionRevision() !== panel.sessionRevision
-        || this.home.workspace.isSwitching();
+        || ownerChanged || this.home.workspace.isSwitching();
       untracked(() => {
         if (activePortal !== this.portal || contextChanged && !this.backupImport?.isImporting()) this.close(false);
       });

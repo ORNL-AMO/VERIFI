@@ -28,15 +28,31 @@ export function homeGoalContext(binding: HomeAnalysisBinding, snapshot: AccountW
 }
 
 /** The latest finite returned rolling result retains its own date and partial-input evidence. */
-export function homeGoalResult(value: AnalysisVisualizationResults, target?: number) {
+export function homeGoalResult(value: AnalysisVisualizationResults, target?: number, preferCompleteWindow = false) {
   const monthly = value.monthly.filter(row => Number.isFinite(new Date(row.date).getTime()))
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  const latest = monthly.find(row => Number.isFinite(row.rolling12MonthImprovement));
+  const monthQuality = new Map<number, boolean>();
+  const monthIndex = (date: Date) => date.getFullYear() * 12 + date.getMonth();
+  for (const row of monthly) {
+    const month = monthIndex(new Date(row.date));
+    monthQuality.set(month, monthQuality.get(month) !== false && !row.missingValueWarning && !row.missingPredictors?.length);
+  }
+  const coverage = (through: Date) => {
+    const lastMonth = monthIndex(through);
+    let coveredMonths = 0, completeMonths = 0;
+    for (let offset = 0; offset < 12; offset++) {
+      const quality = monthQuality.get(lastMonth - offset);
+      if (quality !== undefined) coveredMonths++;
+      if (quality) completeMonths++;
+    }
+    return { coveredMonths, partial: completeMonths !== 12 };
+  };
+  const finite = monthly.filter(row => Number.isFinite(row.rolling12MonthImprovement));
+  const complete = preferCompleteWindow ? finite.find(row => !coverage(new Date(row.date)).partial) : undefined;
+  const latest = complete ?? finite[0];
   if (!latest) return { state: 'empty' as const, message: 'No eligible rolling improvement result is available.' };
-  const through = new Date(latest.date), lastMonth = through.getFullYear() * 12 + through.getMonth();
-  const window = monthly.filter(row => { const date = new Date(row.date), month = date.getFullYear() * 12 + date.getMonth(); return month <= lastMonth && month > lastMonth - 12; });
-  const coveredMonths = new Set(window.map(row => { const date = new Date(row.date); return date.getFullYear() * 12 + date.getMonth(); })).size;
-  const partial = coveredMonths !== 12 || window.some(row => !!row.missingValueWarning || !!row.missingPredictors?.length);
+  const through = new Date(latest.date);
+  const { coveredMonths, partial } = coverage(through);
   const improvement = latest.rolling12MonthImprovement;
   return { state: 'ready' as const, improvement, through, partial, coveredMonths,
     horizon: monthly[0] ? new Date(monthly[0].date) : undefined,

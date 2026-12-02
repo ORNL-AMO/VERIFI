@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { AnalyticsService } from '@platform/analytics/analytics.service';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
-import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
+import { WorkspaceCommandBoundary, WorkspaceCommandOptions } from '@data/account-workspace/workspace-command-boundary.service';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { DeleteDataService } from '@data/indexedDB/delete-data.service';
@@ -12,11 +12,20 @@ import { LoadingService } from '@app/core-components/loading/loading.service';
 import { ToastNotificationsService } from '@shared/notifications/toast-notifications.service';
 import { BackupPreparationService, PreparedBackupFile, skippedPredictorReadingsNotice } from './backup-preparation.service';
 import { BackupComparisonService, FacilityBackupDifference } from './backup-comparison.service';
-import { BackupImportCommandService } from './backup-import-command.service';
+import { BackupImportCommandService, FacilityOverwriteBaseline } from './backup-import-command.service';
 
 export interface PreparedBackupSelection {
   readonly selectedFacility: IdbFacility;
   readonly backup: PreparedBackupFile;
+}
+
+export type BackupImportReceipt = { readonly scope: 'account'; readonly accountGuid: string }
+  | { readonly scope: 'facility'; readonly accountGuid: string; readonly facility: IdbFacility };
+
+export class BackupImportPublicationError extends Error {
+  constructor(readonly receipt: BackupImportReceipt, cause: unknown) {
+    super('The backup was imported, but the workspace could not be refreshed.', { cause });
+  }
 }
 
 @Injectable({ providedIn: 'root' })
@@ -58,14 +67,20 @@ export class BackupImportCoordinator {
   async importNewAccount(backup: PreparedBackupFile): Promise<IdbAccount> {
     this.analytics.sendEvent('import_backup_file');
     this.deleteDataService.suspendQueuedDeletion();
+    let newAccount: IdbAccount | undefined;
     try {
-      const newAccount = await this.backupImportCommand.importAccountBackupFile(backup, 0);
-      await this.accountHandler.update(newAccount, newAccount.guid);
-      await this.applicationLifecycle.activatePersistedAccount(newAccount.guid);
+      try {
+        newAccount = await this.backupImportCommand.importAccountBackupFile(backup, 0);
+        await this.accountHandler.update(newAccount, newAccount.guid);
+        await this.applicationLifecycle.activatePersistedAccount(newAccount.guid);
+      } finally {
+        await this.deleteDataService.resumeQueuedDeletion();
+      }
       this.warnAboutSkippedPredictorReadings(backup);
       return newAccount;
-    } finally {
-      await this.deleteDataService.resumeQueuedDeletion();
+    } catch (error) {
+      if (newAccount) throw new BackupImportPublicationError({ scope: 'account', accountGuid: newAccount.guid }, error);
+      throw error;
     }
   }
 
@@ -84,43 +99,62 @@ export class BackupImportCoordinator {
   }
 
   async importNewFacility(backup: PreparedBackupFile, selectedAccountGuid: string, currIdx = 0): Promise<IdbFacility> {
-    this.analytics.sendEvent('import_backup_file');
-    const result = await this.commandBoundary.execute(
+    return this.runFacilityImport(backup, selectedAccountGuid,
       { entityKind: 'facility', changeKind: 'add', label: 'Importing facility' },
-      async () => {
-        const { facility } = await this.backupImportCommand.importFacilityBackupFile(backup, selectedAccountGuid, currIdx);
-        return facility;
-      }
+      () => this.backupImportCommand.importFacilityBackupFile(backup, selectedAccountGuid, currIdx)
     );
-    this.workspaceService.selectFacility(result.value.guid);
-    this.warnAboutSkippedPredictorReadings(backup);
-    return result.value;
+  }
+
+  reviewFacilityOverwrite(accountGuid: string, target: IdbFacility): Promise<FacilityOverwriteBaseline> {
+    return this.backupImportCommand.reviewFacilityOverwrite(accountGuid, target);
+  }
+
+  refreshFacilityWorkspace(accountGuid: string): Promise<void> {
+    return this.commandBoundary.recoverCommittedPublication(accountGuid, true);
+  }
+
+  async recoverImport(receipt: BackupImportReceipt): Promise<void> {
+    if (receipt.scope === 'account') {
+      await this.applicationLifecycle.activatePersistedAccount(receipt.accountGuid);
+    } else {
+      await this.commandBoundary.recoverCommittedPublication(receipt.accountGuid);
+      this.workspaceService.selectFacility(receipt.facility.guid);
+    }
   }
 
   async replaceFacility(
     backup: PreparedBackupFile,
     selectedAccount: IdbAccount,
-    facilityToReplace: IdbFacility
+    facilityToReplace: IdbFacility,
+    baseline?: FacilityOverwriteBaseline
   ): Promise<IdbFacility> {
-    this.analytics.sendEvent('import_backup_file');
-    const result = await this.commandBoundary.execute(
+    return this.runFacilityImport(backup, selectedAccount.guid,
       { entityKind: 'facility', changeKind: 'bulk', label: 'Replacing facility' },
       async () => {
         FACILITY_DELETION_MESSAGES.forEach(message => this.loadingService.addLoadingMessage(message));
         this.loadingService.setContext('import-facility-backup');
         this.loadingService.setTitle('Replacing facility');
-        const { facility } = await this.backupImportCommand.replaceFacilityBackupFile(
-          backup,
-          selectedAccount.guid,
-          facilityToReplace,
-          0
-        );
-        return facility;
+        return this.backupImportCommand.replaceFacilityBackupFile(backup, selectedAccount.guid, facilityToReplace, 0, baseline);
       }
     );
-    this.workspaceService.selectFacility(result.value.guid);
-    this.warnAboutSkippedPredictorReadings(backup);
-    return result.value;
+  }
+
+  private async runFacilityImport(backup: PreparedBackupFile, accountGuid: string, options: WorkspaceCommandOptions,
+    persist: () => Promise<{ facility: IdbFacility }>): Promise<IdbFacility> {
+    this.analytics.sendEvent('import_backup_file');
+    let committedFacility: IdbFacility | undefined;
+    try {
+      const { value } = await this.commandBoundary.execute(options, async () => {
+        committedFacility = (await persist()).facility;
+        return committedFacility;
+      });
+      this.workspaceService.selectFacility(value.guid);
+      this.warnAboutSkippedPredictorReadings(backup);
+      return value;
+    } catch (error) {
+      if (committedFacility) throw new BackupImportPublicationError({ scope: 'facility', accountGuid, facility: committedFacility }, error);
+      throw error;
+    }
   }
 
   async importSelectedFacilities(

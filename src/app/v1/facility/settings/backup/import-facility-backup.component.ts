@@ -1,16 +1,19 @@
-import { Component, ElementRef, EventEmitter, Output, afterRenderEffect, computed, input, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, EventEmitter, Output, afterRenderEffect, computed, input, inject, signal, viewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { BackupImportCoordinator } from '@data/backup/backup-import-coordinator.service';
+import { BackupImportCoordinator, BackupImportPublicationError, BackupImportReceipt } from '@data/backup/backup-import-coordinator.service';
+import { FacilityOverwriteBaseline, FacilityOverwriteConflict } from '@data/backup/backup-import-command.service';
 import { FutureBackupVersionError, PreparedBackupFile, skippedPredictorReadingsNotice } from '@data/backup/backup-preparation.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
+import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/workspace-slideout.component';
 
 interface FacilityOverwriteReview {
   readonly backup: PreparedBackupFile;
   readonly target: IdbFacility;
   readonly workspaceRevision: number;
+  readonly baseline: FacilityOverwriteBaseline;
 }
 
 @Component({
@@ -42,17 +45,34 @@ export class ImportFacilityBackupComponent {
   readonly backupFileNotice = signal('');
   readonly selectedFileName = signal('');
   readonly isImporting = signal(false);
+  readonly preparingReview = signal(false);
+  readonly busy = computed(() => this.isImporting() || this.preparingReview());
+  readonly committedImport = signal<BackupImportReceipt | undefined>(undefined);
+  readonly refreshError = signal('');
   readonly overwriteReview = signal<FacilityOverwriteReview | undefined>(undefined);
   private readonly backupInput = viewChild<ElementRef<HTMLInputElement>>('backupInput');
   private readonly targetSelect = viewChild<ElementRef<HTMLSelectElement>>('targetSelect');
   private readonly reviewHeading = viewChild<ElementRef<HTMLElement>>('reviewHeading');
   private readonly reviewButton = viewChild<ElementRef<HTMLButtonElement>>('reviewButton');
+  private readonly refreshButton = viewChild<ElementRef<HTMLButtonElement>>('refreshButton');
   private editSelection?: 'file' | 'target';
   private fileRequest = 0;
 
   constructor() {
-    let reviewing = false;
+    const unregister = inject(UnsavedChangesService).registerNavigationPreflight(async () => !this.isImporting());
+    inject(DestroyRef).onDestroy(unregister);
+    let reviewing = false, recovering = false;
     afterRenderEffect(() => {
+      const refresh = this.refreshButton();
+      if (this.committedImport()) {
+        if (!recovering && refresh && !this.busy()) {
+          recovering = true;
+          refresh.nativeElement.focus();
+        }
+        reviewing = false;
+        return;
+      }
+      recovering = false;
       const next = !!this.overwriteReview();
       if (next === reviewing) return;
       const editField = this.editSelection === 'file' ? this.backupInput() : this.editSelection === 'target' ? this.targetSelect() : undefined;
@@ -87,19 +107,20 @@ export class ImportFacilityBackupComponent {
 
   get canImport(): boolean {
     const backup = this.backupFile();
-    if (!backup || this.backupFileError() || this.isImporting() || !this.account()) return false;
+    if (!backup || this.backupFileError() || this.busy() || this.committedImport() || !this.account()) return false;
     if (this.workspaceImport() && (!this.workspace.isReady() || this.workspace.hasPending())) return false;
     return backup.backupFileType === 'Account'
       || (this.importMode.value === 'replace' ? !!this.target : this.canAddFacility());
   }
 
   close(): void {
-    if (!this.isImporting()) {
+    if (!this.busy()) {
       this.closed.emit();
     }
   }
 
   async setImportFile(files: FileList | null): Promise<void> {
+    if (this.busy() || this.committedImport()) return;
     const request = ++this.fileRequest;
     const file = files?.[0];
     this.backupFile.set(undefined);
@@ -144,15 +165,28 @@ export class ImportFacilityBackupComponent {
     }
   }
 
-  requestImport(): void {
+  async requestImport(): Promise<void> {
     if (!this.canImport) return;
     const target = this.target;
     const backup = this.backupFile();
-    if (this.needsOverwriteReview && backup && target) {
-      this.overwriteReview.set({ backup, target, workspaceRevision: this.workspace.revision() });
-      return;
+    const accountGuid = this.account()?.guid;
+    if (this.needsOverwriteReview && backup && target && accountGuid) {
+      const workspaceRevision = this.workspace.revision();
+      this.preparingReview.set(true);
+      try {
+        const baseline = await this.backupImportCoordinator.reviewFacilityOverwrite(accountGuid, target);
+        if (!this.needsOverwriteReview || backup !== this.backupFile() || target !== this.target || workspaceRevision !== this.workspace.revision()) return;
+        this.backupFileNotice.set(skippedPredictorReadingsNotice(backup));
+        this.overwriteReview.set({ backup, target, workspaceRevision, baseline });
+      } catch (error) {
+        if (error instanceof FacilityOverwriteConflict) await this.refreshOverwrite(accountGuid);
+        else this.backupFileNotice.set('The facility could not be checked. Try reviewing the overwrite again.');
+      } finally {
+        this.preparingReview.set(false);
+      }
+    } else {
+      await this.importBackupFile();
     }
-    void this.importBackupFile();
   }
 
   backToFile(editSelection?: 'file' | 'target'): void {
@@ -178,29 +212,68 @@ export class ImportFacilityBackupComponent {
     const selectedBackup = this.backupFile();
     if (!account || !this.canImport || !selectedBackup) return;
     const replace = selectedBackup.backupFileType === 'Facility' && this.importMode.value === 'replace';
-    if (this.workspaceImport() && replace && !this.overwriteReview()) return;
+    const review = this.overwriteReview();
+    if (this.workspaceImport() && replace && !review) return;
 
     this.isImporting.set(true);
     this.importMode.disable();
     this.targetGuid.disable();
+    let imported: BackupImportReceipt | undefined;
     try {
       const backup = structuredClone(selectedBackup);
       if (backup.backupFileType === 'Account') {
-        this.accountImported.emit((await this.backupImportCoordinator.importNewAccount(backup)).guid);
+        imported = { scope: 'account', accountGuid: (await this.backupImportCoordinator.importNewAccount(backup)).guid };
       } else {
         const importedFacility = replace
-          ? await this.backupImportCoordinator.replaceFacility(backup, account, currentFacility!)
+          ? await this.backupImportCoordinator.replaceFacility(backup, account, currentFacility!, ...(review ? [review.baseline] as const : []))
           : await this.backupImportCoordinator.importNewFacility(backup, account.guid);
-        this.completed.emit(importedFacility);
+        imported = { scope: 'facility', accountGuid: account.guid, facility: importedFacility };
       }
     } catch (error) {
-      console.warn('VERIFI could not import the backup.', error);
-      this.backupFileError.set('There was an error importing this backup file.');
+      if (error instanceof BackupImportPublicationError) this.committedImport.set(error.receipt);
+      else if (error instanceof FacilityOverwriteConflict) await this.refreshOverwrite(account.guid);
+      else {
+        console.warn('VERIFI could not import the backup.', error);
+        this.backupFileError.set('There was an error importing this backup file.');
+      }
     } finally {
       this.isImporting.set(false);
       this.overwriteReview.set(undefined);
       this.importMode.enable();
       this.targetGuid.enable();
+    }
+    if (imported) this.finishImport(imported);
+  }
+
+  async refreshImportedWorkspace(): Promise<void> {
+    const imported = this.committedImport();
+    if (!imported || this.busy()) return;
+    this.isImporting.set(true);
+    this.refreshError.set('');
+    try {
+      await this.backupImportCoordinator.recoverImport(imported);
+      this.committedImport.set(undefined);
+    } catch {
+      this.refreshError.set('The workspace could not be refreshed. Try refreshing again.');
+      return;
+    } finally {
+      this.isImporting.set(false);
+    }
+    this.finishImport(imported);
+  }
+
+  private finishImport(imported: BackupImportReceipt): void {
+    if (imported.scope === 'account') this.accountImported.emit(imported.accountGuid);
+    else this.completed.emit(imported.facility);
+  }
+
+  private async refreshOverwrite(accountGuid: string): Promise<void> {
+    this.overwriteReview.set(undefined);
+    try {
+      await this.backupImportCoordinator.refreshFacilityWorkspace(accountGuid);
+      this.backupFileNotice.set('Facility data changed. Review the updated facility before overwriting.');
+    } catch {
+      this.backupFileNotice.set('Facility data changed. Reopen this account to refresh it before overwriting.');
     }
   }
 }

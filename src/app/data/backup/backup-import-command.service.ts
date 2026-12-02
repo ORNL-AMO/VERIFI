@@ -37,6 +37,21 @@ import { LoadingService } from '@app/core-components/loading/loading.service';
 import { BackupRelationshipError, PreparedBackupFile } from './backup-preparation.service';
 import { GuidPair, remapStatusWarningDismissals } from './status-warning-dismissal-remap';
 import { remapEnergyUseBackupReferences, unresolvedEnergyUseBackupReferences } from './energy-use-backup-relations';
+import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
+import { isEqual } from 'lodash';
+
+export interface FacilityOverwriteBaseline {
+  readonly facility: IdbFacility;
+  readonly children: readonly (readonly unknown[])[];
+  readonly accountReports: readonly IdbAccountReport[];
+  readonly accountAnalyses: readonly IdbAccountAnalysisItem[];
+}
+
+export class FacilityOverwriteConflict extends WorkspaceWriteError {
+  constructor() {
+    super('stale-workspace', 'The facility or its data changed. Review the overwrite again.');
+  }
+}
 
 interface PredictorGuidPair extends GuidPair {
   predictorName: string;
@@ -454,16 +469,29 @@ export class BackupImportCommandService {
     return result;
   }
 
+  reviewFacilityOverwrite(accountGuid: string, facility: Readonly<IdbFacility>): Promise<FacilityOverwriteBaseline> {
+    return this.transactions.runTransaction(FACILITY_DELETION_PARTICIPANT_STORES, 'readonly', async transaction => {
+      const baseline = await this.readFacilityOverwriteBaseline(transaction, accountGuid, facility);
+      if (!isEqual(baseline.facility, facility)) throw new FacilityOverwriteConflict();
+      return baseline;
+    });
+  }
+
   async replaceFacilityBackupFile(
     preparedBackup: PreparedBackupFile,
     accountGUID: string,
     facilityToReplace: IdbFacility,
-    currIdx: number
+    currIdx: number,
+    baseline?: FacilityOverwriteBaseline
   ): Promise<{ facility: IdbFacility, index?: number }> {
     this.summary.set(undefined);
     const visualizations: IdbSavedVisualization[] = [];
     const homeDashboards: IdbHomeDashboard[] = [], homeOwners: IdbHomeOwner[] = [];
     const result = await this.transactions.runTransaction(FACILITY_RESTORE_STORES, 'readwrite', async transaction => {
+      if (baseline) {
+        const stored = await this.readFacilityOverwriteBaseline(transaction, accountGUID, facilityToReplace);
+        if (!isEqual(stored, baseline)) throw new FacilityOverwriteConflict();
+      }
       currIdx = await this.deleteFacilityInTransaction(transaction, facilityToReplace, accountGUID, currIdx);
       const imported = await this.importFacilityBackupInTransaction(transaction, preparedBackup, accountGUID, currIdx);
       await this.importSavedGraphs(transaction, [{ source: preparedBackup, transferred: imported.transferred }], accountGUID, visualizations, homeDashboards, homeOwners);
@@ -755,6 +783,37 @@ export class BackupImportCommandService {
     return { facility: newFacility, index: currIdx, transferred: backupFile };
   }
 
+  private async requireFacilityToReplace(transaction: IndexedDbTransactionContext, accountGuid: string, facility: Readonly<IdbFacility>) {
+    if (facility.id === undefined) throw new FacilityOverwriteConflict();
+    const stored = await transaction.get<IdbFacility>('facilities', facility.id);
+    if (!stored || stored.guid !== facility.guid || stored.accountId !== accountGuid || facility.accountId !== accountGuid) {
+      throw new FacilityOverwriteConflict();
+    }
+    return stored;
+  }
+
+  private async readFacilityOverwriteBaseline(transaction: IndexedDbTransactionContext, accountGuid: string,
+    facility: Readonly<IdbFacility>): Promise<FacilityOverwriteBaseline> {
+    const stored = await this.requireFacilityToReplace(transaction, accountGuid, facility);
+    const facilities = await transaction.getAllByIndex<IdbFacility>('facilities', 'accountId', accountGuid);
+    const [children, reports, analyses] = await Promise.all([
+      Promise.all(FACILITY_DELETION_CHILD_STORES.map(async ({ storeName }) => {
+        if (storeName !== 'savedVisualizations') return transaction.getAllByIndex(storeName, 'facilityId', facility.guid);
+        const charts = await transaction.getAllByIndex<IdbSavedVisualization>(storeName, 'accountId', accountGuid);
+        return charts.filter(chart => savedVisualizationFacilityGuid(chart, facilities) === facility.guid);
+      })),
+      transaction.getAllByIndex<IdbAccountReport>('accountReports', 'accountId', accountGuid),
+      transaction.getAllByIndex<IdbAccountAnalysisItem>('accountAnalysisItems', 'accountId', accountGuid)
+    ]);
+    // On surviving account records, only facility references are removed by the overwrite.
+    const includesFacility = (items: readonly { facilityId?: string }[] | undefined) =>
+      Array.isArray(items) && items.some(item => item.facilityId === facility.guid);
+    const accountReports = reports.filter(report => includesFacility(report.dataOverviewReportSetup?.includedFacilities)
+      || includesFacility(report.betterClimateReportSetup?.includedFacilityGroups));
+    const accountAnalyses = analyses.filter(analysis => includesFacility(analysis.facilityAnalysisItems));
+    return { facility: stored, children, accountReports, accountAnalyses };
+  }
+
   private async deleteFacilityInTransaction(
     transaction: IndexedDbTransactionContext,
     facility: IdbFacility,
@@ -762,10 +821,7 @@ export class BackupImportCommandService {
     currIdx: number,
     ownershipFacilities?: readonly IdbFacility[]
   ): Promise<number> {
-    if (facility.id === undefined) {
-      throw new Error('The facility to replace does not have a local IndexedDB key.');
-    }
-
+    const stored = await this.requireFacilityToReplace(transaction, accountGuid, facility);
     const facilities = ownershipFacilities ?? await transaction.getAllByIndex<IdbFacility>('facilities', 'accountId', accountGuid);
     for (const storeDefinition of FACILITY_DELETION_CHILD_STORES) {
       this.loadingService.setCurrentLoadingIndex(++currIdx);
@@ -807,7 +863,7 @@ export class BackupImportCommandService {
     }
 
     this.loadingService.setCurrentLoadingIndex(++currIdx);
-    await transaction.deleteByKey('facilities', facility.id);
+    await transaction.deleteByKey('facilities', stored.id!);
 
     return currIdx;
   }

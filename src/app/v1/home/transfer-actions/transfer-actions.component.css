@@ -11,3 +11,7 @@
   gap: .5rem;
   margin-block-end: 1rem;
 }
+
+@media print {
+  .home-transfer-overlay { display: none !important; }
+}

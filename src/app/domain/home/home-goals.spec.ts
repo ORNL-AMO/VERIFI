@@ -36,4 +36,17 @@ describe('Home goals', () => {
     value.monthly.forEach(row => row.rolling12MonthImprovement = NaN);
     expect(homeGoalResult(value, 25).state).toBe('empty');
   });
+
+  it('prefers the latest complete Home reporting window over a newer finite partial result', () => {
+    const fixture = analysisFixture(), calculated = calculateFacilityAnalysisResults(fixture.request);
+    const monthly = Array.from({ length: 13 }, (_, index) => ({ ...calculated.monthlyAnalysisSummaryData[0],
+      date: new Date(2024, index, 1), rolling12MonthImprovement: index, missingValueWarning: index === 12, missingPredictors: [] }));
+    const value: FacilityVisualizationResults = { scope: 'facility', analysis: fixture.analysis, facility: fixture.facility,
+      annual: [], groups: [], groupOnly: false, monthly };
+    expect(homeGoalResult(value, 25, true)).toMatchObject({ state: 'ready', through: monthly[11].date,
+      horizon: monthly[12].date, improvement: 11, partial: false });
+    expect(homeGoalResult(value, 25)).toMatchObject({ state: 'ready', through: monthly[12].date, partial: true });
+    monthly[0].missingValueWarning = true;
+    expect(homeGoalResult(value, 25, true)).toMatchObject({ state: 'ready', through: monthly[12].date, partial: true });
+  });
 });

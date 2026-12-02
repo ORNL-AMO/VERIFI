@@ -16,7 +16,7 @@
 <ng-template #transferPanel>
   @if (panel(); as current) {
     @if (current.kind === 'export') {
-      <app-workspace-slideout title="Export to Excel" [description]="current.ownerName" [hasFooter]="true"
+      <app-workspace-slideout class="home-transfer-overlay" title="Export to Excel" [description]="current.ownerName" [hasFooter]="true"
         [saving]="exporting()" (closed)="close()">
         <p>Download saved facility details, meters, predictors, and readings in the VERIFI Excel template.</p>
         <label class="export-option">
@@ -35,14 +35,14 @@
       </app-workspace-slideout>
     } @else if (current.kind === 'facility-backup') {
       @let preparing = backups.preparing();
-      <app-confirmation-dialog [title]="'Export ' + current.ownerName" titleId="home-facility-backup-title"
+      <app-confirmation-dialog class="home-transfer-overlay" [title]="'Export ' + current.ownerName" titleId="home-facility-backup-title"
         cancelAriaLabel="Cancel facility export" [confirmLabel]="preparing ? 'Preparing…' : 'Download JSON backup'"
         confirmClass="v1-btn--action" confirmIcon="download" [busy]="preparing" [disabled]="preparing"
         [confirmDisabled]="!available() || !backups.available()" (confirmed)="downloadFacility()" (cancelled)="close()">
         <p>Download a JSON backup of this facility, including its meters, predictors, analyses, reports, and settings.</p>
       </app-confirmation-dialog>
     } @else {
-      <app-import-facility-backup-panel [workspaceImport]="true" [facilityContext]="current.facility"
+      <app-import-facility-backup-panel class="home-transfer-overlay" [workspaceImport]="true" [facilityContext]="current.facility"
         (closed)="close()" (completed)="openImportedFacility($event)" (accountImported)="openImportedAccount($event)"/>
     }
   }

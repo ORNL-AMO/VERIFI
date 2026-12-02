@@ -144,3 +144,9 @@
 
 .facility-map footer { justify-content: space-between; border-top: 1px solid var(--v1-divider); }
 @media (pointer: coarse) { .facility-map__hint { display: none; } }
+.facility-map__shared-locations {
+  border-block-start: 1px solid var(--v1-divider);
+  padding: .625rem .875rem;
+}
+
+.facility-map__shared-locations ul { margin-block-end: 0; }

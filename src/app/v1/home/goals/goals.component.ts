@@ -67,7 +67,8 @@ export class HomeGoalsComponent {
       const contexts = this.contexts(), snapshot = this.home.workspace.snapshot(), revision = this.home.workspace.revision();
       const active = this.active();
       const widget = this.widget();
-      const intent = JSON.stringify([widget.kind === 'goal' ? widget.binding : widget.kind === 'table' ? widget.settings : null, this.home.owner(), this.home.selectedGuid()]);
+      const progressBar = this.progressBar();
+      const intent = JSON.stringify([widget.kind === 'goal' ? widget.binding : widget.kind === 'table' ? widget.settings : null, this.home.owner(), this.home.selectedGuid(), progressBar]);
       const abort = new AbortController(); cleanup(() => abort.abort());
       if (snapshot !== this.previousSnapshot || intent !== this.previousIntent) this.results.set({});
       this.previousSnapshot = snapshot; this.previousIntent = intent;
@@ -87,7 +88,7 @@ export class HomeGoalsComponent {
         void this.data.acquire(request, abort.signal).then(result => {
           if (abort.signal.aborted || snapshot !== this.home.workspace.snapshot()) return;
           this.results.update(values => ({ ...values, [context.key]: result.state === 'ready'
-            ? homeGoalResult(result.value, context.goal.state === 'ready' ? context.goal.target : undefined)
+            ? homeGoalResult(result.value, context.goal.state === 'ready' ? context.goal.target : undefined, progressBar)
             : ANALYSIS_ERROR }));
         }).catch(() => {
           if (!abort.signal.aborted) this.results.update(values => ({ ...values, [context.key]: ANALYSIS_ERROR }));

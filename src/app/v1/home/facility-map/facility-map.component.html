@@ -40,6 +40,18 @@
       @if (geography.unmapped) { <span>{{ geography.unmapped }} without a U.S. ZIP location</span> }
       @else { <span class="facility-map__hint">Drag to pan · Ctrl + scroll to zoom</span> }
     </footer>
+    @if (geography.sharedLocations.length) {
+      <details class="facility-map__shared-locations">
+        <summary>Facilities sharing a map location</summary>
+        @for (facilities of geography.sharedLocations; track facilities[0].guid) {
+          <ul>
+            @for (facility of facilities; track facility.guid) {
+              <li><a [routerLink]="facility.route" [attr.aria-current]="facility.guid === selectedFacilityGuid() ? 'page' : null">{{ facility.name }}</a></li>
+            }
+          </ul>
+        }
+      </details>
+    }
   } @else if (map() === 'error') {
     <div class="facility-map__message" role="status">Map locations could not be loaded.
       <button type="button" class="v1-btn v1-btn--quiet v1-btn--sm" (click)="retry()">Retry map</button>

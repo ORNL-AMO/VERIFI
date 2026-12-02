@@ -45,6 +45,16 @@ export class HomeFacilityMapComponent {
       return lat === undefined || lon === undefined ? [] : [{ facility, lat, lon }];
     });
     if (!locations.length) return undefined;
+    const byPosition = new Map<string, typeof locations>();
+    for (const location of locations) {
+      const key = JSON.stringify([location.lon, location.lat]);
+      const group = byPosition.get(key);
+      if (group) group.push(location);
+      else byPosition.set(key, [location]);
+    }
+    const sharedLocations = [...byPosition.values()].filter(group => group.length > 1).map(group => group.map(({ facility }) => ({
+      guid: facility.guid, name: facility.name || 'Unnamed facility', route: facilityRoute(facility.guid)
+    })));
 
     const longitudes = locations.map(point => point.lon);
     const latitudes = locations.map(point => point.lat);
@@ -73,7 +83,7 @@ export class HomeFacilityMapComponent {
       ]
     };
     const key = JSON.stringify(locations.map(({ facility, lon, lat }) => [facility.guid, lon, lat]));
-    return { key, locations, option };
+    return { key, locations, option, sharedLocations };
   });
 
   readonly view = computed(() => {
@@ -101,7 +111,7 @@ export class HomeFacilityMapComponent {
         metric: metric.label, formatted, partial: total?.partial, missing: !total, route: facilityRoute(facility.guid) }];
     });
     const active = this.hovered() ?? this.focused();
-    return { key: geography.key, option: geography.option, markers, tooltip: markers.find(marker => marker.guid === active),
+    return { key: geography.key, option: geography.option, markers, sharedLocations: geography.sharedLocations, tooltip: markers.find(marker => marker.guid === active),
       unmapped: this.facilities().length - geography.locations.length };
   });
 

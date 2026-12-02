@@ -72,7 +72,7 @@
         @if (view.ready?.partial || view.laterMonths) {
           <p class="goal-progress__notice"><app-ui-icon name="warning" [size]="14"/>
             @if (view.ready?.partial) { The rolling period has incomplete meter or predictor data. }
-            @if (view.laterMonths) { Later months have no usable improvement result. }
+            @if (view.laterMonths) { Later months have no complete improvement result. }
           </p>
         }
         @if (view.statusMessage; as message) {

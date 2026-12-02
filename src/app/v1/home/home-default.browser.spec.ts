@@ -18,13 +18,15 @@ import { getNewIdbHomeOwner } from '@data/models/idbModels/homeOwner';
 import { HomeCommands } from '@data/account-workspace/home-commands.service';
 import { AccountWorkspaceLoaderService } from '@data/account-workspace/account-workspace-loader.service';
 import { IndexedDbTransactionService } from '@data/indexedDB/indexed-db-transaction.service';
-import { BackupPreparationService, PreparedBackupFile } from '@data/backup/backup-preparation.service';
+import { BackupPreparationService } from '@data/backup/backup-preparation.service';
 import { WorkspaceBackupSnapshotBuilder } from '@data/backup/backup-snapshot-builder.service';
 import { BackupImportCommandService } from '@data/backup/backup-import-command.service';
 import { readHomeDashboard, readHomeOwner } from '@data/home/home-record';
 import { captureHomeViewPreferences } from '@domain/home/home-views';
 import { LoadingService } from '@app/core-components/loading/loading.service';
+import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { homeOwnerState } from '@domain/home/testing/home-fixtures';
+import { AnalyticsService } from '@platform/analytics/analytics.service';
 import { accountAnalysisFixture } from '@domain/visualizations/testing/analysis-fixtures';
 import { homeOwnerRoute } from '@app/v1/routing/workspace-route';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
@@ -58,13 +60,9 @@ const routes = ['account/:accountGuid', 'facility/:facilityGuid'].flatMap(owner 
 
 describe('complete production Home first entry', () => {
   let harness: IndexedDbTestHarness, fixture: ComponentFixture<DefaultHomeHost>, store: AccountWorkspaceStore, router: Router;
-  const replaceFacility = vi.fn<BackupImportCoordinator['replaceFacility']>();
   async function start(seed: IndexedDbTestSeed) {
     TestBed.configureTestingModule({ imports: [DefaultHomeHost, HomeModule], providers: [provideRouter(routes),
-      { provide: BackupImportCoordinator, useFactory: () => ({
-        replaceFacility,
-        prepareTextBackup: (text: string): PreparedBackupFile => TestBed.inject(BackupPreparationService).prepare(JSON.parse(text))
-      }) },
+      { provide: AnalyticsService, useValue: { sendEvent: vi.fn() } },
       { provide: LocalStorageService, useValue: { retrieve: () => null, store: () => {}, clear: () => {} } }
     ] });
     // Keep native computation; Angular's test runner serves emitted Worker assets at its root.
@@ -89,7 +87,7 @@ describe('complete production Home first entry', () => {
     return Object.fromEntries(await Promise.all(Object.keys(await harness.getSchema()).map(async name => [name, await harness.getAll(name)])));
   }
   afterEach(async () => {
-    fixture?.destroy(); vi.restoreAllMocks(); replaceFacility.mockReset();
+    fixture?.destroy(); vi.restoreAllMocks();
     await emulateMedia('');
     await page.viewport(1200, 900); await harness?.destroy();
   });
@@ -384,6 +382,13 @@ describe('complete production Home first entry', () => {
       fixture.detectChanges();
       expect(marker(first.name).getAttribute('aria-label')).toContain('$925');
     });
+    const snapshot = store.snapshot()!;
+    store.publishCommitted({ ...snapshot, facilities: snapshot.facilities.map(item => item.guid === first.guid ? { ...item, zip: other.zip } : item) }, {});
+    await settle();
+    await page.getByText('Facilities sharing a map location', { exact: true }).click();
+    const sharedLocation = mapRegion.getByRole('list');
+    await expect.element(sharedLocation.getByRole('link', { name: first.name, exact: true })).toHaveAttribute('href', `/v1/workspace/facility/${first.guid}/home/overview`);
+    await expect.element(sharedLocation.getByRole('link', { name: other.name, exact: true })).toHaveAttribute('aria-current', 'page');
     await emulateMedia('print');
     await vi.waitFor(() => {
       fixture.detectChanges();
@@ -401,7 +406,12 @@ describe('complete production Home first entry', () => {
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
     const importButton = page.getByRole('button', { name: 'Import Backup', exact: true });
     await importButton.click(); await settle();
-    await expect.element(page.getByRole('dialog', { name: 'Import Backup', exact: true })).toBeVisible();
+    const importPanel = page.getByRole('dialog', { name: 'Import Backup', exact: true });
+    await expect.element(importPanel).toBeVisible();
+    const importOverlay = importPanel.element().closest('.home-transfer-overlay')!;
+    await emulateMedia('print');
+    expect(getComputedStyle(importOverlay).display).toBe('none');
+    await emulateMedia('');
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click(); await settle();
     await expect.element(importButton).toHaveFocus();
 
@@ -421,7 +431,7 @@ describe('complete production Home first entry', () => {
   it('reviews both backup file types and only overwrites the chosen facility after confirmation', async () => {
     const other = { ...facility, guid: 'facility-b', id: 2, name: 'Facility B' };
     await start({ accounts: [account], facilities: [facility, other] });
-    replaceFacility.mockResolvedValue(other);
+    const replaceFacility = vi.spyOn(TestBed.inject(BackupImportCoordinator), 'replaceFacility');
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
     const importButton = page.getByRole('button', { name: 'Import Backup', exact: true });
     const dialog = page.getByRole('dialog', { name: 'Import Backup', exact: true });
@@ -467,18 +477,87 @@ describe('complete production Home first entry', () => {
     await expect.element(dialog.getByLabelText('example.json')).toHaveFocus();
     expect(fileInput.files?.[0]?.name).toBe('example.json');
     await review.click(); await settle();
+    const lateMeter = { ...getNewIdbUtilityMeter(other.guid, account.guid, true, 'kWh'), guid: 'entered-after-review', id: 1 };
+    await harness.seed({ utilityMeter: [lateMeter] });
     await dialog.getByRole('button', { name: 'Overwrite facility', exact: true }).click(); await settle();
-    expect(replaceFacility).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ backupFileType: 'Facility' }), expect.objectContaining({ guid: account.guid }), expect.objectContaining({ guid: other.guid }));
-
-    store.publishCommitted({ ...snapshot, account: { ...snapshot.account, isSingleFacilityCompany: true }, facilities: [facility] }, {});
-    await router.navigate(homeOwnerRoute(accountOwner)); await settle();
-    await importButton.click(); await settle();
-    await upload(facilityBackup);
-    await expect.element(dialog.getByRole('radio', { name: 'Create as a new facility' })).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('status')).toHaveTextContent('Facility data changed');
+    expect((await harness.getAll<{ guid: string }>('utilityMeter')).map(item => item.guid)).toEqual([lateMeter.guid]);
+    expect((await harness.getAll<typeof facility>('facilities')).some(item => item.guid === other.guid)).toBe(true);
     await review.click(); await settle();
-    await expect.element(reviewHeading).toHaveFocus();
-    await expect.element(reviewStep).toHaveTextContent('Overwriting Facility A permanently removes');
-    await expect.element(selections.getByRole('button', { name: 'Facility to overwrite, Facility A' })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Overwrite facility', exact: true }).click(); await settle();
+    expect(replaceFacility).toHaveBeenCalledTimes(2);
+    expect(replaceFacility).toHaveBeenLastCalledWith(expect.objectContaining({ backupFileType: 'Facility' }),
+      expect.objectContaining({ guid: account.guid }), expect.objectContaining({ guid: other.guid }), expect.objectContaining({ facility: expect.objectContaining({ guid: other.guid }) }));
+    expect(await harness.getAll('utilityMeter')).toEqual([]);
+    expect((await harness.getAll<typeof facility>('facilities')).some(item => item.guid === other.guid)).toBe(false);
+  });
+
+  it('requires overwrite review for a facility backup in a single-facility workspace', async () => {
+    await start({ accounts: [{ ...account, isSingleFacilityCompany: true }], facilities: [facility] });
+    await router.navigate(homeOwnerRoute(accountOwner)); await settle();
+    const backup = TestBed.inject(WorkspaceBackupSnapshotBuilder).buildFacilityBackup(store.snapshot()!, facility.guid);
+    await page.getByRole('button', { name: 'Import Backup', exact: true }).click(); await settle();
+    const dialog = page.getByRole('dialog', { name: 'Import Backup', exact: true });
+    await dialog.getByLabelText('Choose backup file').upload(new File([JSON.stringify(backup)], 'facility.json', { type: 'application/json' }));
+    await settle();
+    await expect.element(dialog.getByRole('article', { name: 'Selected facility backup' })).toBeVisible();
+    await expect.element(dialog.getByRole('radio', { name: 'Create as a new facility' })).not.toBeInTheDocument();
+    await dialog.getByRole('button', { name: 'Review overwrite' }).click(); await settle();
+    await expect.element(dialog.getByRole('heading', { name: 'Review overwrite', exact: true })).toHaveFocus();
+    await expect.element(dialog.getByRole('region', { name: 'Review overwrite', exact: true })).toHaveTextContent('Overwriting Facility A permanently removes');
+    await expect.element(dialog.getByRole('button', { name: 'Facility to overwrite, Facility A' })).toBeDisabled();
+  });
+
+  it('blocks leaving during account backup import and refreshes a committed account without importing it again', async () => {
+    await start({ accounts: [account], facilities: [facility] });
+    await router.navigate(homeOwnerRoute(accountOwner)); await settle();
+    const lifecycle = TestBed.inject(ApplicationLifecycleService);
+    let failActivation!: (error: Error) => void;
+    const activation = vi.spyOn(lifecycle, 'activatePersistedAccount').mockImplementationOnce(() =>
+      new Promise((_resolve, reject) => failActivation = reject));
+    const builder = TestBed.inject(WorkspaceBackupSnapshotBuilder);
+    const backup = builder.buildAccountBackup(store.snapshot()!);
+    await page.getByRole('button', { name: 'Import Backup', exact: true }).click(); await settle();
+    const dialog = page.getByRole('dialog', { name: 'Import Backup', exact: true });
+    await dialog.getByLabelText('Choose backup file').upload(new File([JSON.stringify(backup)], 'account.json', { type: 'application/json' }));
+    await settle();
+    await dialog.getByRole('button', { name: 'Import backup', exact: true }).click();
+    await vi.waitFor(() => expect(activation).toHaveBeenCalledOnce());
+    const importedGuid = activation.mock.calls[0][0];
+    expect(await router.navigate(homeOwnerRoute(facilityOwner))).toBe(false);
+    expect(store.account()?.guid).toBe(account.guid);
+    expect(await harness.getAll('accounts')).toHaveLength(2);
+
+    failActivation(new Error('Simulate a failure after the account commits'));
+    await settle();
+    await expect.element(dialog.getByRole('status')).toHaveTextContent('The backup was imported');
+    await dialog.getByRole('button', { name: 'Refresh workspace' }).click(); await settle();
+    await vi.waitFor(() => expect(router.url).toContain(`/account/${importedGuid}/home/built-in/home/1`));
+    expect(store.account()?.guid).toBe(importedGuid);
+    expect(await harness.getAll('accounts')).toHaveLength(2);
+  });
+
+  it('refreshes a committed facility after workspace publication fails without creating a duplicate', async () => {
+    await start({ accounts: [account], facilities: [facility] });
+    await router.navigate(homeOwnerRoute(accountOwner)); await settle();
+    const reload = vi.spyOn(TestBed.inject(AccountWorkspaceService), 'reloadActiveWorkspace').mockRejectedValueOnce(new Error('Reload failed'));
+    const backup = TestBed.inject(WorkspaceBackupSnapshotBuilder).buildFacilityBackup(store.snapshot()!, facility.guid);
+    await page.getByRole('button', { name: 'Import Backup', exact: true }).click(); await settle();
+    const dialog = page.getByRole('dialog', { name: 'Import Backup', exact: true });
+    await dialog.getByLabelText('Choose backup file').upload(new File([JSON.stringify(backup)], 'facility.json', { type: 'application/json' }));
+    await settle();
+    await dialog.getByRole('button', { name: 'Import backup', exact: true }).click(); await settle();
+    await expect.element(dialog.getByRole('status')).toHaveTextContent('The backup was imported');
+    const facilities = await harness.getAll<{ guid: string }>('facilities');
+    const imported = facilities.find(item => item.guid !== facility.guid)!;
+    expect(facilities).toHaveLength(2);
+    expect(store.facilities()).toHaveLength(1);
+
+    await dialog.getByRole('button', { name: 'Refresh workspace' }).click(); await settle();
+    await vi.waitFor(() => expect(router.url).toContain(`/facility/${imported.guid}/home/built-in/home/1`));
+    expect(reload).toHaveBeenCalledTimes(2);
+    expect(store.facilities().some(item => item.guid === imported.guid)).toBe(true);
+    expect(await harness.getAll('facilities')).toHaveLength(2);
   });
 
   it('exports a facility-only backup from Facility Home after confirmation', async () => {

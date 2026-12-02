@@ -1,8 +1,9 @@
 @let review = overwriteReview();
 @let backup = backupFile();
 @let reviewRequired = needsOverwriteReview;
+@let imported = committedImport();
 <app-workspace-slideout [title]="workspaceImport() ? 'Import Backup' : 'Import Facility Backup'"
-  [saving]="isImporting()" [hasFooter]="true" initialFocus="#v1-facility-backup-file" (closed)="close()">
+  [saving]="busy()" [hasFooter]="true" initialFocus="#v1-facility-backup-file" (closed)="close()">
   @if (review) {
     <div class="creation-selections" role="group" aria-label="Completed import selections">
       <button type="button" class="creation-selection" [disabled]="isImporting()"
@@ -18,7 +19,7 @@
     </div>
   }
 
-  <div class="backup-step" [hidden]="!!review">
+  <div class="backup-step" [hidden]="!!review || !!imported">
     <p class="backup-help" id="v1-import-facility-backup-description">
       {{ workspaceImport() ? 'Choose a VERIFI account or facility backup saved as a JSON file.' : 'Choose a VERIFI facility backup saved as a JSON file.' }}
     </p>
@@ -26,7 +27,7 @@
       <app-ui-icon name="fileImport" [size]="22"/>
       <span>{{ selectedFileName() || (workspaceImport() ? 'Choose backup file' : 'Choose facility backup file') }}</span>
       <input #backupInput id="v1-facility-backup-file" type="file" accept=".json,application/json"
-        [disabled]="isImporting()" aria-describedby="v1-import-facility-backup-description" (change)="setImportFile(backupInput.files)">
+        [disabled]="busy()" aria-describedby="v1-import-facility-backup-description" (change)="setImportFile(backupInput.files)">
     </label>
 
     @if (backupFileError(); as message) {
@@ -99,9 +100,21 @@
       }
     </section>
   }
+  @if (imported) {
+    <section class="backup-step" aria-label="Backup import saved">
+      <p class="v1-alert v1-alert--warning" role="status">The backup was imported. Refresh the workspace to see the saved data.</p>
+      @if (refreshError(); as error) { <p class="v1-alert v1-alert--danger" role="alert">{{ error }}</p> }
+    </section>
+  }
 
   <div slideoutFooter class="creation-draft-actions">
-    @if (review) {
+    @if (imported) {
+      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="busy()" (click)="close()">Close</button>
+      <button #refreshButton type="button" class="v1-btn v1-btn--action" [disabled]="busy()" (click)="refreshImportedWorkspace()">
+        @if (isImporting()) { <app-ui-icon name="loading" spin/>Refreshing… }
+        @else { Refresh workspace }
+      </button>
+    } @else if (review) {
       <button type="button" class="v1-btn v1-btn--quiet" [disabled]="isImporting()" (click)="backToFile()">
         <app-ui-icon name="arrowLeft"/>Back
       </button>
@@ -110,9 +123,10 @@
         @else { <app-ui-icon name="fileImport"/>Overwrite facility }
       </button>
     } @else {
-      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="isImporting()" (click)="close()">Cancel</button>
+      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="busy()" (click)="close()">Cancel</button>
       <button #reviewButton type="button" class="v1-btn v1-btn--action" [disabled]="!canImport" (click)="requestImport()">
         @if (isImporting()) { <app-ui-icon name="loading" spin/>Importing… }
+        @else if (preparingReview()) { <app-ui-icon name="loading" spin/>Checking facility… }
         @else { {{ reviewRequired ? 'Review overwrite' : 'Import backup' }} <app-ui-icon name="arrowRight"/> }
       </button>
     }

@@ -5,7 +5,7 @@ import { CanActivateFn, CanDeactivateFn, Router } from '@angular/router';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
 import { homeRouteOwner } from './home-route-owner';
-import { HomeEditor } from './home-editor.service';
+import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 
 /** Resolve entry once to an explicit identity so later default changes cannot replace an open draft. */
 export const homeDefaultGuard: CanActivateFn = (_route, state) => {
@@ -18,4 +18,4 @@ export const homeDefaultGuard: CanActivateFn = (_route, state) => {
   const entry = resolved.default && resolved.entries.find(item => item.key === homeEntryKey(resolved.default!));
   return entry ? inject(Router).createUrlTree(entry.route) : true;
 };
-export const homeLeaveGuard: CanDeactivateFn<unknown> = () => inject(HomeEditor).resolveLeave();
+export const homeLeaveGuard: CanDeactivateFn<unknown> = () => inject(UnsavedChangesService).resolveNavigationPreflight();
