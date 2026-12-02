@@ -45,19 +45,9 @@ After successful production web deployment, `record_production_completion` tags 
 
 ### Manual dispatch
 
-Manual dispatch runs QA after the test gate. When dispatched from `develop` or `master`, the matching development or production flow also runs. QA keeps its `dist` artifact name, while the release web build uses `web-dist`, so both builds can exist in the same workflow run.
+Manual dispatch on `master` runs the production flow only. Manual dispatch on other refs runs QA after the tests pass, and a run on `develop` also runs the development flow. QA uses the `dist` artifact, and the development web build uses `web-dist`.
 
-Every production push records the exact pre-push `master` commit in a `production-predecessor/<release-commit-sha>` tag before it checks release ordering. A manual dispatch on the same `master` tip requires that tag even after the push run expires, then applies the same tag and version checks as a push. If recording the tag fails, retry the push workflow while it is available so it can record the original push information.
-
-If the run is unavailable and never wrote the tag, a core maintainer can restore it using an independent record of the promotion that establishes the exact pre-push `master` SHA. Confirm that the affected release commit is still the current `master` tip, then push the predecessor tag without force.
-
-```sh
-release_commit='<full SHA of the current master tip>'
-previous_commit='<verified full SHA of the pre-push master tip>'
-git push origin "${previous_commit}:refs/tags/production-predecessor/${release_commit}"
-```
-
-Dispatch CI/CD on `master` after restoring the tag. The guard still checks the previous commit's installer and production completion tags. Leave the release blocked if the pre-push SHA cannot be verified.
+To run the production flow manually, start a fresh **CI/CD → Run workflow** on `master`. That run skips `release_policy`, including the version advancement and predecessor checks. The test job still verifies that the selected commit's package and lockfile versions agree and that any tags for its version belong to that commit. Production deployment requires a successful test job, web build, and complete desktop release. After the web deployment succeeds, the workflow records the selected commit's production completion tag.
 
 ## Artifacts and ownership
 
@@ -81,9 +71,9 @@ GitHub retired macOS 14 runners on November 2, 2026. Fix and retry a failed rele
 
 ## Concurrent releases
 
-Runs from `master` share the `verifi-production-release` concurrency group, which prevents simultaneous signing, notarization, draft creation, and deployment. GitHub does not guarantee FIFO ordering for runs waiting on a concurrency group. The release-policy sequence guard therefore checks the preceding `master` commit's installer and production completion tags before a later commit can build or deploy. Development and pull-request runs use run-specific groups and remain parallel.
+Runs from `master` share the `verifi-production-release` concurrency group, which prevents simultaneous signing, notarization, draft creation, and deployment. GitHub does not guarantee FIFO ordering for runs waiting on a concurrency group. On an automatic production run, the release-policy guard checks the preceding `master` commit's installer and production completion tags before a later commit can build or deploy. Development and pull-request runs use run-specific groups and remain parallel.
 
-If GitHub starts a later run first, its sequence guard fails without publishing anything. Complete the earlier release, then rerun the failed later workflow. If a queued release is no longer valid, cancel it deliberately and confirm which commit should be released next.
+If GitHub starts a later production push first, its sequence guard fails without publishing anything. Complete the earlier release, then rerun the failed later workflow. If a queued release is no longer valid, cancel it deliberately and confirm which commit should be released next.
 
 ### Initial completion tag
 
@@ -135,7 +125,7 @@ Use this path only when a vital fix cannot wait for the normal `develop` promoti
 ## Failure and retry behavior
 
 - A test or web-build failure prevents all web deployment for that run.
-- A missing or mismatched preceding installer or production completion tag prevents a later production release from building or deploying.
+- A missing or mismatched preceding installer or production completion tag prevents a later production push from building or deploying.
 - A desktop build, packaging, signing, notarization, upload, or draft-release failure prevents production web deployment.
 - A development deployment does not depend on the skipped desktop job.
 - If the desktop gate fails, fix the underlying problem and rerun the failed jobs and their dependents. Confirm `web_deploy` runs only after the desktop caller reports success.
