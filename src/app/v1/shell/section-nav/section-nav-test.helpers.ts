@@ -1,5 +1,5 @@
-import { HomeEditor } from '@app/v1/home/home-editor.service';
-import { HomeContext } from '@app/v1/home/home-context.service';
+import { HomeEditor } from '@app/v1/home/dashboard/editing/home-editor.service';
+import { HomeContext } from '@app/v1/home/context/home-context.service';
 import type { IdbFacilityEnergyUseGroup } from '@data/models/idbModels/facilityEnergyUseGroups';
 import type { IdbFacilityEnergyUseEquipment } from '@data/models/idbModels/facilityEnergyUseEquipment';
 import { signal } from '@angular/core';

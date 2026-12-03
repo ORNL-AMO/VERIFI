@@ -22,7 +22,7 @@
     <p role="alert">Home is unavailable for this owner. Check the account and its single-facility configuration in Settings.</p>
   } @else {
 
-    @if (home.view()?.initialization === 'unavailable') { <p class="home-panel" role="alert">Saved owner preferences need a compatible version or explicit repair. Your dashboards and choices are preserved.</p> }
+    @if (home.context.routeState().homeScreen === undefined && home.view()?.initialization === 'unavailable') { <p class="home-panel" role="alert">Saved owner preferences need a compatible version or explicit repair. Your dashboards and choices are preserved.</p> }
     @if (editor.saving()) { <p class="home-panel" role="status">Saving Home change…</p> }
     @if (session?.message) {
       <div class="home-panel" [class.home-feedback]="!session?.proposal" [attr.role]="session?.proposal ? 'alert' : 'status'">
@@ -84,10 +84,15 @@
     } @else if (home.selected(); as entry) {
       @if (entry.read.state !== 'valid') { <p role="alert">{{ entry.read.message }} Your saved dashboard is preserved.</p> }
       @else {
-        <app-home-widget-board/>
+        @let overview = standardOverview();
+        @if (overview) {
+          <app-home-overview [goals]="overview.goals" [todos]="overview.todos" [class.home-overview--editing]="editingLayout()"/>
+        }
+        <app-home-widget-board [committedViews]="overview?.remaining"
+          [class.home-overview-widgets]="!!overview?.remaining?.length && !editingLayout()"/>
       }
     } @else {
-      <section class="home-panel"><h2>No dashboards</h2><p>Open Home Settings to create a dashboard from Home or Blank.</p></section>
+      <section class="home-panel"><h2>No dashboards</h2><p>No Home screens are available for this owner.</p></section>
     }
 
   }
@@ -100,45 +105,24 @@
 
 <ng-template #settingsPanel>
   @if (settingsOpen()) {
-    <div #settingsContent class="home-settings-panel">
-      <app-workspace-slideout title="Home Settings" [description]="home.ownerName() || ''" [saving]="editor.saving()" [hasFooter]="true" (closed)="closeSettings()">
-        @let session = editor.session();
-        @if (home.selected()?.read?.state === 'valid') {
-          <section class="home-settings-section" aria-label="Dashboard display">
-            @if (session?.mode !== 'edit') {
-              <app-home-display-controls class="home-settings-controls" [context]="{ key: browse.key(), value: browse.effective(), draft: browse.current()?.draft, disabled: !editor.canStart() }" (changed)="browse.update($event)"/>
-              <div class="home-toolbar"><button type="button" class="v1-btn" [disabled]="!editor.canStart() || !browse.current()?.draft?.valid" (click)="saveDisplayDefaults()">Save as dashboard defaults</button><button type="button" class="v1-btn v1-btn--quiet" (click)="browse.reset()">Reset browsing settings</button></div>
-            } @else { <p>Finish editing the dashboard to change browsing settings.</p> }
-          </section>
+    <div class="home-settings-panel">
+      <app-workspace-slideout title="Home Settings" [description]="home.ownerName() || ''" [hasFooter]="true" (closed)="closeSettings()">
+        @let defaults = browseDefaults();
+        @let available = home.selected()?.read?.state === 'valid' && defaults;
+        @let editing = editor.session()?.mode === 'edit';
+        @if (available && !editing) {
+          <app-home-display-controls [context]="{ key: browse.key(), value: browse.effective(), draft: browse.current()?.draft, disabled: !editor.canStart(), browseDefaults: available, fiscalYears: fiscalYears() }" (changed)="browse.update($event)"/>
+        } @else if (available) {
+          <p>Finish editing the dashboard to change browsing settings.</p>
+        } @else {
+          <p>Browsing settings are unavailable for this screen.</p>
         }
-        <section class="home-settings-section" aria-labelledby="home-settings-actions-title">
-          <h3 id="home-settings-actions-title">Dashboard actions</h3>
-          <div class="home-settings-actions" aria-label="Dashboard actions">
-            <button type="button" class="v1-btn v1-btn--action" [disabled]="!editor.canStart() || home.view()?.initialization === 'unavailable'" (click)="dashboardAction('create')">Create dashboard</button>
-            @if (home.view()?.initialization === 'legacy' && home.view()?.records?.length) {
-              <button type="button" class="v1-btn v1-btn--secondary" [disabled]="!editor.canStart()" (click)="adopt()">Enable editing for imported dashboards</button>
-            }
-            @if (home.selected(); as entry) {
-              <button type="button" class="v1-btn v1-btn--secondary" [disabled]="!editor.canStart() || !editor.adopted() || entry.read.state !== 'valid'" (click)="dashboardAction('edit')">Edit dashboard</button>
-              <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!editor.canStart() || !editor.adopted() || entry.read.state !== 'valid'" (click)="dashboardAction('duplicate')">Duplicate dashboard</button>
-              <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!editor.canStart() || !editor.adopted() || entry.read.state !== 'valid' || home.configuredDefaultGuid() === entry.key" (click)="setDefault(entry.key)">Set as default</button>
-              <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!editor.canStart() || !editor.adopted() || entry.read.state !== 'valid'" (click)="dashboardAction('restore')">Restore from template</button>
-              <button type="button" class="v1-btn v1-btn--danger" [disabled]="!editor.canStart() || !editor.adopted()" (click)="editor.requestDelete()">Delete dashboard</button>
-            }
-          </div>
-        </section>
-        @if (home.entries().length) {
-          <section class="home-settings-section home-order" aria-labelledby="home-order-title">
-            <h3 id="home-order-title">Dashboard order</h3>
-            @for (entry of home.entries(); track entry.key; let first = $first; let last = $last) {
-              <div class="home-toolbar" [attr.data-dashboard-guid]="entry.key"><a [routerLink]="entry.route">{{ entry.name }}</a>
-                <button type="button" class="v1-btn v1-btn--quiet" [attr.aria-label]="'Move ' + entry.name + ' earlier in Home navigation'" [disabled]="first || !editor.canStart() || !editor.adopted()" (click)="moveDashboard(entry.key, -1, settingsContent)">Move earlier</button>
-                <button type="button" class="v1-btn v1-btn--quiet" [attr.aria-label]="'Move ' + entry.name + ' later in Home navigation'" [disabled]="last || !editor.canStart() || !editor.adopted()" (click)="moveDashboard(entry.key, 1, settingsContent)">Move later</button>
-              </div>
-            }
-          </section>
-        }
-        <button slideoutFooter type="button" class="v1-btn v1-btn--secondary" [disabled]="editor.saving()" (click)="closeSettings()">Done</button>
+        <ng-container slideoutFooter>
+          @if (available && !editing) {
+            <button type="button" class="v1-btn v1-btn--quiet" (click)="browse.reset()">Use Defaults</button>
+          }
+          <button type="button" class="v1-btn v1-btn--secondary" (click)="closeSettings()">Done</button>
+        </ng-container>
       </app-workspace-slideout>
     </div>
   }

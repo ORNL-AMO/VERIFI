@@ -1,19 +1,21 @@
-import { HomeLibrarySave } from '../home-library-save.service';
-import { HomeReturnService } from '../home-return.service';
+import { HomeLibrarySave } from './home-library-save.service';
+import { HomeReturnService } from '../navigation/home-return.service';
 import { homeOwnerKey } from '@domain/home/home-dashboard';
 import { homeViewKey } from '@domain/home/home-views';
-import { HomeBrowseSession } from '../home-browse-session.service';
+import { HomeBrowseSession } from '../display/home-browse-session.service';
 import { DOCUMENT } from '@angular/common';
 import { InteractivityChecker } from '@angular/cdk/a11y';
 import { TemplatePortal } from '@angular/cdk/portal';
 import { Component, DestroyRef, ElementRef, TemplateRef, ViewChild, ViewContainerRef, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
+import { homeFiscalYears } from '@domain/home/home-facility-totals';
 import { inventoryScopeBreadcrumbs } from '@app/v1/shared/page-identity/page-identity.component';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
-import { HomeContext } from '../home-context.service';
-import { homeRouteOwner } from '../home-route-owner';
-import { HomePrintState } from '../home-print-state.service';
-import { HomeEditor } from '../home-editor.service';
+import { HomeContext } from '../context/home-context.service';
+import { homeRouteOwner } from '../context/home-route-owner';
+import { HomePrintState } from '../display/home-print-state.service';
+import { HomeEditor } from './editing/home-editor.service';
+import type { HomeBrowseDisplayDefaults, HomeFiscalYearOptions } from '../display/display-controls/display-controls.component';
 
 @Component({ selector: 'app-home-dashboard', standalone: false, templateUrl: './dashboard.component.html', styleUrls: ['./dashboard.component.css'] })
 export class HomeDashboardComponent {
@@ -24,9 +26,22 @@ export class HomeDashboardComponent {
   readonly returns = inject(HomeReturnService);
   readonly editor = inject(HomeEditor);
   readonly printing = inject(HomePrintState);
+  readonly editingLayout = computed(() => !this.printing.active() && this.editor.session()?.mode === 'edit');
+  readonly standardOverview = computed(() => {
+    const selected = this.home.selected();
+    if (selected?.record || selected?.reference.kind !== 'built-in' || selected.reference.template !== 'home') return;
+
+    const views = this.home.widgetShells();
+    const todos = views.find(view => view.widget.id === 'HOME.actions');
+    if (!todos) return;
+    return {
+      todos,
+      goals: views.filter(view => view.widget.kind === 'goal'),
+      remaining: views.filter(view => view !== todos && view.widget.kind !== 'goal')
+    };
+  });
   readonly title = computed(() => {
-    const session = this.editor.session();
-    if (!this.printing.active() && session?.mode === 'edit') return session.definition?.name || 'Home';
+    if (this.editingLayout()) return this.editor.session()?.definition?.name || 'Home';
     const name = this.home.definition()?.name;
     const selected = this.home.selected();
     if (name === 'Home' && selected?.reference.kind === 'built-in' && selected.reference.template === 'home') {
@@ -43,13 +58,24 @@ export class HomeDashboardComponent {
     );
   });
   readonly settingsOpen = signal(false);
+  readonly fiscalYears = computed<HomeFiscalYearOptions>(() => {
+    const snapshot = this.home.workspace.snapshot(), owner = this.home.owner();
+    return snapshot && owner ? homeFiscalYears(snapshot, owner) : { state: 'loading' };
+  });
+  readonly browseDefaults = computed<HomeBrowseDisplayDefaults | undefined>(() => {
+    const owner = this.home.owner(), account = this.home.workspace.account();
+    const record = owner?.kind === 'facility' ? this.home.workspace.facilities().find(facility => facility.guid === owner.guid) : owner ? account : undefined;
+    return account && record && {
+      energy: record.energyUnit, volume: record.volumeLiquidUnit, energyTreatment: record.energyIsSource ? 'source' : 'site',
+      displayEmissions: account.displayEmissions
+    };
+  });
   private readonly modal = inject(ModalPortalService);
   private readonly container = inject(ViewContainerRef);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   @ViewChild('confirmation', { static: true }) private confirmation!: TemplateRef<unknown>;
   @ViewChild('settingsPanel', { static: true }) private settingsPanel!: TemplateRef<unknown>;
   private portal?: TemplatePortal;
-  private settingsElement?: HTMLElement;
   private settingsPortal?: TemplatePortal;
   private settingsOpener?: HTMLElement;
   private settingsContext?: string;
@@ -110,13 +136,11 @@ export class HomeDashboardComponent {
       if (focus !== lastFocus || dashboard !== lastDashboard) {
         lastFocus = focus; lastDashboard = dashboard;
         const root = this.element.nativeElement;
-        const row = focus?.target === 'dashboard-order' ? [...(this.settingsElement ?? root).querySelectorAll<HTMLElement>('[data-dashboard-guid]')].find(row => row.dataset['dashboardGuid'] === focus.guid) : undefined;
         const widgetGrid = root.querySelector('.home-widget-grid--draft') ?? root;
         const widget = focus?.guid ? [...widgetGrid.querySelectorAll<HTMLElement>('[data-widget-id]')].find(card => card.dataset['widgetId'] === focus.guid) : undefined;
         const widgetTarget = focus?.target === 'widget-editor' ? widget?.querySelector<HTMLElement>('[data-note-field], [data-widget-title]')
           : focus?.target === 'widget' ? widget?.querySelector<HTMLElement>('h2') : focus?.target === 'add-widget' ? root.querySelector<HTMLElement>('#home-add-widget-title') : undefined;
-        const target = widgetTarget ?? row?.querySelector<HTMLElement>('button:not(:disabled), a')
-          ?? root.querySelector<HTMLElement>(focus?.target === 'recipe' && this.editor.session()?.mode === 'restore' ? '#home-recipe' : focus?.target === 'name' && this.editor.session()?.mode !== 'view' ? '#home-name' : '#home-title');
+        const target = widgetTarget ?? root.querySelector<HTMLElement>(focus?.target === 'recipe' && this.editor.session()?.mode === 'restore' ? '#home-recipe' : focus?.target === 'name' && this.editor.session()?.mode !== 'view' ? '#home-name' : '#home-title');
         target?.focus();
       }
     });
@@ -133,37 +157,9 @@ export class HomeDashboardComponent {
     const portal = this.settingsPortal, opener = this.settingsOpener;
     this.settingsPortal = undefined;
     this.settingsOpener = undefined;
-    this.settingsElement = undefined;
     this.settingsOpen.set(false);
     if (portal && this.modal.activePortal() === portal) this.modal.hide();
     if (restoreFocus && opener) this.restoreOpener.set(opener);
-  }
-  saveDisplayDefaults(): void {
-    this.closeSettings();
-    void this.editor.saveDisplayDefaults(this.browse.effective());
-  }
-  setDefault(key: string): void {
-    this.closeSettings();
-    void this.editor.setDefault(key);
-  }
-  async moveDashboard(key: string, offset: -1 | 1, panel: HTMLElement): Promise<void> {
-    const portal = this.settingsPortal;
-    this.settingsElement = panel;
-    const saved = await this.editor.moveDashboard(key, offset);
-    if (!saved && portal === this.settingsPortal) this.closeSettings();
-  }
-  adopt(): void {
-    this.closeSettings();
-    void this.editor.adopt();
-  }
-  dashboardAction(action: 'create' | 'edit' | 'duplicate' | 'restore'): void {
-    this.closeSettings(action === 'duplicate');
-    switch (action) {
-      case 'create': this.editor.beginCreate(); break;
-      case 'edit': this.editor.beginEdit(); break;
-      case 'duplicate': void this.editor.duplicate(); break;
-      case 'restore': this.editor.beginRestore(); break;
-    }
   }
   private hide(): void { if (this.portal && this.modal.activePortal() === this.portal) this.modal.hide(); this.portal = undefined; }
 }

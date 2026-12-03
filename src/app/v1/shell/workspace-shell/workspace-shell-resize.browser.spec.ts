@@ -9,8 +9,10 @@ import { VisualizationImportNotificationBridgeService } from '@app/v1/shared/not
 import { EChartsChartDirective } from '@app/v1/shared/charts/echarts-chart.directive';
 import { echarts, V1EChartsOption } from '@app/v1/shared/charts/echarts';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
-import { HomeContext } from '@app/v1/home/home-context.service';
-import { HomeEditor } from '@app/v1/home/home-editor.service';
+import { HomeContext } from '@app/v1/home/context/home-context.service';
+import { HomeEditor } from '@app/v1/home/dashboard/editing/home-editor.service';
+import { HOME_SCREENS } from '@app/v1/home/home-screens';
+import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
 import { WORKSPACE_SECTIONS } from '../primary-rail/workspace-sections';
 import { SUPPORT_PANEL_TABS } from '../support-panel/workspace-support-panel.view';
 import { WorkspaceNavigationService } from '../workspace-navigation.service';
@@ -35,6 +37,13 @@ describe('workspace panel resizing in Chromium', () => {
     await page.viewport(1600, 900);
     open = signal(true); requested = signal(false); stored = null;
     store = vi.fn((_key: string, value: unknown) => { stored = value; });
+    const home = {
+      owner: signal({ kind: 'account', guid: 'a' } as const),
+      availableScreens: signal(HOME_SCREENS.filter(screen => screen.visibility === 'always')),
+      ownerRoute: signal(['/v1', 'workspace', 'account', 'a', 'home']),
+      context: { routeState: signal(parseWorkspaceRoute('/v1/workspace/account/a/home')) }
+    } satisfies Pick<HomeContext, 'owner' | 'availableScreens' | 'ownerRoute'>
+      & { context: Pick<HomeContext['context'], 'routeState'> };
     TestBed.configureTestingModule({
       imports: [ChartContent, WorkspaceShellBrowserTestModule,
         RouterModule.forRoot([{ path: 'resize-test', component: ChartContent }, { path: 'resize-next', component: ChartContent }])], providers: [
@@ -42,12 +51,7 @@ describe('workspace panel resizing in Chromium', () => {
       { provide: CommandNotificationBridgeService, useValue: {} },
       { provide: VisualizationImportNotificationBridgeService, useValue: {} },
       { provide: HomeEditor, useValue: { canStart: () => false } },
-      { provide: HomeContext, useValue: {
-        entries: () => [{ record: { guid: 'long-dashboard' }, route: ['/resize-test'],
-          name: 'A long dashboard name that wraps naturally when the navigation sidebar becomes narrow' }],
-        selectedGuid: () => undefined, configuredDefaultGuid: () => undefined, owner: () => ({ kind: 'account', guid: 'a' }),
-        ownerRoute: () => ['/resize-test'], view: () => undefined
-      } },
+      { provide: HomeContext, useValue: home },
       { provide: WorkspaceStatusService, useValue: { state: () => 'ready', warningActionError: () => undefined } },
       { provide: WorkspaceNavigationService, useValue: {
         sections: () => WORKSPACE_SECTIONS, activeSection: () => 'home', activeDetail: () => 'dashboard',
@@ -133,8 +137,8 @@ describe('workspace panel resizing in Chromium', () => {
     expect(width('app-section-nav')).toBeCloseTo(312, 0);
     await userEvent.keyboard('{Home}'); await settle(); expect(width('app-section-nav')).toBe(0);
     await userEvent.keyboard('{ArrowRight}'); await settle(); expect(width('app-section-nav')).toBeCloseTo(312, 0);
-    const longLink = element('app-home-nav a');
-    expect(longLink.scrollWidth).toBeLessThanOrEqual(longLink.clientWidth + 1);
+    const energyLink = page.getByRole('link', { name: 'Energy Consumption', exact: true }).element();
+    expect(energyLink.scrollWidth).toBeLessThanOrEqual(energyLink.clientWidth + 1);
     await userEvent.keyboard('{End}'); await settle(); expect(width('app-section-nav')).toBeCloseTo(416, 0);
     expect(width('.v1-workspace__main')).toBeGreaterThanOrEqual(384);
     await userEvent.keyboard('{Enter}'); await settle(); expect(width('app-section-nav')).toBeCloseTo(272, 0);
