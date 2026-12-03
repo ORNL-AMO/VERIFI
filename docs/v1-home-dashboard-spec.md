@@ -6,7 +6,7 @@ Built-in Home and Overview defaults render from shipped configurations without f
 
 ## Standard screens and ownership
 
-Phase 1 offers these standard screens in sidebar and delivery order: **Home, Energy Consumption, Water Consumption, Energy Footprint, Cost Overview, Emissions Overview**. Home is the fixed entry. It retains its high-level goal bars; detailed goal results belong to the corresponding consumption screen, not to a standalone Goal Progress screen.
+Phase 1 offers these standard screens in sidebar and delivery order: **Home, Energy Consumption, Water Consumption, Energy Footprint, Cost Overview, Emissions Overview**. Home is the fixed entry. Eligible screens can appear as clearly labeled placeholders until their compositions are complete. See [Home workspace](v1-home-workspace.md#navigation-and-available-templates) for the routes. Home retains its high-level goal bars; detailed goal results belong to the corresponding consumption screen, not to a standalone Goal Progress screen.
 
 An account's screens use account ownership and explicit live All facilities inclusion. A facility's screens use its exact owner GUID and that facility's current eligible resources. A one-facility portfolio remains a portfolio. A ready account marked single-facility with exactly one owned facility exposes the facility set once; it does not create hidden account analysis pairs or change existing account-backed report relationships. Invalid zero/multiple-facility single-facility setups show recovery instead of guessing an owner.
 

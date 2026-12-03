@@ -4,25 +4,7 @@ import { ActivatedRouteSnapshot, CanActivateChildFn, CanActivateFn, Router, Rout
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
 import { SingleFacilityAnalysisPairService } from '@app/v1/analysis/single-facility-analysis-pair.service';
-import { accountRoute, facilityRoute } from './workspace-route';
-
-export const accountHomeCanonicalGuard: CanActivateFn = route => {
-  const accountGuid = route.parent?.paramMap.get('accountGuid');
-  if (!accountGuid) { return inject(Router).createUrlTree(['/v1']); }
-  if (route.paramMap.get('detail') === 'overview') {
-    return true;
-  }
-  return inject(Router).createUrlTree(accountRoute(accountGuid));
-};
-
-export const facilityHomeCanonicalGuard: CanActivateFn = route => {
-  const facilityGuid = route.parent?.paramMap.get('facilityGuid');
-  if (!facilityGuid) { return inject(Router).createUrlTree(['/v1']); }
-  if (route.paramMap.get('detail') === 'overview') {
-    return true;
-  }
-  return inject(Router).createUrlTree(facilityRoute(facilityGuid));
-};
+import { facilityRoute, homeScreenRoute, parseWorkspaceRoute } from './workspace-route';
 
 export const singleSiteAccountRedirectGuard: CanActivateChildFn = async (_route, state) => {
   const store = inject(AccountWorkspaceStore);
@@ -41,8 +23,12 @@ export const singleSiteAccountRedirectGuard: CanActivateChildFn = async (_route,
   // Energy Uses is read-only in phase 1; entering its inventory must not initialize analysis records.
   if (section === 'data' && parts[4] === 'portfolio' && parts[5] === 'energy-uses') return true;
 
-  // Home navigation must never initialize hidden analysis pairs or retarget a dashboard URL.
-  if (section === 'home') return ['dashboard', 'built-in'].includes(parts[4]) ? true : router.createUrlTree(facilityRoute(facility.guid));
+  // Home uses the presented owner without initializing hidden analysis pairs.
+  if (section === 'home') {
+    const screen = parseWorkspaceRoute(state.url).homeScreen ?? '';
+    const { queryParams, fragment } = router.parseUrl(state.url);
+    return router.createUrlTree(homeScreenRoute({ kind: 'facility', guid: facility.guid }, screen), { queryParams, fragment });
+  }
 
   await inject(SingleFacilityAnalysisPairService).ensurePairs();
 
@@ -99,7 +85,7 @@ export function singleSiteRedirectCommands(
     }
     return facilityAnalysisWorkbenchCommands(parts, facilityGuid, facilityAnalysisGuid);
   }
-  return ['/v1', 'workspace', 'facility', facilityGuid, 'home', 'overview'];
+  return facilityRoute(facilityGuid);
 }
 
 function facilityAnalysisWorkbenchCommands(

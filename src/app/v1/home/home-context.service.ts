@@ -8,6 +8,7 @@ import { homeOwnerResolutionState } from '@data/home/home-references';
 import { HomeOwner } from '@domain/home/home-dashboard';
 import { WorkspaceContextService } from '@app/v1/shell/workspace-context.service';
 import { homeOwnerRoute } from '@app/v1/routing/workspace-route';
+import { HOME_SCREENS } from './home-screens';
 
 /** Read-only accepted route + committed workspace projection. Entry never initializes records. */
 @Injectable({ providedIn: 'root' })
@@ -26,6 +27,18 @@ export class HomeContext {
     return owner?.kind === 'facility' ? this.workspace.facilities().find(item => item.guid === owner.guid)?.name
       : owner ? this.workspace.account()?.name : undefined;
   });
+  private readonly hasWater = computed(() => {
+    const owner = this.owner(), account = this.workspace.account();
+    return !!owner && !!account && this.workspace.meters().some(meter => meter.accountId === account.guid
+      && (owner.kind === 'account' || meter.facilityId === owner.guid) && ['Water Intake', 'Water Discharge'].includes(meter.source));
+  });
+  readonly availableScreens = computed(() => this.owner() ? HOME_SCREENS.filter(screen => screen.visibility === 'always'
+    || screen.visibility === 'water' && this.hasWater()
+    || screen.visibility === 'emissions' && this.workspace.account()?.displayEmissions) : []);
+  private readonly standardHome = computed(() => {
+    const owner = this.owner();
+    return owner && this.resolver.standardHome(owner);
+  });
   readonly view = computed(() => { const owner = this.owner(); return owner ? this.commands.ownerView(owner) : undefined; });
   readonly entries = computed(() => this.resolved()?.entries ?? []);
   readonly defaultGuid = computed(() => { const ref = this.resolved()?.default; return ref ? homeEntryKey(ref) : undefined; });
@@ -36,18 +49,15 @@ export class HomeContext {
   });
   readonly selectedGuid = computed(() => {
     const route = this.context.routeState();
+    if (route.homeScreen !== undefined) return route.homeScreen === '' ? this.standardHome()?.key : undefined;
     return route.detail === 'built-in' ? route.homeBuiltIn ? homeEntryKey(route.homeBuiltIn) : '__unavailable-built-in__'
       : route.homeDashboardGuid ?? this.defaultGuid();
   });
-  readonly selected = computed(() => this.entries().find(item => item.key === this.selectedGuid()));
+  readonly selected = computed(() => this.context.routeState().homeScreen === '' ? this.standardHome()
+    : this.entries().find(item => item.key === this.selectedGuid()));
   readonly definition = computed(() => { const read = this.selected()?.read; return read?.state === 'valid' ? read.value : undefined; });
-  readonly widgets = computed(() => {
-    const owner = this.owner();
-    const water = this.workspace.meters().some(meter => meter.accountId === this.workspace.account()?.guid
-      && (owner?.kind === 'account' || meter.facilityId === owner?.guid) && ['Water Intake', 'Water Discharge'].includes(meter.source));
-    return (this.definition()?.widgets ?? []).filter(widget => widget.visibility === 'always'
-      || widget.visibility === 'water' && water || widget.visibility === 'emissions' && this.workspace.account()?.displayEmissions);
-  });
+  readonly widgets = computed(() => (this.definition()?.widgets ?? []).filter(widget => widget.visibility === 'always'
+    || widget.visibility === 'water' && this.hasWater() || widget.visibility === 'emissions' && this.workspace.account()?.displayEmissions));
   readonly shortcutChoices = computed(() => { const snapshot = this.workspace.snapshot(); return snapshot ? homeShortcutChoices(snapshot) : []; });
   readonly widgetShells = computed(() => {
     const entry = this.selected(), snapshot = this.workspace.snapshot();

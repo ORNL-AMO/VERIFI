@@ -32,19 +32,19 @@ import { homeOwnerRoute } from '@app/v1/routing/workspace-route';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
-import { HomeDashboardComponent } from './dashboard/dashboard.component';
 import { HomeModule } from './home.module';
+import { HOME_ROUTE } from './home.routes';
 import { HomeTemplateCatalog } from './home-template-catalog.service';
 import { HomeContext } from './home-context.service';
 import { HomeEditor } from './home-editor.service';
 import { HomeGoalsComponent } from './goals/goals.component';
-import { homeDefaultGuard, homeLeaveGuard } from './home-navigation.guards';
+import { singleSiteAccountRedirectGuard } from '@app/v1/routing/canonical-route.guards';
 import { BrowserBackupDownloadService } from '@data/backup/browser-backup-download.service';
 import { BackupImportCoordinator } from '@data/backup/backup-import-coordinator.service';
 import { ExportToExcelTemplateV3Service } from '@shared/helper-services/export-to-excel-template-v3.service';
 
-@Component({ imports: [RouterOutlet, PortalModule],
-  template: '<div class="v1-route-stage"><div class="v1-workspace"><section class="v1-workspace__main"><router-outlet/></section><div class="v1-workspace__notifications">Transient notice</div></div></div><ng-template [cdkPortalOutlet]="modal.activePortal()"/>',
+@Component({ imports: [RouterOutlet, PortalModule, HomeModule],
+  template: '<div class="v1-route-stage"><div class="v1-workspace"><app-home-nav/><section class="v1-workspace__main"><router-outlet/></section><div class="v1-workspace__notifications">Transient notice</div></div></div><ng-template [cdkPortalOutlet]="modal.activePortal()"/>',
   styles: '.v1-workspace__main {height: 650px; overflow: auto;}' })
 class DefaultHomeHost { readonly modal = inject(ModalPortalService); }
 
@@ -53,10 +53,11 @@ const account = { ...initialAccount, guid: 'account-a', id: 1, name: 'Account A'
   sustainabilityQuestions: { ...initialAccount.sustainabilityQuestions, energyReductionGoal: false, waterReductionGoal: false } };
 const facility = { ...getNewIdbFacility(account), guid: 'facility-a', id: 1, name: 'Facility A' };
 const accountOwner = { kind: 'account' as const, guid: account.guid }, facilityOwner = { kind: 'facility' as const, guid: facility.guid };
-const routes = ['account/:accountGuid', 'facility/:facilityGuid'].flatMap(owner => [
-  { path: `v1/workspace/${owner}/home/overview`, component: HomeDashboardComponent, canActivate: [homeDefaultGuard], canDeactivate: [homeLeaveGuard] },
-  { path: `v1/workspace/${owner}/home/built-in/:template/:version`, component: HomeDashboardComponent, canDeactivate: [homeLeaveGuard] }
-]);
+const routes = ['account/:accountGuid', 'facility/:facilityGuid'].map(owner => ({
+  path: `v1/workspace/${owner}`,
+  canActivateChild: owner.startsWith('account') ? [singleSiteAccountRedirectGuard] : undefined,
+  children: [HOME_ROUTE, { path: '**', redirectTo: 'home' }]
+}));
 
 describe('complete production Home first entry', () => {
   let harness: IndexedDbTestHarness, fixture: ComponentFixture<DefaultHomeHost>, store: AccountWorkspaceStore, router: Router;
@@ -92,7 +93,7 @@ describe('complete production Home first entry', () => {
     await page.viewport(1200, 900); await harness?.destroy();
   });
 
-  it('opens populated owner-bound Home without writes, preserves deliberate empty sets and scopes empty water meters', async () => {
+  it('opens fixed owner-bound Home without writes, regardless of saved preferences, and scopes empty water meters', async () => {
     await page.viewport(1200, 900);
     await start({ accounts: [account], facilities: [facility] });
     const status = TestBed.inject(WorkspaceStatusService);
@@ -101,7 +102,7 @@ describe('complete production Home first entry', () => {
     vi.spyOn(status, 'accountTodos').mockImplementation(() => showTodos() ? accountTodos() : []);
     const before = await database();
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
-    expect(router.url).toContain('/account/account-a/home/built-in/home/1');
+    expect(router.url).toBe('/v1/workspace/account/account-a/home');
     expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
     expect(fixture.nativeElement.querySelector('.home-widget-grid')).toBeNull();
     const grid = fixture.nativeElement.querySelector('.home-landing-grid') as HTMLElement;
@@ -175,7 +176,7 @@ describe('complete production Home first entry', () => {
     expect(goals.textContent).toContain('Choose a reporting analysis');
     expect(TestBed.inject(HomeContext).owner()).toEqual(accountOwner); // A one-facility portfolio retains account ownership.
     await router.navigate(homeOwnerRoute(facilityOwner)); await settle();
-    expect(router.url).toContain('/facility/facility-a/home/built-in/home/1');
+    expect(router.url).toBe('/v1/workspace/facility/facility-a/home');
     expect(contextNav()?.textContent?.trim()).toBe(account.name);
     expect(heading()).toBe(facility.name);
     expect(titleIcon()).toBe('facility');
@@ -202,14 +203,15 @@ describe('complete production Home first entry', () => {
     expect(energy.bottom).toBeLessThan(waterGoal.top);
     expect(waterGoal.bottom).toBeCloseTo(newGoals.getBoundingClientRect().bottom);
     await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: account.name }).click();
-    await vi.waitFor(() => expect(router.url).toBe(`${accountPath}/home/built-in/home/1`));
+    await vi.waitFor(() => expect(router.url).toBe(`${accountPath}/home`));
     await settle();
     expect(contextNav()).toBeNull();
     expect(heading()).toBe(account.name);
     expect(titleIcon()).toBe('account');
     store.publishCommitted({ ...snapshot, account: { ...snapshot.account, isSingleFacilityCompany: true } }, {});
+    await router.navigate(homeOwnerRoute(facilityOwner)); await settle();
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
-    expect(router.url).toContain('/facility/facility-a/home/built-in/home/1');
+    expect(router.url).toBe('/v1/workspace/facility/facility-a/home');
     expect(TestBed.inject(HomeContext).owner()).toEqual(facilityOwner);
     expect(contextNav()).toBeNull();
     expect(heading()).toBe(facility.name);
@@ -217,8 +219,40 @@ describe('complete production Home first entry', () => {
     expect(quickLinkAnchors()[0].getAttribute('href')).toBe(`${accountPath}/data/portfolio/meters`);
     store.publishCommitted({ ...snapshot, homeOwners: [getNewIdbHomeOwner(account.guid, facilityOwner, homeOwnerState())] }, {}); await settle();
     await router.navigate(homeOwnerRoute(facilityOwner)); await settle();
-    expect(ids()).toEqual([]); expect(fixture.nativeElement.textContent).toContain('No dashboards');
-    expect(quickLinks()).toBeNull();
+    expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
+    expect(quickLinks()).not.toBeNull();
+    expect(await database()).toEqual(before);
+  });
+
+  it('opens scaffold links and handles unavailable deep links and sole-site routes without writes', async () => {
+    const emptyDischarge = { ...getNewIdbUtilityMeter(facility.guid, account.guid, false, 'MMBtu'),
+      guid: 'water-a', source: 'Water Discharge' as const };
+    const other = { ...facility, guid: 'facility-b', name: 'Facility B', id: 2 };
+    await start({ accounts: [account], facilities: [facility, other], utilityMeter: [emptyDischarge] });
+    const before = await database();
+    const accountPath = '/v1/workspace/account/account-a/home', otherPath = '/v1/workspace/facility/facility-b/home';
+    await router.navigateByUrl(accountPath); await settle();
+    await page.getByRole('link', { name: 'Water Consumption', exact: true }).click(); await settle();
+    expect(router.url).toBe(`${accountPath}/water-consumption`);
+    await expect.element(page.getByRole('heading', { name: 'Coming soon' })).toBeVisible();
+    expect(document.activeElement?.textContent?.trim()).toBe('Water Consumption');
+    await expect.element(page.getByRole('link', { name: 'Water Consumption', exact: true })).toHaveAttribute('aria-current', 'page');
+    await router.navigateByUrl(`${otherPath}/water-consumption`); await settle();
+    await expect.element(page.getByRole('heading', { name: 'This screen is unavailable' })).toBeVisible();
+    expect(page.getByRole('link', { name: 'Water Consumption', exact: true }).elements()).toHaveLength(0);
+    await expect.element(page.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', otherPath);
+    await router.navigateByUrl(`${accountPath}/emissions-overview`); await settle();
+    await expect.element(page.getByText('Emissions are disabled in account settings.')).toBeVisible();
+    const snapshot = store.snapshot()!;
+    store.publishCommitted({ ...snapshot, account: { ...snapshot.account, isSingleFacilityCompany: true, displayEmissions: true },
+      facilities: [facility] }, {}); await settle();
+    await router.navigateByUrl(`${accountPath}/energy-footprint`); await settle();
+    expect(router.url).toBe('/v1/workspace/facility/facility-a/home/energy-footprint');
+    await expect.element(page.getByRole('heading', { name: 'Energy Footprint' })).toBeVisible();
+    await page.getByRole('link', { name: 'Emissions Overview', exact: true }).click(); await settle();
+    expect(router.url).toBe('/v1/workspace/facility/facility-a/home/emissions-overview');
+    await router.navigateByUrl('/v1/workspace/facility/facility-a/home/built-in/home/1'); await settle();
+    expect(router.url).toBe('/v1/workspace/facility/facility-a/home');
     expect(await database()).toEqual(before);
   });
 
@@ -267,7 +301,7 @@ describe('complete production Home first entry', () => {
     expect(mapCard().getBoundingClientRect().top).toBeCloseTo(tableCard().getBoundingClientRect().top);
     expect(panel().getBoundingClientRect().left).toBeCloseTo(highlights.left);
     expect(panel().getBoundingClientRect().top).toBeGreaterThan(highlights.bottom);
-    expect(rows()[0].querySelector('a')?.getAttribute('href')).toContain('/facility/facility-a/home/');
+    expect(rows()[0].querySelector('a')?.getAttribute('href')).toBe('/v1/workspace/facility/facility-a/home');
     expect(rows()[0].querySelector('small')?.textContent).toBe('Partial');
     expect(panel().querySelector('header p')?.textContent).toBe('Jan 2025 – Dec 2025');
 
@@ -387,7 +421,7 @@ describe('complete production Home first entry', () => {
     await settle();
     await page.getByText('Facilities sharing a map location', { exact: true }).click();
     const sharedLocation = mapRegion.getByRole('list');
-    await expect.element(sharedLocation.getByRole('link', { name: first.name, exact: true })).toHaveAttribute('href', `/v1/workspace/facility/${first.guid}/home/overview`);
+    await expect.element(sharedLocation.getByRole('link', { name: first.name, exact: true })).toHaveAttribute('href', `/v1/workspace/facility/${first.guid}/home`);
     await expect.element(sharedLocation.getByRole('link', { name: other.name, exact: true })).toHaveAttribute('aria-current', 'page');
     await emulateMedia('print');
     await vi.waitFor(() => {
@@ -491,7 +525,7 @@ describe('complete production Home first entry', () => {
     await expect.element(dialog).not.toBeInTheDocument();
     const imported = store.facilities().find(item => item.guid !== facility.guid && item.guid !== other.guid);
     if (!imported) throw new Error('Expected the replacement facility in the published workspace.');
-    await vi.waitFor(() => expect(router.url).toContain(`/facility/${imported.guid}/home/built-in/home/1`));
+    await vi.waitFor(() => expect(router.url).toBe(`/v1/workspace/facility/${imported.guid}/home`));
     await settle();
     expect(await harness.getAll('utilityMeter')).toEqual([]);
     expect((await harness.getAll<typeof facility>('facilities')).map(item => item.guid).sort()).toEqual([facility.guid, imported.guid].sort());
@@ -538,7 +572,7 @@ describe('complete production Home first entry', () => {
     await settle();
     await expect.element(dialog.getByRole('status')).toHaveTextContent('The backup was imported');
     await dialog.getByRole('button', { name: 'Refresh workspace' }).click(); await settle();
-    await vi.waitFor(() => expect(router.url).toContain(`/account/${importedGuid}/home/built-in/home/1`));
+    await vi.waitFor(() => expect(router.url).toBe(`/v1/workspace/account/${importedGuid}/home`));
     expect(store.account()?.guid).toBe(importedGuid);
     expect(selectAccount).toHaveBeenCalledExactlyOnceWith(importedGuid);
     expect(await harness.getAll('accounts')).toHaveLength(2);
@@ -561,7 +595,7 @@ describe('complete production Home first entry', () => {
     expect(store.facilities()).toHaveLength(1);
 
     await dialog.getByRole('button', { name: 'Refresh workspace' }).click(); await settle();
-    await vi.waitFor(() => expect(router.url).toContain(`/facility/${imported.guid}/home/built-in/home/1`));
+    await vi.waitFor(() => expect(router.url).toBe(`/v1/workspace/facility/${imported.guid}/home`));
     expect(reload).toHaveBeenCalledTimes(2);
     expect(store.facilities().some(item => item.guid === imported.guid)).toBe(true);
     expect(await harness.getAll('facilities')).toHaveLength(2);
@@ -765,9 +799,9 @@ describe('complete production Home first entry', () => {
     expect(record.template?.customized).toBe(true);
     await TestBed.inject(AccountWorkspaceService).selectAccount(destination);
     await router.navigate(homeOwnerRoute(transferredOwner)); await settle();
-    expect(TestBed.inject(HomeContext).selected()?.record?.guid).toBe(record.guid);
-    expect(fixture.nativeElement.querySelector('h1')?.textContent).toBe('My independent Home');
-    expect(fixture.nativeElement.querySelector('.home-landing-grid')).toBeNull();
+    expect(TestBed.inject(HomeContext).selected()?.record).toBeUndefined();
+    expect(fixture.nativeElement.querySelector('h1')?.textContent).not.toContain('My independent Home');
+    expect(fixture.nativeElement.querySelector('.home-landing-grid')).not.toBeNull();
     expect((await TestBed.inject(AccountWorkspaceLoaderService).load(account.guid)).homeDashboards).toEqual(source.homeDashboards);
   });
 });

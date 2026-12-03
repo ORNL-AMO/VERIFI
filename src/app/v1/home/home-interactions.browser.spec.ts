@@ -26,6 +26,7 @@ import { HomeContext } from './home-context.service';
 import { HomeBrowseSession } from './home-browse-session.service';
 import { HomeLibrarySave } from './home-library-save.service';
 import { homeDefaultGuard, homeLeaveGuard } from './home-navigation.guards';
+import { HOME_ROUTE } from './home.routes';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { VisualizationNavigationService } from '@app/v1/visualizations/visualization-navigation.service';
 import { protectedNavigationPreflightGuard } from '@app/v1/shared/navigation/unsaved-changes.guard';
@@ -57,6 +58,7 @@ const homeWithReportingChart: CompleteHomeRecipe = {
   }
 };
 const routes = ['account/:accountGuid', 'facility/:facilityGuid'].flatMap(owner => [
+  { path: `v1/workspace/${owner}`, children: [HOME_ROUTE] },
   { path: `v1/workspace/${owner}/home/overview`, component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard, homeDefaultGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' as const },
   { path: `v1/workspace/${owner}/home/built-in/:template/:version`, component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' as const },
   { path: `v1/workspace/${owner}/home/dashboard/:dashboardGuid`, component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' as const }
@@ -64,7 +66,7 @@ const routes = ['account/:accountGuid', 'facility/:facilityGuid'].flatMap(owner 
 
 describe('production Home preferences, library save and return in Chromium', () => {
   let harness: IndexedDbTestHarness, store: AccountWorkspaceStore, workspace: AccountWorkspaceService, router: Router, fixture: ComponentFixture<HomeInteractionHost>;
-  async function start(includeReportingChart = false) {
+  async function start(includeReportingChart = false, standardHome = false) {
     TestBed.configureTestingModule({ imports: [HomeInteractionModule], providers: [provideRouter([...routes,
       { path: 'v1/workspace/account/:accountGuid/visualization/workbench/:visualizationGuid', component: SavedDestination, canActivate: [protectedNavigationPreflightGuard] }]),
       { provide: LocalStorageService, useValue: { retrieve: () => null, store: () => {}, clear: () => {} } },
@@ -74,7 +76,8 @@ describe('production Home preferences, library save and return in Chromium', () 
     store = TestBed.inject(AccountWorkspaceStore); workspace = TestBed.inject(AccountWorkspaceService); router = TestBed.inject(Router);
     await workspace.selectAccount(account.guid);
     fixture = TestBed.createComponent(HomeInteractionHost); fixture.nativeElement.className = 'v1-root';
-    await router.navigate(homeOwnerRoute(homeAccountOwner)); await settle();
+    const entry = homeOwnerRoute(homeAccountOwner);
+    await router.navigate(standardHome ? entry : [...entry, 'overview']); await settle();
   }
   afterEach(async () => { await (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media: '' }); fixture?.destroy(); vi.restoreAllMocks(); await harness?.destroy(); await page.viewport(1200, 900); });
   async function settle() { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); }
@@ -90,7 +93,7 @@ describe('production Home preferences, library save and return in Chromium', () 
   function definition() { const read = readHomeDashboard(store.homeDashboards()[0]); if (read.state !== 'valid') throw new Error('Expected readable customization'); return read.value; }
 
   it('shows concrete browsing choices and restores defaults without writes', async () => {
-    await start();
+    await start(false, true);
     await page.viewport(390, 900);
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('app-home-display-controls')).toBeNull();
@@ -241,7 +244,7 @@ describe('production Home preferences, library save and return in Chromium', () 
     await navigation.openFromHome(token); await settle();
     const commands = TestBed.inject(HomeCommands);
     await commands.submit(commands.prepareConfigure(homeAccountOwner, { version: 1, initialized: true, dashboardOrder: [], deletedStarters: [], views: { version: 1, catalog: [reference], order: [reference], hidden: [], deleted: [reference] } }));
-    await navigation.returnToDashboard(account.guid); await settle(); expect(home.entries()).toEqual([]); expect(router.url).toContain('home/overview');
+    await navigation.returnToDashboard(account.guid); await settle(); expect(home.entries()).toEqual([]); expect(router.url).toBe('/v1/workspace/account/account-a/home');
     expect(document.activeElement?.id).toBe('home-title');
   });
 });

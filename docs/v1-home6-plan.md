@@ -1,6 +1,6 @@
 # Home6 page delivery plan
 
-Deliver [Home6 #2917](https://github.com/ORNL-AMO/VERIFI/issues/2917) as **Phase 1: standard Home screens**, in navigation and delivery order: **Home, Energy Consumption, Water Consumption, Energy Footprint, Cost Overview, Emissions Overview**. Keep the existing Home content and publish each new screen when complete and reviewed; do not hold them for a bundle. Finish implementation, validation, documentation and publication for one page, then review it with the maintainer before starting the next. Review does not require merging the page's PR.
+Deliver [Home6 #2917](https://github.com/ORNL-AMO/VERIFI/issues/2917) as **Phase 1: standard Home screens**, in navigation and delivery order: **Home, Energy Consumption, Water Consumption, Energy Footprint, Cost Overview, Emissions Overview**. Keep the existing Home content and expose eligible sidebar placeholders up front. Publish each new screen's content when complete and reviewed; do not hold them for a bundle. Finish implementation, validation, documentation and publication for one page, then review it with the maintainer before starting the next. Review does not require merging the page's PR.
 
 **Phase 2: customizable Home** preserves the original authoring scope as a later feature. Phase 1 is browse-only for Home layouts and configuration: users can explore supported temporary filters and chart interactions, but cannot create or edit Home dashboards or save changes from Home. There is no Blank or standalone Goal Progress screen in the standard catalog. Home keeps high-level goal progress; Energy Consumption and Water Consumption each include their own detailed Goal & Analysis section.
 
@@ -23,7 +23,7 @@ Home4 and Home5 supply the rendering, editor infrastructure and widget capabilit
 
 Keep Home version 1 and its composition: To-dos, Recent Activity, quick links and high-level energy and applicable water goal progress. See [Home workspace](v1-home-workspace.md#navigation-and-available-templates) for current behavior and the [specification](v1-home-dashboard-spec.md#home) for widgets. Scope the first slice to launching the standard navigation and gating authoring, not redesigning Home.
 
-Open an account or facility and select Home. It opens `home/built-in/home/1` directly, without setup or a dashboard/visualization save. Retain the current owner scope, valid single-facility presentation and conditional water behavior on Home.
+Open an account or facility and select Home. It opens the owner's `/home` directly, without setup or a dashboard/visualization save. Retain the current owner scope, valid single-facility presentation and conditional water behavior on Home.
 
 - [ ] Verify that opening Home or another standard screen creates no dashboard, preference or visualization records; there is no Blank, dashboard authoring or save-from-Home path. Session exploration and independent workspace links still work.
 - [ ] Complete maintainer review of the Home slice and resolve material findings before starting Energy Consumption.
@@ -75,7 +75,7 @@ Apply these to every page, selecting meaningful page-specific cases rather than 
 
 ### Configuration and numerical contracts
 
-- [ ] Use complete blueprints, stable versioned built-in references and typed widgets; retain unavailable versions without silent substitution. Keep existing identities for renamed screens. Account for the new Energy Footprint reference in route/catalog validation without enabling the legacy all-six initializer. No storage migration is planned; if reference grammar changes, check dependent persistence/backup validation against the existing contracts.
+- [ ] Use complete blueprints, stable internal versioned built-in references and typed widgets; keep public screen routes independent of recipe versions or saved identities. Account for the Energy Footprint recipe in catalog validation without enabling the old all-six initializer. No storage migration is planned; if reference grammar changes, check dependent persistence/backup validation against the existing contracts.
 - [ ] Reuse compatible configuration builders and providers. New quick-create or capture surfaces are not part of this release; existing Visualizations saves remain independent of Home.
 - [ ] Preserve zero, signed corrections, negative improvement, above-target results, exclusions, nonfinite/missing gaps and partial coverage. Keep raw change, normalized improvement and savings distinct; no new formulas or report-output changes.
 - [ ] Resolve one shared latest-eligible U window across participating widgets, independent of legend visibility, with no current-date fallback when empty. Y/R/A/L/E/N keep their accepted independent meaning; label outside-U comparisons and actual periods. Keep full precision until presentation and D2 comparison-minus-latest signs.

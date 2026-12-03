@@ -22,7 +22,7 @@
     <p role="alert">Home is unavailable for this owner. Check the account and its single-facility configuration in Settings.</p>
   } @else {
 
-    @if (home.view()?.initialization === 'unavailable') { <p class="home-panel" role="alert">Saved owner preferences need a compatible version or explicit repair. Your dashboards and choices are preserved.</p> }
+    @if (home.context.routeState().homeScreen === undefined && home.view()?.initialization === 'unavailable') { <p class="home-panel" role="alert">Saved owner preferences need a compatible version or explicit repair. Your dashboards and choices are preserved.</p> }
     @if (editor.saving()) { <p class="home-panel" role="status">Saving Home change…</p> }
     @if (session?.message) {
       <div class="home-panel" [class.home-feedback]="!session?.proposal" [attr.role]="session?.proposal ? 'alert' : 'status'">

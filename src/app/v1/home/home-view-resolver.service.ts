@@ -5,7 +5,7 @@ import { readHomeDashboard } from '@data/home/home-record';
 import { homeDashboardVisible, homeOwnerResolutionState } from '@data/home/home-references';
 import { HomeDashboardReference, HomeOwner } from '@domain/home/home-dashboard';
 import { homeViewKey, resolveHomeViews } from '@domain/home/home-views';
-import { homeDashboardRoute, homeBuiltInRoute } from '@app/v1/routing/workspace-route';
+import { homeDashboardRoute, homeBuiltInRoute, homeOwnerRoute } from '@app/v1/routing/workspace-route';
 import { HomeTemplateCatalog } from './home-template-catalog.service';
 
 export const homeEntryKey = (reference: HomeDashboardReference) => reference.kind === 'saved' ? reference.dashboardGuid : homeViewKey(reference);
@@ -16,6 +16,17 @@ export class HomeViewResolver {
   private readonly workspace = inject(AccountWorkspaceStore);
   private readonly commands = inject(HomeCommands);
   private readonly catalog = inject(HomeTemplateCatalog);
+
+  standardHome(owner: HomeOwner) {
+    const snapshot = this.workspace.snapshot();
+    const item = snapshot && this.catalog.builtInViews(snapshot.account.guid, owner).find(view => view.reference.template === 'home');
+    return item && {
+      reference: item.reference, key: homeEntryKey(item.reference), name: item.definition.name,
+      read: { state: 'valid' as const, value: item.definition }, record: undefined,
+      available: true, visible: true, route: homeOwnerRoute(owner)
+    };
+  }
+
   resolve(owner: HomeOwner) {
     const view = this.commands.ownerView(owner), snapshot = this.workspace.snapshot();
     if (!snapshot) return { view, choices: [], entries: [], default: undefined };

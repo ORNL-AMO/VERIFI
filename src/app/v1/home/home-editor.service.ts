@@ -80,7 +80,10 @@ export class HomeEditor {
   private readonly sessions = signal<ReadonlyMap<string, HomeEditSession>>(new Map());
   readonly key = computed(() => {
     const owner = this.home.owner(), account = this.home.workspace.account();
-    return owner && account ? `${homeOwnerKey(account.guid, owner)}:${JSON.stringify(this.home.context.routeState().homeBuiltIn ? homeEntryKey(this.home.context.routeState().homeBuiltIn!) : this.home.context.routeState().homeDashboardGuid ?? 'overview')}` : undefined;
+    const route = this.home.context.routeState();
+    if (!owner || !account || route.homeScreen) return undefined;
+    const identity = route.homeScreen === '' ? ['standard-home'] : route.homeBuiltIn ? homeEntryKey(route.homeBuiltIn) : route.homeDashboardGuid ?? 'overview';
+    return `${homeOwnerKey(account.guid, owner)}:${JSON.stringify(identity)}`;
   });
   readonly session = computed(() => { const key = this.key(); return key ? this.sessions().get(key) : undefined; });
   readonly confirmation = signal<HomeConfirmation | undefined>(undefined);

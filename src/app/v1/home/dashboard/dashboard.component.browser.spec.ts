@@ -37,6 +37,7 @@ import { WorkspaceShellBrowserTestModule } from '@app/v1/shell/workspace-shell/w
 import { IconsModule } from '@app/v1/shared/icons/icons.module';
 import { protectedNavigationPreflightGuard } from '@app/v1/shared/navigation/unsaved-changes.guard';
 import { HomeModule } from '../home.module';
+import { HOME_ROUTE } from '../home.routes';
 import { HomeEditor } from '../home-editor.service';
 import { homeDefaultGuard, homeLeaveGuard } from '../home-navigation.guards';
 import { HomeDashboardComponent } from './dashboard.component';
@@ -52,6 +53,7 @@ const account = { ...getNewIdbAccount(), guid: 'account-a', id: 1, name: 'Accoun
 const accountB = { ...getNewIdbAccount(), guid: 'account-b', id: 2, name: 'Account B' };
 const facility = { ...getNewIdbFacility(account), guid: 'facility-a', id: 1, name: 'Facility A' };
 const homeRoutes = ['account/:accountGuid', 'facility/:facilityGuid'].flatMap(owner => [
+  { path: `v1/workspace/${owner}`, children: [HOME_ROUTE] },
   { path: `v1/workspace/${owner}/home/overview`, component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard, homeDefaultGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' as const },
   { path: `v1/workspace/${owner}/home/dashboard/:dashboardGuid`, component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' as const }
 ]);
@@ -310,7 +312,7 @@ describe('Home lifecycle with native storage and routing in Chromium', () => {
     expect(store.accountAnalyses()).toEqual([]); expect(store.facilityAnalyses()).toEqual([]);
   });
 
-  it('saves/reopens owner-local dashboards, uses defaults through the real rail, and preserves initialized-empty sets', async () => {
+  it('saves/reopens owner-local dashboards independently of the Home rail and preserves initialized-empty sets', async () => {
     expect(await harness.getAll('homeOwners')).toEqual([]);
     const first = await create('First board'), second = await create('Second board');
     await author(editor => editor.setDefault(second.guid));
@@ -320,7 +322,7 @@ describe('Home lifecycle with native storage and routing in Chromium', () => {
     expect(definition(second.guid).name).toBe('Blank');
     expect(TestBed.inject(HomeCommands).ownerView({ kind: 'account', guid: account.guid }).defaultDashboardGuid).toBe(second.guid);
     await router.navigateByUrl('/v1/workspace/account/account-a/analysis/dashboard'); await settle(); await click('Home');
-    expect(router.url).toContain(`/home/dashboard/${second.guid}`);
+    expect(router.url).toBe('/v1/workspace/account/account-a/home');
     await router.navigateByUrl('/v1/workspace/facility/facility-a/home/overview'); await settle();
     expect(store.homeDashboards()).toHaveLength(2); expect(root.textContent).toContain('No dashboards');
     const facilityBoard = await create('Facility board'); expect(facilityBoard.facilityId).toBe('facility-a');
@@ -412,7 +414,10 @@ describe('Home lifecycle with native storage and routing in Chromium', () => {
     await TestBed.inject(WorkspaceNavigationService).openWorkspace(account.guid); await settle();
     const editor = TestBed.inject(HomeEditor), key = editor.pendingPublications()[0]?.key;
     expect(key).toBeDefined(); expect(root.textContent).toContain('Saved Home changes need refresh');
-    if (scenario === 'first creation') { await edit(); await page.getByLabelText('Dashboard name', { exact: true }).fill('Unsaved follow-up'); }
+    if (scenario === 'first creation') {
+      await router.navigateByUrl(`/v1/workspace/account/account-a/home/dashboard/${store.homeDashboards()[0].guid}`); await settle();
+      await edit(); await page.getByLabelText('Dashboard name', { exact: true }).fill('Unsaved follow-up');
+    }
     store.selectFacility(store.facilities()[0]); const selectedFacility = store.selectedFacility()?.guid, url = router.url, writes = execute.mock.calls.length, submissions = submit.mock.calls.length;
     const recover = vi.spyOn(commands, 'recover');
     await click('Refresh saved Home change');

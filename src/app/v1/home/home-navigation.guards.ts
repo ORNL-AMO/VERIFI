@@ -13,7 +13,7 @@ export const homeDefaultGuard: CanActivateFn = (_route, state) => {
   if (!store.isReady() || !account) return true;
   const route = parseWorkspaceRoute(state.url);
   const owner = homeRouteOwner(account, store.facilities(), route);
-  if (!owner || route.detail !== 'overview') return true;
+  if (!owner || route.detail !== 'overview' || route.homeScreen !== undefined) return true;
   const resolved = inject(HomeViewResolver).resolve(owner);
   const entry = resolved.default && resolved.entries.find(item => item.key === homeEntryKey(resolved.default!));
   return entry ? inject(Router).createUrlTree(entry.route) : true;
