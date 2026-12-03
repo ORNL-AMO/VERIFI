@@ -33,8 +33,8 @@ describe('Emissions report in Chromium', () => {
     const service = session.injector.get(EmissionsReportService);
     const root: HTMLElement = view.harness.fixture.nativeElement;
     root.className = ['v1-root', 'v1-palette-blueprint', ...classes].join(' ');
-    // Model a bounded workspace that can contain fixed layers during route motion.
-    Object.assign(root.style, { width: '75%', minWidth: '0', display: 'block', transform: 'translateZ(0)' });
+    // Retain the v1 root's flex layout so its routed child owns workspace scrolling.
+    Object.assign(root.style, { width: '75%', minWidth: '0', transform: 'translateZ(0)' });
     await vi.waitFor(() => { view.harness.detectChanges(); expect(service.years()).toEqual([2022, 2023, 2024]); });
     expect(view.updateSetup).not.toHaveBeenCalled();
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Emissions revised');
@@ -56,7 +56,6 @@ describe('Emissions report in Chromium', () => {
     await vi.waitFor(() => { view.harness.detectChanges(); expect(service.editor.setupValid()).toBe(false); });
     await userEvent.keyboard(' ');
     await vi.waitFor(() => { view.harness.detectChanges(); expect(service.editor.setupValid()).toBe(true); });
-    await page.screenshot({ path: `../../../../../../.angular/emissions-setup-${_theme.replace(' ', '-')}.png` });
     await page.getByRole('link', { name: 'Continue', exact: true }).click();
     await vi.waitFor(() => { view.harness.detectChanges(); expect(service.state().state).toBe('ready'); });
     expect(workbench.workbench.session()).toBe(session); expect(view.store.accountReports()[0].name).toBe('Emissions revised');
@@ -83,7 +82,8 @@ describe('Emissions report in Chromium', () => {
     expect(image.naturalWidth).toBeGreaterThan(0); expect(image.naturalHeight).toBeGreaterThan(0);
     download.mockRestore();
     expect(root.querySelector('details')).toBeNull();
-    expect(root.querySelectorAll('.report-document')).toHaveLength(9);
+    const documents = root.querySelectorAll<HTMLElement>('.report-document');
+    expect(documents).toHaveLength(9);
     expect(chart.parentElement!.querySelectorAll('.chart-data tbody tr')).toHaveLength(3);
     const documentSurface = root.querySelector<HTMLElement>('.report-document')!;
     expect(documentSurface.scrollWidth).toBeLessThanOrEqual(documentSurface.clientWidth + 1);
@@ -95,8 +95,15 @@ describe('Emissions report in Chromium', () => {
     mount.appendChild(root); mount.appendChild(portalRoot);
     await vi.waitFor(() => { view.harness.detectChanges(); expect(root.querySelector('footer')?.textContent).toContain('Present'); });
     const present = [...root.querySelectorAll<HTMLButtonElement>('footer button')].find(button => button.textContent?.trim() === 'Present')!;
+    const workspace = root.querySelector<HTMLElement>('app-account-report-workbench')!;
+    documents.item(documents.length - 1).scrollIntoView({ block: 'start', behavior: 'instant' });
+    expect(workspace.scrollTop).toBeGreaterThan(0);
+    expect(root.scrollTop).toBe(0);
+    const workspaceTop = workspace.scrollTop, pageTop = document.scrollingElement!.scrollTop;
     const writes = view.updateSetup.mock.calls.length, revision = view.store.revision();
     await page.getByRole('button', { name: 'Present', exact: true }).click(); await portal.whenStable();
+    expect(root.scrollTop).toBe(0);
+    expect(document.scrollingElement!.scrollTop).toBe(pageTop);
     expect(portalRoot.querySelectorAll('.report-document')).toHaveLength(9);
     const surface = portalRoot.querySelector<HTMLElement>('[role="dialog"]')!;
     const close = surface.querySelector<HTMLButtonElement>('[aria-label="Close presentation"]')!;
@@ -112,6 +119,9 @@ describe('Emissions report in Chromium', () => {
     });
     await page.getByRole('button', { name: 'Close presentation', exact: true }).click(); await portal.whenStable();
     expect(portalRoot.querySelector('[role="dialog"]')).toBeNull();
+    expect(workspace.scrollTop).toBeCloseTo(workspaceTop, 0);
+    expect(root.scrollTop).toBe(0);
+    expect(document.scrollingElement!.scrollTop).toBe(pageTop);
     expect(document.activeElement).toBe(present); expect(view.updateSetup).toHaveBeenCalledTimes(writes); expect(view.store.revision()).toBe(revision);
     portal.destroy();
   });
