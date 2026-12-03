@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { page, userEvent } from 'vitest/browser';
 import { vi } from 'vitest';
+import { firstValueFrom } from 'rxjs';
+import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AnalysisUsageCommands } from '@data/account-workspace/analysis-usage-commands.service';
 import { AnalysisCommandHandler } from '@data/account-workspace/handlers/analysis-command-handler.service';
@@ -15,6 +17,7 @@ import { AccountdbService } from '@data/indexedDB/account-db.service';
 import { IndexedDbTestHarness } from '@data/indexedDB/testing/indexed-db-test-harness';
 import { IndexedDbTransactionService } from '@data/indexedDB/indexed-db-transaction.service';
 import { dbConfig } from '@data/indexedDB/_dbConfig';
+import { IdbFacility } from '@data/models/idbModels/facility';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
 import { AccountAnalysisWorkbenchFooterComponent } from '../../account/workbench/footer/account-analysis-workbench-footer.component';
@@ -30,6 +33,7 @@ import { AnalysisUsedByComponent } from './analysis-used-by.component';
 class BrowserRoot { readonly modal = inject(ModalPortalService); }
 @Component({ selector: 'app-usage-browser-page', standalone: true,
   imports: [AnalysisUsedByComponent, FacilityAnalysisWorkbenchFooterComponent, AccountAnalysisWorkbenchFooterComponent],
+  providers: [AnalysisUsageService],
   template: `<app-analysis-used-by/>
     @if (usage.host.scope === 'account') { <app-account-analysis-workbench-footer/> }
     @else { <app-facility-analysis-workbench-footer/> }` })
@@ -58,18 +62,27 @@ describe('Analysis Used By native journeys', () => {
     const transactions = new IndexedDbTransactionService(indexedDB, { default: { ...dbConfig, name: database.databaseName } });
     const handler = new AnalysisUsageCommandHandler(transactions, new ReportCommandHandler(undefined, undefined, undefined, transactions));
     const store = new AccountWorkspaceStore(); store.publish(snapshot);
-    const boundary = new WorkspaceCommandBoundary(store, undefined);
+    const accountDb = new AccountdbService(database.dbService, undefined);
+    const analysisHandler = new AnalysisCommandHandler(undefined, undefined, store, transactions);
+    const reloadActiveWorkspace = vi.fn(async () => {
+      const savedAccount = await firstValueFrom(accountDb.getById(account.id));
+      const facilities = await firstValueFrom(database!.dbService.getAll<IdbFacility>('facilities'));
+      store.publishCommitted({ ...snapshot, account: savedAccount, facilities }, store.selections());
+      return 'published' as const;
+    });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ imports: [BrowserRoot], providers: [provideRouter([
       { path: 'used-by', component: UsagePage, canDeactivate: [analysisUsageLeaveGuard] },
+      { path: 'inventory', component: Destination },
       { path: 'v1/workspace/facility/:facilityGuid/reports/workbench/:reportGuid/setup', component: Destination },
       { path: 'v1/workspace/account/:accountGuid/analysis/workbench/:analysisGuid/select-items', component: Destination }
-    ]), AnalysisUsageService, AnalysisUsageCommands,
+    ]), AnalysisUsageCommands,
       { provide: ANALYSIS_USAGE_HOST, useValue: { scope, analysis: signal(scope === 'account' ? f.accountAnalysis : f.analysis), blocked: signal(false), flush: async () => true } },
       { provide: AccountWorkspaceStore, useValue: store }, { provide: AnalysisUsageCommandHandler, useValue: handler },
-      { provide: AnalysisCommandHandler, useValue: new AnalysisCommandHandler(undefined, undefined, store, transactions) },
-      { provide: AccountdbService, useValue: new AccountdbService(database.dbService, undefined) },
-      { provide: WorkspaceCommandBoundary, useValue: boundary },
+      { provide: AnalysisCommandHandler, useValue: analysisHandler },
+      { provide: AccountdbService, useValue: accountDb },
+      WorkspaceCommandBoundary,
+      { provide: AccountWorkspaceService, useValue: { reloadActiveWorkspace } },
       { provide: FacilityAnalysisWorkbenchNavigationService, useValue: { activeStageId: signal('used-by'), nextStage: signal(undefined),
         navigationBlocked: signal(false), requirement: signal(undefined), back: vi.fn() } },
       { provide: AccountAnalysisWorkbenchNavigationService, useValue: { activeStageId: signal('used-by'), nextStage: signal(undefined),
@@ -80,7 +93,8 @@ describe('Analysis Used By native journeys', () => {
     const settle = async () => { fixture.detectChanges(); await fixture.whenStable();
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); fixture.detectChanges(); };
     await settle();
-    return { ...f, account, facility, store, fixture, router, settle, root: fixture.nativeElement.querySelector('main') as HTMLElement };
+    return { ...f, account, facility, store, fixture, router, settle, accountDb, analysisHandler, reloadActiveWorkspace,
+      root: fixture.nativeElement.querySelector('main') as HTMLElement };
   }
 
   it.each(['facility', 'account'] as const)('sets the %s reporting selection from the footer and shows its saved card', async scope => {
@@ -115,6 +129,33 @@ describe('Analysis Used By native journeys', () => {
     const savedAccount = accounts.find(item => item.guid === f.account.guid)!;
     expect(savedAccount.selectedEnergyAnalysisId).toBe(scope === 'account' ? f.accountAnalysis.guid : f.account.selectedEnergyAnalysisId);
     expect(savedAccount.selectedWaterAnalysisId).toBe(f.account.selectedWaterAnalysisId);
+    f.fixture.destroy();
+  });
+
+  it.each(['facility', 'account'] as const)('recovers a committed %s reporting selection after reopening Used By without writing again', async scope => {
+    const f = await setup(scope);
+    const write = scope === 'account' ? vi.spyOn(f.accountDb, 'updateWithObservable')
+      : vi.spyOn(f.analysisHandler, 'setActiveFacilityAnalysisAtomic');
+    vi.spyOn(f.store, 'publishCommittedPatch').mockImplementationOnce(() => { throw new Error('Patch failed'); });
+    f.reloadActiveWorkspace.mockRejectedValueOnce(new Error('Reload failed'));
+    const activation = page.getByRole('button', { name: 'Set Active for Reporting', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Set active for reporting?' });
+    const confirm = dialog.getByRole('button', { name: 'Set active', exact: true });
+    const card = page.getByRole('group', { name: 'Active for Reporting', exact: true });
+    await activation.click();
+    await confirm.click();
+    await expect.element(dialog.getByText('The selection was saved. Refresh saved changes to display it.')).toBeVisible();
+    await expect.element(card).not.toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}'); await f.settle();
+    expect(await f.router.navigateByUrl('/inventory')).toBe(true);
+    await f.router.navigateByUrl('/used-by'); await f.settle();
+    await activation.click();
+    await confirm.click();
+
+    await expect.element(card).toBeVisible();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(write).toHaveBeenCalledTimes(1);
     f.fixture.destroy();
   });
 

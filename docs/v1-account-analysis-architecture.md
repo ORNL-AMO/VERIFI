@@ -78,6 +78,8 @@ The account result pages mirror the v1 facility-result interaction contract whil
 
 The account Used By footer offers Set Active for Reporting when the analysis is not the account's saved selection for that energy or water category. After confirmation it uses the inventory's account baseline check and save command, independently of facility selections. The active analysis shows a non-link Active for Reporting card instead of the action.
 
+Both account and facility reporting commands recheck the saved category selection after workspace recovery. If the requested analysis is already active, the command does not write or publish a second change, even after reopening the workbench.
+
 Account and facility Used By routes render the shared `AnalysisUsedByComponent` directly, inheriting their scope and action session from the parent workbench. The shared [Used By action session](../src/app/v1/analysis/used-by/analysis-usage.service.ts) is scoped to the workbench so its footer and routed page share one draft. Typed selection chips, report-type cards, and naming/review forms reuse the shared creation presentation. The child-route leave guard uses the shell confirmation portal even for stage changes within the same workbench. Creation persistence goes through focused [usage commands](../src/app/data/account-workspace/analysis-usage-commands.service.ts): each logical write validates durable source settings and a fresh destination identity, commits atomically, and publishes once. Failed saves retain the draft; committed publication recovery and failed destination navigation never replay persistence.
 
 ## Saved visualization consumption

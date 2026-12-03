@@ -1,4 +1,8 @@
 export function textContrast(element: HTMLElement, backgroundElement: HTMLElement = element): number {
+  return colorContrast(getComputedStyle(element).color, getComputedStyle(backgroundElement).backgroundColor);
+}
+
+export function colorContrast(foregroundColor: string, backgroundColor: string): number {
   const context = document.createElement('canvas').getContext('2d')!;
   const luminance = (color: string) => {
     context.fillStyle = color;
@@ -9,9 +13,8 @@ export function textContrast(element: HTMLElement, backgroundElement: HTMLElemen
     });
     return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
   };
-  const style = getComputedStyle(element);
-  const foreground = luminance(style.color);
-  const background = luminance(getComputedStyle(backgroundElement).backgroundColor);
+  const foreground = luminance(foregroundColor);
+  const background = luminance(backgroundColor);
   return (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05);
 }
 

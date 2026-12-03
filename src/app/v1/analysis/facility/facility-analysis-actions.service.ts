@@ -83,13 +83,21 @@ export class FacilityAnalysisActionsService {
     const account = this.requireAccount();
     const facility = this.requireFacility(true, facilityGuid);
     const analysis = this.requireAnalysis(analysisGuid, facilityGuid);
-    const eligibility = getActiveAnalysisEligibility(account, facility, analysis);
-    if (!eligibility.allowed) throw new WorkspaceWriteError('validation-failed', eligibility.reason!);
-    const result = await this.boundary.execute({
+    const result = await this.boundary.execute<SetActiveFacilityAnalysisResult & { changed: boolean }>({
       entityKind: 'facility', changeKind: 'update', entityGuid: facility.guid, label: 'Setting active analysis',
       notification: { successTitle: 'Active analysis updated', successMessage: analysis.name },
+      isNoop: value => !value.changed,
       publication: { mode: 'patch', buildPatch: activeFacilityAnalysisPatch }
-    }, () => this.analysisHandler.setActiveFacilityAnalysisAtomic(account.guid, facility.guid, analysis.guid));
+    }, async () => {
+      const current = this.requireFacility(false, facility.guid);
+      const currentAnalysis = this.requireAnalysis(analysisGuid, current.guid);
+      const activeGuid = currentAnalysis.analysisCategory === 'water' ? current.selectedWaterAnalysisId : current.selectedEnergyAnalysisId;
+      if (activeGuid === analysisGuid) return { facility: current, accountAnalyses: [], changed: false };
+
+      const eligibility = getActiveAnalysisEligibility(this.requireAccount(false), current, currentAnalysis);
+      if (!eligibility.allowed) throw new WorkspaceWriteError('validation-failed', eligibility.reason!);
+      return { ...await this.analysisHandler.setActiveFacilityAnalysisAtomic(account.guid, current.guid, analysisGuid), changed: true };
+    });
     return result.value.facility;
   }
 

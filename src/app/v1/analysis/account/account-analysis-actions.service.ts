@@ -103,27 +103,26 @@ export class AccountAnalysisActionsService {
   async setActiveAnalysis(analysisGuid: string): Promise<IdbAccount> {
     const account = this.requireAccount();
     const analysis = this.requireAnalysis(analysisGuid);
-    const eligibility = getActiveAccountAnalysisEligibility(account, analysis);
-    if (!eligibility.allowed) {
-      throw new WorkspaceWriteError('validation-failed', eligibility.reason!);
-    }
-    const updated: IdbAccount = {
-      ...structuredClone(account),
-      selectedEnergyAnalysisId: analysis.analysisCategory === 'energy'
-        ? analysis.guid : account.selectedEnergyAnalysisId,
-      selectedWaterAnalysisId: analysis.analysisCategory === 'water'
-        ? analysis.guid : account.selectedWaterAnalysisId,
-      modifiedDate: new Date()
-    };
     const result = await this.boundary.execute({
       entityKind: 'account',
       changeKind: 'update',
       entityGuid: account.guid,
       label: 'Setting active account analysis',
       notification: { successTitle: 'Active account analysis updated', successMessage: analysis.name },
-      publication: { mode: 'patch', buildPatch: value => ({ account: value }) }
-    }, () => this.accountHandler.update(updated, account.guid));
-    return result.value;
+      isNoop: value => !value.changed,
+      publication: { mode: 'patch', buildPatch: value => ({ account: value.account }) }
+    }, async () => {
+      const current = this.requireAccount(false);
+      const currentAnalysis = this.requireAnalysis(analysisGuid);
+      const field = currentAnalysis.analysisCategory === 'water' ? 'selectedWaterAnalysisId' : 'selectedEnergyAnalysisId';
+      if (current[field] === analysisGuid) return { account: current, changed: false };
+
+      const eligibility = getActiveAccountAnalysisEligibility(current, currentAnalysis);
+      if (!eligibility.allowed) throw new WorkspaceWriteError('validation-failed', eligibility.reason!);
+      const updated = { ...structuredClone(current), [field]: analysisGuid, modifiedDate: new Date() };
+      return { account: await this.accountHandler.update(updated, account.guid), changed: true };
+    });
+    return result.value.account;
   }
 
   async deleteAnalysis(analysisGuid: string): Promise<void> {

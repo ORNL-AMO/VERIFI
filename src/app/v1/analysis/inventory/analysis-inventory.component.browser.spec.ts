@@ -19,7 +19,7 @@ import { flushPendingChangesGuard } from '@app/v1/shared/navigation/unsaved-chan
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { NavigationMotionDirective } from '@app/v1/shared/navigation/navigation-motion/navigation-motion.directive';
 import { FacilityAnalysisActionsService } from '@app/v1/analysis/facility/facility-analysis-actions.service';
-import { PORTFOLIO_PALETTES, textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
+import { PORTFOLIO_PALETTES, colorContrast, textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
 import { AnalysisInventoryComponent } from './analysis-inventory.component';
 import { AnalysisInventoryWorkspaceService } from './analysis-inventory-workspace.service';
 import { AccountAnalysisActionsService } from '../account/account-analysis-actions.service';
@@ -148,6 +148,15 @@ describe('account Analysis inventory browser journeys', () => {
     await userEvent.keyboard('{Tab}');
     const reporting = dialog.getByRole('checkbox', { name: 'Use Facility Analysis Selected for Reporting' });
     await expect.element(reporting).toHaveFocus();
+    const checkbox = reporting.element();
+    const panel = dialog.element();
+    const originalTheme = view.root.className;
+    for (const palette of PORTFOLIO_PALETTES) for (const dark of [false, true]) {
+      view.root.className = `v1-root v1-palette-${palette}${dark ? ' v1-theme-dark' : ''}`;
+      const contrast = colorContrast(getComputedStyle(checkbox).borderTopColor, getComputedStyle(panel).backgroundColor);
+      expect(contrast, `${palette}, dark=${dark}`).toBeGreaterThanOrEqual(3);
+    }
+    view.root.className = originalTheme;
     await userEvent.keyboard(' ');
     await expect.element(reporting).toBeChecked();
     await dialog.getByRole('button', { name: 'Create analysis', exact: true }).click();
