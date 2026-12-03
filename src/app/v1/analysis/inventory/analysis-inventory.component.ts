@@ -1,11 +1,13 @@
-import { analysisDeletionBlockedReason } from '../deletion/analysis-deletion';
+import { AnalysisDeletionPreview, analysisDeletionBlockedReason } from '@data/account-workspace/analysis-deletion';
+import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
+import { AnalysisBulkDeletionService } from '../deletion/analysis-bulk-deletion.service';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { orderFacilities } from '@app/v1/shared/facilities/facility-order';
 import { AnalysisComparisonState, AnalysisComparisonOption } from '@app/v1/analysis/comparison/analysis-comparison-state';
 import { AnalysisComparisonSheetComponent } from '@app/v1/analysis/comparison/analysis-comparison-sheet/analysis-comparison-sheet.component';
 import { InventoryChartDockComponent } from '@app/v1/shared/charts/inventory-chart-dock/inventory-chart-dock.component';
 import { TemplatePortal } from '@angular/cdk/portal';
-import { Component, DestroyRef, OnDestroy, TemplateRef, ViewChild, ViewContainerRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnDestroy, TemplateRef, ViewChild, ViewContainerRef, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
@@ -45,15 +47,21 @@ export class AnalysisInventoryComponent implements OnDestroy {
   @ViewChild('comparisonPanel', { static: true }) private comparisonPanel!: TemplateRef<unknown>;
   @ViewChild('activeConfirmation', { static: true }) private activeConfirmation!: TemplateRef<unknown>;
   @ViewChild('deleteConfirmation', { static: true }) private deleteConfirmation!: TemplateRef<unknown>;
+  @ViewChild('bulkDeleteConfirmation', { static: true }) private bulkDeleteConfirmation!: TemplateRef<unknown>;
+  @ViewChild('selectionToggle') private selectionToggle?: ElementRef<HTMLButtonElement>;
+  @ViewChild('bulkDeleteTrigger') private bulkDeleteTrigger?: ElementRef<HTMLButtonElement>;
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly actions = inject(AccountAnalysisActionsService);
   private readonly facilityActions = inject(FacilityAnalysisActionsService);
+  private readonly bulkDeletion = inject(AnalysisBulkDeletionService);
   private readonly modalPortal = inject(ModalPortalService);
   private readonly viewContainerRef = inject(ViewContainerRef);
   private confirmationPortal?: TemplatePortal;
-  private confirmationKind: 'active' | 'delete' | undefined;
-  private dashboardAccountGuid: string | undefined;
+  private confirmationKind: 'active' | 'delete' | 'bulk-delete' | undefined;
+  private dashboardContext: string | undefined;
   private actionGeneration = 0;
   readonly workspace = inject(AnalysisInventoryWorkspaceService);
   readonly results = inject(AnalysisInventoryResultsService);
@@ -72,6 +80,10 @@ export class AnalysisInventoryComponent implements OnDestroy {
   });
   private readonly rememberedFilters = rememberBrowseForm(this.browseKey, this.filtersForm);
   readonly scopedFacilityGuid = this.navigation.inventoryFacilityGuid;
+  private readonly contextKey = computed(() => JSON.stringify([
+    this.workspace.workspaceState() === 'switching' ? undefined : this.navigation.routeState().accountGuid,
+    this.scopedFacilityGuid()
+  ]));
   readonly showCategory = computed(() => this.scopedFacilityGuid()
     ? new Set(this.entries().map(entry => entry.card.category)).size > 1 : this.workspace.categories().length > 1);
   readonly showCreationCategory = computed(() => this.workspace.categories().length > 1);
@@ -92,6 +104,15 @@ export class AnalysisInventoryComponent implements OnDestroy {
   })));
   readonly comparison = new AnalysisComparisonState(this.comparisonOptions, computed(() => this.browseKey() ? JSON.stringify([this.browseKey()!.accountGuid, this.scopedFacilityGuid()]) : undefined));
   readonly filteredEntries = computed(() => filterAnalysisInventory(this.entries(), this.filters()));
+  private readonly selectionFilterKey = computed(() => JSON.stringify(this.filters()));
+  private readonly selectionKeys = signal<readonly string[]>([]);
+  readonly selecting = signal(false);
+  private readonly matchingKeys = computed(() => new Set(this.filteredEntries().map(entry => entry.key)));
+  readonly selected = computed(() => this.selectionKeys().filter(key => this.matchingKeys().has(key)));
+  readonly bulkReview = signal<{ readonly accountGuid: string; readonly analyses: readonly AnalysisDeletionPreview[] } | undefined>(undefined);
+  readonly bulkReviewInvalid = signal(false);
+  readonly bulkRefreshRequired = signal(false);
+  readonly bulkBlocked = computed(() => this.bulkReview()?.analyses.some(analysis => !!analysis.blockedReason) ?? false);
   private readonly baseTiles = computed(() => this.filteredEntries().map(entry => analysisInventoryTile(entry, undefined, this.workspace.meterGroups(), this.navigation, this.workspace.account()?.guid ?? '', this.workspace.statusState(), this.showCategory())));
   readonly inventory = new InventoryViewState(this.browseKey, this.baseTiles, computed(() => this.entries().map(entry => entry.key)), computed(() => ({ ...this.filters(), facility: this.scopedFacilityGuid() })), this.workspace.canWrite);
   readonly visibleTiles = computed(() => this.inventory.visibleTiles().map(tile => this.tile(this.entries().find(entry => entry.key === tile.guid)!)));
@@ -145,6 +166,7 @@ export class AnalysisInventoryComponent implements OnDestroy {
   readonly saving = signal(false);
   readonly actionError = signal<string | undefined>(undefined);
   readonly canAct = computed(() => this.workspace.canWrite() && !this.workspace.hasPending() && !this.saving() && !!this.browseKey());
+  readonly canToggleSelection = computed(() => this.canAct() && (this.selecting() || !!this.filteredEntries().length));
   readonly energyAvailable = computed(() => this.actions.categoryAvailable('energy'));
   readonly waterAvailable = computed(() => this.actions.categoryAvailable('water'));
   readonly creationFacilities = computed<readonly AnalysisDraftFacility[]>(() => orderFacilities(
@@ -179,10 +201,26 @@ export class AnalysisInventoryComponent implements OnDestroy {
     effect(() => this.effectiveSort.setValue(this.filters().sort, { emitEvent: false }));
     effect(() => this.results.setDemand(this.resultDemand()));
     effect(() => {
-      const accountGuid = JSON.stringify([this.browseKey()?.accountGuid, this.scopedFacilityGuid()]);
-      if (accountGuid === this.dashboardAccountGuid) return;
-      this.dashboardAccountGuid = accountGuid;
-      this.resetTransientState();
+      // Reload temporarily drops the effective facility scope without changing the review's owner.
+      if (this.workspace.workspaceState() === 'loading') return;
+      const context = this.contextKey();
+      if (context === this.dashboardContext) return;
+      this.dashboardContext = context;
+      untracked(() => this.resetTransientState());
+    });
+    let previousSelectionFilters: string | undefined;
+    effect(() => {
+      if (!this.browseKey()) return;
+      const filters = this.selectionFilterKey();
+      if (filters === previousSelectionFilters) return;
+      previousSelectionFilters = filters;
+      untracked(() => this.clearSelection());
+    });
+    effect(() => {
+      if (!this.browseKey()) return;
+      const matchingKeys = this.matchingKeys();
+      untracked(() => this.selectionKeys.update(keys => keys.some(key => !matchingKeys.has(key))
+        ? keys.filter(key => matchingKeys.has(key)) : keys));
     });
   }
 
@@ -286,17 +324,107 @@ export class AnalysisInventoryComponent implements OnDestroy {
   clearComparison(): void { this.comparison.close(); }
   cancelActiveConfirmation(): void { if (!this.saving()) this.dismissActiveConfirmation(); }
   cancelDeleteConfirmation(): void { if (!this.saving()) this.dismissDeleteConfirmation(); }
+
+  toggleSelection(): void {
+    if (!this.canToggleSelection()) return;
+    if (this.selecting()) this.clearSelection();
+    else this.selecting.set(true);
+  }
+  clearSelection(): void {
+    this.selectionKeys.set([]);
+    this.selecting.set(false);
+  }
+  cancelSelection(): void {
+    this.clearSelection();
+    this.restoreSelectionFocus();
+  }
+  selectAnalysis(change: { guid: string; selected: boolean }): void {
+    if (!this.selecting() || !this.canAct() || !this.matchingKeys().has(change.guid)) return;
+    this.selectionKeys.update(keys => change.selected
+      ? [...new Set([...keys, change.guid])] : keys.filter(key => key !== change.guid));
+  }
+  selectAll(): void {
+    if (this.selecting() && this.canAct()) this.selectionKeys.set([...this.matchingKeys()]);
+  }
+  requestBulkDelete(): void {
+    const accountGuid = this.browseKey()?.accountGuid;
+    const selected = new Set(this.selected());
+    if (!this.canAct() || !accountGuid || !selected.size || this.modalPortal.activePortal()) return;
+    this.actionError.set(undefined);
+    try {
+      const analyses = this.bulkDeletion.review(accountGuid, this.filteredEntries().filter(entry => selected.has(entry.key))
+        .map(entry => entry.scope === 'account' ? { scope: 'account', analysisGuid: entry.card.analysis.guid }
+          : { scope: 'facility', analysisGuid: entry.card.analysis.guid, facilityGuid: entry.facility.guid }));
+      this.bulkReview.set({ accountGuid, analyses });
+      this.confirmationKind = 'bulk-delete';
+      this.showConfirmation(this.bulkDeleteConfirmation, true);
+    } catch (error) {
+      this.actionError.set(error instanceof Error ? error.message : 'The selected analyses could not be reviewed.');
+    }
+  }
+  cancelBulkDelete(): void {
+    if (this.saving() || this.bulkRefreshRequired()) return;
+    this.dismissBulkDelete();
+    this.restoreSelectionFocus(true);
+  }
+  async confirmBulkDelete(): Promise<void> {
+    const review = this.bulkReview();
+    if (!review || this.saving() || (!this.bulkRefreshRequired() && (!this.canAct() || this.bulkBlocked() || this.bulkReviewInvalid()))) return;
+    const context = this.contextKey();
+    const isCurrent = () => !this.destroyRef.destroyed && this.bulkReview() === review
+      && this.confirmationPortal === this.modalPortal.activePortal() && this.contextKey() === context;
+    this.saving.set(true);
+    this.actionError.set(undefined);
+    try {
+      if (this.bulkRefreshRequired()) await this.bulkDeletion.recoverPublication(review.accountGuid);
+      else await this.bulkDeletion.delete(review.accountGuid, review.analyses);
+      if (!isCurrent()) return;
+      this.dismissBulkDelete();
+      this.clearSelection();
+      this.restoreSelectionFocus();
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (error instanceof WorkspaceWriteError) {
+        if (error.persistenceCommitted) this.bulkRefreshRequired.set(true);
+        else if (error.code === 'stale-workspace' || error.code === 'validation-failed') this.bulkReviewInvalid.set(true);
+      }
+      this.actionError.set(this.bulkRefreshRequired()
+        ? 'The analyses were deleted. Refresh to see the saved changes.'
+        : error instanceof Error ? error.message : 'The selected analyses could not be deleted.');
+    } finally {
+      if (!this.destroyRef.destroyed) this.saving.set(false);
+    }
+  }
+  private dismissBulkDelete(): void {
+    this.bulkReview.set(undefined);
+    this.bulkReviewInvalid.set(false);
+    this.bulkRefreshRequired.set(false);
+    this.actionError.set(undefined);
+    this.hideConfirmation('bulk-delete');
+  }
+  private restoreSelectionFocus(preferDeleteButton = false): void {
+    afterNextRender(() => {
+      if (this.modalPortal.activePortal()) return;
+      const deleteButton = this.bulkDeleteTrigger?.nativeElement;
+      const toggle = this.selectionToggle?.nativeElement;
+      const target = preferDeleteButton && deleteButton && !deleteButton.disabled ? deleteButton :
+        toggle && !toggle.disabled ? toggle : this.element.nativeElement.querySelector<HTMLElement>('#v1-account-analysis-title');
+      target?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
   private dismissActiveConfirmation(): void { this.activeKey.set(undefined); this.hideConfirmation('active'); }
   private dismissDeleteConfirmation(): void { this.deleteKey.set(undefined); this.hideConfirmation('delete'); }
-  private hideConfirmation(kind: 'active' | 'delete'): void { if (this.confirmationKind === kind) { this.confirmationKind = undefined; this.hideOwnedConfirmation(); } }
+  private hideConfirmation(kind: NonNullable<AnalysisInventoryComponent['confirmationKind']>): void { if (this.confirmationKind === kind) { this.confirmationKind = undefined; this.hideOwnedConfirmation(); } }
   private resetTransientState(): void {
     this.actionGeneration++;
+    this.clearSelection(); this.dismissBulkDelete();
     this.detailsGuid.set(undefined); this.createOpen.set(false); this.actionError.set(undefined); this.activeKey.set(undefined); this.deleteKey.set(undefined); this.clearComparison();
     if (this.confirmationKind) { this.confirmationKind = undefined; this.hideOwnedConfirmation(); }
   }
   ngOnDestroy(): void { this.clearComparison(); if (this.confirmationKind) this.hideOwnedConfirmation(); }
-  private showConfirmation(template: TemplateRef<unknown>): void {
-    this.confirmationPortal = new TemplatePortal(template, this.viewContainerRef); this.modalPortal.show(this.confirmationPortal);
+  private showConfirmation(template: TemplateRef<unknown>, blockWorkspace = false): void {
+    this.confirmationPortal = new TemplatePortal(template, this.viewContainerRef);
+    this.modalPortal.show(this.confirmationPortal, { blockWorkspace });
   }
   private hideOwnedConfirmation(): void {
     if (this.confirmationPortal && this.modalPortal.activePortal() === this.confirmationPortal) this.modalPortal.hide();
@@ -305,9 +433,9 @@ export class AnalysisInventoryComponent implements OnDestroy {
   private async runAction(action: (isCurrent: () => boolean) => Promise<void>): Promise<void> {
     if (this.destroyRef.destroyed || !this.canAct()) return;
     const generation = this.actionGeneration;
-    const context = JSON.stringify([this.browseKey()?.accountGuid, this.scopedFacilityGuid()]);
+    const context = this.contextKey();
     const isCurrent = () => !this.destroyRef.destroyed && generation === this.actionGeneration
-      && context === JSON.stringify([this.browseKey()?.accountGuid, this.scopedFacilityGuid()]);
+      && context === this.contextKey();
     this.saving.set(true); this.actionError.set(undefined);
     try { await action(isCurrent); }
     catch (error) { if (isCurrent()) this.actionError.set(error instanceof Error ? error.message : 'The analysis change could not be saved.'); }
