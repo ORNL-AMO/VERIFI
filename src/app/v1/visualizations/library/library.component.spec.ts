@@ -10,6 +10,7 @@ import { chartWidget, homeDefinition } from '@domain/home/testing/home-fixtures'
 import { Component, inject } from '@angular/core';
 import { PortalModule } from '@angular/cdk/portal';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
+import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
 
 @Component({ imports: [PortalModule], template: '<ng-template [cdkPortalOutlet]="modal.activePortal()" />' })
 class ModalHost { readonly modal = inject(ModalPortalService); }
@@ -23,6 +24,69 @@ async function setup() {
   return { ...context, fixture, component: fixture.componentInstance, root: fixture.nativeElement as HTMLElement };
 }
 describe('visualization library dashboard', () => {
+  it('retains checked cards across pages and selects only matches in the current facility scope', async () => {
+    const { component, fixture, root, workspace, facility } = await setup();
+    workspace.publish({ ...workspace.snapshot()!, facilities: [...workspace.facilities(), { ...workspace.facilities()[0], guid: 'facility-b', name: 'Facility B' }],
+      savedVisualizations: [...workspace.savedVisualizations(), ...Array.from({ length: 30 }, (_, i) =>
+        libraryRecord(`Trend ${String(i).padStart(2, '0')}`, `trend-${i}`))] });
+    fixture.detectChanges();
+    const click = (name: string) => {
+      const button = Array.from(root.querySelectorAll('button')).find(item => item.textContent?.trim() === name);
+      expect(button).toBeDefined(); button!.click(); fixture.detectChanges();
+    };
+    const count = () => root.querySelector('#visualization-selection-actions [role="status"]')?.textContent?.trim();
+    click('Select visualizations');
+    root.querySelector<HTMLInputElement>('input[type=checkbox]')!.click(); fixture.detectChanges();
+    click('Next');
+    expect(count()).toBe('1 selected');
+    click('Select all');
+    expect(count()).toBe('32 selected');
+    click('Previous');
+    expect(root.querySelector<HTMLInputElement>('input[type=checkbox]')?.checked).toBe(true);
+
+    component.filtersForm.controls.search.setValue('Trend 0'); fixture.detectChanges();
+    expect(count()).toBeUndefined();
+    click('Select visualizations'); click('Select all');
+    expect(count()).toBe('10 selected');
+    facility.set('facility-a'); fixture.detectChanges();
+    expect(count()).toBeUndefined();
+    click('Select visualizations'); click('Select all');
+    expect(count()).toBe('1 selected');
+    expect(root.querySelector<HTMLInputElement>('input[type=checkbox]')?.getAttribute('aria-label')).toContain('Facility weather');
+    click('Cancel selection');
+    expect(root.querySelector('input[type=checkbox]')).toBeNull();
+  });
+
+  it('shows the reviewed widgets and retries a committed deletion by refreshing only', async () => {
+    const { component, fixture, root, workspace, commands } = await setup();
+    const modal = TestBed.createComponent(ModalHost); modal.detectChanges();
+    const entry = component.entries()[0];
+    const dashboard = getNewIdbHomeDashboard('account-a', { kind: 'facility', guid: 'facility-a' },
+      { ...homeDefinition([{ ...chartWidget(entry.record.guid), title: 'Linked trend' }]), name: 'My overview' });
+    workspace.publish({ ...workspace.snapshot()!, homeDashboards: [dashboard] });
+    fixture.detectChanges();
+    commands.deleteSelected.mockRejectedValueOnce(new WorkspaceWriteError('persistence-failed', 'Publication unavailable', undefined, true));
+
+    component.toggleSelection(); component.selectAll(); component.requestBulkDelete();
+    fixture.detectChanges(); await fixture.whenStable(); modal.detectChanges();
+    const dialog = (modal.nativeElement as HTMLElement).querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('2 selected visualizations');
+    expect(dialog?.textContent).toContain('Facility A / My overview: Linked trend');
+    expect(await component.resolveLeave()).toBe(false);
+    await component.confirmBulkDelete(); fixture.detectChanges(); modal.detectChanges();
+    expect((modal.nativeElement as HTMLElement).querySelector('[role="dialog"]')).toBeNull();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('The visualizations were deleted');
+    expect(component.canAct()).toBe(false);
+    expect(await component.resolveLeave()).toBe(true);
+    expect(commands.deleteSelected).toHaveBeenCalledWith('account-a', expect.arrayContaining([
+      expect.objectContaining({ guid: entry.record.guid, homeUsage: [expect.objectContaining({ dashboardGuid: dashboard.guid, widgetIds: ['widget-a'] })] })
+    ]));
+    await component.retryDeletionRefresh(); fixture.detectChanges();
+    expect(commands.refreshDeletion).toHaveBeenCalledExactlyOnceWith('account-a');
+    expect(commands.deleteSelected).toHaveBeenCalledOnce();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('explains linked Home appearances and unreadable uncertainty before deleting a chart', async () => {
     const { component, fixture, workspace, commands } = await setup();
     const modal = TestBed.createComponent(ModalHost); modal.detectChanges();

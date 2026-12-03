@@ -11,7 +11,7 @@ import { AccountAnalysisActionsService } from '@app/v1/analysis/account/account-
 import { FacilityAnalysisActionsService } from '@app/v1/analysis/facility/facility-analysis-actions.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
-import { AnalysisDeletionScope } from '../analysis-deletion';
+import { AnalysisDeletionScope } from '@data/account-workspace/analysis-deletion';
 import { AnalysisSetupDeleteComponent } from './analysis-setup-delete.component';
 
 @Component({ standalone: true, host: { class: 'v1-root' }, encapsulation: ViewEncapsulation.None,

@@ -11,6 +11,8 @@ import { LocalStorageService } from 'ngx-webstorage';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
+import { AnalysisDeletionPreview, AnalysisDeletionTarget } from '@data/account-workspace/analysis-deletion';
+import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { inventoryScopeChangeGuard } from '@app/v1/shell/inventory-scope-change.guard';
@@ -23,11 +25,12 @@ import { PORTFOLIO_PALETTES, colorContrast, textContrast } from '@app/v1/shared/
 import { AnalysisInventoryComponent } from './analysis-inventory.component';
 import { AnalysisInventoryWorkspaceService } from './analysis-inventory-workspace.service';
 import { AccountAnalysisActionsService } from '../account/account-analysis-actions.service';
+import { AnalysisBulkDeletionService } from '../deletion/analysis-bulk-deletion.service';
 import { AnalysisInventoryResultsService } from './analysis-inventory-results.service';
 import { accountEntry, facilityEntry, inventoryAccount, inventoryFacility, inventoryOutcome } from './analysis-inventory.testing';
 
 const dashboardUrl = '/v1/workspace/account/account-a/analysis/dashboard';
-@Component({ standalone: true, imports: [RouterOutlet, NavigationMotionDirective, PortalModule], template: '<main class="v1-root" style="height:600px;min-height:0;overflow:auto;width:100%"><div [appNavigationMotion]="navigation.routeMotion()" [navigationMotionKey]="navigation.routeMotionKey()"><router-outlet/></div><ng-template [cdkPortalOutlet]="portal.activePortal()"/></main>' })
+@Component({ standalone: true, imports: [RouterOutlet, NavigationMotionDirective, PortalModule], template: '<main class="v1-root" style="height:600px;min-height:0;overflow:auto;width:100%"><div [attr.inert]="portal.workspaceBlocked() ? &quot;&quot; : null" [appNavigationMotion]="navigation.routeMotion()" [navigationMotionKey]="navigation.routeMotionKey()"><router-outlet/></div><ng-template [cdkPortalOutlet]="portal.activePortal()"/></main>' })
 class AnalysisBrowserHost { readonly portal = inject(ModalPortalService); readonly navigation = inject(WorkspaceNavigationService); }
 @Component({ standalone: true, imports: [RouterLink], template: '<h1>Facility analysis workbench</h1>@if (navigation.account(); as account) { <a [routerLink]="navigation.accountAnalysisRoute(account.guid)">Account Analysis</a> } @if (navigation.facility(); as facility) { <a [routerLink]="navigation.facilityInventoryLink(facility.guid, &quot;analysis&quot;).route" [queryParams]="navigation.facilityInventoryLink(facility.guid, &quot;analysis&quot;).queryParams">Facility Analysis</a> }' })
 class FacilityDestination { readonly navigation = inject(WorkspaceNavigationService); }
@@ -42,6 +45,15 @@ function setup(count = 35) {
   const selectedFacility = signal(facilities()[0]);
   const facilityActions = { categoryAvailable: (category: string, guid: string) => guid === 'facility-b' ? category === 'water' : category === 'energy', createAnalysis: vi.fn() };
   const accountActions = { categoryAvailable: () => true, createAnalysis: vi.fn(), copyAnalysis: vi.fn(), deleteAnalysis: vi.fn() };
+  const blocker = signal('');
+  const bulkDeletion = {
+    review: vi.fn((accountGuid: string, targets: readonly AnalysisDeletionTarget[]): AnalysisDeletionPreview[] =>
+      targets.map((target, i) => ({ ...target, accountGuid, recordId: i + 1, analysisName: target.analysisGuid,
+        ownerName: target.scope === 'account' ? account().name : facilities()[0].name, clearsActiveSelection: i === 0,
+        linkedAccountAnalyses: [], pairedAccountAnalysisGuids: [], blockedReason: i === 0 ? blocker() : '' }))),
+    delete: vi.fn<AnalysisBulkDeletionService['delete']>(),
+    recoverPublication: vi.fn<AnalysisBulkDeletionService['recoverPublication']>()
+  };
   const status = signal('ready');
   const categories = signal<readonly ('energy' | 'water')[]>(['energy', 'water']);
   const results = { states: signal(Object.fromEntries(entries().map(entry => [entry.key, inventoryOutcome()]))), setDemand: vi.fn() };
@@ -54,18 +66,20 @@ function setup(count = 35) {
     ] },
     { path: 'v1/workspace/facility/:facilityGuid/analysis/workbench/:analysisGuid/setup', component: FacilityDestination, canActivate: [() => canEnter()], canDeactivate: [() => canLeave()] }
   ]),
-    { provide: AccountWorkspaceStore, useValue: { account, facilities, selectedFacility, status: () => 'ready', hasPending: () => false } },
+    { provide: AccountWorkspaceStore, useValue: { account, facilities, selectedFacility, status, hasPending: () => false } },
     { provide: AccountWorkspaceService, useValue: {} }, { provide: ApplicationLifecycleService, useValue: { usableAccounts: () => [inventoryAccount] } },
     { provide: WorkspaceStatusService, useValue: { state: status, items: signal([]) } },
     { provide: AnalysisInventoryWorkspaceService, useValue: { account, entries, categories, facilities, workspaceState: status, workspaceError: signal(undefined), statusState: status, canWrite: signal(true), hasPending: signal(false), meterGroups: signal([]), statusItems: signal([]), facilityInputs: signal({ meterGroups: [], meters: [], meterData: [], predictorData: [] }), facilityAnalyses: signal([]) } },
     { provide: AccountAnalysisActionsService, useValue: accountActions },
     { provide: FacilityAnalysisActionsService, useValue: facilityActions },
+    { provide: AnalysisBulkDeletionService, useValue: bulkDeletion },
     { provide: LocalStorageService, useValue: { retrieve: () => null, store: vi.fn() } }
   ] }).overrideComponent(AnalysisInventoryComponent, { set: { providers: [{ provide: AnalysisInventoryResultsService, useValue: results }] } });
   const fixture = TestBed.createComponent(AnalysisBrowserHost); fixture.detectChanges();
   const router = TestBed.inject(Router); router.setUpLocationChangeListener();
   const host = () => fixture.debugElement.query(By.directive(AnalysisInventoryComponent)).componentInstance as AnalysisInventoryComponent;
-  return { fixture, entries, categories, results, router, host, canEnter, canLeave, selectedFacility, accountActions, facilityActions, root: fixture.nativeElement.querySelector('main') as HTMLElement };
+  return { fixture, entries, categories, results, router, host, canEnter, canLeave, selectedFacility, accountActions, facilityActions,
+    bulkDeletion, blocker, status, root: fixture.nativeElement.querySelector('main') as HTMLElement };
 }
 async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<void> {
   fixture.detectChanges(); await fixture.whenStable();
@@ -74,6 +88,98 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<voi
 }
 
 describe('account Analysis inventory browser journeys', () => {
+  it('selects across pages and clears selection when filters or facility scope change', async () => {
+    await page.viewport(1200, 900);
+    const view = setup(26);
+    await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+    const toggle = page.getByRole('button', { name: 'Select analyses', exact: true });
+    await toggle.click(); await settle(view.fixture);
+    expect(toggle.element().getAttribute('aria-pressed')).toBe('true');
+    const checkbox = page.getByRole('checkbox', { name: 'Select account analysis: account-energy', exact: true });
+    (checkbox.element() as HTMLInputElement).focus();
+    await userEvent.keyboard(' '); await settle(view.fixture);
+    const actions = page.getByRole('group', { name: 'Analysis selection actions' });
+    expect(actions.element().textContent).toContain('1 selected');
+    await page.getByRole('button', { name: 'Next', exact: true }).click(); await settle(view.fixture);
+    expect(actions.element().textContent).toContain('1 selected');
+    await actions.getByRole('button', { name: 'Select all', exact: true }).click(); await settle(view.fixture);
+    expect(actions.element().textContent).toContain('28 selected');
+    expect(view.root.querySelectorAll('input.portfolio-tile__selection:checked')).toHaveLength(4);
+    await page.getByRole('button', { name: 'Previous', exact: true }).click(); await settle(view.fixture);
+    expect(checkbox.element()).toMatchObject({ checked: true });
+
+    await page.getByRole('combobox', { name: 'Analysis level' }).selectOptions('facility'); await settle(view.fixture);
+    expect(toggle.element().getAttribute('aria-pressed')).toBe('false');
+    expect(view.root.querySelector('input.portfolio-tile__selection')).toBeNull();
+    await toggle.click(); await settle(view.fixture);
+    await actions.getByRole('button', { name: 'Select all', exact: true }).click(); await settle(view.fixture);
+    expect(actions.element().textContent).toContain('26 selected');
+    await view.router.navigateByUrl(`${dashboardUrl}?facility=facility-a`); await settle(view.fixture);
+    expect(toggle.element().getAttribute('aria-pressed')).toBe('false');
+    expect(view.root.querySelector('input.portfolio-tile__selection')).toBeNull();
+
+    await toggle.click(); await settle(view.fixture);
+    await actions.getByRole('button', { name: 'Select all', exact: true }).click(); await settle(view.fixture);
+    await actions.getByRole('button', { name: 'Delete selected', exact: true }).click(); await settle(view.fixture);
+    let publish!: () => void;
+    view.bulkDeletion.delete.mockImplementation(async () => {
+      view.status.set('loading');
+      await new Promise<void>(resolve => { publish = resolve; });
+      view.entries.update(entries => entries.filter(entry => entry.scope === 'account'));
+      view.status.set('ready');
+    });
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Delete selected', exact: true }).click(); view.fixture.detectChanges();
+    expect(dialog.element().getAttribute('aria-labelledby')).toBe('analysis-bulk-delete-title');
+    expect(dialog.getByRole('button', { name: 'Delete selected', exact: true }).element()).toMatchObject({ disabled: true });
+    publish(); await settle(view.fixture);
+    expect(view.root.querySelector('[role="dialog"]')).toBeNull();
+    expect(toggle.element()).toMatchObject({ disabled: true });
+    expect(document.activeElement).toBe(view.root.querySelector('#v1-account-analysis-title'));
+    view.fixture.destroy();
+  });
+
+  it('reviews mixed owners, blocks protected batches, and retries publication without deleting twice', async () => {
+    await page.viewport(390, 800);
+    const view = setup(1);
+    const message = 'Remove this analysis from 1 linked account report(s) before deleting it.';
+    view.blocker.set(message);
+    await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+    const toggle = page.getByRole('button', { name: 'Select analyses', exact: true });
+    await toggle.click(); await settle(view.fixture);
+    const actions = page.getByRole('group', { name: 'Analysis selection actions' });
+    await actions.getByRole('button', { name: 'Select all', exact: true }).click(); await settle(view.fixture);
+    const openReview = actions.getByRole('button', { name: 'Delete selected', exact: true });
+    await openReview.click(); await settle(view.fixture);
+    const dialog = page.getByRole('dialog');
+    expect(dialog.element().textContent).toContain('account analysis · Portfolio A');
+    expect(dialog.element().textContent).toContain('facility analysis · Riverbend Plant');
+    expect(dialog.element().textContent).toContain(message);
+    expect(dialog.getByRole('button', { name: 'Delete selected', exact: true }).element()).toMatchObject({ disabled: true });
+    await userEvent.keyboard('{Escape}'); await settle(view.fixture);
+    expect(view.bulkDeletion.delete).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(openReview.element());
+
+    view.blocker.set('');
+    view.bulkDeletion.delete.mockRejectedValueOnce(new WorkspaceWriteError('persistence-failed', 'Publication failed', undefined, true));
+    view.bulkDeletion.recoverPublication.mockImplementation(async () => view.entries.set([accountEntry('survivor')]));
+    await openReview.click(); await settle(view.fixture);
+    await dialog.getByRole('button', { name: 'Delete selected', exact: true }).click(); await settle(view.fixture);
+    expect(view.bulkDeletion.review).toHaveBeenLastCalledWith('account-a', expect.arrayContaining([
+      { scope: 'account', analysisGuid: 'account-energy' },
+      { scope: 'account', analysisGuid: 'water' },
+      { scope: 'facility', analysisGuid: 'Analysis 00', facilityGuid: 'facility-a' }
+    ]));
+    expect(dialog.element().textContent).toContain('The analyses were deleted.');
+    await dialog.getByRole('button', { name: 'Retry refresh', exact: true }).click(); await settle(view.fixture);
+    expect(view.bulkDeletion.delete).toHaveBeenCalledOnce();
+    expect(view.bulkDeletion.recoverPublication).toHaveBeenCalledWith('account-a');
+    expect(view.root.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(toggle.element());
+    expect(toggle.element().getAttribute('aria-pressed')).toBe('false');
+    view.fixture.destroy();
+  });
+
   it.each(['create', 'copy', 'delete'] as const)('retains the actual Analysis inventory through Back and same-scope exits during deferred %s', async operation => {
     const view = setup(1);
     const dataUrl = '/v1/workspace/account/account-a/data/portfolio/meters';

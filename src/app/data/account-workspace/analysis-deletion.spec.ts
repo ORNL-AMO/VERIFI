@@ -17,7 +17,7 @@ function snapshot(): AccountWorkspaceSnapshot {
 describe('analysis deletion preview', () => {
   it('distinguishes hidden pairs to delete from account selections to clear', () => {
     const preview = analysisDeletionPreview(snapshot(), 'facility', 'facility-analysis')!;
-    expect(preview).toMatchObject({ ownerName: 'Plant', clearsActiveSelection: true, pairedAccountAnalysisCount: 1, blockedReason: '' });
+    expect(preview).toMatchObject({ ownerName: 'Plant', clearsActiveSelection: true, pairedAccountAnalysisGuids: ['pair'], blockedReason: '' });
     expect(preview.linkedAccountAnalyses.map(item => item.guid)).toEqual(['portfolio']);
   });
 
@@ -49,7 +49,7 @@ describe('analysis deletion preview', () => {
   it('does not treat ordinary account selections as hidden pairs outside single-facility mode', () => {
     const data = snapshot();
     expect(analysisDeletionPreview({ ...data, account: { ...data.account, isSingleFacilityCompany: false } }, 'facility', 'facility-analysis'))
-      .toMatchObject({ pairedAccountAnalysisCount: 0, linkedAccountAnalyses: data.accountAnalyses });
+      .toMatchObject({ pairedAccountAnalysisGuids: [], linkedAccountAnalyses: [{ guid: 'pair' }, { guid: 'portfolio' }] });
   });
 
   it('blocks linked account reports and rejects missing or cross-account targets', () => {

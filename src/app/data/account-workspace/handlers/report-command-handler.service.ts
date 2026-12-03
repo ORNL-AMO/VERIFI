@@ -4,6 +4,7 @@
 import { Injectable } from '@angular/core';
 import { analysisReportCompatible } from '../analysis-usage.models';
 import { firstValueFrom } from 'rxjs';
+import { isEqual } from 'lodash';
 import { AccountReportDbService } from '@data/indexedDB/account-report-db.service';
 import { FacilityReportsDbService } from '@data/indexedDB/facility-reports-db.service';
 import { AccountWorkspaceStore } from '../account-workspace.store';
@@ -22,6 +23,7 @@ import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
 import { validEmissionFactorYear } from '@domain/reports/emission-factors/emission-factors-period';
+import { ReviewedReportDeletion } from '../report-deletion.models';
 
 @Injectable({ providedIn: 'root' })
 export class ReportCommandHandler {
@@ -291,6 +293,37 @@ export class ReportCommandHandler {
         deleted++;
       }
       return deleted;
+    });
+  }
+
+  async deleteReviewedReportsAtomic({ accountGuid, otherImpactsEnabled, accountReports, facilityReports }: ReviewedReportDeletion): Promise<void> {
+    if (!accountReports.length && !facilityReports.length) {
+      throw new WorkspaceWriteError('validation-failed', 'Select at least one report to delete.');
+    }
+    return this.transactions.runTransaction(['accounts', 'facilities', 'accountReports', 'facilityReports'], 'readwrite', async tx => {
+      const stale = () => new WorkspaceWriteError('stale-workspace', 'A selected report or its owner changed. Refresh reports and review the selection again.');
+      const account = (await tx.getAll<IdbAccount>('accounts')).find(item => item.guid === accountGuid);
+      if (!account || (account.displayEmissions === true) !== otherImpactsEnabled) throw stale();
+      const facilities = facilityReports.length
+        ? await tx.getAllByIndex<IdbFacility>('facilities', 'accountId', accountGuid) : [];
+      const ownedFacilities = new Set(facilities.map(facility => facility.guid));
+
+      const validate = async <T extends IdbAccountReport | IdbFacilityReport>(
+        store: 'accountReports' | 'facilityReports', reports: readonly T[], available: (report: T) => boolean
+      ): Promise<Set<number>> => {
+        const ids = new Set<number>();
+        for (const reviewed of reports) {
+          if (reviewed.accountId !== accountGuid || reviewed.id === undefined || ids.has(reviewed.id)) throw stale();
+          const current = await tx.get<T>(store, reviewed.id);
+          if (!current || !available(current) || !isEqual(current, reviewed)) throw stale();
+          ids.add(reviewed.id);
+        }
+        return ids;
+      };
+      const accountIds = await validate('accountReports', accountReports, () => true);
+      const facilityIds = await validate('facilityReports', facilityReports, report => ownedFacilities.has(report.facilityId));
+      for (const id of accountIds) await tx.deleteByKey('accountReports', id);
+      for (const id of facilityIds) await tx.deleteByKey('facilityReports', id);
     });
   }
 

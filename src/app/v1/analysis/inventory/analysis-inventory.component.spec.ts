@@ -8,6 +8,7 @@ import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { FacilityAnalysisActionsService } from '@app/v1/analysis/facility/facility-analysis-actions.service';
 import { AccountAnalysisActionsService } from '../account/account-analysis-actions.service';
+import { AnalysisBulkDeletionService } from '../deletion/analysis-bulk-deletion.service';
 import { AnalysisInventoryResultsService } from './analysis-inventory-results.service';
 import { AnalysisInventoryComponent } from './analysis-inventory.component';
 import { AnalysisInventoryWorkspaceService } from './analysis-inventory-workspace.service';
@@ -40,6 +41,7 @@ describe('Unified account Analysis dashboard', () => {
       provideRouter([]), { provide: LocalStorageService, useValue: storage },
       { provide: AnalysisInventoryWorkspaceService, useValue: { account, entries, categories, facilities: signal([inventoryFacility(), inventoryFacility('facility-b')]), workspaceState: state, workspaceError: signal(undefined), statusState: signal('ready'), canWrite: signal(true), hasPending: signal(false), meterGroups: signal([]), statusItems: signal([]), facilityInputs: signal({ meterGroups: [], meters: [], meterData: [], predictorData: [] }), facilityAnalyses: signal(entries().flatMap(e => e.scope === 'facility' ? [e.card.analysis] : [])) } },
       { provide: AccountAnalysisActionsService, useValue: actions }, { provide: FacilityAnalysisActionsService, useValue: facilityActions },
+      { provide: AnalysisBulkDeletionService, useValue: {} },
       { provide: WorkspaceNavigationService, useValue: { isSingleSiteWorkspace: () => false, routeState: route, inventoryFacilityGuid: signal<string | undefined>(undefined), headerFacility: () => undefined,
         changeFacilityScope: vi.fn(), facilityInventoryLink: (guid: string) => ({ route: ['/analyses'], queryParams: { facility: guid } }),
         accountAnalysisWorkbenchRoute: (_a: string, id: string) => ['/account-analysis', id], accountAnalysisRoute: () => ['/analyses'],
@@ -230,7 +232,7 @@ describe('Unified account Analysis dashboard', () => {
   it('offers Add Analysis without an existing account category and creates either type in its owning workbench', async () => {
     const host = fixture.componentInstance;
     actions.categoryAvailable.mockReturnValue(false);
-    const add = fixture.nativeElement.querySelector('.analysis-inventory__header > button') as HTMLButtonElement;
+    const add = fixture.nativeElement.querySelector('.analysis-inventory__header .v1-btn--action') as HTMLButtonElement;
     expect(add.textContent?.trim()).toBe('Add Analysis'); expect(add.disabled).toBe(false);
     add.click(); fixture.detectChanges(); expect(host.createOpen()).toBe(true);
     facilityActions.createAnalysis.mockResolvedValue({ accountId: 'account-a', facilityId: 'facility-b', guid: 'new-facility' });
