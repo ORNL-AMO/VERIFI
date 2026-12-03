@@ -10,10 +10,17 @@ export interface HomeDisplayRaw {
   inheritPeriod: boolean; inheritUnits: boolean; inheritEnergy: boolean; inheritEmissions: boolean;
 }
 export interface HomeDisplayDraft { readonly raw: HomeDisplayRaw; readonly valid: boolean; readonly value: HomeDisplayDefaults; readonly inherit: readonly HomeDisplayKey[]; }
+export type HomeBrowseDisplayDefaults = Pick<HomeDisplayRaw, 'energy' | 'volume'> & { readonly energyTreatment: 'site' | 'source' };
 export interface HomeDisplayControlContext {
   readonly key: string; readonly value: HomeDisplayDefaults; readonly inherit?: readonly HomeDisplayKey[];
-  readonly draft?: HomeDisplayDraft; readonly disabled: boolean;
+  readonly draft?: HomeDisplayDraft; readonly disabled: boolean; readonly browseDefaults?: HomeBrowseDisplayDefaults;
 }
+const dateChoices = [
+  { value: 'rolling-latest', label: 'Last 12 months · latest eligible data' },
+  { value: 'rolling-calendar', label: 'Last 12 completed calendar months' },
+  { value: 'all-history', label: 'All history' },
+  { value: 'fixed', label: 'Selected months' }
+] as const;
 let nextControl = 0;
 @Component({ selector: 'app-home-display-controls', standalone: false, templateUrl: './display-controls.component.html', styleUrl: './display-controls.component.css' })
 export class HomeDisplayControlsComponent {
@@ -21,7 +28,7 @@ export class HomeDisplayControlsComponent {
   readonly id = `home-display-${++nextControl}`;
   readonly state = signal<HomeDisplayControlContext | undefined>(undefined);
   readonly feedback = signal('');
-  readonly unitOptions = ['energy', 'volume'].map(quantity => {
+  readonly unitOptions = (['energy', 'volume'] as const).map(quantity => {
     const converter = new ConvertValue(undefined, '', '');
     const measure = converter._measures[quantity] as Record<string, Record<string, unknown>> | undefined;
     return { quantity, values: [...new Set(Object.values(measure ?? {}).flatMap(system => Object.keys(system)))].filter(unit => converter.getUnit(unit)?.measure === quantity) };
@@ -34,22 +41,57 @@ export class HomeDisplayControlsComponent {
     inheritEnergy: new FormControl(false, { nonNullable: true }), inheritEmissions: new FormControl(false, { nonNullable: true })
   });
   readonly raw = signal(this.form.getRawValue());
-  readonly retainedPeriod = computed(() => { const period = this.state()?.value.period; return period && !['fixed', 'all-history'].includes(period.kind); });
+  readonly dateOptions = computed(() => {
+    const context = this.state(), period = context?.value.period;
+    const retained = period && !['fixed', 'all-history'].includes(period.kind)
+      && (!context?.browseDefaults || browsingPeriod(period) === 'retained');
+    return retained ? [...dateChoices, { value: 'retained' as const, label: context?.browseDefaults ? 'Current date range' : 'Retain existing period' }] : dateChoices;
+  });
+  readonly displayed = computed(() => {
+    const raw = this.raw(), context = this.state();
+    return context?.browseDefaults ? browsingRaw(raw, context.browseDefaults, context.value.period) : raw;
+  });
   @Input({ required: true }) set context(context: HomeDisplayControlContext) {
     this.state.set(context);
     const raw = context.draft?.raw ?? homeDisplayRaw(context.value, context.inherit);
-    this.form.setValue(raw, { emitEvent: false }); this.raw.set(raw);
+    this.raw.set(raw);
+    this.form.setValue(this.displayed(), { emitEvent: false });
     this.feedback.set(context.draft?.valid === false ? 'Choose a valid start and end month in order. The last valid chart request remains active.' : '');
     context.disabled ? this.form.disable({ emitEvent: false }) : this.form.enable({ emitEvent: false });
   }
   constructor() {
     this.form.valueChanges.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe(() => {
       const context = this.state(); if (!context || context.disabled) return;
-      const raw = this.form.getRawValue(), draft = homeDisplayDraft(raw, context.value);
+      const input = this.form.getRawValue();
+      const previous = this.raw(), displayed = this.displayed();
+      // Changing one visible choice must not turn untouched live defaults into pinned overrides.
+      const raw = context.browseDefaults ? { ...input,
+        period: input.period === displayed.period ? previous.period : input.period,
+        energy: input.energy === displayed.energy ? previous.energy : input.energy,
+        volume: input.volume === displayed.volume ? previous.volume : input.volume,
+        energyTreatment: input.energyTreatment === displayed.energyTreatment ? previous.energyTreatment : input.energyTreatment,
+        emissionsTreatment: input.emissionsTreatment === displayed.emissionsTreatment ? previous.emissionsTreatment : input.emissionsTreatment
+      } : input;
+      const draft = homeDisplayDraft(raw, context.value);
       this.raw.set(raw); this.feedback.set(draft.valid ? '' : 'Choose a valid start and end month in order. The last valid chart request remains active.');
       this.changed.emit(draft);
     });
   }
+}
+function browsingPeriod(period: HomeDisplayDefaults['period']): HomeDisplayRaw['period'] {
+  if (!period) return 'rolling-latest';
+  return period.kind === 'rolling' && period.unit === 'month' && period.count === 12 && period.basis === 'calendar' && !period.includeIncomplete
+    ? period.anchor === 'latest-data' ? 'rolling-latest' : 'rolling-calendar'
+    : 'retained';
+}
+function browsingRaw(raw: HomeDisplayRaw, defaults: HomeBrowseDisplayDefaults, period: HomeDisplayDefaults['period']): HomeDisplayRaw {
+  return { ...raw,
+    period: raw.period === 'base' || raw.period === 'retained' ? browsingPeriod(period) : raw.period,
+    energy: !raw.energy || raw.energy === 'owner' ? defaults.energy : raw.energy,
+    volume: !raw.volume || raw.volume === 'owner' ? defaults.volume : raw.volume,
+    energyTreatment: !raw.energyTreatment || raw.energyTreatment === 'owner' ? defaults.energyTreatment : raw.energyTreatment,
+    emissionsTreatment: raw.emissionsTreatment || 'market'
+  };
 }
 export function homeDisplayRaw(value: HomeDisplayDefaults, inherit: readonly HomeDisplayKey[] = []): HomeDisplayRaw {
   const unit = (key: string) => { const binding = value.displaySettings?.units?.[key]; return binding?.kind === 'pinned' ? binding.value : binding ? 'owner' : ''; };

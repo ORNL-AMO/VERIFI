@@ -84,7 +84,7 @@ export class HomeEditor {
   });
   readonly session = computed(() => { const key = this.key(); return key ? this.sessions().get(key) : undefined; });
   readonly confirmation = signal<HomeConfirmation | undefined>(undefined);
-  readonly focusRequest = signal<{ readonly target: 'heading' | 'name' | 'recipe' | 'dashboard-order' | 'widget' | 'widget-editor' | 'add-widget'; readonly guid?: string; readonly sequence: number } | undefined>(undefined);
+  readonly focusRequest = signal<{ readonly target: 'heading' | 'name' | 'recipe' | 'widget' | 'widget-editor' | 'add-widget'; readonly guid?: string; readonly sequence: number } | undefined>(undefined);
   private navigationEpoch = 0;
   private viewEpoch = 0;
   private readonly receiptDeparture = signal<{ readonly key: string; readonly revision: number; readonly workspaceError: unknown } | undefined>(undefined);
@@ -196,7 +196,7 @@ export class HomeEditor {
     const session = this.sessions().get(key);
     if (session) this.put({ ...session, ...patch });
   }
-  private focus(target: 'heading' | 'name' | 'recipe' | 'dashboard-order' | 'widget' | 'widget-editor' | 'add-widget', guid?: string): void { this.focusRequest.update(value => ({ target, guid, sequence: (value?.sequence ?? 0) + 1 })); }
+  private focus(target: 'heading' | 'name' | 'recipe' | 'widget' | 'widget-editor' | 'add-widget', guid?: string): void { this.focusRequest.update(value => ({ target, guid, sequence: (value?.sequence ?? 0) + 1 })); }
   beginEdit(): void {
     const session = this.current(), selected = this.home.selected();
     if (!session || !selected || selected.read.state !== 'valid' || !this.canStart() || this.confirmation() || !this.adopted()) return;
@@ -355,22 +355,18 @@ export class HomeEditor {
     const index = entries.findIndex(entry => entry.key === key), target = entries[index + offset];
     if (!this.adopted() || index < 0 || !target) return false;
     const preferences = this.viewPreferences();
-    let saved: boolean;
     if (preferences) {
       const order = [...preferences.order];
       for (const entry of entries) if (!order.some(ref => homeViewKey(ref) === homeViewKey(entry.reference))) order.push(entry.reference);
       const from = order.findIndex(ref => homeEntryKey(ref) === key), to = order.findIndex(ref => homeEntryKey(ref) === target.key);
       [order[from], order[to]] = [order[to], order[from]];
       const state = view?.state ?? { version: 1 as const, initialized: true, dashboardOrder: [], deletedStarters: [] };
-      saved = await this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...state, initialized: true, views: { ...preferences, order } }));
-    } else {
-      if (!view?.state) return false;
-      const order = completeOrder(view), from = order.indexOf(key), to = order.indexOf(target.key);
-      [order[from], order[to]] = [order[to], order[from]];
-      saved = await this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...view.state!, dashboardOrder: order }));
+      return this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...state, initialized: true, views: { ...preferences, order } }));
     }
-    if (saved) this.focus('dashboard-order', key);
-    return saved;
+    if (!view?.state) return false;
+    const order = completeOrder(view), from = order.indexOf(key), to = order.indexOf(target.key);
+    [order[from], order[to]] = [order[to], order[from]];
+    return this.start(() => this.commands.prepareConfigure(this.home.owner()!, { ...view.state!, dashboardOrder: order }));
   }
   requestDelete(): void {
     const session = this.current(), selected = this.home.selected();

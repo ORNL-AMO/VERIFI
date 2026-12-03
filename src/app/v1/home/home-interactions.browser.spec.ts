@@ -42,7 +42,7 @@ class SavedDestination {}
 @NgModule({ declarations: [HomeInteractionHost], imports: [CommonModule, RouterModule, PortalModule, HomeModule] })
 class HomeInteractionModule {}
 const account = { ...getNewIdbAccount(), id: 1, guid: 'account-a', name: 'Account A' };
-const facility = { ...getNewIdbFacility(account), id: 1, guid: 'facility-a' };
+const facility = { ...getNewIdbFacility(account), id: 1, guid: 'facility-a', energyUnit: 'kWh', volumeLiquidUnit: 'kgal', energyIsSource: false };
 const reference = { kind: 'built-in' as const, template: 'home' as const, version: 1 };
 const widgetId = 'test-energy-trend';
 const homeRecipe = HOME_RECIPES[0];
@@ -79,23 +79,36 @@ describe('production Home preferences, library save and return in Chromium', () 
   afterEach(async () => { await (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media: '' }); fixture?.destroy(); vi.restoreAllMocks(); await harness?.destroy(); await page.viewport(1200, 900); });
   async function settle() { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); }
   async function click(name: string) {
-    if (['Create dashboard', 'Edit dashboard', 'Duplicate dashboard', 'Restore from template', 'Delete dashboard', 'Set as default', 'Enable editing for imported dashboards', 'Save as dashboard defaults'].includes(name)
-      && !fixture.nativeElement.querySelector('[role=dialog]')) {
-      await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
-    }
     const scope = fixture.nativeElement.querySelector('[role=dialog]') ? page.getByRole('dialog') : page;
     await scope.getByRole('button', { name, exact: true }).click(); await settle();
+  }
+  async function author(action: (editor: HomeEditor) => void | Promise<void>) {
+    await action(TestBed.inject(HomeEditor));
+    await settle();
   }
   async function saved() { await vi.waitFor(() => { fixture.detectChanges(); expect(TestBed.inject(HomeEditor).saving()).toBe(false); }); await settle(); }
   function definition() { const read = readHomeDashboard(store.homeDashboards()[0]); if (read.state !== 'valid') throw new Error('Expected readable customization'); return read.value; }
 
-  it('keeps Home Settings modal, retains incomplete browsing input without writes, and closes on owner changes', async () => {
+  it('shows concrete browsing choices and restores defaults without writes', async () => {
     await start();
     await page.viewport(390, 900);
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('app-home-display-controls')).toBeNull();
     await click('Home Settings');
     const dialog = root.querySelector<HTMLElement>('[role=dialog]')!;
+    expect(dialog.textContent).not.toMatch(/current session|opted-in widgets|Base settings|Follow owner/i);
+    expect(dialog.textContent).not.toMatch(/Dashboard actions|Dashboard order|Create dashboard|Edit dashboard|Duplicate dashboard|Delete dashboard|Restore from template|Set as default|Enable editing|Save as dashboard defaults/);
+    expect([...dialog.querySelectorAll('select')].map(select => select.value)).toEqual([account.energyUnit, account.volumeLiquidUnit]);
+    expect(getComputedStyle(dialog.querySelector('app-home-display-controls > fieldset')!).borderTopWidth).toBe('0px');
+    expect([...dialog.querySelectorAll('footer button')].map(button => button.textContent?.trim())).toEqual(['Use Defaults', 'Done']);
+    const browse = TestBed.inject(HomeBrowseSession);
+    const latest = page.getByRole('radio', { name: /latest eligible data/ });
+    const source = page.getByRole('radio', { name: 'Source', exact: true });
+    const market = page.getByRole('radio', { name: 'Market', exact: true });
+    await expect.element(latest).toBeChecked();
+    await expect.element(source).toBeChecked();
+    await expect.element(market).toBeChecked();
+    expect(browse.current()).toBeUndefined();
     expect(dialog.contains(document.activeElement)).toBe(true);
     [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Done')!.focus();
     await userEvent.tab(); await settle();
@@ -103,9 +116,12 @@ describe('production Home preferences, library save and return in Chromium', () 
     expect(root.querySelector('.v1-workspace__main')?.hasAttribute('inert')).toBe(true);
     expect(dialog.getBoundingClientRect().width).toBeLessThanOrEqual(window.innerWidth);
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
-    await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOptions('fixed'); await settle();
+    await market.click(); await userEvent.keyboard('{ArrowRight}'); await settle();
+    await expect.element(page.getByRole('radio', { name: 'Location', exact: true })).toBeChecked();
+    expect(browse.effective()).toEqual({ emissionsTreatment: 'location' });
+    await page.getByRole('radio', { name: 'Selected months', exact: true }).click(); await settle();
     await page.getByLabelText('Start month', { exact: true }).fill('2024-01'); await settle();
-    expect(TestBed.inject(HomeBrowseSession).current()?.draft?.valid).toBe(false);
+    expect(browse.current()?.draft?.valid).toBe(false);
     await click('Done');
     expect(document.activeElement).toBe(root.querySelector('.home-settings-button'));
     await click('Home Settings');
@@ -114,12 +130,23 @@ describe('production Home preferences, library save and return in Chromium', () 
     expect(root.querySelector('[role=dialog]')).toBeNull();
     expect(document.activeElement).toBe(root.querySelector('.home-settings-button'));
     await click('Home Settings');
+    await click('Use Defaults');
+    expect(browse.current()).toBeUndefined();
+    expect(root.querySelector('[formControlName=start]')).toBeNull();
+    await expect.element(latest).toBeChecked();
+    await expect.element(market).toBeChecked();
+    await page.getByRole('radio', { name: 'All history', exact: true }).click(); await settle();
+    await page.getByRole('combobox', { name: 'Energy units', exact: true }).selectOptions('kWh'); await settle();
+    expect(browse.effective()).toEqual({ period: { kind: 'all-history' }, displaySettings: { units: { energy: { kind: 'pinned', value: 'kWh' } } } });
     await (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media: 'print' });
     await vi.waitFor(() => expect(getComputedStyle(root.querySelector('.home-settings-panel')!).display).toBe('none'));
     await (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media: '' });
     await router.navigate(homeOwnerRoute({ kind: 'facility', guid: facility.guid })); await settle();
     expect(root.querySelector('[role=dialog]')).toBeNull();
-    expect(TestBed.inject(HomeBrowseSession).current()?.draft).toBeUndefined();
+    expect(browse.current()?.draft).toBeUndefined();
+    await click('Home Settings');
+    expect([...root.querySelectorAll('[role=dialog] select')].map(select => (select as HTMLSelectElement).value)).toEqual([facility.energyUnit, facility.volumeLiquidUnit]);
+    await expect.element(page.getByRole('radio', { name: 'Site', exact: true })).toBeChecked();
     for (const table of ['homeOwners', 'homeDashboards', 'savedVisualizations'] as const) expect(await harness.getAll(table)).toEqual([]);
   });
 
@@ -127,23 +154,23 @@ describe('production Home preferences, library save and return in Chromium', () 
     await start();
     expect(router.url).toContain('/home/built-in/home/1');
     expect(await harness.getAll('homeOwners')).toEqual([]); expect(await harness.getAll('homeDashboards')).toEqual([]); expect(await harness.getAll('savedVisualizations')).toEqual([]);
-    await click('Edit dashboard'); await page.getByLabelText('Dashboard name', { exact: true }).fill('Unsaved Home');
+    await author(editor => editor.beginEdit()); await page.getByLabelText('Dashboard name', { exact: true }).fill('Unsaved Home');
     const leave = router.navigate(homeOwnerRoute({ kind: 'facility', guid: facility.guid }));
     await vi.waitFor(() => { fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('Leave unsaved Home changes?'); });
     expect(page.getByRole('dialog')).toBeDefined(); await click('Keep current Home state'); await expect(leave).resolves.toBe(false);
     expect(TestBed.inject(HomeEditor).session()?.definition?.name).toBe('Unsaved Home');
     await click('Cancel editing'); await click('Discard draft');
     expect(store.homeDashboards()).toEqual([]); expect(store.savedVisualizations()).toEqual([]);
-    await click('Edit dashboard'); await page.getByLabelText('Dashboard name', { exact: true }).fill('My Home'); await click('Save dashboard'); await saved();
+    await author(editor => editor.beginEdit()); await page.getByLabelText('Dashboard name', { exact: true }).fill('My Home'); await click('Save dashboard'); await saved();
     expect(store.homeDashboards()).toHaveLength(1); expect(store.homeOwners()).toHaveLength(1); expect(store.savedVisualizations()).toEqual([]);
     expect(router.url).toContain('/home/built-in/home/1'); expect(definition().name).toBe('My Home');
     expect(store.homeDashboards()[0].template?.baseline.name).toBe('Home');
     expect(store.homeDashboards()[0].template?.customized).toBe(true);
     const owner = readHomeOwner(store.homeOwners()[0]); expect(owner.state === 'valid' && owner.value.views?.catalog).toEqual([reference]);
     const loaded = await TestBed.inject(AccountWorkspaceLoaderService).load(account.guid); expect(loaded.homeDashboards[0]).toEqual(store.homeDashboards()[0]);
-    await click('Restore from template'); await click('Review restore'); await click('Restore dashboard'); await saved();
+    await author(editor => editor.beginRestore()); await click('Review restore'); await click('Restore dashboard'); await saved();
     expect(definition().name).toBe('Home'); expect(store.savedVisualizations()).toEqual([]);
-    await click('Delete dashboard'); await click('Delete dashboard'); await saved();
+    await author(editor => editor.requestDelete()); await click('Delete dashboard'); await saved();
     expect(store.homeDashboards()).toEqual([]); expect(TestBed.inject(HomeContext).entries()).toEqual([]);
     await workspace.reloadActiveWorkspace(false); expect(TestBed.inject(HomeContext).entries()).toEqual([]);
     await router.navigate(homeOwnerRoute({ kind: 'facility', guid: facility.guid })); await settle();
@@ -158,7 +185,7 @@ describe('production Home preferences, library save and return in Chromium', () 
     browse.update(draft); browse.update({ ...draft, raw: { ...draft.raw, end: '' }, valid: false }); await settle();
     expect(browse.effective()).toEqual(draft.value); expect(store.homeOwners()).toEqual([]);
     browse.update(draft); const execute = vi.spyOn(handler, 'execute').mockRejectedValueOnce(new Error('Storage unavailable'));
-    await click('Save as dashboard defaults'); await saved();
+    await editor.saveDisplayDefaults(browse.effective()); await saved();
     const proposal = editor.session()?.proposal; expect(editor.session()?.definition?.defaults).toEqual(draft.value); expect(store.homeDashboards()).toEqual([]);
     vi.spyOn(workspace, 'reloadActiveWorkspace').mockRejectedValueOnce(new Error('Publication unavailable'));
     await click('Retry save'); await saved(); expect(editor.session()?.outcome?.state).toBe('refresh-required');
@@ -194,7 +221,7 @@ describe('production Home preferences, library save and return in Chromium', () 
     await vi.waitFor(() => { fixture.detectChanges(); expect(library.saved()).toBeDefined(); });
     const guid = library.saved()!.guid;
     expect(availableHomeCharts(store.snapshot()!).map(item => item.guid), JSON.stringify({ read: readSavedVisualization(store.savedVisualizations()[0]), snapshot: store.snapshot()?.account })).toContain(guid);
-    await click('Edit dashboard'); await page.getByRole('article', { name: 'Energy rolling improvement', exact: true }).getByRole('combobox', { name: 'Replace with saved visualization', exact: true }).selectOptions(guid); await settle();
+    await author(editor => editor.beginEdit()); await page.getByRole('article', { name: 'Energy rolling improvement', exact: true }).getByRole('combobox', { name: 'Replace with saved visualization', exact: true }).selectOptions(guid); await settle();
     expect(TestBed.inject(HomeEditor).canSave()).toBe(false);
     await click('Use selected chart'); await click('Save dashboard'); await saved();
     expect(definition().widgets.find(widget => widget.templateKey === widgetId)).toMatchObject({ kind: 'visualization', visualizationGuid: guid });
