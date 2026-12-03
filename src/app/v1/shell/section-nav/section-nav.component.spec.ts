@@ -39,11 +39,17 @@ describe('SectionNavComponent', () => {
 
   it('shows home navigation only when the Home rail section is active', () => {
     const fixture = TestBed.createComponent(SectionNavComponent);
+    const root: HTMLElement = fixture.nativeElement;
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('app-home-nav')).not.toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Home dashboards');
-    expect(fixture.nativeElement.textContent).not.toContain('Account Settings');
+    expect(root.querySelector('app-home-nav')).not.toBeNull();
+    expect(root.querySelector('app-settings-nav')).toBeNull();
+
+    state.activeSection.set('settings');
+    fixture.detectChanges();
+
+    expect(root.querySelector('app-home-nav')).toBeNull();
+    expect(root.querySelector('app-settings-nav')).not.toBeNull();
   });
 
   it('hides context switching for a valid single-facility workspace', () => {

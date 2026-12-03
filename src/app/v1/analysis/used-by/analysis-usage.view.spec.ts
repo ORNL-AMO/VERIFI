@@ -7,6 +7,32 @@ import { analysisDefinition } from '@domain/visualizations/testing/analysis-fixt
 import { buildAnalysisUsageView } from './analysis-usage.view';
 
 describe('Analysis Used By cards', () => {
+  it.each(['energy', 'water'] as const)('shows active reporting only for the owning facility’s %s selection', category => {
+    const f = analysisUsageFixture();
+    const field = category === 'energy' ? 'selectedEnergyAnalysisId' : 'selectedWaterAnalysisId';
+    const otherField = category === 'energy' ? 'selectedWaterAnalysisId' : 'selectedEnergyAnalysisId';
+    const facility = { ...f.facility, [otherField]: f.analysis.guid };
+    const snapshot = { ...f.snapshot, facilities: [facility, { ...f.other, [field]: f.analysis.guid }],
+      facilityAnalyses: [{ ...f.analysis, analysisCategory: category }] };
+    expect(buildAnalysisUsageView(snapshot, f.source).reporting?.active).toBe(false);
+    snapshot.facilities[0] = { ...facility, [field]: f.analysis.guid };
+    expect(buildAnalysisUsageView(snapshot, f.source).reporting).toMatchObject({ active: true, category });
+  });
+
+  it.each(['energy', 'water'] as const)('shows active reporting only for the account’s %s selection', category => {
+    const f = analysisUsageFixture();
+    const field = category === 'energy' ? 'selectedEnergyAnalysisId' : 'selectedWaterAnalysisId';
+    const otherField = category === 'energy' ? 'selectedWaterAnalysisId' : 'selectedEnergyAnalysisId';
+    const analysis = { ...f.accountAnalysis, analysisCategory: category };
+    const source = { scope: 'account' as const, accountGuid: f.account.guid, analysisGuid: analysis.guid };
+    const account = { ...f.account, [otherField]: analysis.guid };
+    const snapshot = { ...f.snapshot, account, accountAnalyses: [analysis],
+      facilities: [{ ...f.facility, [field]: analysis.guid }, f.other] };
+    expect(buildAnalysisUsageView(snapshot, source).reporting?.active).toBe(false);
+    expect(buildAnalysisUsageView({ ...snapshot, account: { ...account, [field]: analysis.guid } }, source).reporting)
+      .toMatchObject({ active: true, category, ownerName: account.name });
+  });
+
   it('links consumers by ownership and GUID while keeping the upstream banking source separate', () => {
     const f = analysisUsageFixture();
     const accountAnalysis = { ...f.accountAnalysis, facilityAnalysisItems: [{ facilityId: f.facility.guid, analysisItemId: f.analysis.guid }] };

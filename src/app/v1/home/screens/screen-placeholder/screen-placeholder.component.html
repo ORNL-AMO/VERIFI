@@ -1,0 +1,32 @@
+<article class="home-screen" aria-labelledby="home-screen-title">
+  @let current = screen();
+  <header class="v1-section-header v1-page-header">
+    <app-page-identity
+      [breadcrumbs]="breadcrumbs()"
+      (breadcrumbSelected)="navigation.changeFacilityScope({ kind: 'all' })"
+      [title]="current?.label || 'Home'"
+      [icon]="navigation.homeIcon()"
+      headingId="home-screen-title"
+      breadcrumbLabel="Home context"/>
+  </header>
+  @if (!home.workspace.isReady()) {
+    <p role="status">{{ home.workspace.status() === 'error' ? 'Home could not be loaded. Reopen this account to retry.' : 'Loading Home…' }}</p>
+  } @else if (!home.owner()) {
+    <p role="alert">Home is unavailable for this owner. Check the account and its single-facility configuration in Settings.</p>
+  } @else if (!available()) {
+    <section class="v1-empty-state" role="status">
+      <h2>This screen is unavailable</h2>
+      @if (current?.visibility === 'water') {
+        <p>This {{ home.owner()?.kind }} has no water intake or discharge meters.</p>
+      } @else if (current?.visibility === 'emissions') {
+        <p>Emissions are disabled in account settings.</p>
+      }
+      <a [routerLink]="home.ownerRoute()">Back to Home</a>
+    </section>
+  } @else {
+    <section class="v1-empty-state">
+      <h2>Coming soon</h2>
+      <p>This Home screen is not ready yet.</p>
+    </section>
+  }
+</article>

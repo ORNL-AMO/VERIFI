@@ -1,0 +1,8 @@
+<section class="v1-nav__group" aria-labelledby="home-nav-title">
+  <span id="home-nav-title" class="v1-nav__label">Home screens</span>
+  @for (link of links(); track link.path) {
+    <a class="v1-nav__link" [routerLink]="link.route" [class.active]="link.path === activeScreen()" [attr.aria-current]="link.path === activeScreen() ? 'page' : null">{{ link.label }}</a>
+  } @empty {
+    <a class="v1-nav__link" [routerLink]="home.ownerRoute()">Home recovery</a>
+  }
+</section>

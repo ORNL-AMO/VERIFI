@@ -63,13 +63,15 @@ export class LibraryLifecycle {
   readonly deleteCandidate = signal<VisualizationLibraryEntry | undefined>(undefined);
   readonly deletionDependencies = computed(() => {
     const candidate = this.deleteCandidate();
-    if (!candidate) return { widgets: [], unreadableDashboardGuids: [] };
+    return candidate ? this.describeDeletion(candidate) : { widgets: [], unreadableDashboardGuids: [] };
+  });
+  describeDeletion(candidate: VisualizationLibraryEntry) {
     const dependencies = this.commands.dependencies(candidate.record.guid);
     return { ...dependencies, widgets: dependencies.widgets.map(widget => ({ ...widget,
       ownerName: widget.owner.kind === 'account' ? this.workspace.account()?.name ?? 'Unavailable account'
         : this.workspace.facilities().find(facility => facility.guid === widget.owner.guid)?.name ?? 'Unavailable facility',
       label: widget.widgetTitle || candidate.name })) };
-  });
+  }
   readonly proposal = signal<VisualizationCommand | undefined>(undefined);
   readonly outcome = signal<VisualizationCommandOutcome['state'] | undefined>(undefined);
   readonly conflictCurrent = signal<Readonly<IdbSavedVisualization> | undefined>(undefined);

@@ -1,0 +1,160 @@
+:host { display: block; min-inline-size: 0; }
+
+.facility-map {
+  overflow: hidden;
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-surface);
+  color: var(--v1-text);
+}
+
+.facility-map__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+  padding: .7rem .875rem;
+  border-bottom: 1px solid var(--v1-divider);
+}
+
+.facility-map h2 {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  margin: 0;
+  font-size: max(1rem, 14px);
+  font-weight: 700;
+}
+
+.facility-map h2 app-ui-icon { color: var(--v1-link); }
+.facility-map__context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .5rem;
+  color: var(--v1-muted);
+  font-size: .8125rem;
+}
+
+.facility-map__period,
+.facility-map__metric {
+  padding: .15rem .5rem;
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-panel);
+}
+
+.facility-map__canvas {
+  --facility-map-water: #dce8f2;
+  position: relative;
+  overflow: hidden;
+  block-size: clamp(22rem, 32vw, 36rem);
+  background: var(--facility-map-water);
+}
+
+:host-context(.v1-theme-dark) .facility-map__canvas { --facility-map-water: #162738; }
+:host-context(.v1-contrast-strong) .facility-map__canvas { --facility-map-water: var(--v1-panel); }
+
+.facility-map__canvas:focus-visible { outline-offset: -3px; }
+
+.facility-map__chart {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+}
+
+.facility-map__chart:active { cursor: grabbing; }
+
+.facility-map__controls {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: .75rem;
+  inset-inline-end: .75rem;
+  display: grid;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-divider);
+}
+
+.facility-map__controls button { border: 0; border-radius: 0; background: var(--v1-surface); }
+.facility-map__controls button:hover { background: var(--v1-panel); }
+
+.facility-map__tooltip {
+  position: absolute;
+  z-index: 3;
+  inset-block-end: .75rem;
+  inset-inline-start: .75rem;
+  max-inline-size: min(18rem, calc(100% - 4rem));
+  display: grid;
+  gap: .125rem;
+  padding: .55rem .75rem;
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-surface);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--v1-text) 18%, transparent);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.facility-map__tooltip small,
+.facility-map__tooltip dt { color: var(--v1-muted); }
+.facility-map__tooltip dl { margin: .25rem 0 0; }
+.facility-map__tooltip dt { font-size: .8125rem; font-weight: 500; }
+.facility-map__tooltip dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.facility-map__canvas .facility-map__marker {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inline-size: var(--facility-marker-size);
+  block-size: var(--facility-marker-size);
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--v1-surface);
+  border-radius: 50%;
+  background: var(--v1-link);
+  color: var(--v1-surface);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--v1-text) 28%, transparent);
+  text-decoration: none;
+}
+
+.facility-map__canvas .facility-map__marker--missing {
+  border-color: var(--v1-muted);
+  background: var(--v1-surface);
+  color: var(--v1-muted);
+}
+
+.facility-map__canvas .facility-map__marker--selected {
+  z-index: 1;
+  border-color: var(--v1-surface);
+  background: var(--v1-primary);
+  color: #24160c;
+}
+
+.facility-map__marker--selected.facility-map__marker--missing { border-style: dashed; }
+
+.facility-map__marker:hover,
+.facility-map__marker:focus-visible { z-index: 1; outline: 2px solid var(--v1-focus); outline-offset: 2px; }
+
+.facility-map footer, .facility-map__message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem 1rem;
+  margin: 0;
+  padding: .55rem .875rem;
+  color: var(--v1-muted);
+  font-size: .8125rem;
+}
+
+.facility-map footer { justify-content: space-between; border-top: 1px solid var(--v1-divider); }
+@media (pointer: coarse) { .facility-map__hint { display: none; } }
+.facility-map__shared-locations {
+  border-block-start: 1px solid var(--v1-divider);
+  padding: .625rem .875rem;
+}
+
+.facility-map__shared-locations ul { margin-block-end: 0; }

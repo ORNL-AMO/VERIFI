@@ -323,8 +323,7 @@ describe('WorkspaceNavigationService', () => {
       'workspace',
       'account',
       'account-a',
-      'home',
-      'overview'
+      'home'
     ]);
   });
 
@@ -351,8 +350,7 @@ describe('WorkspaceNavigationService', () => {
       'workspace',
       'facility',
       'facility-a',
-      'home',
-      'overview'
+      'home'
     ]);
   });
 
@@ -363,8 +361,7 @@ describe('WorkspaceNavigationService', () => {
       'workspace',
       'account',
       'account-a',
-      'home',
-      'overview'
+      'home'
     ]);
 
     router.navigate.mockClear();
@@ -379,8 +376,7 @@ describe('WorkspaceNavigationService', () => {
       'workspace',
       'account',
       'account-a',
-      'home',
-      'overview'
+      'home'
     ]);
     expect(service.hasSingleSiteRecovery()).toBe(true);
 
@@ -397,8 +393,7 @@ describe('WorkspaceNavigationService', () => {
       'workspace',
       'account',
       'account-a',
-      'home',
-      'overview'
+      'home'
     ]);
     expect(service.singleSiteWorkspaceState()).toBe('multiple-facilities');
   });
@@ -428,8 +423,7 @@ describe('WorkspaceNavigationService', () => {
       'workspace',
       'facility',
       'facility-a',
-      'home',
-      'overview'
+      'home'
     ]);
   });
 
@@ -646,7 +640,7 @@ describe('WorkspaceNavigationService', () => {
     router.events.next(new NavigationEnd(1, url, url));
     expect(service.sections().find(section => section.id === 'home')?.icon).toBe(kind);
     await service.openSection('home');
-    expect(router.navigate).toHaveBeenCalledWith(['/v1', 'workspace', kind, guid, 'home', 'overview']);
+    expect(router.navigate).toHaveBeenCalledWith(['/v1', 'workspace', kind, guid, 'home']);
   });
 
   it('opens settings from the active workspace context', async () => {
@@ -664,8 +658,8 @@ describe('WorkspaceNavigationService', () => {
     router.navigate.mockClear();
     router.events.next(new NavigationEnd(
       1,
-      '/v1/workspace/facility/facility-a/home/overview',
-      '/v1/workspace/facility/facility-a/home/overview'
+      '/v1/workspace/facility/facility-a/home',
+      '/v1/workspace/facility/facility-a/home'
     ));
 
     await service.openSection('settings');
@@ -695,8 +689,8 @@ describe('WorkspaceNavigationService', () => {
     router.navigate.mockClear();
     router.events.next(new NavigationEnd(
       1,
-      '/v1/workspace/facility/facility-a/home/overview',
-      '/v1/workspace/facility/facility-a/home/overview'
+      '/v1/workspace/facility/facility-a/home',
+      '/v1/workspace/facility/facility-a/home'
     ));
 
     await service.openSection('data');

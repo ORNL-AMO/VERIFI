@@ -1,15 +1,28 @@
 import { inventoryScopeBreadcrumbs } from '@app/v1/shared/page-identity/page-identity.component';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, TemplateRef, ViewContainerRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { TemplatePortal } from '@angular/cdk/portal';
 import { FormControl, FormGroup } from '@angular/forms';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { ReportCommandHandler } from '@data/account-workspace/handlers/report-command-handler.service';
+import { ReviewedReportDeletion } from '@data/account-workspace/report-deletion.models';
+import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
+import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
+import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { InventoryTileActionRequest, InventoryTileMenuAction } from '@app/v1/shared/inventory/inventory.models';
 import { BrowseKey, rememberBrowseForm } from '@app/v1/shared/navigation/browse-state/browse-state.service';
 import { InventoryViewState } from '@app/v1/shared/inventory/inventory-view-state';
+import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { ReportLifecycleService } from './lifecycle/report-lifecycle.service';
 import { DEFAULT_REPORT_FILTERS, ReportInventoryFilters, buildReportInventory, filterReportInventory, reportInventoryTile } from './report-inventory.models';
 import { reportTypeChoices } from '@app/v1/reports/catalog/report-catalog';
+
+interface ReportDeletionReview {
+  readonly scopeKey: string;
+  readonly deletion: ReviewedReportDeletion;
+  readonly rows: readonly { key: string; name: string; ownerName: string; scope: 'account' | 'facility' }[];
+}
 
 @Component({ selector: 'app-reports-inventory', standalone: false, host: { class: 'v1-inventory-dashboard-host' }, providers: [ReportLifecycleService],
   templateUrl: './reports-inventory.component.html', styleUrls: ['./reports-inventory.component.css'] })
@@ -18,6 +31,15 @@ export class ReportsInventoryComponent {
   readonly navigation = inject(WorkspaceNavigationService);
   readonly status = inject(WorkspaceStatusService);
   readonly lifecycle = inject(ReportLifecycleService);
+  private readonly modal = inject(ModalPortalService);
+  private readonly container = inject(ViewContainerRef);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly selectionToggle = viewChild<ElementRef<HTMLButtonElement>>('selectionToggle');
+  private readonly addReport = viewChild<ElementRef<HTMLButtonElement>>('addReport');
+  private readonly bulkDeleteTrigger = viewChild<ElementRef<HTMLButtonElement>>('bulkDeleteTrigger');
+  private readonly bulkConfirmation = viewChild.required<TemplateRef<unknown>>('bulkConfirmation');
+  private bulkPortal?: TemplatePortal;
   readonly browseKey = computed<BrowseKey<'reports'> | undefined>(() => {
     const account = this.workspace.account();
     const route = this.navigation.routeState();
@@ -52,7 +74,19 @@ export class ReportsInventoryComponent {
   private readonly inventoryReady = computed(() => this.workspace.canWrite() && this.setupSettled());
   readonly inventory = new InventoryViewState(this.browseKey, this.tiles, computed(() => this.entries().map(entry => entry.key)), computed(() => ({ ...this.filters(), facility: this.scopedFacilityGuid() })), this.inventoryReady);
   readonly browseReady = computed(() => !!this.browseKey() && this.inventory.ready() && this.setupSettled());
-  readonly canAct = computed(() => !!this.browseKey() && this.lifecycle.canAct() && !this.lifecycle.editor());
+  private readonly scopeKey = computed(() => JSON.stringify(this.browseKey()));
+  private readonly matchingKeys = computed(() => new Set(this.filteredEntries().map(entry => entry.key)));
+  private readonly selectionKeys = signal<readonly string[]>([]);
+  readonly selecting = signal(false);
+  readonly selected = computed(() => this.selectionKeys().filter(key => this.matchingKeys().has(key)));
+  readonly bulkReview = signal<ReportDeletionReview | undefined>(undefined);
+  readonly bulkBusy = signal(false);
+  readonly bulkRefresh = signal<'stale' | 'committed' | undefined>(undefined);
+  readonly bulkError = signal('');
+  private readonly canWrite = computed(() => !!this.browseKey() && this.lifecycle.canAct() && !this.lifecycle.editor() && !this.bulkBusy());
+  readonly canAct = computed(() => this.canWrite() && !this.bulkReview());
+  readonly canToggleSelection = computed(() => this.canAct() && (this.selecting() || !!this.filteredEntries().length));
+  readonly canConfirmBulk = computed(() => !this.bulkBusy() && (!!this.bulkRefresh() || this.canWrite()));
   readonly menuActions = computed<readonly InventoryTileMenuAction[]>(() => [
     { id: 'rename', label: 'Rename report', icon: 'edit', disabled: !this.canAct() },
     { id: 'copy', label: 'Copy report', icon: 'copy', disabled: !this.canAct() },
@@ -67,16 +101,36 @@ export class ReportsInventoryComponent {
   readonly unavailable = computed(() => !this.workspace.account() || this.navigation.routeState().accountGuid !== this.workspace.account()?.guid);
 
   constructor() {
+    const unsaved = inject(UnsavedChangesService);
+    this.destroyRef.onDestroy(unsaved.registerNavigationPreflight(async () => !this.bulkReview()));
+    this.destroyRef.onDestroy(unsaved.protectBeforeUnload(computed(() => this.bulkBusy() || this.bulkRefresh() === 'committed')));
+    this.destroyRef.onDestroy(() => this.closeBulkReview());
     const sortSubscription = this.effectiveSort.valueChanges.subscribe(value => this.filtersForm.controls.sort.setValue(value));
-    inject(DestroyRef).onDestroy(() => sortSubscription.unsubscribe());
+    this.destroyRef.onDestroy(() => sortSubscription.unsubscribe());
     effect(() => this.effectiveSort.setValue(this.filters().sort, { emitEvent: false }));
     effect(() => {
+      if (!this.browseKey()) return;
       const options = this.typeOptions();
       const filters = this.rememberedFilters();
       untracked(() => {
         const selectedType = filters.type;
         if (selectedType !== 'all' && !options.some(option => option.value === selectedType)) this.filtersForm.controls.type.setValue('all');
       });
+    });
+    let previousSelectionContext: string | undefined;
+    effect(() => {
+      // Reload temporarily drops the browse key, without changing the report scope.
+      if (!this.browseKey()) return;
+      const context = JSON.stringify([this.scopeKey(), this.filters()]);
+      if (context === previousSelectionContext) return;
+      previousSelectionContext = context;
+      untracked(() => this.clearSelection());
+    });
+    effect(() => {
+      if (!this.browseKey()) return;
+      const matchingKeys = this.matchingKeys();
+      untracked(() => this.selectionKeys.update(keys => keys.some(key => !matchingKeys.has(key))
+        ? keys.filter(key => matchingKeys.has(key)) : keys));
     });
   }
   clearFilters(): void { this.filtersForm.reset({ ...DEFAULT_REPORT_FILTERS, sort: this.facilityOnly() || this.singleFacility() ? 'attention' : 'account-first' }); }
@@ -90,5 +144,120 @@ export class ReportsInventoryComponent {
     if (request.action === 'delete') this.lifecycle.requestDelete(entry);
   }
   hasUnsavedChanges(): boolean { return this.lifecycle.draftChanged(); }
-  isNavigationBlocked(): boolean { return this.lifecycle.navigationBlocked(); }
+  isNavigationBlocked(): boolean { return this.lifecycle.navigationBlocked() || !!this.bulkReview(); }
+
+  toggleSelection(): void {
+    if (!this.canToggleSelection()) return;
+    if (this.selecting()) this.clearSelection();
+    else this.selecting.set(true);
+  }
+  cancelSelection(): void {
+    this.clearSelection();
+    this.focusSelectionHeader();
+  }
+  selectReport(change: { guid: string; selected: boolean }): void {
+    if (!this.selecting() || !this.canAct() || !this.matchingKeys().has(change.guid)) return;
+    this.selectionKeys.update(keys => change.selected
+      ? [...new Set([...keys, change.guid])] : keys.filter(key => key !== change.guid));
+  }
+  selectAll(): void {
+    if (this.selecting() && this.canAct()) this.selectionKeys.set([...this.matchingKeys()]);
+  }
+  requestBulkDelete(): void {
+    const account = this.workspace.account();
+    if (!account || !this.canAct() || this.modal.activePortal()) return;
+    const selected = new Set(this.selected());
+    const entries = this.filteredEntries().filter(entry => selected.has(entry.key));
+    if (!entries.length) return;
+    this.bulkReview.set({
+      scopeKey: this.scopeKey(),
+      deletion: {
+        accountGuid: account.guid,
+        otherImpactsEnabled: account.displayEmissions === true,
+        accountReports: entries.flatMap(entry => entry.scope === 'account' ? [structuredClone(entry.report)] : []),
+        facilityReports: entries.flatMap(entry => entry.scope === 'facility' ? [structuredClone(entry.report)] : [])
+      },
+      rows: entries.map(entry => ({ key: entry.key, name: entry.report.name || 'Untitled report', ownerName: entry.ownerName, scope: entry.scope }))
+    });
+    this.bulkError.set('');
+    this.bulkPortal = new TemplatePortal(this.bulkConfirmation(), this.container);
+    this.modal.show(this.bulkPortal, { blockWorkspace: true });
+  }
+  cancelBulkDelete(): void {
+    if (this.bulkBusy() || this.bulkRefresh()) return;
+    this.closeBulkReview();
+    afterNextRender(() => this.bulkDeleteTrigger()?.nativeElement.focus(), { injector: this.injector });
+  }
+  async confirmBulkDelete(): Promise<void> {
+    const review = this.bulkReview();
+    if (!review || !this.canConfirmBulk()) return;
+    const boundary = this.injector.get(WorkspaceCommandBoundary);
+    this.bulkBusy.set(true);
+    this.bulkError.set('');
+    try {
+      if (this.bulkRefresh()) {
+        await this.refreshBulkReview(boundary, review.deletion.accountGuid);
+        return;
+      }
+      await boundary.execute({
+        entityKind: 'account', entityGuid: review.deletion.accountGuid,
+        changeKind: 'bulk', label: 'Deleting selected reports',
+        notification: { successTitle: 'Selected reports deleted' },
+        publication: { mode: 'reload' }
+      }, () => {
+        if (review.scopeKey !== this.scopeKey() || review.rows.some(row => !this.matchingKeys().has(row.key))) {
+          throw new WorkspaceWriteError('stale-workspace', 'The selected reports changed. Review the refreshed inventory before deleting.');
+        }
+        return this.injector.get(ReportCommandHandler).deleteReviewedReportsAtomic(review.deletion);
+      });
+      this.finishBulkDelete();
+    } catch (error) {
+      if (error instanceof WorkspaceWriteError && error.persistenceCommitted) {
+        this.bulkRefresh.set('committed');
+        this.bulkError.set('The reports were deleted. Refresh the inventory to see the saved changes.');
+      } else if (error instanceof WorkspaceWriteError && error.code === 'stale-workspace') {
+        this.bulkRefresh.set('stale');
+        await this.refreshBulkReview(boundary, review.deletion.accountGuid);
+      } else {
+        this.bulkError.set(error instanceof Error ? error.message : 'The selected reports could not be deleted. Try again.');
+      }
+    } finally {
+      this.bulkBusy.set(false);
+    }
+  }
+  private async refreshBulkReview(boundary: WorkspaceCommandBoundary, accountGuid: string): Promise<void> {
+    const stale = this.bulkRefresh() === 'stale';
+    try {
+      await boundary.recoverCommittedPublication(accountGuid, stale);
+      this.finishBulkDelete();
+      if (stale) this.bulkError.set('No reports were deleted. The inventory was refreshed. Select the reports and review them again.');
+    } catch (error) {
+      const reason = error instanceof Error ? ` ${error.message}` : '';
+      this.bulkError.set((stale ? 'No reports were deleted.' : 'The reports were deleted.') + ` The inventory could not be refreshed.${reason}`);
+    }
+  }
+  private clearSelection(): void {
+    this.selecting.set(false);
+    this.selectionKeys.set([]);
+  }
+  private finishBulkDelete(): void {
+    this.closeBulkReview();
+    this.clearSelection();
+    this.focusSelectionHeader();
+  }
+  private closeBulkReview(): void {
+    this.bulkReview.set(undefined);
+    this.bulkRefresh.set(undefined);
+    this.bulkError.set('');
+    if (this.bulkPortal && this.modal.activePortal() === this.bulkPortal) this.modal.hide();
+    this.bulkPortal = undefined;
+  }
+  private focusSelectionHeader(): void {
+    if (this.destroyRef.destroyed) return;
+    afterNextRender(() => {
+      const toggle = this.selectionToggle()?.nativeElement;
+      if (toggle && !toggle.disabled) toggle.focus();
+      else this.addReport()?.nativeElement.focus();
+    }, { injector: this.injector });
+  }
 }

@@ -1,0 +1,3 @@
+:host { display: block; min-width: 0; }
+.home-screen { min-width: 0; padding: clamp(1rem, 3vw, 1.5rem); }
+.v1-page-header { margin-bottom: 1rem; }

@@ -1,20 +1,17 @@
 import { EnvironmentInjector, runInInjectionContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, convertToParamMap, Router } from '@angular/router';
+import { ActivatedRouteSnapshot, convertToParamMap, DefaultUrlSerializer, Router } from '@angular/router';
 import { vi } from 'vitest';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { SingleFacilityAnalysisPairService } from '@app/v1/analysis/single-facility-analysis-pair.service';
 import {
-  accountHomeCanonicalGuard,
-  facilityHomeCanonicalGuard,
   singleFacilityBackupCanonicalGuard,
   singleSiteAccountRedirectGuard,
   singleSiteRedirectCommands
 } from './canonical-route.guards';
-import { accountRoute, facilityRoute } from './workspace-route';
+import { facilityRoute } from './workspace-route';
 
 describe('v1 canonical route guards', () => {
-  let router: { createUrlTree: ReturnType<typeof vi.fn> };
   let workspace: {
     status: () => string;
     account: ReturnType<typeof vi.fn>;
@@ -25,7 +22,11 @@ describe('v1 canonical route guards', () => {
 
   beforeEach(() => {
     ensurePairs.mockClear();
-    router = { createUrlTree: vi.fn(commands => ({ commands })) };
+    const serializer = new DefaultUrlSerializer();
+    const router = {
+      createUrlTree: vi.fn(commands => ({ commands })),
+      parseUrl: (url: string) => serializer.parse(url)
+    };
     workspace = {
       status: () => 'ready',
       account: vi.fn(() => ({ guid: 'account-a', name: 'Account A' })),
@@ -41,21 +42,7 @@ describe('v1 canonical route guards', () => {
     });
   });
 
-  it('allows canonical account and facility home routes', () => {
-    expect(invoke(accountHomeCanonicalGuard, route({ detail: 'overview' }, route({ accountGuid: 'account-a' }))))
-      .toBe(true);
-    expect(invoke(facilityHomeCanonicalGuard, route({ detail: 'overview' }, route({ facilityGuid: 'facility-a' }))))
-      .toBe(true);
-  });
-
-  it('redirects invalid account and facility home routes to canonical defaults', () => {
-    expect(invoke(accountHomeCanonicalGuard, route({ detail: 'todo-list' }, route({ accountGuid: 'account-a' }))))
-      .toEqual({ commands: accountRoute('account-a') });
-    expect(invoke(facilityHomeCanonicalGuard, route({ detail: 'unknown' }, route({ facilityGuid: 'facility-a' }))))
-      .toEqual({ commands: facilityRoute('facility-a') });
-  });
-
-  it.each(['home/dashboard/dashboard-a', 'settings/backup', 'reports/dashboard', 'visualization/dashboard', 'visualization/workbench/visualization-a', 'imports/upload?facilityGuid=facility-a&returnUrl=%2Ffacility', 'imports/file/file-a/review'])('allows single-facility account %s without reconciling analysis pairs', async path => {
+  it.each(['settings/backup', 'reports/dashboard', 'visualization/dashboard', 'visualization/workbench/visualization-a', 'imports/upload?facilityGuid=facility-a&returnUrl=%2Ffacility', 'imports/file/file-a/review'])('allows single-facility account %s without reconciling analysis pairs', async path => {
     workspace.account.mockReturnValue({ guid: 'account-a', isSingleFacilityCompany: true });
     workspace.facilities.mockReturnValue([{ guid: 'facility-a', accountId: 'account-a' }]);
     await expect(invoke(singleSiteAccountRedirectGuard, route({ accountGuid: 'account-a' }),
@@ -63,11 +50,11 @@ describe('v1 canonical route guards', () => {
     expect(ensurePairs).not.toHaveBeenCalled();
   });
 
-  it('opens sole-facility Home without initializing hidden analysis pairs', async () => {
+  it.each(['', '/energy-footprint'])('opens sole-facility Home%s without initializing hidden analysis pairs', async suffix => {
     workspace.account.mockReturnValue({ guid: 'account-a', isSingleFacilityCompany: true });
     workspace.facilities.mockReturnValue([{ guid: 'facility-a', accountId: 'account-a' }]);
-    await expect(invoke(singleSiteAccountRedirectGuard, route({}), { url: '/v1/workspace/account/account-a/home/overview' }))
-      .resolves.toEqual({ commands: facilityRoute('facility-a') });
+    await expect(invoke(singleSiteAccountRedirectGuard, route({}), { url: `/v1/workspace/account/account-a/home${suffix}` }))
+      .resolves.toEqual({ commands: suffix ? [...facilityRoute('facility-a'), 'energy-footprint'] : facilityRoute('facility-a') });
     expect(ensurePairs).not.toHaveBeenCalled();
   });
 
@@ -98,7 +85,7 @@ describe('v1 canonical route guards', () => {
     expect(singleSiteRedirectCommands(
       { url: '/v1/workspace/account/account-a/home/overview' } as any,
       'facility-a'
-    )).toEqual(['/v1', 'workspace', 'facility', 'facility-a', 'home', 'overview']);
+    )).toEqual(facilityRoute('facility-a'));
   });
 
   it('redirects single-site custom database routes into the sole facility context', async () => {

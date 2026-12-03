@@ -8,6 +8,7 @@ import { AccountWorkspaceStore } from '../account-workspace.store';
 import { WorkspaceCommandBoundary } from '../workspace-command-boundary.service';
 import { analysisUsageFixture } from '../testing/analysis-usage-fixtures';
 import { AnalysisUsageCommand, analysisUsageSourceKey } from '../analysis-usage.models';
+import { analysisDeletionPreview } from '../analysis-deletion';
 import { ReportCommandHandler } from './report-command-handler.service';
 import { AnalysisUsageCommandHandler } from './analysis-usage-command-handler.service';
 import { AnalysisCommandHandler } from './analysis-command-handler.service';
@@ -122,5 +123,75 @@ describe('Analysis Used By atomic writes in Chromium', () => {
     });
     if (mode === 'analysis') await expect(deletion).rejects.toThrow('linked facility report');
     else { await deletion; expect(await harness.getAll('analysisItems')).toEqual([]); }
+  });
+
+  it('deletes mixed selections and clears both facility links from a surviving account analysis', async () => {
+    const account = { ...f.account, selectedEnergyAnalysisId: f.accountAnalysis.guid };
+    const facility = { ...f.facility, selectedEnergyAnalysisId: f.analysis.guid };
+    const otherAnalysis = { ...f.analysis, id: 2, guid: 'analysis-other', facilityId: f.other.guid };
+    const other = { ...f.other, selectedEnergyAnalysisId: otherAnalysis.guid };
+    const survivor = { ...f.accountAnalysis, id: 2, guid: 'retained', facilityAnalysisItems: [
+      { facilityId: facility.guid, analysisItemId: f.analysis.guid },
+      { facilityId: other.guid, analysisItemId: otherAnalysis.guid }
+    ] };
+    await tx.runTransaction(['accounts', 'facilities', 'analysisItems', 'accountAnalysisItems'], 'readwrite', async context => {
+      await context.put('accounts', account);
+      await context.put('facilities', facility);
+      await context.put('facilities', other);
+      await context.add('analysisItems', otherAnalysis);
+      await context.add('accountAnalysisItems', survivor);
+    });
+    const snapshot = { ...f.snapshot, account, facilities: [facility, other],
+      facilityAnalyses: [f.analysis, otherAnalysis], accountAnalyses: [f.accountAnalysis, survivor] };
+    const deletion = new AnalysisCommandHandler(undefined, undefined, undefined, tx);
+    await deletion.deleteReviewedAnalysesAtomic(account.guid, [
+      analysisDeletionPreview(snapshot, 'account', f.accountAnalysis.guid)!,
+      analysisDeletionPreview(snapshot, 'facility', f.analysis.guid)!,
+      analysisDeletionPreview(snapshot, 'facility', otherAnalysis.guid)!
+    ]);
+
+    await harness.reopen();
+    expect(await harness.getAll('analysisItems')).toEqual([]);
+    expect(await harness.getAll('accountAnalysisItems')).toEqual([expect.objectContaining({
+      guid: survivor.guid, facilityAnalysisItems: [
+        { facilityId: facility.guid, analysisItemId: undefined },
+        { facilityId: other.guid, analysisItemId: undefined }
+      ]
+    })]);
+    expect((await harness.getAll('accounts'))[0]).toMatchObject({ selectedEnergyAnalysisId: undefined });
+    expect(await harness.getAll('facilities')).toEqual([
+      expect.objectContaining({ guid: facility.guid, selectedEnergyAnalysisId: undefined }),
+      expect.objectContaining({ guid: other.guid, selectedEnergyAnalysisId: undefined })
+    ]);
+  });
+
+  it.each(['report', 'banking', 'links'] as const)('rejects the entire batch if %s change after review', async dependency => {
+    const consumer = { ...f.analysis, id: 2, guid: 'consumer' };
+    await harness.seed({ analysisItems: [consumer] });
+    const snapshot = { ...f.snapshot, facilityAnalyses: [f.analysis, consumer] };
+    const reviewed = [
+      analysisDeletionPreview(snapshot, 'account', f.accountAnalysis.guid)!,
+      analysisDeletionPreview(snapshot, 'facility', consumer.guid)!,
+      analysisDeletionPreview(snapshot, 'facility', f.analysis.guid)!
+    ];
+    let message: string;
+    if (dependency === 'report') {
+      const report = getNewIdbFacilityReport(f.facility.guid, f.account.guid, 'analysis', []);
+      await harness.seed({ facilityReports: [{ ...report, analysisItemId: f.analysis.guid }] });
+      message = 'linked facility report';
+    } else if (dependency === 'banking') {
+      await tx.runTransaction(['analysisItems'], 'readwrite', context =>
+        context.put('analysisItems', { ...consumer, bankedAnalysisItemId: f.analysis.guid }));
+      message = 'banking workflow';
+    } else {
+      await harness.seed({ accountAnalysisItems: [{ ...f.accountAnalysis, id: 2, guid: 'new-link',
+        facilityAnalysisItems: [{ facilityId: f.facility.guid, analysisItemId: f.analysis.guid }] }] });
+      message = 'Review the deletion again';
+    }
+
+    const deletion = new AnalysisCommandHandler(undefined, undefined, undefined, tx);
+    await expect(deletion.deleteReviewedAnalysesAtomic(f.account.guid, reviewed)).rejects.toThrow(message);
+    expect((await harness.getAll('analysisItems')).map(item => item.guid)).toEqual([f.analysis.guid, consumer.guid]);
+    expect(await harness.getAll('accountAnalysisItems')).toContainEqual(f.accountAnalysis);
   });
 });

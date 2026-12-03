@@ -1,0 +1,10 @@
+<app-home-quick-links/>
+<app-home-facility-totals>
+  <div class="home-goals-grid" role="group" aria-label="Goal progress">
+    @for (goal of goals(); track goal.widget.id) {
+      <app-home-goals [widget]="goal.widget" [progressBar]="true" [attr.data-widget-id]="goal.widget.id"/>
+    }
+  </div>
+  <app-home-widget-card [view]="todos()"/>
+  <app-home-recent-activity/>
+</app-home-facility-totals>
