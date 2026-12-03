@@ -20,6 +20,7 @@ export class ConfirmationDialogComponent {
   @Input() size: 'default' | 'wide' = 'default';
   @Input() bodySpacing: 'compact' | 'spacious' = 'compact';
   @Input() hideCancel = false;
+  @Input() requireAction = false;
   @Input() busy = false;
   @Input() disabled = false;
   @Input() confirmDisabled = false;
@@ -27,7 +28,7 @@ export class ConfirmationDialogComponent {
   @Output() readonly cancelled = new EventEmitter<void>();
 
   cancel(): void {
-    if (!this.disabled) this.cancelled.emit();
+    if (!this.disabled && !this.requireAction) this.cancelled.emit();
   }
 
   confirm(): void {
