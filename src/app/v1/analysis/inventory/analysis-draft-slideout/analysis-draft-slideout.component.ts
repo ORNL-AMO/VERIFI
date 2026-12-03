@@ -15,7 +15,7 @@ export interface AnalysisDraftFacility {
 }
 
 export type AnalysisDraftRequest =
-  | { readonly scope: 'account'; readonly category: AnalysisCategory; readonly name: string }
+  | { readonly scope: 'account'; readonly category: AnalysisCategory; readonly name: string; readonly useFacilityReportingAnalyses: boolean }
   | { readonly scope: 'facility'; readonly category: AnalysisCategory; readonly facilityGuid: string; readonly name: string };
 
 type AnalysisScope = AnalysisDraftRequest['scope'];
@@ -49,7 +49,8 @@ export class AnalysisDraftSlideoutComponent {
     scope: new FormControl<AnalysisScope | null>(null),
     facilityGuid: new FormControl<string | null>(null),
     category: new FormControl<AnalysisCategory | null>(null),
-    name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/\S/)] })
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/\S/)] }),
+    useFacilityReportingAnalyses: new FormControl(false, { nonNullable: true })
   });
   readonly facilitySearch = new FormControl('', { nonNullable: true });
   private readonly search = toSignal(this.facilitySearch.valueChanges, { initialValue: '' });
@@ -150,10 +151,11 @@ export class AnalysisDraftSlideoutComponent {
   submit(): void {
     if (this.step() !== 'name') return;
     this.form.controls.name.markAsTouched();
-    const name = this.draft().name.trim(), category = this.selectedCategory();
+    const { name: enteredName, useFacilityReportingAnalyses } = this.draft();
+    const name = enteredName.trim(), category = this.selectedCategory();
     const scope = this.scope(), facilityGuid = this.selectedFacility()?.guid;
     if (!this.canSubmit() || !category) return;
-    if (scope === 'account') this.submitted.emit({ scope, category, name });
+    if (scope === 'account') this.submitted.emit({ scope, category, name, useFacilityReportingAnalyses });
     else if (scope === 'facility' && facilityGuid) this.submitted.emit({ scope, category, name, facilityGuid });
   }
 }

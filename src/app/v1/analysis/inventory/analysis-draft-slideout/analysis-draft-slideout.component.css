@@ -1,1 +1,4 @@
 .v1-alert { margin-top: var(--v1-space-4); }
+.analysis-draft-reporting .form-check-input { background-color: var(--v1-surface); border-color: var(--v1-border); }
+.analysis-draft-reporting .form-check-input:checked { background-color: var(--v1-content-control); border-color: var(--v1-content-control); }
+.analysis-draft-reporting .form-check-input:focus-visible { outline: 2px solid var(--v1-focus); outline-offset: 2px; box-shadow: none; }

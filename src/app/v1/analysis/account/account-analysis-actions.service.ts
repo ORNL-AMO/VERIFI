@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { facilityAnalysisEligible } from '@data/account-workspace/analysis-usage.models';
 import { AnalysisCommandHandler } from '@data/account-workspace/handlers/analysis-command-handler.service';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
 import { upsertWorkspaceRecords } from '@data/account-workspace/account-workspace-patches';
@@ -30,7 +31,7 @@ export class AccountAnalysisActionsService {
     return getActiveAccountAnalysisEligibility(this.requireAccount(false), analysis);
   }
 
-  async createAnalysis(category: AnalysisCategory, name?: string): Promise<IdbAccountAnalysisItem> {
+  async createAnalysis(category: AnalysisCategory, name?: string, useFacilityReportingAnalyses = false): Promise<IdbAccountAnalysisItem> {
     const account = this.requireAccount();
     if (!this.categoryAvailable(category)) {
       throw new WorkspaceWriteError(
@@ -53,7 +54,23 @@ export class AccountAnalysisActionsService {
         mode: 'patch',
         buildPatch: value => upsertWorkspaceRecords('accountAnalyses', [value])
       }
-    }, () => this.analysisHandler.addAccountAnalysis(analysis, account.guid));
+    }, () => {
+      if (useFacilityReportingAnalyses) {
+        const facilityAnalyses = new Map(this.workspace.facilityAnalyses()
+          .filter(item => item.accountId === account.guid)
+          .map(item => [item.guid, item]));
+        analysis.facilityAnalysisItems = this.workspace.facilities()
+          .filter(facility => facility.accountId === account.guid)
+          .map(facility => {
+            const reportingGuid = category === 'energy' ? facility.selectedEnergyAnalysisId : facility.selectedWaterAnalysisId;
+            const reportingAnalysis = reportingGuid ? facilityAnalyses.get(reportingGuid) : undefined;
+            const eligible = reportingAnalysis && facilityAnalysisEligible(reportingAnalysis, analysis, facility);
+            return { facilityId: facility.guid, analysisItemId: eligible ? reportingAnalysis.guid : undefined };
+          });
+        analysis.facilityItemsInitialized = true;
+      }
+      return this.analysisHandler.addAccountAnalysis(analysis, account.guid);
+    });
     return result.value;
   }
 

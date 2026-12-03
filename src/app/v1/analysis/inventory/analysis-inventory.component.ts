@@ -210,7 +210,7 @@ export class AnalysisInventoryComponent implements OnDestroy {
     }
     await this.runAction(async isCurrent => {
       const analysis = request.scope === 'account'
-        ? await this.actions.createAnalysis(request.category, request.name)
+        ? await this.actions.createAnalysis(request.category, request.name, request.useFacilityReportingAnalyses)
         : await this.facilityActions.createAnalysis(request.category, request.facilityGuid, request.name);
       if (!isCurrent()) return;
       this.createOpen.set(false);

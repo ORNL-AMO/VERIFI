@@ -28,11 +28,14 @@ describe('Analysis creation slideout', () => {
     expect(f.name()).toBeNull();
     f.click('Account Analysis');
     expect(f.button('Water Analysis')).toBeUndefined();
+    expect(f.root.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false);
     f.enterName('   ');
     expect(f.button('Create analysis')?.disabled).toBe(true);
     f.enterName('  Portfolio energy  ');
     f.click('Create analysis');
-    expect(f.submitted).toHaveBeenCalledExactlyOnceWith({ scope: 'account', category: 'energy', name: 'Portfolio energy' });
+    expect(f.submitted).toHaveBeenCalledExactlyOnceWith({
+      scope: 'account', category: 'energy', name: 'Portfolio energy', useFacilityReportingAnalyses: false
+    });
   });
 
   it('starts on category for a fixed facility and preserves the name when editing a selection', () => {
@@ -44,6 +47,7 @@ describe('Analysis creation slideout', () => {
     expect(f.button('Change Facility Analysis')).toBeUndefined();
     expect(f.name()).toBeNull();
     f.click('Energy Analysis');
+    expect(f.root.querySelector('input[type="checkbox"]')).toBeNull();
     f.enterName('Plant usage');
     f.click('Change Energy Analysis');
     f.click('Water Analysis');

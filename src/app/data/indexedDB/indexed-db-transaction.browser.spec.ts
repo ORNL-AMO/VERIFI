@@ -1,6 +1,11 @@
 import { Injector, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { LocalStorageService } from 'ngx-webstorage';
+import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
+import { WorkspaceSelectionStorageService } from '@data/account-workspace/workspace-selection-storage.service';
+import { AccountAnalysisActionsService } from '@app/v1/analysis/account/account-analysis-actions.service';
 import { FacilityAnalysisActionsService } from '@app/v1/analysis/facility/facility-analysis-actions.service';
 import { firstValueFrom } from 'rxjs';
 import { PredictorCommandHandler } from '@data/account-workspace/handlers/predictor-command-handler.service';
@@ -380,6 +385,48 @@ describe('native multi-store IndexedDB transactions in Chromium', () => {
       expect(await harness.getAll('accountAnalysisItems')).toContainEqual(expect.objectContaining({ facilityAnalysisItems: [{ facilityId: owner.guid, analysisItemId: undefined }] }));
       expect(await harness.getAll('facilities')).toContainEqual(expect.objectContaining({ guid: owner.guid, selectedEnergyAnalysisId: undefined }));
       expect(await harness.getAll('analysisItems')).toContainEqual(accountBFixture.facilityAnalysis);
+    } finally { injector.destroy(); }
+  });
+
+  it('persists reporting selections from multiple facilities in a new account analysis', async () => {
+    const accountGuid = String(accountAFixture.account.guid);
+    const firstFacilityGuid = String(accountAFixture.facility.guid);
+    const account = { ...accountAFixture.account, energyIsSource: true, energyUnit: 'MMBtu',
+      sustainabilityQuestions: { energyReductionBaselineYear: 2022 } };
+    const first = { ...accountAFixture.facilityAnalysis, guid: 'reporting-energy-a',
+      analysisCategory: 'energy', baselineYear: 2022, energyIsSource: true };
+    const second = { ...first, id: 900, guid: 'reporting-energy-c', facilityId: 'facility-c' };
+    const firstFacility = { ...accountAFixture.facility, guid: firstFacilityGuid, selectedEnergyAnalysisId: first.guid };
+    const secondFacility = { ...firstFacility, id: 900, guid: second.facilityId, selectedEnergyAnalysisId: second.guid };
+    await transactionService.runTransaction(['accounts', 'facilities', 'analysisItems'], 'readwrite', async tx => {
+      await tx.put('accounts', account);
+      await tx.put('facilities', firstFacility);
+      await tx.add('facilities', secondFacility);
+      await tx.put('analysisItems', first);
+      await tx.add('analysisItems', second);
+    });
+
+    const injector = Injector.create({
+      parent: TestBed.inject(Injector),
+      providers: [AccountAnalysisActionsService, WorkspaceCommandBoundary, AccountWorkspaceService, WorkspaceSelectionStorageService,
+        { provide: LocalStorageService, useValue: { retrieve: () => null, store: () => {}, clear: () => {} } }]
+    });
+    const selections = [
+      { facilityId: firstFacility.guid, analysisItemId: first.guid },
+      { facilityId: secondFacility.guid, analysisItemId: second.guid }
+    ];
+    try {
+      await injector.get(AccountWorkspaceService).selectAccount(accountGuid);
+      const created = await injector.get(AccountAnalysisActionsService).createAnalysis('energy', 'Portfolio energy', true);
+      expect(injector.get(AccountWorkspaceStore).accountAnalyses()).toContainEqual(expect.objectContaining({
+        guid: created.guid, facilityAnalysisItems: selections
+      }));
+
+      await harness.reopen();
+      expect(await harness.getAll('accountAnalysisItems')).toContainEqual(expect.objectContaining({
+        guid: created.guid, accountId: accountGuid, name: 'Portfolio energy', facilityAnalysisItems: selections
+      }));
+      expect(await harness.getAll('facilities')).toEqual(expect.arrayContaining([firstFacility, secondFacility]));
     } finally { injector.destroy(); }
   });
 

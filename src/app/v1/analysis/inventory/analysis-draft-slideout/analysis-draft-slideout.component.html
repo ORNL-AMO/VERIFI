@@ -59,6 +59,16 @@
           <input #nameInput id="analysis-draft-name" class="form-control v1-input" formControlName="name" autocomplete="off" required
             [attr.aria-invalid]="invalid" [attr.aria-describedby]="invalid ? 'analysis-draft-name-error' : null">
           @if (invalid) { <p id="analysis-draft-name-error" class="v1-alert v1-alert--danger" role="alert">Enter an analysis name.</p> }
+          @if (scope() === 'account') {
+            <div class="analysis-draft-reporting form-check mt-3">
+              <input id="analysis-draft-use-facility-reporting" type="checkbox" class="form-check-input"
+                formControlName="useFacilityReportingAnalyses" aria-describedby="analysis-draft-facility-reporting-help">
+              <label class="form-check-label" for="analysis-draft-use-facility-reporting">Use Facility Analysis Selected for Reporting</label>
+            </div>
+            <p id="analysis-draft-facility-reporting-help" class="creation-choice-help mt-0">
+              Preselects compatible reporting analyses for this category. Other facilities are left unassigned.
+            </p>
+          }
         }
       }
     </fieldset>

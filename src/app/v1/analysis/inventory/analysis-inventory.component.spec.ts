@@ -239,8 +239,8 @@ describe('Unified account Analysis dashboard', () => {
     expect(navigate).toHaveBeenLastCalledWith(['/facility', 'facility-b', 'analysis', 'new-facility']);
     expect(actions.createAnalysis).not.toHaveBeenCalled(); expect(host.createOpen()).toBe(false);
     actions.createAnalysis.mockResolvedValue({ accountId: 'account-a', guid: 'new-account' });
-    host.openCreate(); await host.create({ scope: 'account', category: 'water', name: 'Portfolio water' });
-    expect(actions.createAnalysis).toHaveBeenCalledWith('water', 'Portfolio water');
+    host.openCreate(); await host.create({ scope: 'account', category: 'water', name: 'Portfolio water', useFacilityReportingAnalyses: true });
+    expect(actions.createAnalysis).toHaveBeenCalledWith('water', 'Portfolio water', true);
     expect(navigate).toHaveBeenLastCalledWith(['/account-analysis', 'new-account']);
   });
   it('keeps creation errors in the slideout and suppresses navigation after an account switch', async () => {

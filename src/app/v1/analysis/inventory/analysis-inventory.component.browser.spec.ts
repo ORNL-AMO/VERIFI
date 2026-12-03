@@ -90,7 +90,7 @@ describe('account Analysis inventory browser journeys', () => {
       let work: Promise<void>;
       if (operation === 'create') {
         dashboard.openCreate();
-        work = dashboard.create({ scope: 'account', category: 'energy', name: 'Portfolio energy' });
+        work = dashboard.create({ scope: 'account', category: 'energy', name: 'Portfolio energy', useFacilityReportingAnalyses: false });
       } else if (operation === 'copy') work = dashboard.copy(entry);
       else {
         dashboard.requestDelete(entry);
@@ -140,13 +140,22 @@ describe('account Analysis inventory browser journeys', () => {
     await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
     let complete!: (analysis: ReturnType<typeof accountEntry>['card']['analysis']) => void;
     view.accountActions.createAnalysis.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
-    const dashboard = view.host(); dashboard.openCreate(); await settle(view.fixture);
-    const creation = dashboard.create({ scope: 'account', category: 'energy', name: 'Portfolio energy' });
+    await page.getByRole('button', { name: 'Add Analysis', exact: true }).click(); await settle(view.fixture);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Account Analysis', exact: true }).click(); await settle(view.fixture);
+    await dialog.getByRole('button', { name: 'Energy Analysis', exact: true }).click(); await settle(view.fixture);
+    await dialog.getByRole('textbox', { name: 'Analysis name' }).fill('Portfolio energy');
+    await userEvent.keyboard('{Tab}');
+    const reporting = dialog.getByRole('checkbox', { name: 'Use Facility Analysis Selected for Reporting' });
+    await expect.element(reporting).toHaveFocus();
+    await userEvent.keyboard(' ');
+    await expect.element(reporting).toBeChecked();
+    await dialog.getByRole('button', { name: 'Create analysis', exact: true }).click();
     expect(await TestBed.inject(WorkspaceNavigationService).changeFacilityScope({ kind: 'facility', facilityGuid: 'facility-a' })).toBe(false);
     expect(view.router.url).toBe(dashboardUrl);
     complete({ ...accountEntry().card.analysis, guid: 'new-account-analysis' });
-    await creation; await settle(view.fixture);
-    expect(view.accountActions.createAnalysis).toHaveBeenCalledExactlyOnceWith('energy', 'Portfolio energy');
+    await settle(view.fixture);
+    expect(view.accountActions.createAnalysis).toHaveBeenCalledExactlyOnceWith('energy', 'Portfolio energy', true);
     expect(view.router.url).toBe('/v1/workspace/account/account-a/analysis/workbench/new-account-analysis/setup');
     expect(view.root.textContent).toContain('Account analysis workbench');
   });
