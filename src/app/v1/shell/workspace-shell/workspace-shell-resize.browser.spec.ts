@@ -9,8 +9,8 @@ import { VisualizationImportNotificationBridgeService } from '@app/v1/shared/not
 import { EChartsChartDirective } from '@app/v1/shared/charts/echarts-chart.directive';
 import { echarts, V1EChartsOption } from '@app/v1/shared/charts/echarts';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
-import { HomeContext } from '@app/v1/home/home-context.service';
-import { HomeEditor } from '@app/v1/home/home-editor.service';
+import { HomeContext } from '@app/v1/home/context/home-context.service';
+import { HomeEditor } from '@app/v1/home/dashboard/editing/home-editor.service';
 import { WORKSPACE_SECTIONS } from '../primary-rail/workspace-sections';
 import { SUPPORT_PANEL_TABS } from '../support-panel/workspace-support-panel.view';
 import { WorkspaceNavigationService } from '../workspace-navigation.service';

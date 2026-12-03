@@ -12,14 +12,14 @@ import { AccountWorkspaceLoaderService } from '@data/account-workspace/account-w
 import { getNewIdbSavedVisualization } from '@data/models/idbModels/savedVisualization';
 import { createVisualizationDefinition } from '@domain/visualizations/visualization-definition';
 import { storageBlueprints } from '@data/home/testing/home-command-fixtures';
-import { HOME_COMPLETE_RECIPES } from '../home-template-catalog.service';
-import { HomeWidgetBoardComponent } from '../widget-board/widget-board.component';
+import { HOME_COMPLETE_RECIPES } from '../templates/home-template-catalog.service';
+import { HomeWidgetBoardComponent } from '../widgets/widget-board/widget-board.component';
 import { PORTFOLIO_PALETTES, textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
-import { HomePrintState } from '../home-print-state.service';
+import { HomePrintState } from '../display/home-print-state.service';
 import { getNewIdbHomeOwner } from '@data/models/idbModels/homeOwner';
 import { getNewIdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { homeOwnerState, chartWidget } from '@domain/home/testing/home-fixtures';
-import { homeShortcutChoices } from '../home-widget-view';
+import { homeShortcutChoices } from '../widgets/home-widget-view';
 import { getNewIdbHomeDashboard } from '@data/models/idbModels/homeDashboard';
 import { homeDefinition } from '@domain/home/testing/home-fixtures';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
@@ -38,8 +38,8 @@ import { IconsModule } from '@app/v1/shared/icons/icons.module';
 import { protectedNavigationPreflightGuard } from '@app/v1/shared/navigation/unsaved-changes.guard';
 import { HomeModule } from '../home.module';
 import { HOME_ROUTE } from '../home.routes';
-import { HomeEditor } from '../home-editor.service';
-import { homeDefaultGuard, homeLeaveGuard } from '../home-navigation.guards';
+import { HomeEditor } from './editing/home-editor.service';
+import { homeDefaultGuard, homeLeaveGuard } from '../navigation/home-navigation.guards';
 import { HomeDashboardComponent } from './dashboard.component';
 
 @Component({ standalone: false, template: '<app-primary-rail/><div [attr.inert]="modal.workspaceBlocked() ? &quot;&quot; : null"><router-outlet/></div><ng-template [cdkPortalOutlet]="modal.activePortal()"/>' })

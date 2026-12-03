@@ -1,8 +1,8 @@
-import { HomeLibrarySave } from '../home-library-save.service';
-import { HomeReturnService } from '../home-return.service';
+import { HomeLibrarySave } from './home-library-save.service';
+import { HomeReturnService } from '../navigation/home-return.service';
 import { homeOwnerKey } from '@domain/home/home-dashboard';
 import { homeViewKey } from '@domain/home/home-views';
-import { HomeBrowseSession } from '../home-browse-session.service';
+import { HomeBrowseSession } from '../display/home-browse-session.service';
 import { DOCUMENT } from '@angular/common';
 import { InteractivityChecker } from '@angular/cdk/a11y';
 import { TemplatePortal } from '@angular/cdk/portal';
@@ -11,11 +11,11 @@ import { homeFiscalYears } from '@domain/home/home-facility-totals';
 import { inventoryScopeBreadcrumbs } from '@app/v1/shared/page-identity/page-identity.component';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
-import { HomeContext } from '../home-context.service';
-import { homeRouteOwner } from '../home-route-owner';
-import { HomePrintState } from '../home-print-state.service';
-import { HomeEditor } from '../home-editor.service';
-import type { HomeBrowseDisplayDefaults, HomeFiscalYearOptions } from '../display-controls/display-controls.component';
+import { HomeContext } from '../context/home-context.service';
+import { homeRouteOwner } from '../context/home-route-owner';
+import { HomePrintState } from '../display/home-print-state.service';
+import { HomeEditor } from './editing/home-editor.service';
+import type { HomeBrowseDisplayDefaults, HomeFiscalYearOptions } from '../display/display-controls/display-controls.component';
 
 @Component({ selector: 'app-home-dashboard', standalone: false, templateUrl: './dashboard.component.html', styleUrls: ['./dashboard.component.css'] })
 export class HomeDashboardComponent {
@@ -26,9 +26,22 @@ export class HomeDashboardComponent {
   readonly returns = inject(HomeReturnService);
   readonly editor = inject(HomeEditor);
   readonly printing = inject(HomePrintState);
+  readonly editingLayout = computed(() => !this.printing.active() && this.editor.session()?.mode === 'edit');
+  readonly standardOverview = computed(() => {
+    const selected = this.home.selected();
+    if (selected?.record || selected?.reference.kind !== 'built-in' || selected.reference.template !== 'home') return;
+
+    const views = this.home.widgetShells();
+    const todos = views.find(view => view.widget.id === 'HOME.actions');
+    if (!todos) return;
+    return {
+      todos,
+      goals: views.filter(view => view.widget.kind === 'goal'),
+      remaining: views.filter(view => view !== todos && view.widget.kind !== 'goal')
+    };
+  });
   readonly title = computed(() => {
-    const session = this.editor.session();
-    if (!this.printing.active() && session?.mode === 'edit') return session.definition?.name || 'Home';
+    if (this.editingLayout()) return this.editor.session()?.definition?.name || 'Home';
     const name = this.home.definition()?.name;
     const selected = this.home.selected();
     if (name === 'Home' && selected?.reference.kind === 'built-in' && selected.reference.template === 'home') {

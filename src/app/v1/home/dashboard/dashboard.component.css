@@ -3,6 +3,8 @@
 .home-header { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; margin-bottom: 1rem; }
 .home-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .home-settings-button { min-height: 2.75rem; color: var(--v1-inverse-text); border-color: var(--v1-primary-strong); background: var(--v1-primary-strong); }
+.home-overview-widgets { margin-block-start: 12px; }
+@media screen { .home-overview--editing { display: none; } }
 h1, h2 { overflow-wrap: anywhere; }
 .home-widget { padding: 1rem; border: 1px solid var(--v1-border); background: var(--v1-surface); }
 .home-widget + .home-widget { border-top: 0; }

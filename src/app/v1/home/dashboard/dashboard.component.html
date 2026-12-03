@@ -84,7 +84,12 @@
     } @else if (home.selected(); as entry) {
       @if (entry.read.state !== 'valid') { <p role="alert">{{ entry.read.message }} Your saved dashboard is preserved.</p> }
       @else {
-        <app-home-widget-board/>
+        @let overview = standardOverview();
+        @if (overview) {
+          <app-home-overview [goals]="overview.goals" [todos]="overview.todos" [class.home-overview--editing]="editingLayout()"/>
+        }
+        <app-home-widget-board [committedViews]="overview?.remaining"
+          [class.home-overview-widgets]="!!overview?.remaining?.length && !editingLayout()"/>
       }
     } @else {
       <section class="home-panel"><h2>No dashboards</h2><p>No Home screens are available for this owner.</p></section>
