@@ -1,7 +1,7 @@
 import { formatCurrency, formatNumber } from '@angular/common';
-import { Component, ElementRef, LOCALE_ID, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, LOCALE_ID, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import type { IdbFacility } from '@data/models/idbModels/facility';
-import type { FacilityTotalColumn, homeFacilityTotals } from '@domain/home/home-facility-totals';
+import type { FacilityTotalColumn, ObservedUtilityTotal } from '@domain/home/home-facility-totals';
 import { homeMapCoordinate, homeMapZipLookup } from '@domain/home/home-maps';
 import { facilityRoute } from '@app/v1/routing/workspace-route';
 import type { V1EChartsOption } from '@app/v1/shared/charts/echarts';
@@ -25,7 +25,10 @@ export class HomeFacilityMapComponent {
   readonly selectedFacilityGuid = input<string>();
   readonly accountCountry = input<string>();
   readonly metric = input.required<FacilityTotalColumn>();
-  readonly totals = input<ReturnType<typeof homeFacilityTotals>>();
+  readonly periodLabel = input<string>();
+  readonly totals = input<ReadonlyMap<string, ObservedUtilityTotal>>();
+  readonly peerTotalsFailed = input(false);
+  readonly retryPeerTotals = output<void>();
 
   private readonly assets = inject(HomeMapAssets);
   private readonly locale = inject(LOCALE_ID);

@@ -6,12 +6,6 @@
   .home-widget-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-widget-grid > app-home-widget-card.home-widget--full { grid-column: 1 / -1; }
 }
-.home-landing-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-}
 .home-committed-landing + .home-widget-grid:not(.home-widget-grid--draft) { margin-block-start: 12px; }
 .home-goals-grid {
   display: grid;
@@ -21,22 +15,12 @@
 }
 @media screen {
   .home-committed-landing--editing { display: none; }
-  @container home-layout (min-width: 44rem) {
-    .home-landing-grid { grid-template-columns: minmax(0, 1.25fr) minmax(17rem, 1fr); }
-    app-home-recent-activity { grid-column: 1 / -1; width: min(100%, 40rem); }
-  }
-  @container home-layout (min-width: calc(66rem + 36px)) {
-    .home-landing-grid { grid-template-columns: minmax(0, 1.75fr) repeat(2, minmax(17rem, 1fr)); }
-    app-home-recent-activity { grid-column: auto; width: auto; }
-  }
 }
 .cdk-drag-placeholder { opacity: .35; }
 .cdk-drag-preview { box-sizing: border-box; border: 2px solid var(--v1-focus); background: var(--v1-surface); }
 @media print {
-  .home-widget-grid, .home-landing-grid { display: block; }
+  .home-widget-grid { display: block; }
   .home-widget-grid--draft { display: none; }
-  .home-goals-grid { margin-block-end: 12px; }
-  app-home-recent-activity { margin-block-start: 12px; }
   app-home-widget-card { width: 100%; }
   app-home-widget-card + app-home-widget-card { margin-block-start: 12px; }
 }

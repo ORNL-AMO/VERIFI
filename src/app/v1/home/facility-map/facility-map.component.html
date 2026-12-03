@@ -1,8 +1,14 @@
-<section class="facility-map" aria-labelledby="home-facility-map-title">
+@let period = periodLabel();
+<section class="facility-map" aria-labelledby="home-facility-map-title" [attr.aria-describedby]="period ? 'home-facility-map-period' : null">
   <header class="facility-map__header">
     <h2 id="home-facility-map-title"><app-ui-icon name="location"/>Facility map</h2>
     @let measure = metric();
-    <span class="facility-map__metric">{{ measure.label }}@if (measure.unit) { · {{ measure.unit }} }</span>
+    <div class="facility-map__context">
+      <span class="facility-map__metric">{{ measure.label }}@if (measure.unit) { · {{ measure.unit }} }</span>
+      @if (period) {
+        <span class="facility-map__period" id="home-facility-map-period">{{ period }}</span>
+      }
+    </div>
   </header>
 
   @if (view(); as geography) {
@@ -40,6 +46,11 @@
       @if (geography.unmapped) { <span>{{ geography.unmapped }} without a U.S. ZIP location</span> }
       @else { <span class="facility-map__hint">Drag to pan · Ctrl + scroll to zoom</span> }
     </footer>
+    @if (peerTotalsFailed()) {
+      <div class="facility-map__message" role="status">Other facility totals could not be calculated.
+        <button type="button" class="v1-btn v1-btn--quiet v1-btn--sm" (click)="retryPeerTotals.emit()">Retry totals</button>
+      </div>
+    }
     @if (geography.sharedLocations.length) {
       <details class="facility-map__shared-locations">
         <summary>Facilities sharing a map location</summary>

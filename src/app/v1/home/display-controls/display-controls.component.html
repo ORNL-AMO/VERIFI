@@ -23,7 +23,29 @@
       @for (option of dateOptions(); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
     </select></label>
   }
-  @if (raw().period === 'fixed') {
+  @if (browsing && displayed().period === 'fiscal-year') {
+    @let options = context?.fiscalYears;
+    @if (options && options.state === 'error') {
+      <p role="alert">{{ options.message }}</p>
+    } @else if (options && options.state === 'ready') {
+      @let unavailableYear = unavailableFiscalYear();
+      @if (options.years.length) {
+        <label><span>Fiscal year</span>
+          <select class="v1-select" formControlName="fiscalYear" [attr.aria-describedby]="unavailableYear ? id + '-fiscal-help' : null">
+            <option [ngValue]="null" disabled>Choose a fiscal year</option>
+            @for (year of options.years; track year) { <option [ngValue]="year">FY {{ year }}</option> }
+          </select>
+        </label>
+      } @else {
+        <p role="status">No fiscal years have saved utility data.</p>
+      }
+      @if (unavailableYear) {
+        <p role="status" [id]="id + '-fiscal-help'">FY {{ unavailableYear }} is still active but no longer has saved utility data. Choose another date range to change it.</p>
+      }
+    } @else {
+      <p role="status">Loading fiscal years…</p>
+    }
+  } @else if (raw().period === 'fixed') {
     <label><span>Start month</span><input type="month" [class.v1-input]="browsing" [attr.aria-invalid]="!!feedback()" formControlName="start" [attr.aria-describedby]="id + '-error'"></label>
     <label><span>End month</span><input type="month" [class.v1-input]="browsing" [attr.aria-invalid]="!!feedback()" formControlName="end" [attr.aria-describedby]="id + '-error'"></label>
   }
@@ -44,10 +66,12 @@
       <label><input type="radio" [name]="id + '-energy'" [attr.name]="id + '-energy'" [formControl]="form.controls.energyTreatment" value="site"> Site</label>
       <label><input type="radio" [name]="id + '-energy'" [attr.name]="id + '-energy'" [formControl]="form.controls.energyTreatment" value="source"> Source</label>
     </fieldset>
-    <fieldset class="home-radio-group"><legend>Emissions treatment</legend>
-      <label><input type="radio" [name]="id + '-emissions'" [attr.name]="id + '-emissions'" [formControl]="form.controls.emissionsTreatment" value="market"> Market</label>
-      <label><input type="radio" [name]="id + '-emissions'" [attr.name]="id + '-emissions'" [formControl]="form.controls.emissionsTreatment" value="location"> Location</label>
-    </fieldset>
+    @if (context?.browseDefaults?.displayEmissions) {
+      <fieldset class="home-radio-group"><legend>Emissions treatment</legend>
+        <label><input type="radio" [name]="id + '-emissions'" [attr.name]="id + '-emissions'" [formControl]="form.controls.emissionsTreatment" value="market"> Market</label>
+        <label><input type="radio" [name]="id + '-emissions'" [attr.name]="id + '-emissions'" [formControl]="form.controls.emissionsTreatment" value="location"> Location</label>
+      </fieldset>
+    }
   } @else {
     <label>Utility energy basis <select class="v1-select" formControlName="energyTreatment"><option value="">Base settings</option><option value="owner">Follow owner</option><option value="site">Site</option><option value="source">Source</option></select></label>
     <label>Emissions treatment <select class="v1-select" formControlName="emissionsTreatment"><option value="">Base settings</option><option value="market">Market</option><option value="location">Location</option></select></label>

@@ -62,11 +62,11 @@ Order is also keyboard and screen-reader order. Full means the whole content wid
 
 ### Home
 
-Audience: portfolio and facility managers who need goals and work requiring attention. The shipped Home stacks its energy and applicable water progress bars to the left of To-dos. The cards show category, target and baseline years, signed rolling 12-month improvement, through-month and a named analysis link. Coverage warnings and different baselines explain why the target comparison is unavailable. No result means setup/unavailable, not zero progress. The stored widget order below drives editor and saved layouts.
+Audience: portfolio and facility managers who need utility totals, goals, and work requiring attention. Below the quick links, the left column stacks utility totals, energy and applicable water progress, To-dos, and Recent Activity. The right column places a map above a facility and meter-group treemap; a designated single-facility account shows the treemap only. Utility browsing settings apply to the totals and visuals, not to the named reporting analysis used by each goal. Goal cards show category, target and baseline years, signed rolling 12-month improvement, through-month and a named analysis link. Coverage warnings and different baselines explain why the target comparison is unavailable. No result means setup/unavailable, not zero progress. The stored widget order below drives editor and saved layouts.
 
 | Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
-| 1 HOME.actions | To-dos, compact at top right on wide Home screens | V1 findings for owner / N | Show the active v1 To-dos as concise links with severity icons and entity names. List errors before warnings and preserve source order within severity. Page through all matches, five at a time, with a total count. Use the current To-do preferences and confirm evaluation succeeded before showing an empty list. | H04–H06 |
+| 1 HOME.actions | To-dos, below the goal cards on standard Home | V1 findings for owner / N | Show the active v1 To-dos as concise links with severity icons and entity names. List errors before warnings and preserve source order within severity. Page through all matches, five at a time, with a total count. Use the current To-do preferences and confirm evaluation succeeded before showing an empty list. | H04–H06 |
 | 2 HOME.energy-goal | Energy Reduction card, Half in saved layouts | Owner goal + Reporting energy / L | Missing target links to owner goal settings; missing reporting selection links to Analysis. Valid results may still show without a goal, labeled No goal set. | H07 |
 | 3 HOME.water-goal | Water Reduction card, Half in saved layouts, conditional | Owner goal + Reporting water / L | Same goal/result separation as energy; water visibility rule applies. | H07 |
 
@@ -171,13 +171,13 @@ O06's legacy Create Overview Report dialog is deferred until the new overview ex
 These schematics describe widget spans and order, not a new visual system. Use the existing portfolio page identity, semantic theme tokens and sidebar patterns. Separate widget cards with 12px gaps and follow the appearance corner setting. In Phase 1 Home Settings exposes only supported session browsing filters. Dashboard actions and order controls belong to Phase 2.
 
 ```text
-Home sidebar (eligible screens only)     Built-in Home content (unchanged)
+Home sidebar (eligible screens only)     Built-in Home content
   Home                                  [Owner, name and existing actions]
   Energy Consumption                    [Quick links to workspace destinations]
-  Water Consumption                     [Energy progress] [To-dos] [Recent Activity]
-  Energy Footprint                       [Water progress, when applicable]
-  Cost Overview
-  Emissions Overview
+  Water Consumption                     [Utility totals                 ] [Facility map]
+  Energy Footprint                      [Energy/applicable water goals  ] [Utility treemap]
+  Cost Overview                         [To-dos                         ]
+  Emissions Overview                    [Recent Activity                ]
 
 Energy or Water Consumption              Energy Footprint
 [Measured summary                       ] [Annual estimate summary              ]

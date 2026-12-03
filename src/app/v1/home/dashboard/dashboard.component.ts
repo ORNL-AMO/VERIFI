@@ -7,6 +7,7 @@ import { DOCUMENT } from '@angular/common';
 import { InteractivityChecker } from '@angular/cdk/a11y';
 import { TemplatePortal } from '@angular/cdk/portal';
 import { Component, DestroyRef, ElementRef, TemplateRef, ViewChild, ViewContainerRef, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
+import { homeFiscalYears } from '@domain/home/home-facility-totals';
 import { inventoryScopeBreadcrumbs } from '@app/v1/shared/page-identity/page-identity.component';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
@@ -14,7 +15,7 @@ import { HomeContext } from '../home-context.service';
 import { homeRouteOwner } from '../home-route-owner';
 import { HomePrintState } from '../home-print-state.service';
 import { HomeEditor } from '../home-editor.service';
-import type { HomeBrowseDisplayDefaults } from '../display-controls/display-controls.component';
+import type { HomeBrowseDisplayDefaults, HomeFiscalYearOptions } from '../display-controls/display-controls.component';
 
 @Component({ selector: 'app-home-dashboard', standalone: false, templateUrl: './dashboard.component.html', styleUrls: ['./dashboard.component.css'] })
 export class HomeDashboardComponent {
@@ -44,11 +45,17 @@ export class HomeDashboardComponent {
     );
   });
   readonly settingsOpen = signal(false);
+  readonly fiscalYears = computed<HomeFiscalYearOptions>(() => {
+    const snapshot = this.home.workspace.snapshot(), owner = this.home.owner();
+    return snapshot && owner ? homeFiscalYears(snapshot, owner) : { state: 'loading' };
+  });
   readonly browseDefaults = computed<HomeBrowseDisplayDefaults | undefined>(() => {
-    const owner = this.home.owner();
-    const record = owner?.kind === 'account' ? this.home.workspace.account()
-      : owner ? this.home.workspace.facilities().find(facility => facility.guid === owner.guid) : undefined;
-    return record && { energy: record.energyUnit, volume: record.volumeLiquidUnit, energyTreatment: record.energyIsSource ? 'source' : 'site' };
+    const owner = this.home.owner(), account = this.home.workspace.account();
+    const record = owner?.kind === 'facility' ? this.home.workspace.facilities().find(facility => facility.guid === owner.guid) : owner ? account : undefined;
+    return account && record && {
+      energy: record.energyUnit, volume: record.volumeLiquidUnit, energyTreatment: record.energyIsSource ? 'source' : 'site',
+      displayEmissions: account.displayEmissions
+    };
   });
   private readonly modal = inject(ModalPortalService);
   private readonly container = inject(ViewContainerRef);

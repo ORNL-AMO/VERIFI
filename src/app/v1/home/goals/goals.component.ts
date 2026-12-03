@@ -53,13 +53,6 @@ export class HomeGoalsComponent {
     const fill = attainment === undefined ? undefined : Math.min(100, Math.max(0, attainment));
     return { context, result, ready, baselineMismatch, laterMonths, statusMessage, fill, goalMet: fill === 100 };
   });
-  readonly reportingThrough = computed(() => {
-    const view = this.progressView();
-    if (!view || !this.active()) return undefined;
-    if (view.ready) return view.ready.through;
-    if (view.context.analysis && !view.context.message && (!view.result || view.result.state === 'loading')) return 'pending' as const;
-    return undefined;
-  });
   private previousSnapshot?: object;
   private previousIntent = '';
   constructor() {

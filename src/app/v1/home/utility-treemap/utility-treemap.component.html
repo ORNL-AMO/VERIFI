@@ -1,0 +1,66 @@
+@let period = periodLabel();
+<section class="utility-treemap" aria-labelledby="utility-treemap-title" [attr.aria-describedby]="period ? 'home-utility-treemap-period' : null">
+  @let selection = focused();
+  @let selectedMetric = metric();
+  <header>
+    <div>
+      <h2 id="utility-treemap-title" #heading tabindex="-1"><app-ui-icon name="meterGroupItem"/>{{ selectedMetric.label }} breakdown</h2>
+      <p class="utility-treemap__context">
+        <span>{{ selection?.name || 'All facilities' }}</span>
+        @if (period) {
+          <span class="utility-treemap__period" id="home-utility-treemap-period">{{ period }}</span>
+        }
+      </p>
+    </div>
+    @if (selection && !facilityGuid()) {
+      <button type="button" class="v1-btn v1-btn--secondary v1-btn--sm" (click)="explore()">All facilities</button>
+    }
+  </header>
+  @if (loading()) {
+    <p class="utility-treemap__message" role="status">Calculating breakdown…</p>
+  } @else if (failed()) {
+    <p class="utility-treemap__message" role="status">This breakdown could not be calculated. Retry utility totals to try again.</p>
+  } @else {
+    @if (option(); as chart) {
+      <div class="utility-treemap__chart" [appV1ECharts]="chart" (chartPointClicked)="clicked($event)" aria-hidden="true"></div>
+      <p class="utility-treemap__message">
+        @if (selection) { See Meter-group values below for the full breakdown. }
+        @else { Select a facility tile to see its meter groups. }
+      </p>
+    } @else {
+      <p class="utility-treemap__message" role="status">No tiles to display for this period.</p>
+    }
+    @if (visibleRows().length) {
+      <details>
+        <summary>{{ selection ? 'Meter-group values' : 'Explore facilities' }}</summary>
+        <ul class="utility-treemap__facilities">
+          @for (row of visibleRows(); track row.guid) {
+            <li>
+              @if (!selection && row.groups.length) {
+                <button type="button" class="v1-btn v1-btn--quiet v1-btn--sm" (click)="explore(row.guid)">Explore {{ row.name }}</button>
+              } @else {
+                <strong>{{ row.name }}</strong>
+              }
+              @if (selection && row.groups.length) {
+                <dl>
+                  @for (group of row.groups; track group.id) {
+                    <div>
+                      <dt>{{ group.name }}</dt>
+                      <dd>
+                        @if (group.observation.state === 'observed') {
+                          {{ selectedMetric.kind === 'cost' ? (group.observation.value | currency:'USD':'symbol':'1.0-2')
+                            : (group.observation.value | number:'1.0-2') + ' ' + selectedMetric.unit }}
+                          @if (group.observation.partial) { <small>Partial</small> }
+                        } @else { Unavailable }
+                      </dd>
+                    </div>
+                  }
+                </dl>
+              } @else if (!row.groups.length) { <p>No eligible meters for this metric.</p> }
+            </li>
+          }
+        </ul>
+      </details>
+    }
+  }
+</section>

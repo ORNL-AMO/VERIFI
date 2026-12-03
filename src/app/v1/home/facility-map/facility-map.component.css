@@ -28,12 +28,20 @@
 }
 
 .facility-map h2 app-ui-icon { color: var(--v1-link); }
+.facility-map__context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .5rem;
+  color: var(--v1-muted);
+  font-size: .8125rem;
+}
+
+.facility-map__period,
 .facility-map__metric {
   padding: .15rem .5rem;
   border-radius: var(--v1-radius-sm);
   background: var(--v1-panel);
-  color: var(--v1-muted);
-  font-size: .8125rem;
 }
 
 .facility-map__canvas {

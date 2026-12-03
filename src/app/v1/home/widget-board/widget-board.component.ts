@@ -1,10 +1,9 @@
-import { Component, computed, inject, viewChildren } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { HomeEditor } from '../home-editor.service';
 import { HomePrintState } from '../home-print-state.service';
 import { HomeWidget } from '@domain/home/home-dashboard';
 import { homeWidgetView } from '../home-widget-view';
-import { HomeGoalsComponent } from '../goals/goals.component';
 
 @Component({ selector: 'app-home-widget-board', standalone: false, templateUrl: './widget-board.component.html', styleUrls: ['./widget-board.component.css'] })
 export class HomeWidgetBoardComponent {
@@ -33,18 +32,6 @@ export class HomeWidgetBoardComponent {
       goals: views.filter(view => view.widget.kind === 'goal'),
       remaining: views.filter(view => view !== todos && view.widget.kind !== 'goal')
     };
-  });
-  private readonly goalCards = viewChildren(HomeGoalsComponent);
-  readonly utilityReportingThrough = computed(() => {
-    const goalCount = this.landing()?.goals.length ?? 0;
-    const cards = this.goalCards();
-    if (cards.length < goalCount) return 'pending' as const;
-    // Home presents the energy goal first, with water as the fallback reporting period.
-    for (const card of cards) {
-      const through = card.reportingThrough();
-      if (through !== undefined) return through;
-    }
-    return undefined;
   });
   drop(event: CdkDragDrop<unknown>): void { if (this.editing() && this.editor.canEdit()) this.editor.moveWidget(event.item.data as string, event.currentIndex); }
   change(value: { readonly widget: HomeWidget; readonly repairPaths?: readonly string[] }): void { this.editor.updateWidget(value.widget, value.repairPaths); }

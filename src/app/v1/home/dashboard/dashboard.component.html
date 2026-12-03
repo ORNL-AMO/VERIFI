@@ -106,7 +106,7 @@
         @let available = home.selected()?.read?.state === 'valid' && defaults;
         @let editing = editor.session()?.mode === 'edit';
         @if (available && !editing) {
-          <app-home-display-controls [context]="{ key: browse.key(), value: browse.effective(), draft: browse.current()?.draft, disabled: !editor.canStart(), browseDefaults: available }" (changed)="browse.update($event)"/>
+          <app-home-display-controls [context]="{ key: browse.key(), value: browse.effective(), draft: browse.current()?.draft, disabled: !editor.canStart(), browseDefaults: available, fiscalYears: fiscalYears() }" (changed)="browse.update($event)"/>
         } @else if (available) {
           <p>Finish editing the dashboard to change browsing settings.</p>
         } @else {

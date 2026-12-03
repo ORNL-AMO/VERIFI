@@ -108,8 +108,15 @@ describe('production Home preferences, library save and return in Chromium', () 
     const latest = page.getByRole('radio', { name: /latest eligible data/ });
     const source = page.getByRole('radio', { name: 'Source', exact: true });
     const market = page.getByRole('radio', { name: 'Market', exact: true });
+    const location = page.getByRole('radio', { name: 'Location', exact: true });
+    const setEmissions = async (displayEmissions: boolean) => {
+      store.publishCommittedPatch({ account: { ...store.account()!, displayEmissions } }); await settle();
+    };
     await expect.element(latest).toBeChecked();
     await expect.element(source).toBeChecked();
+    await expect.element(market).not.toBeInTheDocument();
+    await expect.element(location).not.toBeInTheDocument();
+    await setEmissions(true);
     await expect.element(market).toBeChecked();
     expect(browse.current()).toBeUndefined();
     expect(dialog.contains(document.activeElement)).toBe(true);
@@ -120,8 +127,12 @@ describe('production Home preferences, library save and return in Chromium', () 
     expect(dialog.getBoundingClientRect().width).toBeLessThanOrEqual(window.innerWidth);
     expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
     await market.click(); await userEvent.keyboard('{ArrowRight}'); await settle();
-    await expect.element(page.getByRole('radio', { name: 'Location', exact: true })).toBeChecked();
+    await expect.element(location).toBeChecked();
+    await setEmissions(false);
+    await expect.element(location).not.toBeInTheDocument();
     expect(browse.effective()).toEqual({ emissionsTreatment: 'location' });
+    await setEmissions(true);
+    await expect.element(location).toBeChecked();
     await page.getByRole('radio', { name: 'Selected months', exact: true }).click(); await settle();
     await page.getByLabelText('Start month', { exact: true }).fill('2024-01'); await settle();
     expect(browse.current()?.draft?.valid).toBe(false);
@@ -150,6 +161,10 @@ describe('production Home preferences, library save and return in Chromium', () 
     await click('Home Settings');
     expect([...root.querySelectorAll('[role=dialog] select')].map(select => (select as HTMLSelectElement).value)).toEqual([facility.energyUnit, facility.volumeLiquidUnit]);
     await expect.element(page.getByRole('radio', { name: 'Site', exact: true })).toBeChecked();
+    await expect.element(market).toBeChecked();
+    await setEmissions(false);
+    await expect.element(market).not.toBeInTheDocument();
+    await expect.element(location).not.toBeInTheDocument();
     for (const table of ['homeOwners', 'homeDashboards', 'savedVisualizations'] as const) expect(await harness.getAll(table)).toEqual([]);
   });
 

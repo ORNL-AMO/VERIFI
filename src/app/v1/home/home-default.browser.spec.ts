@@ -6,6 +6,7 @@ import { echarts } from '@app/v1/shared/charts/echarts';
 import { provideRouter, Router, RouterOutlet } from '@angular/router';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { vi } from 'vitest';
+import type { TreemapSeriesOption } from 'echarts/charts';
 import { LocalStorageService } from 'ngx-webstorage';
 import { IndexedDbTestHarness, IndexedDbTestSeed } from '@data/indexedDB/testing/indexed-db-test-harness';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
@@ -14,6 +15,7 @@ import { getNewIdbAccount } from '@data/models/idbModels/account';
 import { getNewIdbFacility } from '@data/models/idbModels/facility';
 import { getNewIdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { getNewIdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
+import { getNewIdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { getNewIdbHomeOwner } from '@data/models/idbModels/homeOwner';
 import { HomeCommands } from '@data/account-workspace/home-commands.service';
 import { AccountWorkspaceLoaderService } from '@data/account-workspace/account-workspace-loader.service';
@@ -104,6 +106,14 @@ describe('complete production Home first entry', () => {
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
     expect(router.url).toBe('/v1/workspace/account/account-a/home');
     expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
+    await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
+    const emptySettings = page.getByRole('dialog', { name: 'Home Settings' });
+    await emptySettings.getByRole('radio', { name: 'By Fiscal Year', exact: true }).click();
+    await expect.element(emptySettings.getByText('No fiscal years have saved utility data.')).toBeVisible();
+    expect(emptySettings.getByRole('combobox', { name: 'Fiscal year', exact: true }).elements()).toHaveLength(0);
+    await emptySettings.getByRole('radio', { name: 'All history', exact: true }).click();
+    await emptySettings.getByRole('button', { name: 'Done' }).click(); await settle();
+    expect(fixture.nativeElement.querySelector('#home-facility-totals-period')?.textContent).toBe('All history');
     expect(fixture.nativeElement.querySelector('.home-widget-grid')).toBeNull();
     const grid = fixture.nativeElement.querySelector('.home-landing-grid') as HTMLElement;
     const todos = grid.querySelector('[data-widget-id="HOME.actions"]') as HTMLElement;
@@ -136,11 +146,16 @@ describe('complete production Home first entry', () => {
     expect(todos.querySelector('h2')?.textContent).toBe('To-dos');
     expect(activity.querySelector('h2')?.textContent).toBe('Recent Activity');
     expect(activity.querySelector('a')?.getAttribute('href')).toContain('/facility/facility-a/settings/profile');
-    expect(activity.getBoundingClientRect().right).toBeCloseTo(grid.getBoundingClientRect().right);
+    const totals = grid.querySelector('.facility-totals')!;
+    const map = grid.querySelector('app-home-facility-map')!;
+    const treemap = grid.querySelector('app-home-utility-treemap')!;
+    expect(totals.getBoundingClientRect().top).toBeCloseTo(map.getBoundingClientRect().top);
+    expect(totals.getBoundingClientRect().right).toBeLessThan(map.getBoundingClientRect().left);
+    expect(map.getBoundingClientRect().bottom).toBeLessThan(treemap.getBoundingClientRect().top);
     expect(todos.offsetWidth).toBeLessThan(grid.clientWidth / 2);
-    expect(todos.getBoundingClientRect().top).toBeCloseTo(goals.getBoundingClientRect().top);
-    expect(goals.getBoundingClientRect().right).toBeLessThan(todos.getBoundingClientRect().left);
-    expect(todos.getBoundingClientRect().right).toBeLessThan(activity.getBoundingClientRect().left);
+    expect(totals.getBoundingClientRect().bottom).toBeLessThan(goals.getBoundingClientRect().top);
+    expect(goals.getBoundingClientRect().bottom).toBeLessThan(todos.getBoundingClientRect().top);
+    expect(todos.getBoundingClientRect().bottom).toBeLessThan(activity.getBoundingClientRect().top);
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect(status.state()).toBe('ready');
@@ -216,6 +231,8 @@ describe('complete production Home first entry', () => {
     expect(contextNav()).toBeNull();
     expect(heading()).toBe(facility.name);
     expect(titleIcon()).toBe('facility');
+    expect(fixture.nativeElement.querySelector('app-home-facility-map')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-home-utility-treemap')).not.toBeNull();
     expect(quickLinkAnchors()[0].getAttribute('href')).toBe(`${accountPath}/data/portfolio/meters`);
     store.publishCommitted({ ...snapshot, homeOwners: [getNewIdbHomeOwner(account.guid, facilityOwner, homeOwnerState())] }, {}); await settle();
     await router.navigate(homeOwnerRoute(facilityOwner)); await settle();
@@ -256,15 +273,17 @@ describe('complete production Home first entry', () => {
     expect(await database()).toEqual(before);
   });
 
-  it('shows scoped utility totals and sizes facility icons by the selected sort metric', async () => {
+  it('shows scoped utility totals, selected metric maps, and a facility and meter-group treemap', async () => {
     const selected = { ...account, energyUnit: 'MMBtu', volumeLiquidUnit: 'gal', energyIsSource: false,
-      portfolioFacilityOrder: ['facility-c', 'facility-b', 'facility-a'] };
+      portfolioFacilityOrder: ['facility-9', 'facility-b', 'facility-a'] };
     const first = { ...facility, zip: '37830' };
     const other = { ...facility, id: 2, guid: 'facility-b', name: 'Facility B', zip: '10001', energyUnit: 'kWh', energyIsSource: false };
-    const waterFacility = { ...facility, id: 3, guid: 'facility-c', name: 'Facility C', zip: '97201' };
-    const energy = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'MMBtu'), guid: 'energy-a', meterReadingDataApplication: 'fullMonth' as const };
+    // facility-9 and facility-a collided in the previous GUID-hashed color palette.
+    const waterFacility = { ...facility, id: 3, guid: 'facility-9', name: 'Facility C', zip: '97201' };
+    const group = getNewIdbUtilityMeterGroup('Energy', 'Production', first.guid, account.guid);
+    const energy = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'MMBtu'), guid: 'energy-a', groupId: group.guid, meterReadingDataApplication: 'fullMonth' as const };
     const otherEnergy = { ...getNewIdbUtilityMeter(other.guid, account.guid, true, 'kWh'), guid: 'energy-b', meterReadingDataApplication: 'fullMonth' as const };
-    const water = { ...energy, guid: 'intake-a', source: 'Water Intake' as const, startingUnit: 'gal' };
+    const water = { ...energy, guid: 'intake-a', groupId: undefined, source: 'Water Intake' as const, startingUnit: 'gal' };
     const otherWater = { ...water, guid: 'intake-c', facilityId: waterFacility.guid };
     const discharge = { ...water, guid: 'discharge-a', source: 'Water Discharge' as const };
     const date = (offset: number) => new Date(2025, 11 + offset, 15);
@@ -272,46 +291,43 @@ describe('complete production Home first entry', () => {
       const month = date(offset);
       return { ...getNewIdbUtilityMeterData(meter, []), ...usage, guid: `${meter.guid}:${offset}`, day: 15, month: month.getMonth() + 1, year: month.getFullYear() };
     };
-    await start({ accounts: [selected], facilities: [waterFacility, other, first], utilityMeter: [energy, otherEnergy, water, otherWater, discharge],
+    await start({ accounts: [selected], facilities: [waterFacility, other, first], utilityMeterGroups: [{ ...group }], utilityMeter: [energy, otherEnergy, water, otherWater, discharge],
       utilityMeterData: [bill(energy, -12, { totalEnergyUse: 900, totalCost: 900 }), bill(energy, -11, { totalEnergyUse: 20, totalCost: 25 }),
         bill(energy, 0, { totalEnergyUse: 9.7, totalCost: -5.4 }), bill(otherEnergy, -1, { totalEnergyUse: 0, totalCost: 125 }),
         bill(water, 0, { totalVolume: 749.8, totalCost: 0 }), bill(otherWater, 0, { totalVolume: 1500 }), bill(discharge, 1, { totalVolume: 450 })] });
     const before = await database();
     const root = fixture.nativeElement as HTMLElement;
     const panel = () => root.querySelector('app-home-facility-totals')!;
-    const tableCard = () => panel().querySelector('.facility-totals')!;
+    const totalsCard = () => panel().querySelector('.facility-totals')!;
     const mapCard = () => panel().querySelector('app-home-facility-map')!;
+    const headerPeriods = () => ['#home-facility-totals-period', '#home-facility-map-period', '#home-utility-treemap-period']
+      .map(selector => panel().querySelector(`header ${selector}`)?.textContent);
     const marker = (name: string) => mapCard().querySelector<HTMLAnchorElement>(`[aria-label^="${name} ·"]`)!;
     const markerWidth = (name: string) => marker(name).getBoundingClientRect().width;
-    const rows = () => [...panel().querySelectorAll('tbody tr')];
-    const values = (row: Element) => [...row.querySelectorAll('td')].map(cell => cell.querySelector('.facility-totals__value')?.textContent?.trim());
+    const values = () => [...panel().querySelectorAll('.facility-total-card__reading strong')].map(cell => cell.textContent?.trim());
+    const treemapCanvas = () => panel().querySelector<HTMLElement>('.utility-treemap__chart')!;
+    const treemapSeries = () => echarts.getInstanceByDom(treemapCanvas())?.getOption()['series'] as TreemapSeriesOption[] | undefined;
+    const facilityTile = (guid: string) => treemapSeries()?.[0].data?.find(tile => tile.id === guid);
+    const cards = page.getByRole('group', { name: 'Utility totals by metric' });
+    const treemap = page.getByRole('region', { name: /breakdown/ });
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(rows()).toHaveLength(3);
-      expect(values(rows()[0])).toEqual(['30', '750', '$20']);
-      expect(values(rows()[1])).toEqual(['0', undefined, '$125']);
-      expect(values(rows()[2])).toEqual([undefined, '1,500', undefined]);
+      expect(values()).toEqual(['30', '2,250', '$145']);
       expect(mapCard().querySelectorAll('.facility-map__marker')).toHaveLength(3);
       expect(mapCard().querySelector('.facility-map__marker--selected')).toBeNull();
     }, { timeout: 15000 });
     const highlights = root.querySelector('.home-landing-grid')!.getBoundingClientRect();
-    expect(tableCard().getBoundingClientRect().width).toBeLessThan(highlights.width);
-    expect(mapCard().getBoundingClientRect().left).toBeGreaterThan(tableCard().getBoundingClientRect().right);
-    expect(mapCard().getBoundingClientRect().top).toBeCloseTo(tableCard().getBoundingClientRect().top);
+    expect(totalsCard().getBoundingClientRect().width).toBeLessThan(highlights.width);
+    expect(mapCard().getBoundingClientRect().left).toBeGreaterThan(totalsCard().getBoundingClientRect().right);
+    expect(mapCard().getBoundingClientRect().top).toBeCloseTo(totalsCard().getBoundingClientRect().top);
     expect(panel().getBoundingClientRect().left).toBeCloseTo(highlights.left);
-    expect(panel().getBoundingClientRect().top).toBeGreaterThan(highlights.bottom);
-    expect(rows()[0].querySelector('a')?.getAttribute('href')).toBe('/v1/workspace/facility/facility-a/home');
-    expect(rows()[0].querySelector('small')?.textContent).toBe('Partial');
-    expect(panel().querySelector('header p')?.textContent).toBe('Jan 2025 – Dec 2025');
+    expect(panel().getBoundingClientRect().top).toBeCloseTo(highlights.top);
+    expect(panel().querySelector('table')).toBeNull();
+    expect(panel().querySelector('.facility-total-card__status')?.textContent).toBe('Partial');
+    expect(headerPeriods()).toEqual(Array(3).fill('Jan 2025 – Dec 2025'));
 
-    const table = page.getByRole('table', { name: 'Facility utility totals' });
-    const names = () => rows().map(row => row.querySelector('th')?.textContent?.trim());
-    const activeSort = () => panel().querySelector('th[aria-sort]');
-    const energySort = table.getByRole('button', { name: 'Energy consumption', exact: true });
-    expect(activeSort()?.textContent).toContain('Energy consumption');
-    expect(activeSort()?.getAttribute('aria-sort')).toBe('descending');
-    expect(names()).toEqual([first.name, other.name, waterFacility.name]);
+    await expect.element(cards.getByRole('button', { name: /Energy consumption/ })).toHaveAttribute('aria-pressed', 'true');
     expect(markerWidth(first.name)).toBeGreaterThan(markerWidth(other.name));
     const factoryIcon = marker(first.name).querySelector('app-ui-icon')!;
     expect(getComputedStyle(factoryIcon).color).not.toBe(getComputedStyle(marker(first.name)).backgroundColor);
@@ -356,36 +372,125 @@ describe('complete production Home first entry', () => {
     await userEvent.keyboard('{Escape}'); await settle();
     expect(tooltip()).toBeNull();
 
-    await energySort.click(); await settle();
-    expect(activeSort()?.getAttribute('aria-sort')).toBe('ascending');
-    expect(names()).toEqual([other.name, first.name, waterFacility.name]);
-    await expect.element(energySort).toHaveFocus();
-    await userEvent.keyboard('{Enter}'); await settle();
-    expect(activeSort()?.getAttribute('aria-sort')).toBe('descending');
-    expect(names()).toEqual([first.name, other.name, waterFacility.name]);
-
-    const facilitySort = table.getByRole('button', { name: 'Facility', exact: true });
-    await facilitySort.click(); await settle();
-    expect(names()).toEqual([first.name, other.name, waterFacility.name]);
-    await facilitySort.click(); await settle();
-    expect(names()).toEqual([waterFacility.name, other.name, first.name]);
-    for (const [label, largest, rowOrder] of [
-      ['Water consumption', waterFacility.name, [waterFacility.name, first.name, other.name]],
-      ['Cost', other.name, [other.name, first.name, waterFacility.name]]
+    const accountUrl = router.url;
+    await treemap.getByText('Explore facilities', { exact: true }).click(); await settle();
+    expect(treemap.getByText('Production', { exact: true }).elements()).toHaveLength(0);
+    const explore = treemap.getByRole('button', { name: 'Explore Facility A' });
+    (explore.element() as HTMLElement).focus(); await userEvent.keyboard('{Enter}'); await settle();
+    expect(router.url).toBe(accountUrl);
+    await expect.element(treemap.getByRole('heading', { name: 'Energy consumption breakdown' })).toHaveFocus();
+    await expect.element(treemap.getByText('Production', { exact: true })).toBeVisible();
+    expect(headerPeriods()).toEqual(Array(3).fill('Jan 2025 – Dec 2025'));
+    expect(treemap.getByText(other.name, { exact: true }).elements()).toHaveLength(0);
+    await treemap.getByRole('button', { name: 'All facilities' }).click(); await settle();
+    await vi.waitFor(() => {
+      expect(treemapSeries()).toEqual([expect.objectContaining({ data: [expect.objectContaining({
+        name: first.name, value: expect.closeTo(29.7, 3)
+      })] })]);
+      expect(facilityTile(first.guid)?.children).toBeUndefined();
+    });
+    const firstColor = facilityTile(first.guid)!.itemStyle!.color;
+    expect(firstColor).toBeTruthy();
+    const chartTile = treemapCanvas();
+    await page.elementLocator(chartTile).click({ position: { x: chartTile.clientWidth / 2, y: chartTile.clientHeight / 2 } }); await settle();
+    await expect.element(treemap.getByRole('button', { name: 'All facilities' })).toBeVisible();
+    expect(router.url).toBe(accountUrl);
+    await vi.waitFor(() => {
+      expect(treemapSeries()).toEqual([expect.objectContaining({ data: [expect.objectContaining({
+        name: 'Production', value: expect.closeTo(29.7, 3), itemStyle: expect.objectContaining({ color: firstColor })
+      })] })]);
+    });
+    await treemap.getByRole('button', { name: 'All facilities' }).click(); await settle();
+    expect(treemap.getByText('Production', { exact: true }).elements()).toHaveLength(0);
+    for (const [label, largest] of [
+      ['Water consumption', waterFacility.name],
+      ['Cost', other.name]
     ] as const) {
-      await table.getByRole('button', { name: label, exact: true }).click(); await settle();
-      expect(activeSort()?.textContent).toContain(label);
+      const card = cards.getByRole('button', { name: new RegExp(label) });
+      await card.click(); await settle();
+      await expect.element(card).toHaveAttribute('aria-pressed', 'true');
       expect(mapCard().querySelector('header')?.textContent).toContain(label);
-      expect(names()).toEqual(rowOrder);
+      await expect.element(treemap.getByRole('heading', { name: `${label} breakdown` })).toBeVisible();
       expect(markerWidth(largest)).toBeGreaterThan(markerWidth(first.name));
+      if (label === 'Water consumption') {
+        await vi.waitFor(() => {
+          expect(facilityTile(first.guid)?.itemStyle?.color).toBe(firstColor);
+          const waterTile = facilityTile(waterFacility.guid);
+          expect(waterTile?.itemStyle?.color).toBeTruthy();
+          expect(waterTile?.itemStyle?.color).not.toBe(firstColor);
+          expect(waterTile?.children).toBeUndefined();
+          expect(facilityTile(first.guid)).toMatchObject({
+            label: { formatter: `${first.name}\n33.3%` },
+            description: `${first.name}\n750 gal\n33% of displayed total`
+          });
+        });
+      } else {
+        await vi.waitFor(() => {
+          expect(facilityTile(first.guid)).toMatchObject({
+            description: `${first.name}\n$20\n14% of displayed total`
+          });
+        });
+      }
     }
+
+    await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
+    const settings = page.getByRole('dialog', { name: 'Home Settings' });
+    await settings.getByRole('radio', { name: 'Selected months' }).click();
+    await settings.getByLabelText('Start month').fill('2025-12');
+    await settings.getByLabelText('End month').fill('2025-12');
+    await settings.getByLabelText('Energy units').selectOptions('kWh');
+    await settings.getByLabelText('Volume / water units').selectOptions('kgal');
+    await settings.getByRole('radio', { name: 'Source', exact: true }).click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(values()).toEqual(['8,528', '2', '-$5']);
+      expect(headerPeriods()).toEqual(Array(3).fill('Dec 2025 – Dec 2025'));
+      expect(marker(first.name).getAttribute('aria-label')).toContain('-$5');
+    });
+    await settings.getByLabelText('End month').fill('2025-11');
+    await expect.element(settings.getByRole('alert')).toHaveTextContent('last valid');
+    expect(values()).toEqual(['8,528', '2', '-$5']);
+    expect(headerPeriods()).toEqual(Array(3).fill('Dec 2025 – Dec 2025'));
+    await settings.getByLabelText('End month').fill('2025-12');
+    await settings.getByRole('button', { name: 'Done' }).click(); await settle();
+    await cards.getByRole('button', { name: /Energy consumption/ }).click(); await settle();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(marker(first.name).getAttribute('aria-label')).toContain('8,528 kWh');
+      expect(treemapSeries()).toEqual([expect.objectContaining({ data: [expect.objectContaining({
+        name: first.name, value: expect.closeTo(8528.37, 1)
+      })] })]);
+    });
+    await cards.getByRole('button', { name: /Water consumption/ }).click(); await settle();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(marker(waterFacility.name).getAttribute('aria-label')).toContain('2 kgal');
+      expect(treemapSeries()).toEqual([expect.objectContaining({ data: expect.arrayContaining([expect.objectContaining({
+        name: waterFacility.name, value: 1.5
+      })]) })]);
+    });
+
+    await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
+    await settings.getByRole('radio', { name: 'All history' }).click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(values()[2]).toBe('$1,045');
+      expect(headerPeriods()).toEqual(Array(3).fill('Dec 2024 – Dec 2025'));
+    });
+    expect(settings.getByRole('radio', { name: 'Last 12 completed calendar months' }).elements()).toHaveLength(0);
+    await settings.getByRole('button', { name: 'Use Defaults' }).click();
+    await settings.getByRole('button', { name: 'Done' }).click(); await settle();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(values()).toEqual(['30', '2,250', '$145']);
+    });
 
     await page.viewport(390, 850);
     expect(panel().getBoundingClientRect().width).toBeLessThan(390);
-    expect(mapCard().getBoundingClientRect().top).toBeGreaterThan(tableCard().getBoundingClientRect().bottom);
+    expect(mapCard().getBoundingClientRect().top).toBeGreaterThan(totalsCard().getBoundingClientRect().bottom);
 
+    await cards.getByRole('button', { name: /Cost/ }).click(); await settle();
     await page.getByRole('link', { name: /^Facility B · \$125/ }).click(); await settle();
-    const cards = page.getByRole('group', { name: 'Utility totals by metric' });
     const energyCard = cards.getByRole('button', { name: /Energy consumption/ });
     const costCard = cards.getByRole('button', { name: /Cost/ });
     await vi.waitFor(() => {
@@ -394,7 +499,7 @@ describe('complete production Home first entry', () => {
       expect(panel().querySelectorAll('.facility-total-card')).toHaveLength(2);
       const readings = [...panel().querySelectorAll('.facility-total-card__reading strong')].map(element => element.textContent?.trim());
       expect(readings).toEqual(['0', '$125']);
-      expect(panel().querySelector('header p')?.textContent).toBe('Dec 2024 – Nov 2025');
+      expect(headerPeriods()).toEqual(Array(3).fill('Dec 2024 – Nov 2025'));
       expect(panel().querySelector('.facility-total-card__unit')?.textContent).toBe('kWh');
       expect(mapCard().querySelectorAll('.facility-map__marker')).toHaveLength(3);
       expect(mapCard().querySelector('.facility-map__marker--selected')).toBe(marker(other.name));
@@ -412,9 +517,18 @@ describe('complete production Home first entry', () => {
     await expect.element(costCard).toHaveFocus();
     await userEvent.keyboard('{Enter}'); await settle();
     await expect.element(costCard).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(treemap.getByText(other.name, { exact: true }).first()).toBeVisible();
+    expect(treemap.getByRole('button', { name: 'All facilities' }).elements()).toHaveLength(0);
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect(marker(first.name).getAttribute('aria-label')).toContain('$925');
+    });
+    await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
+    await settings.getByRole('radio', { name: 'All history', exact: true }).click();
+    await settings.getByRole('button', { name: 'Done' }).click(); await settle();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(headerPeriods()).toEqual(['Nov 2025', 'Dec 2024 – Dec 2025', 'Nov 2025']);
     });
     const snapshot = store.snapshot()!;
     store.publishCommitted({ ...snapshot, facilities: snapshot.facilities.map(item => item.guid === first.guid ? { ...item, zip: other.zip } : item) }, {});
@@ -429,6 +543,57 @@ describe('complete production Home first entry', () => {
       expect(mapCard()).toBeNull();
       expect(panel().querySelectorAll('.facility-total-card')).toHaveLength(2);
     });
+    expect(await database()).toEqual(before);
+  });
+
+  it('offers partial fiscal years with scoped data and uses the selected owner’s dates on both maps', async () => {
+    const selected = { ...account, fiscalYear: 'nonCalendarYear' as const, fiscalYearMonth: 6, fiscalYearCalendarEnd: true };
+    const first = { ...facility, zip: '37830' };
+    const other = { ...facility, id: 2, guid: 'facility-b', name: 'Facility B', zip: '10001',
+      fiscalYear: 'nonCalendarYear' as const, fiscalYearMonth: 3, fiscalYearCalendarEnd: false };
+    const energy = { ...getNewIdbUtilityMeter(first.guid, account.guid, true, 'MMBtu'), guid: 'energy-a', meterReadingDataApplication: 'fullMonth' as const };
+    const water = { ...energy, guid: 'intake-b', facilityId: other.guid, source: 'Water Intake' as const, startingUnit: 'gal' };
+    const bill = (meter: typeof energy, offset: number, usage: { totalEnergyUse?: number; totalVolume?: number; totalCost?: number }) => {
+      const month = new Date(2023, 3 + offset, 15);
+      return { ...getNewIdbUtilityMeterData(meter, []), ...usage, guid: `${meter.guid}:${offset}`,
+        day: 15, month: month.getMonth() + 1, year: month.getFullYear() };
+    };
+    await start({ accounts: [selected], facilities: [first, other], utilityMeter: [energy, water], utilityMeterData: [
+      bill(energy, -12, { totalEnergyUse: 10 }), bill(energy, 20, { totalEnergyUse: 10, totalCost: 90 }),
+      bill(energy, 25, { totalCost: -5 }), bill(water, 2, { totalVolume: 0 }), bill(water, 31, { totalCost: 125 })
+    ] });
+    const before = await database();
+    const root = fixture.nativeElement as HTMLElement;
+    const headerPeriods = () => ['#home-facility-totals-period', '#home-facility-map-period', '#home-utility-treemap-period']
+      .map(selector => root.querySelector(`header ${selector}`)?.textContent);
+    const settings = page.getByRole('dialog', { name: 'Home Settings' });
+    const fiscalMode = settings.getByRole('radio', { name: 'By Fiscal Year', exact: true });
+    const yearSelect = settings.getByRole('combobox', { name: 'Fiscal year', exact: true });
+    const years = () => yearSelect.getByRole('option').elements().map(option => option.textContent);
+    const choose = (year: number) => yearSelect.selectOptions((yearSelect.getByRole('option', { name: `FY ${year}`, exact: true }).element() as HTMLOptionElement).value);
+    const open = async () => { await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle(); };
+    const close = async () => { await settings.getByRole('button', { name: 'Done', exact: true }).click(); await settle(); };
+    await router.navigate(homeOwnerRoute(accountOwner)); await settle();
+    await open(); await fiscalMode.click();
+    await expect.element(yearSelect).toBeVisible();
+    expect(years()).toEqual(['Choose a fiscal year', 'FY 2026', 'FY 2025', 'FY 2023', 'FY 2022']);
+    expect(headerPeriods()).toEqual(Array(3).fill('Dec 2024 – Nov 2025'));
+    await choose(2025); await close();
+    expect(headerPeriods()).toEqual(Array(3).fill('FY 2025 · Jul 2024 – Jun 2025'));
+
+    await page.viewport(390, 850);
+    await router.navigate(homeOwnerRoute({ kind: 'facility', guid: other.guid })); await settle();
+    await open(); await fiscalMode.click();
+    await expect.element(yearSelect).toBeVisible();
+    expect(years()).toEqual(['Choose a fiscal year', 'FY 2025', 'FY 2023']);
+    await choose(2025); await close();
+    expect(headerPeriods()).toEqual(Array(3).fill('FY 2025 · Apr 2025 – Mar 2026'));
+    await page.getByRole('button', { name: /Cost/ }).click();
+    await expect.element(page.getByRole('link', { name: new RegExp(`^${first.name} · -\\$5`) })).toBeVisible();
+    await open();
+    await expect.element(yearSelect).toBeVisible();
+    expect((yearSelect.element() as HTMLSelectElement).selectedOptions[0].textContent).toBe('FY 2025');
+    await close();
     expect(await database()).toEqual(before);
   });
 
@@ -627,7 +792,7 @@ describe('complete production Home first entry', () => {
     await expect.element(exportButton).toHaveFocus();
   });
 
-  it('aligns facility totals with authoritative goal progress, prints committed content and invalidates selection loss', async () => {
+  it('keeps the latest utility window independent of goal reporting and prints committed content', async () => {
     await emulateMedia('', [{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
     const data = accountAnalysisFixture();
     const selected = { ...data.snapshot.account, energyUnit: 'kWh', energyIsSource: false, selectedEnergyAnalysisId: data.analysis.guid,
@@ -648,8 +813,6 @@ describe('complete production Home first entry', () => {
     const track = () => card().querySelector<HTMLElement>('.goal-progress__track')!;
     const fill = () => card().querySelector<HTMLElement>('.goal-progress__fill')!;
     const fillRatio = () => fill().getBoundingClientRect().width / track().getBoundingClientRect().width;
-    const table = page.getByRole('table', { name: 'Facility utility totals' });
-    const otherTotals = table.getByRole('row', { name: /Skipped facility/ });
     const totalsPeriod = () => fixture.nativeElement.querySelector('#home-facility-totals-period')?.textContent;
     await vi.waitFor(() => {
       fixture.detectChanges();
@@ -669,9 +832,7 @@ describe('complete production Home first entry', () => {
     expect(analysisLink?.textContent).toBe('Portfolio baseline');
     expect(analysisLink?.querySelector('app-ui-icon')).not.toBeNull();
     expect(card().querySelector('header .goal-progress__date')?.textContent).toBe('Through Mar 2022');
-    expect(totalsPeriod()).toBe('Apr 2021 – Mar 2022');
-    await expect.element(otherTotals.getByText('50', { exact: true })).toBeVisible();
-    await expect.element(otherTotals.getByText('$7', { exact: true })).toBeVisible();
+    expect(totalsPeriod()).toBe('May 2021 – Apr 2022');
     expect(card().textContent).toContain('2030 (25%)');
     expect(card().querySelector('.goal-progress__reading strong')?.textContent).toBe('20%');
     expect(achievement()).toBeNull();
@@ -718,11 +879,11 @@ describe('complete production Home first entry', () => {
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect(fillRatio()).toBeCloseTo(.8);
-      expect(totalsPeriod()).toBe('Apr 2021 – Mar 2022');
+      expect(totalsPeriod()).toBe('May 2021 – Apr 2022');
     });
     const committedGoal = card();
-    const committedTable = fixture.nativeElement.querySelector('app-home-facility-totals table');
-    expect(committedTable).toBeTruthy();
+    const committedTotals = fixture.nativeElement.querySelector('.facility-totals__cards');
+    expect(committedTotals).toBeTruthy();
     const editor = TestBed.inject(HomeEditor); editor.beginEdit(); await settle();
     expect(quickLinks()!.getBoundingClientRect().height).toBe(0);
     const draftTodos = (fixture.nativeElement as HTMLElement).querySelector('.home-widget-grid--draft [data-widget-id="HOME.actions"] h2');
@@ -738,7 +899,7 @@ describe('complete production Home first entry', () => {
     expect(fixture.nativeElement.getBoundingClientRect().width).toBeLessThanOrEqual(390);
     await emulateMedia('print', [{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
     expect(card()).toBe(committedGoal);
-    expect(fixture.nativeElement.querySelector('app-home-facility-totals table')).toBe(committedTable);
+    expect(fixture.nativeElement.querySelector('.facility-totals__cards')).toBe(committedTotals);
     expect(card().querySelector('.goal-progress__reading strong')?.textContent).toBe('20%');
     expect(getComputedStyle(fill()).transitionDuration).toBe('0s');
     expect(fillRatio()).toBeCloseTo(.8);
@@ -757,8 +918,6 @@ describe('complete production Home first entry', () => {
     expect(card().textContent).toContain('2030 (25%)');
     expect(card().querySelector('footer a')?.textContent).toBe('Choose a reporting analysis');
     expect(totalsPeriod()).toBe('May 2021 – Apr 2022');
-    await expect.element(otherTotals.getByText('950', { exact: true })).toBeVisible();
-    await expect.element(otherTotals.getByText('$128', { exact: true })).toBeVisible();
     expect(await database()).toEqual(before);
   });
 

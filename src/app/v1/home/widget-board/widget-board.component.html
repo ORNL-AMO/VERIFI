@@ -3,16 +3,15 @@
 @if (overview) {
   <div class="home-committed-landing" [class.home-committed-landing--editing]="editing()">
     <app-home-quick-links/>
-    <div class="home-landing-grid" role="list" aria-label="Home highlights">
-      <div class="home-goals-grid" role="listitem" aria-label="Goal progress">
+    <app-home-facility-totals>
+      <div class="home-goals-grid" role="group" aria-label="Goal progress">
         @for (goal of overview.goals; track goal.widget.id) {
           <app-home-goals [widget]="goal.widget" [progressBar]="true" [attr.data-widget-id]="goal.widget.id"/>
         }
       </div>
       <app-home-widget-card [view]="overview.todos"/>
       <app-home-recent-activity/>
-    </div>
-    <app-home-facility-totals [reportingThrough]="utilityReportingThrough()"/>
+    </app-home-facility-totals>
   </div>
 }
 @let widgets = editing() ? views() : overview?.remaining ?? views();
