@@ -19,7 +19,7 @@ import { flushPendingChangesGuard } from '@app/v1/shared/navigation/unsaved-chan
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { NavigationMotionDirective } from '@app/v1/shared/navigation/navigation-motion/navigation-motion.directive';
 import { FacilityAnalysisActionsService } from '@app/v1/analysis/facility/facility-analysis-actions.service';
-import { PORTFOLIO_PALETTES, textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
+import { PORTFOLIO_PALETTES, colorContrast, textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
 import { AnalysisInventoryComponent } from './analysis-inventory.component';
 import { AnalysisInventoryWorkspaceService } from './analysis-inventory-workspace.service';
 import { AccountAnalysisActionsService } from '../account/account-analysis-actions.service';
@@ -90,7 +90,7 @@ describe('account Analysis inventory browser journeys', () => {
       let work: Promise<void>;
       if (operation === 'create') {
         dashboard.openCreate();
-        work = dashboard.create({ scope: 'account', category: 'energy' });
+        work = dashboard.create({ scope: 'account', category: 'energy', name: 'Portfolio energy', useFacilityReportingAnalyses: false });
       } else if (operation === 'copy') work = dashboard.copy(entry);
       else {
         dashboard.requestDelete(entry);
@@ -140,13 +140,31 @@ describe('account Analysis inventory browser journeys', () => {
     await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
     let complete!: (analysis: ReturnType<typeof accountEntry>['card']['analysis']) => void;
     view.accountActions.createAnalysis.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
-    const dashboard = view.host(); dashboard.openCreate(); await settle(view.fixture);
-    const creation = dashboard.create({ scope: 'account', category: 'energy' });
+    await page.getByRole('button', { name: 'Add Analysis', exact: true }).click(); await settle(view.fixture);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Account Analysis', exact: true }).click(); await settle(view.fixture);
+    await dialog.getByRole('button', { name: 'Energy Analysis', exact: true }).click(); await settle(view.fixture);
+    await dialog.getByRole('textbox', { name: 'Analysis name' }).fill('Portfolio energy');
+    await userEvent.keyboard('{Tab}');
+    const reporting = dialog.getByRole('checkbox', { name: 'Use Facility Analysis Selected for Reporting' });
+    await expect.element(reporting).toHaveFocus();
+    const checkbox = reporting.element();
+    const panel = dialog.element();
+    const originalTheme = view.root.className;
+    for (const palette of PORTFOLIO_PALETTES) for (const dark of [false, true]) {
+      view.root.className = `v1-root v1-palette-${palette}${dark ? ' v1-theme-dark' : ''}`;
+      const contrast = colorContrast(getComputedStyle(checkbox).borderTopColor, getComputedStyle(panel).backgroundColor);
+      expect(contrast, `${palette}, dark=${dark}`).toBeGreaterThanOrEqual(3);
+    }
+    view.root.className = originalTheme;
+    await userEvent.keyboard(' ');
+    await expect.element(reporting).toBeChecked();
+    await dialog.getByRole('button', { name: 'Create analysis', exact: true }).click();
     expect(await TestBed.inject(WorkspaceNavigationService).changeFacilityScope({ kind: 'facility', facilityGuid: 'facility-a' })).toBe(false);
     expect(view.router.url).toBe(dashboardUrl);
     complete({ ...accountEntry().card.analysis, guid: 'new-account-analysis' });
-    await creation; await settle(view.fixture);
-    expect(view.accountActions.createAnalysis).toHaveBeenCalledExactlyOnceWith('energy');
+    await settle(view.fixture);
+    expect(view.accountActions.createAnalysis).toHaveBeenCalledExactlyOnceWith('energy', 'Portfolio energy', true);
     expect(view.router.url).toBe('/v1/workspace/account/account-a/analysis/workbench/new-account-analysis/setup');
     expect(view.root.textContent).toContain('Account analysis workbench');
   });
@@ -224,22 +242,26 @@ describe('account Analysis inventory browser journeys', () => {
     await page.getByRole('button', { name: 'Close comparison', exact: true }).click(); await settle(view.fixture);
     expect(document.activeElement?.textContent).toContain('Compare'); view.fixture.destroy();
   });
-  it('creates a facility analysis from the account slideout with explicit ownership and a category-safe default', async () => {
+  it('creates a named facility analysis through the staged account slideout', async () => {
     await page.viewport(390, 800);
     const view = setup(2); await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
     await page.getByRole('button', { name: 'Add Analysis', exact: true }).click(); await settle(view.fixture);
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('combobox', { name: 'Type', exact: true }).selectOptions('facility'); await settle(view.fixture);
-    const submit = view.root.querySelector<HTMLButtonElement>('app-analysis-draft-slideout button[type="submit"]')!;
-    expect(submit.disabled).toBe(true);
-    await dialog.getByRole('combobox', { name: 'Facility', exact: true }).selectOptions('facility-b'); await settle(view.fixture);
-    expect((view.root.querySelector('app-analysis-draft-slideout [formControlName="category"]') as HTMLSelectElement).value).toBe('water');
-    expect(view.selectedFacility().guid).toBe('facility-a'); expect(submit.disabled).toBe(false);
+    await dialog.getByRole('button', { name: 'Facility Analysis', exact: true }).click(); await settle(view.fixture);
+    const facilityName = view.host().creationFacilities().find(facility => facility.guid === 'facility-b')!.name;
+    await dialog.getByRole('searchbox', { name: 'Find facility' }).fill(facilityName);
+    await dialog.getByRole('button', { name: facilityName, exact: true }).click(); await settle(view.fixture);
+    await expect.element(dialog.getByRole('button', { name: 'Energy Analysis', exact: true })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Water Analysis', exact: true }).click(); await settle(view.fixture);
+    const name = dialog.getByRole('textbox', { name: 'Analysis name' });
+    await expect.element(name).toHaveFocus();
+    await name.fill('Plant water analysis');
+    expect(view.selectedFacility().guid).toBe('facility-a');
     const panel = view.root.querySelector<HTMLElement>('.v1-workspace-slideout')!;
     expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth + 1);
     view.facilityActions.createAnalysis.mockResolvedValue({ accountId: 'account-a', facilityId: 'facility-b', guid: 'new-facility-analysis' });
-    await dialog.getByRole('button', { name: 'Add Analysis', exact: true }).click(); await settle(view.fixture);
-    expect(view.facilityActions.createAnalysis).toHaveBeenCalledWith('water', 'facility-b');
+    await dialog.getByRole('button', { name: 'Create analysis', exact: true }).click(); await settle(view.fixture);
+    expect(view.facilityActions.createAnalysis).toHaveBeenCalledWith('water', 'facility-b', 'Plant water analysis');
     expect(view.router.url).toBe('/v1/workspace/facility/facility-b/analysis/workbench/new-facility-analysis/setup');
     expect(TestBed.inject(WorkspaceNavigationService).routeMotion()).toBe('drill-in');
     view.fixture.destroy();

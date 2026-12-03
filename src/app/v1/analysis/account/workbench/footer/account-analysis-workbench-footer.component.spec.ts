@@ -28,11 +28,14 @@ describe('AccountAnalysisWorkbenchFooterComponent', () => {
     const back = vi.fn();
     const continueNavigation = vi.fn();
     const finish = vi.fn();
+    const requestReporting = vi.fn();
+    const view = signal({ reporting: { active: false } });
     const nextStage = signal<unknown>({ id: 'results' });
     const activeStageId = signal('results');
     TestBed.configureTestingModule({
       imports: [AccountAnalysisWorkbenchFooterComponent],
-      providers: [{ provide: AnalysisUsageService, useValue: { canAct: signal(true), editor: signal(undefined), reportUnavailable: signal(undefined), showAccountAction: signal(true), open: vi.fn() } }, {
+      providers: [{ provide: AnalysisUsageService, useValue: { canAct: signal(true), editor: signal(undefined),
+        reportUnavailable: signal(undefined), open: vi.fn(), requestReporting, view } }, {
         provide: AccountAnalysisWorkbenchNavigationService,
         useValue: {
           activeStageId, requirement: signal(undefined), disabled: signal(false), backDisabled: signal(false), nextStage,
@@ -51,6 +54,14 @@ describe('AccountAnalysisWorkbenchFooterComponent', () => {
     nextStage.set(undefined);
     activeStageId.set('used-by');
     fixture.detectChanges();
+    buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
+    expect(buttons[1].textContent).toContain('Set Active for Reporting');
+    buttons[1].click();
+    expect(requestReporting).toHaveBeenCalledOnce();
+
+    view.set({ reporting: { active: true } });
+    fixture.detectChanges();
+    expect(buttons[1].isConnected).toBe(false);
     buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
     expect(buttons[1].textContent).toContain('Add Report');
     buttons[1].click();

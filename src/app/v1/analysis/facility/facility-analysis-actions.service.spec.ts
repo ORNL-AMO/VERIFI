@@ -13,9 +13,9 @@ describe('FacilityAnalysisActionsService', () => {
     const boundary = boundaryFake();
     const service = setup([], analysisHandler, boundary);
 
-    const created = await service.createAnalysis('energy');
+    const created = await service.createAnalysis('energy', undefined, '  Plant energy  ');
 
-    expect(created).toMatchObject({ id: 5, accountId: 'account-a', facilityId: 'facility-a', analysisCategory: 'energy' });
+    expect(created).toMatchObject({ id: 5, accountId: 'account-a', facilityId: 'facility-a', analysisCategory: 'energy', name: 'Plant energy' });
     expect(created.groups.map(group => group.idbGroupId)).toEqual(['energy-group']);
     expect(analysisHandler.addFacilityAnalysisWithSingleSitePair)
       .toHaveBeenCalledWith(expect.objectContaining({ analysisCategory: 'energy' }), 'account-a');
@@ -80,7 +80,7 @@ function setup(
     FacilityAnalysisActionsService,
     { provide: AccountWorkspaceStore, useValue: {
       account: signal(account), selectedFacility: signal(facility), canWrite: signal(true), hasPending: signal(false),
-      selectedFacilityAnalyses: signal(analyses),
+      facilities: signal([facility]), facilityAnalyses: signal(analyses), selectedFacilityAnalyses: signal(analyses),
       facilityMeterGroups: signal([{ guid: 'energy-group', facilityId: 'facility-a', groupType: 'Energy', name: 'Energy' }]),
       meterGroups: signal([{ guid: 'energy-group', facilityId: 'facility-a', groupType: 'Energy', name: 'Energy' }]),
       predictors: signal([])
