@@ -1,18 +1,20 @@
 # V1 Home dashboard specification
 
-Design contract for [Home1 #2912](https://github.com/ORNL-AMO/VERIFI/issues/2912). This specifies the intended customizable Home experience; it does not claim implemented dashboards. The [content map](v1-home-content-map.md) owns legacy capability identifiers and dispositions. The [phase plan](v1-home-dashboard-plan.md) owns remaining delivery and acceptance.
+Design contract originating in [Home1 #2912](https://github.com/ORNL-AMO/VERIFI/issues/2912). It specifies the standard Home release and the later customizable Home experience; it does not claim either release is complete. The [content map](v1-home-content-map.md) owns legacy capability dispositions. The [phase plan](v1-home-dashboard-plan.md) owns delivery and acceptance.
 
 Built-in Home and Overview defaults render from shipped configurations without first creating saved visualizations. The current [persistence](v1-home-persistence.md) and [workspace](v1-home-workspace.md) references describe the implemented saved-reference model and built-in compatibility contracts. Runtime embedding, customization and complete-composition activation below are delivered in their assigned phases.
 
-## Templates and ownership
+## Standard screens and ownership
 
-Provide Home, Goal Progress, Energy Use, Costs, Emissions and Water as editable starter dashboards, with Blank available for creation. Home and Goal Progress are the display names for the issue's Overview and Goals & Performance templates. Templates are shipped blueprints, not shared user instances. There is no role-selection gate; audiences below explain useful starting content without restricting customization.
+Phase 1 offers these standard screens in sidebar and delivery order: **Home, Energy Consumption, Water Consumption, Energy Footprint, Cost Overview, Emissions Overview**. Home is the fixed entry. It retains its high-level goal bars; detailed goal results belong to the corresponding consumption screen, not to a standalone Goal Progress screen.
 
-An account's templates use account ownership and explicit live All facilities inclusion. A facility's templates use its exact owner GUID and that facility's current eligible resources. A one-facility portfolio remains a portfolio. A ready account marked single-facility with exactly one owned facility exposes the facility set once; it does not create hidden account analysis pairs or change existing account-backed report relationships. Invalid zero/multiple-facility single-facility setups show recovery instead of guessing an owner.
+An account's screens use account ownership and explicit live All facilities inclusion. A facility's screens use its exact owner GUID and that facility's current eligible resources. A one-facility portfolio remains a portfolio. A ready account marked single-facility with exactly one owned facility exposes the facility set once; it does not create hidden account analysis pairs or change existing account-backed report relationships. Invalid zero/multiple-facility single-facility setups show recovery instead of guessing an owner.
 
-Default sidebar order is Home, Goal Progress, Energy Use, Costs, Emissions, Water. Hide default Water entries/sections until an intake or discharge meter exists in that owner scope; an empty meter is sufficient. Default Emissions visibility follows the account's emissions setting. Explicitly created/duplicated dashboards stay accessible. Preserve explicit deletion and visibility choices; conditional visibility never removes records or source data.
+Hide Water Consumption and Home's water goal card until an intake or discharge meter exists in that owner scope; an empty meter is sufficient. Emissions Overview visibility follows the account's emissions setting. Energy Footprint is available at both scopes even before equipment is configured. Conditional availability never mutates records or source data. Switching owners opens that owner's Home rather than retargeting the previous screen. A direct link to an unavailable screen must not display data for another owner or trigger setup writes.
 
-The main Home action opens the owner's chosen default, initially Home. Unconfigured owners use available built-in order; configured owners retain their saved choices. If the default is unavailable or hidden, choose the first visible dashboard in owner-local order. If none remain, show Create dashboard and template choices; do not recreate deleted starters or override an initialized-empty set. Switching owners opens that owner's default, rather than retargeting the previous dashboard.
+Phase 1 allows session-only browsing filters, supported chart interactions and normal links/actions to other workspace features. No Blank, dashboard creation/duplication, layout or widget edits, saved chart overrides, persistent Home preferences or Save as visualization are exposed from Home. This does not disable standalone Visualizations or change Home's existing utility export and backup import actions. Previously authored dashboard access and migration are not launch requirements; gating authoring is not a storage cleanup.
+
+Phase 2 adds editable starter templates and Blank, using shipped blueprints rather than shared user instances. There is no role-selection gate. The main Home action can then open the owner's selected default, initially Home. If a custom default is hidden or unavailable, use the first visible dashboard in owner-local order or show creation guidance when none remain. Preserve imported, deleted, hidden and initialized-empty choices; conditional visibility never removes records. The lifecycle and authoring contracts below describe that later release.
 
 ## Widget and period vocabulary
 
@@ -29,7 +31,7 @@ The identifiers below are specification keys for compositions and acceptance, no
 
 Built-in recipes need stable identities, widget keys and versions, distinct from resource and saved-record GUIDs. Their owner binding is explicit; a route or remembered selection cannot silently retarget it. Notes, shortcuts and layout preferences remain dashboard-owned. Opening/canceling customization must leave no orphan records. Existing saved visualizations, Home-origin records and links remain supported without automatic deletion or conversion.
 
-A complete template can ship once all its required widget capabilities work, including truthful setup/empty states. Home can ship before the other five templates; later templates become available independently. Do not offer incomplete compositions or use unimplemented widgets as a substitute for a complete default. Automatic availability for new/unconfigured owners must preserve initialized-empty, imported, hidden and deleted owner choices as described below.
+Each standard screen can ship once its required widgets and truthful setup/empty states work. Do not offer incomplete compositions or require an all-at-once rollout. Viewing an available screen never creates a dashboard graph or saved chart. The saved choices and customization actions above apply when Phase 2 authoring is enabled.
 
 | Binding | Meaning |
 | --- | --- |
@@ -74,24 +76,25 @@ The built-in Home also displays Recent Activity with links to the latest five da
 
 A row of icon links between the header and cards leads to common workspace destinations and follows the current account or facility scope.
 
-### Goal Progress
+### Goal & Analysis on the consumption screens
 
-Audience: portfolio managers comparing facility progress and facility managers inspecting modeled performance. Account progress includes every currently owned facility, even one with no goal, reporting selection or valid result. Rows show facility link, category, target/baseline, reporting analysis/baseline, latest improvement, through-date and readiness. Do not average improvement percentages or sum heterogeneous baselines. Use each facility's reporting selection, not an account analysis's selected-child roster. That roster still governs the account charts below.
+On Energy Consumption and Water Consumption, place this labeled section after the measured consumption widgets. Each screen shows only its own category. Keep modeled and measured results visibly distinct, with their own periods, coverage and basis. Missing analysis or goals do not hide measured consumption.
 
-| Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
+Account progress includes every currently owned facility, even one without a goal, reporting selection or valid result. Rows show facility link, category, target/baseline, reporting analysis/baseline, latest improvement, through-date and readiness. Do not average percentages or sum heterogeneous baselines. Use each facility's own reporting selection. The account charts use the account reporting analysis and its selected-child roster independently.
+
+| Section order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
-| 1 GP.facilities | Facility progress table, Full; account only | Each owned facility's goals + reporting selections / L | Keep missing/invalid rows with setup links; dates remain per row. No facility produces creation guidance. | H04, H07 |
-| 2–3 GP.energy-goal, GP.energy-rolling | Goal summary, Half; rolling improvement line, Half | Owner goal + Reporting energy / L, R | Same goal prerequisites as Home. The trend projects `rolling12MonthImprovement` with its original sign and exclusions, using the existing built-in recipe without saved-chart creation. | H07, H09 |
-| 4 GP.energy-monthly | Actual and calculated use, monthly lines, Full | Reporting energy, actual + calculated / R | Requires valid results; calculated is adjusted modeled use. No baseline edits or source-basis conversions. | H08 |
-| 5 GP.energy-savings | Savings/loss percentage bars, Half | Reporting energy, existing monthly savings/loss measures / R | Keep losses negative and banking exclusions authoritative; no dollar-savings conversion. | H09 |
-| 6 GP.energy-annual | Annual and total improvement lines, Half | Reporting energy / A | Preserve distinct authoritative percentage measures; no averaging into a new score. | H07; added detailed improvement view |
-| 7–11 GP.water-* | Repeat orders 2–6 for water, conditional | Reporting water / L, R, A | Same states and period distinctions. | H07–H09 |
+| 1 GP.{category}-facilities | Facility progress table, Full; account only | Each owned facility's category goal + reporting selection / L | Keep missing/invalid rows with setup links; dates remain per row. No facility produces creation guidance. | H04, H07 |
+| 2–3 GP.{category}-goal, GP.{category}-rolling | Goal summary, Half; rolling improvement line, Half | Owner category goal + Reporting analysis / L, R | Same goal prerequisites as Home. The trend projects `rolling12MonthImprovement` with its original sign and exclusions, using the existing built-in recipe without saved-chart creation. | H07, H09 |
+| 4 GP.{category}-monthly | Actual and calculated use, monthly lines, Full | Reporting category, actual + calculated / R | Requires valid results; calculated is adjusted modeled use. No baseline edits or source-basis conversions. | H08 |
+| 5 GP.{category}-savings | Savings/loss percentage bars, Half | Reporting category, existing monthly savings/loss measures / R | Keep losses negative and banking exclusions authoritative; no dollar-savings conversion. | H09 |
+| 6 GP.{category}-annual | Annual and total improvement lines, Half | Reporting category / A | Preserve distinct authoritative percentage measures; no averaging into a new score. | H07; added detailed improvement view |
 
-At facility/single-facility scope omit only GP.facilities, retaining the detailed energy/water story. Annual actual-versus-calculated consumption bars remain an optional linked Analysis widget (H10), not silently replaced by annual improvement percentages.
+`{category}` is `energy` or `water`. Facility and single-facility presentation omit only the facility table. Annual actual-versus-calculated consumption remains in Analysis and is a later optional Home widget (H10), not a synonym for annual improvement.
 
-### Energy Use
+### Energy Consumption
 
-Audience: energy managers and analysts comparing metered use with a separately identified equipment estimate section.
+Audience: energy managers and analysts inspecting measured utility use and reporting performance. Follow the measured sequence below with the energy [Goal & Analysis section](#goal--analysis-on-the-consumption-screens). Equipment estimates belong to Energy Footprint.
 
 | Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
@@ -101,13 +104,18 @@ Audience: energy managers and analysts comparing metered use with a separately i
 | 4 EN.annual | Annual energy bars, Full | Utility energy / Y | Account groups by facility; facility groups by utility source. Fiscal-year intervals remain labeled. | E07; new annual history at account scope |
 | 5 EN.detail | Facility/meter usage-cost comparison table, Full | Utility energy / U | Names/owner links, source/group where applicable, usage, units, recorded cost, coverage and totals. | E02–E03, O08 |
 | 6 EN.summary | Utility-source summary and comparisons, Full | Utility energy / U plus D2 comparison periods | Source, meter count, period usage/cost, latest month, same month previous year, monthly average and authoritative signed deltas. Missing comparisons remain missing. | E02, E04 |
-| 7 EN.equipment-total | Estimated annual equipment consumption summary, Full | Equipment / E | Show explicit estimate, saved/carry-forward year and coverage; no equipment links to Energy Uses setup. Show separate comparable subtotals when units/calendars differ. | Accepted new content |
-| 8 EN.equipment-types | Equipment-type estimate bars, Half | Equipment / E | Group by equipment type; compatible facility traces remain separate where required. | Accepted new content |
-| 9 EN.equipment-history | Annual equipment consumption lines by facility, Half | Equipment / all saved equipment fiscal years | Use existing annual projection, never spread annual estimates across months or sum incompatible fiscal intervals. | Accepted new content |
 
-The equipment section heading and provenance separate estimates from measured use. Do not claim a valid account-total equipment chart where the current source only supports facility contributions; Home5 must implement a compatible summary adapter before showing that total.
+### Energy Footprint
 
-### Costs and Emissions
+Audience: managers who need to know where energy is estimated to be used. Reuse the annual equipment projection at account and facility scope. This screen does not show measured consumption, metered-versus-estimated balance or percent accounted for; the existing Energy Uses workflow remains the destination for facility balance.
+
+| Order / ID | Widget and width | Binding / period | Required data and unavailable behavior |
+| --- | --- | --- | --- |
+| 1 EN.equipment-total | Estimated annual equipment consumption summary, Full | Equipment / E | Label estimates, saved/carry-forward year and coverage. If no equipment is configured, show a scoped Energy Uses setup link. Show separate compatible subtotals, not a fabricated account total. |
+| 2 EN.equipment-types | Equipment-type estimate bars, Half | Equipment / E | Group by equipment type; preserve facility contributions and unavailable values. |
+| 3 EN.equipment-history | Annual equipment consumption lines, Half | Equipment / all saved equipment fiscal years | Account groups by facility; facility uses its own equipment history. Preserve actual fiscal intervals and provenance. Never spread annual estimates across months or sum incompatible intervals. |
+
+### Cost Overview and Emissions Overview
 
 Both use the following six-position layout. Differences in measure and supplementary content are explicit.
 
@@ -122,9 +130,9 @@ Both use the following six-position layout. Differences in measure and supplemen
 
 EM.summary retains Scope 1 stationary/mobile/fugitive/process and Scope 2 electricity/other categories supplied by current calculations. A utility-source chart does not replace that category table. Category chart adapters are explicit later work. Costs includes Other utility sources where eligible; it introduces no cost-reduction goal, tariff estimate or modeled dollar savings.
 
-### Water
+### Water Consumption
 
-Audience: water/facility managers inspecting recorded intake/discharge and spending.
+Audience: water/facility managers inspecting recorded intake/discharge and spending. Follow the measured sequence below with the water [Goal & Analysis section](#goal--analysis-on-the-consumption-screens).
 
 | Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
@@ -137,6 +145,8 @@ Audience: water/facility managers inspecting recorded intake/discharge and spend
 | 7 WATER.summary | Source usage/cost summary, subtype detail and comparisons, Full | Utility water / U plus D2 comparison periods | Period totals, latest month, same month previous year, monthly average, existing deltas and applicable cost. Account subtype detail keeps waterIntakeType/waterDischargeType separate, qualified by direction; source-only grouping is insufficient. | W02, W04 |
 
 ### Blank and optional widgets
+
+These are Phase 2 authoring surfaces, not standard-screen completion requirements.
 
 Blank has a dashboard header, Add widget action and empty-state guidance. It creates no saved charts; adding a built-in widget or linking an existing visualization also creates none. A new library item requires an explicit save.
 
@@ -158,34 +168,26 @@ O06's legacy Create Overview Report dialog is deferred until the new overview ex
 
 ## Annotated layouts
 
-These schematics describe widget spans and order, not a new visual system. Use the existing portfolio page identity, semantic theme tokens and sidebar patterns. Separate widget cards with 12px gaps and follow the appearance corner setting. The header Home Settings button opens a workspace slideout for dashboard actions, browsing filters and dashboard order; the main reading order proceeds directly from the header to content.
+These schematics describe widget spans and order, not a new visual system. Use the existing portfolio page identity, semantic theme tokens and sidebar patterns. Separate widget cards with 12px gaps and follow the appearance corner setting. In Phase 1 Home Settings exposes only supported session browsing filters. Dashboard actions and order controls belong to Phase 2.
 
 ```text
-Account Home, wide content area
-Home sidebar         Dashboard header: owner / name / actions
-  Home               Home Settings → browsing controls / dashboard actions
-  Goal Progress      [Quick links to workspace destinations]
-  Energy Use         [Energy progress] [To-dos] [Recent Activity]
-  Costs              [Water progress, when applicable]
-  Emissions
-  Water
-  Add dashboard
+Home sidebar (eligible screens only)     Built-in Home content (unchanged)
+  Home                                  [Owner, name and existing actions]
+  Energy Consumption                    [Quick links to workspace destinations]
+  Water Consumption                     [Energy progress] [To-dos] [Recent Activity]
+  Energy Footprint                       [Water progress, when applicable]
+  Cost Overview
+  Emissions Overview
 
-Account Goal Progress                    Facility / single-facility
-[1 Facility progress table             ] No facility comparison table.
-[2 Goal               ][3 Rolling trend] [2 Goal           ][3 Rolling trend]
-[4 Monthly actual / calculated         ] [4 Monthly actual / calculated    ]
-[5 Savings/loss       ][6 Annual change] [5 Savings/loss   ][6 Annual change]
-[7-11 Equivalent water sequence        ] [7-11 Equivalent water sequence   ]
-
-Energy Use, wide                          Costs / Emissions
-[1 Measured summary                   ] [1 Summary                          ]
-[2 Monthly trend      ][3 Source bars  ] [2 Monthly         ][3 Source bars   ]
-[4 Annual comparison                  ] [4 Annual comparison                ]
-[5 Facility/meter table               ] [5 Facility/meter table             ]
-[6 Source totals and comparisons      ] [6 Source totals and comparisons    ]
-[7 Equipment estimate summary         ] Emissions includes category details.
-[8 Type estimates     ][9 Annual history]
+Energy or Water Consumption              Energy Footprint
+[Measured summary                       ] [Annual estimate summary              ]
+[Monthly trend and source/annual charts ] [Type estimates    ][Annual history   ]
+[Detail and source comparisons          ]
+ Goal & Analysis
+[Facility progress table (account only) ] Cost / Emissions Overview
+[Goal                  ][Rolling trend  ] [Summary                             ]
+[Monthly actual / calculated            ] [Monthly           ][Source bars      ]
+[Savings/loss          ][Annual change  ] [Annual history and detailed tables   ]
 
 Narrow content area, every template
 [Dashboard header/actions              ]
@@ -193,26 +195,26 @@ Narrow content area, every template
 [Widget 1                              ]
 [Widget 2                              ]
 [Widget 3                              ]
-[... saved order ...                   ]
+[... composition order ...             ]
 ```
 
-Use two columns only when each half can retain at least 24rem of content width; otherwise stack every widget. Full-width tables scroll within a labeled region rather than widening the whole workspace. A collapsed/mobile sidebar remains keyboard reachable. Users resize to Half or Full and move widgets using labeled Move earlier/Move later controls as well as pointer interactions; layout packing never changes stored reading order.
+Use two columns only when each half can retain at least 24rem of content width; otherwise stack every widget. Full-width tables scroll within a labeled region rather than widening the whole workspace. A collapsed/mobile sidebar remains keyboard reachable. In Phase 2, users resize to Half or Full and move widgets using labeled Move earlier/Move later controls as well as pointer interactions; layout packing never changes stored reading order.
 
-Widgets have headings and scope/period labels. Chart tooltips supplement accessible values and are not the only way to inspect data. Table headers include units and actual period meaning. Water's seven positions use the same Full/Half rules; Blank has no grid until content is added.
+Widgets have headings and scope/period labels. Chart tooltips supplement accessible values and are not the only way to inspect data. Table headers include units and actual period meaning. Blank has no grid until content is added.
 
-Print uses saved reading order in one column, including widget titles, units, periods, coverage and readable table headings. Omit sidebar, filter/edit controls and transient menus; retain notes and shortcut labels. Render chart alternatives and table content without clipping. These are planned acceptance requirements, not a claim of rendered browser/Electron QA.
+Print uses shipped order/defaults in Phase 1 and committed order/defaults in Phase 2. Use one column including widget titles, units, periods, coverage and readable table headings. Omit sidebar, filter/edit controls and transient menus; retain notes and shortcut labels when present. Render chart alternatives and table content without clipping. These are planned acceptance requirements, not a claim of rendered browser/Electron QA.
 
 ## Implementation boundaries
 
 Current utility/analysis/Energy Use providers and shared renderers are reusable only where their exact combinations are supported by the [foundation](v1-visualization-foundation.md), [utility](v1-utility-visualizations.md), [composition](v1-composition-visualizations.md) and [workbench](v1-visualization-workbench.md) contracts. Home1 does not add a provider, schema, store, Worker message, runtime widget or report format.
 
-Home2/Home3 supply implemented persistence and navigation/layout. Before built-in rollout, their reference/preference/backup contracts need the compatibility work in the [phase plan](v1-home-dashboard-plan.md#first-usable-home-milestone). Home4 owns shared built-in/linked chart rendering, customization handoff and compatible controls; Home5 owns goals/actions/tables/maps and required adapters; Home6 owns complete compositions, progressive availability and final parity acceptance. Existing formulas, report output and v0 behavior remain unchanged.
+Home2/Home3 supply persistence and navigation/layout. Home4 supplies shared built-in/linked rendering, customization handoff and compatible controls; Home5 supplies goals/actions/tables/maps and adapters. Home6 owns standard compositions, progressive availability and standard-screen acceptance; later authoring acceptance reuses that groundwork. Existing formulas, report output and v0 behavior remain unchanged.
 
 ## Linked visualization and reporting contracts
 
 A chart widget identifies either a built-in recipe/version bound to its owner or one saved visualization in its own account. The recipe or saved definition owns base source/chart intent; the dashboard owns widget position, size and compatible overrides. Built-in customization affects only the chosen instance unless the user explicitly creates/reuses a saved definition. For an existing saved link, Edit linked visualization identifies other dashboard usage and committed edits update those linked appearances; Duplicate visualization creates independent intent. A table or summary projects existing domain data under its own typed settings and is not a frozen chart result.
 
-Goal Progress and explicitly added rolling-trend widgets may use the same immutable recipe, with independent instance layout/overrides and explicit owner binding. This requires no saved-chart deduplication or starter-chart creation. Creating/restoring a built-in template selects its shipped composition without manufacturing saved chart records. Duplicating a dashboard copies its preferences and overrides, retains explicit saved links, and never deduplicates against unrelated user charts by name or appearance.
+Consumption-screen goal trends and later explicitly added rolling-trend widgets may use the same immutable recipe, with independent instance layout/overrides and explicit owner binding. This requires no saved-chart deduplication or starter-chart creation. Creating/restoring a built-in template selects its shipped composition without manufacturing saved chart records. Duplicating a dashboard copies its preferences and overrides, retains explicit saved links, and never deduplicates against unrelated user charts by name or appearance.
 
 Built-in configurations are not library records. Existing Home-origin saved records retain their provenance, library visibility and durable identity. User-created saved copies are ordinary same-account reusable records. Source records, numerical results, ECharts objects and executable functions are not stored in dashboard layouts.
 
@@ -250,19 +252,19 @@ When inheritance is off, a widget retains its built-in or saved base period/sett
 
 Invalid control input stays local with field feedback and does not replace the last valid effective request. Valid changes invalidate affected numerical evidence before publishing a replacement; unchanged sibling widgets keep current results. No eligible latest-data month produces an explained empty window, not a calendar-date fallback.
 
-Browsing filters survive chart open/return and navigation away/back within the current account session, isolated by dashboard identity. A new account session or reload starts from explicit saved defaults where present, otherwise shipped defaults. Save as dashboard defaults reviews/applies valid current settings through the command boundary; success updates only dashboard preferences and creates no saved visualization. Rejected persistence retains browsing values for retry. Committed-but-unpublished recovery refreshes publication and never saves again.
+Browsing filters survive navigation away/back within the current account session, isolated by owner and screen. In Phase 1 a new account session or reload starts from shipped defaults. In Phase 2 filters also survive chart open/return and may start from explicitly saved defaults. Save as dashboard defaults reviews/applies valid current settings through the command boundary; success updates only dashboard preferences and creates no saved visualization. Rejected persistence retains browsing values for retry. Committed-but-unpublished recovery refreshes publication and never saves again.
 
 ## Dashboard lifecycle and template updates
 
 ### Initialization and owner changes
 
-After a ready committed workspace is available, resolve available complete built-in views for a new/unconfigured owner without saving visualization records. Bind them to that explicit owner and request data only for active eligible widgets. Persist preferences/customization only for user choices; do not mark viewing as deliberate creation, deletion or an initialized empty set. This replaces the planned requirement to create six dashboard/chart graphs before showing default content.
+After a ready committed workspace is available, resolve complete, eligible standard screens for the active owner without saving dashboard, preference or visualization records. Bind each to that explicit owner and request data only for active eligible widgets. Do not initialize a saved set as a prerequisite to viewing, or treat viewing as durable intent.
 
-Durable state must distinguish an unconfigured owner from an older/imported saved set and an initialized owner whose dashboards were deleted. Never infer from an empty persisted list alone that built-ins should reappear. Existing imported dashboards, unavailable defaults/order and deliberate empty sets retain precedence. Later template releases offer additional choices without silently refilling an already configured or deleted set. Define versioned built-in identity, route/default/order/tombstone resolution and preference transfer before enabling this path; preserve existing Home2 atomicity, revision and recovery protections.
+When Phase 2 enables authoring, durable state must distinguish an unconfigured owner from an imported saved set or an initialized owner whose dashboards were deleted. Never infer from an empty persisted list alone that starters should reappear. Imported dashboards, unavailable defaults/order and deliberate empty sets retain precedence for custom navigation. Later template releases offer choices without refilling configured or deleted sets. Preserve versioned identity, tombstones, transfer, atomicity, revision and recovery protections.
 
 A newly added facility can resolve its own eligible built-in views on first Home entry without creating charts. Account live selections remain independent of facility dashboard configuration. A conversion between portfolio and valid single-facility presentation exposes the appropriate owner views rather than changing identities. Owner/account deletion and backup replacement preserve ownership boundaries and explicit preferences; saved definitions outside a deleted dashboard remain protected.
 
-### User actions
+### Phase 2 user actions
 
 | Action | Result and confirmation |
 | --- | --- |
@@ -287,6 +289,8 @@ Preserve dashboard identity, selected default, sidebar order, visibility/deletio
 Unsupported/future versions retain their payload and an unavailable explanation; do not normalize unknown data into current defaults. Home2 owns validation, revision conflicts, transfer/remapping and operation recovery. The spec does not assign a database, backup or definition version.
 
 ## Safe open and return navigation
+
+Protected chart workbench and customization handoffs below apply to Phase 2. In both phases, normal scoped links to Analysis and other workspace destinations remain available.
 
 A saved chart opens the existing visualization workbench with an owner-qualified session return token. A built-in opens a protected customization draft; opening or canceling does not first save a visualization. Explicit save/materialization must commit once before reporting a saved handoff. The token resolves only to a validated internal dashboard destination and carries dashboard/widget identity, scroll, focused action and browsing controls. Do not persist arbitrary return URLs or chart session state in a saved definition.
 
@@ -331,27 +335,29 @@ These are source/design walkthroughs and later implementation acceptance targets
 
 | Scenario | Expected result | Runtime owner |
 | --- | --- | --- |
-| Portfolio with energy/water and complete catalog/data | Six eligible built-in entries without saved-chart creation; Home actions/goals; Goal Progress facility rows before account charts; metered and equipment content separate | Home3–Home6 |
-| Only the complete Home recipe is released | New/unconfigured owners can view Home; no unfinished templates, six-graph seeding or saved library entries; later releases preserve existing owner choices | Home4–Home6 |
-| View, customize, cancel, then explicitly save a built-in chart | Viewing/canceling creates no chart; saved overrides/copies are owner-local; explicit library save commits once with original source/reporting meaning | Home3/Home4 |
+| Portfolio with energy/water and complete standard catalog/data | Six eligible entries in the specified order; Home opens directly; category facility rows precede account analysis charts in each consumption screen; Energy Footprint is separate from measured use | Home6 |
+| Only the complete Home recipe is released | Home opens directly; no incomplete screens, Blank, authoring controls/routes, dashboard seeding or saved library entries | Home6 |
+| Browse standard screens, return, then reload | Per-owner/screen session controls survive navigation back; reload restores shipped defaults and no Home preference record was written | Home6 |
+| View, customize, cancel, then explicitly save a built-in chart | Viewing/canceling creates no chart; saved overrides/copies are owner-local; explicit library save commits once with original source/reporting meaning | Phase 2 |
 | Valid single-facility account versus one-facility portfolio | First exposes one sole-facility set; second retains account and facility scopes. No viewing-time hidden pair creation | Home2/Home3/Home6 |
 | Single-facility account with zero/multiple owned facilities | Recovery state; no guessed owner or duplicate starter graph | Home2/Home3 |
 | Empty owner and newly created water meter | Initial setup guidance; no anchor fallback. Water appears for that owner when a meter exists, before readings, without being revealed by another facility's water | Home3/Home5/Home6 |
-| Emissions disabled, then enabled; explicit custom dashboard | Default Emissions visibility follows preference; user-created dashboard stays reachable and explains unavailable data | Home3/Home6 |
+| Emissions disabled, then enabled | Standard Emissions Overview visibility follows account preference; Phase 2 custom dashboards remain reachable and explain unavailable data | Home6; Phase 2 |
+| No equipment or incompatible facility fiscal intervals | Energy Footprint stays available at both scopes; no equipment gives scoped setup guidance, incompatible results remain separate | Home6 |
 | No reporting selection, although other analyses exist | Goals/configuration remain visible with selection placeholder; no latest-analysis fallback or source write | Home4/Home5 |
 | Reporting selection changes during calculation | Following widgets resolve the new exact target; named-analysis widgets retain their GUID; obsolete results are rejected | Home4 |
 | Different facility through-dates, goals, baselines or readiness | Rows display their own dates/baselines/unavailable state, without ranked equivalence or averaged percentages | Home5 |
 | Missing goal, negative improvement, zero utility value, missing costs | Independent states remain explicit; valid zero/negative values are not hidden; no invented progress or dollar savings | Home4/Home5 |
 | Lagging facility and shared U anchor | All U widgets use one window; lagging sources retain gaps. Y/A/E/L widgets label independent periods | Home4/Home5/Home6 |
-| Energy/cost facility comparison versus annual history | Optional facility-by-source chart uses selected dates; annual history uses actual fiscal years. Neither replaces the other | Home5/Home6 |
-| Multiple water subtypes and emissions categories | Account subtype rows/optional facility stacks and category tables/charts preserve those dimensions and their adapter requirements | Home5/Home6 |
+| Energy/cost facility comparison versus annual history | Optional Phase 2 facility-by-source chart uses selected dates; standard annual history uses actual fiscal years. Neither replaces the other | Home6; Phase 2 |
+| Multiple water subtypes and emissions categories | Standard subtype/category tables preserve those dimensions; Phase 2 charts retain them too | Home6; Phase 2 |
 | Incompatible fiscal intervals, units or requested overrides | Distinct labeled contributions or explained unavailable state; no fabricated aggregate, resampling or silent fallback | Home4/Home5 |
-| Saved chart edited, dashboard duplicated, template instantiated | Saved links update after commit; duplicate retains saved links and independent built-in overrides; template creation makes no chart records or shared mutable defaults | Home2–Home4/Home6 |
-| Restore a dashboard with built-in overrides and saved links | Only that dashboard returns to shipped configuration; old saved charts and other dashboards survive unchanged; no starter chart records are manufactured | Home2/Home3/Home6 |
-| New shipped revision with pristine versus edited/deleted starters | Upgrade pristine original starters only; preserve edits/shared-chart protection, deletions, default choice and sidebar order | Home2/Home6 |
-| Link deletion, replacement and return after dashboard/widget loss | Recoverable placeholder; explicit same-account replacement; return uses heading/default fallback and correct focus | Home3/Home4 |
-| Backup round trip, older backup, unknown payload, interrupted graph write | Verify owner/GUID references and initialization state; preserve unknown intent and do not reseed or replay commits | Home2/Home6 |
-| Keyboard, narrow layout, long labels and print | Saved order equals reading/focus order; keyboard move/resize available; tables stay usable and printing omits controls | Home3/Home4/Home6 |
+| Saved chart edited, dashboard duplicated, template instantiated | Saved links update after commit; duplicate retains saved links and independent built-in overrides; template creation makes no chart records or shared mutable defaults | Phase 2 |
+| Restore a dashboard with built-in overrides and saved links | Only that dashboard returns to shipped configuration; old saved charts and other dashboards survive unchanged; no starter chart records are manufactured | Phase 2 |
+| New shipped revision with pristine versus edited/deleted starters | Upgrade pristine original starters only; preserve edits/shared-chart protection, deletions, default choice and sidebar order | Phase 2 |
+| Link deletion, replacement and return after dashboard/widget loss | Recoverable placeholder; explicit same-account replacement; return uses heading/default fallback and correct focus | Phase 2 |
+| Backup round trip, older backup, unknown payload, interrupted graph write | Verify owner/GUID references and initialization state; preserve unknown intent and do not reseed or replay commits | Phase 2 |
+| Keyboard, narrow layout, long labels and print | Composition order is reading/focus order; tables stay usable and printing omits controls. Phase 2 adds keyboard move/resize and respects saved order | Home6; Phase 2 |
 | Overview reports still unmigrated | New overview remains independent; supported Reports navigation is available, but no unavailable overview-report creation shortcut is advertised | Separate later report migration |
 
 ### Issue acceptance traceability
@@ -359,9 +365,9 @@ These are source/design walkthroughs and later implementation acceptance targets
 | Home1 criterion | Evidence |
 | --- | --- |
 | Every Home/Overview content area dispositioned | Content map H01–H12, E01–E07, C01–C07, M01–M07, W01–W07 and O01–O09; source/calculation owners and explicit legacy exclusions |
-| Seven templates with audience, widgets and data | Default compositions, vocabulary, optional catalog and annotated layouts above |
-| Personas without a role gate | Template audience descriptions and unrestricted template/customization choices |
+| Standard screens and later starter templates with audience, widgets and data | Default compositions, vocabulary, optional catalog and annotated layouts above |
+| Personas without a role gate | Screen audience descriptions and later unrestricted template/customization choices |
 | Independent instances without editing shipped templates | Templates and ownership, linked-chart rules and lifecycle/upgrade contracts |
 | Linked definitions, filters, missing sources and safe return | Reporting resolution, filter precedence, state matrix and safe open/return sections |
 
-Home1 completes a source-backed specification and design walkthrough. It does not certify rendered layouts, native persistence/Workers, backup compatibility, real-data calculations or Electron printing. Each later issue must implement and test its assigned contract before the integrated Home6 acceptance; human review and QA retain issue closure.
+Home1 completes a source-backed specification and design walkthrough. It does not certify rendered layouts, native persistence/Workers, backup compatibility, real-data calculations or Electron printing. Home6 and the later customization phase each owe focused and integrated acceptance for their own scope; human review and QA retain issue closure.
