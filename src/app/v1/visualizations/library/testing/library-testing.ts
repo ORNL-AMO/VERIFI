@@ -32,6 +32,8 @@ export function configureLibraryTest(imports: unknown[] = []) {
       const homeUsage = homeChartUsage(workspace.homeDashboards(), record.guid);
       return { kind: 'delete', accountGuid: record.accountId, guid: record.guid, expectedRevision: record.revision, ...(homeUsage.length ? { homeUsage } : {}) };
     }),
+    deleteSelected: vi.fn<SavedVisualizationCommands['deleteSelected']>(async () => {}),
+    refreshDeletion: vi.fn<SavedVisualizationCommands['refreshDeletion']>(async () => {}),
     prepareCreate: vi.fn(definition => ({ kind: 'create', accountGuid: definition.accountGuid, guid: `created-${++nextGuid}`, definition, createdDate: new Date().toISOString() })),
     prepareDuplicate: vi.fn(record => ({ kind: 'duplicate', accountGuid: record.accountId, guid: `copy-${++nextGuid}`, definition: record.definition,
       sourceGuid: record.guid, expectedRevision: record.revision, createdDate: new Date().toISOString() })),

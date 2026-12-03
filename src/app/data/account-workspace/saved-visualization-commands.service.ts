@@ -26,6 +26,22 @@ export class SavedVisualizationCommands {
       ...(homeUsage.length ? { homeUsage } : {}) };
   }
 
+  async deleteSelected(accountGuid: string, commands: readonly DeleteVisualizationCommand[]): Promise<void> {
+    const reviewed = structuredClone(commands);
+    await this.boundary.execute({ entityKind: 'savedVisualization', changeKind: 'bulk',
+      label: 'Deleting selected visualizations', notification: { successTitle: 'Selected visualizations deleted' },
+      publication: { mode: 'reload' }
+    }, () => {
+      if (this.workspace.account()?.guid !== accountGuid)
+        throw new WorkspaceWriteError('stale-workspace', 'The owning account changed before deleting the selected visualizations.');
+      return this.handler.deleteSelected(reviewed, accountGuid);
+    });
+  }
+
+  refreshDeletion(accountGuid: string): Promise<void> {
+    return this.boundary.recoverCommittedPublication(accountGuid, true);
+  }
+
   /** Keep this command in the live editor until acknowledged or explicitly discarded. */
   prepareCreate(definition: VisualizationDefinition, captureSource?: VisualizationCaptureSource, retainedCaptureOrigin?: VisualizationCaptureOrigin): CreateVisualizationCommand {
     const record = getNewIdbSavedVisualization(definition);

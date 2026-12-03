@@ -13,6 +13,8 @@ import { IndexedDbTestHarness, IndexedDbTestRecord } from '@data/indexedDB/testi
 import { getNewIdbAccount } from '@data/models/idbModels/account';
 import { getNewIdbFacility } from '@data/models/idbModels/facility';
 import { IdbSavedVisualization } from '@data/models/idbModels/savedVisualization';
+import { getNewIdbHomeDashboard } from '@data/models/idbModels/homeDashboard';
+import { chartWidget, homeAccountOwner, homeDefinition } from '@domain/home/testing/home-fixtures';
 import { utilityVisualizationFixture } from '@domain/visualizations/testing/visualization-fixtures';
 import { AccountWorkspaceService } from '../account-workspace.service';
 import { AccountWorkspaceStore } from '../account-workspace.store';
@@ -313,6 +315,59 @@ describe('saved visualization native commands', () => {
     await harness.reopen();
     expect(await harness.getAll('savedVisualizations')).toEqual([]);
   });
+
+  it.each(['changed usage', 'failed delete', 'failed publication'] as const)(
+    'keeps bulk chart deletion and linked Home protection atomic: %s', async scenario => {
+      const workspace = TestBed.inject(AccountWorkspaceService), store = TestBed.inject(AccountWorkspaceStore);
+      const commands = TestBed.inject(SavedVisualizationCommands), handler = TestBed.inject(VisualizationCommandHandler);
+      await harness.seed({ facilities: [{ ...facility, id: 2, guid: 'facility-b' }] });
+      const portfolio = { ...proposal(), definition: utilityVisualizationFixture({ kind: 'all' }) };
+      const charts = [
+        await handler.create(portfolio, account.guid),
+        await handler.create({ ...proposal(), guid: 'facility-chart' }, account.guid),
+        await handler.create({ ...proposal(), guid: 'unselected-chart' }, account.guid)
+      ];
+      const definition = homeDefinition(charts.map((chart, index) => chartWidget(chart.guid, `widget-${index}`)));
+      const dashboard = { ...getNewIdbHomeDashboard(account.guid, homeAccountOwner, definition), id: 1,
+        template: { template: 'home' as const, version: 1, automatic: true, customized: false, baseline: definition,
+          chartBaselines: charts.map(chart => ({ guid: chart.guid, revision: chart.revision })) } };
+      const sourceMeter = meter({ id: 1 });
+      await harness.seed({ homeDashboards: [dashboard], utilityMeter: [{ ...sourceMeter }] });
+      await workspace.selectAccount(account.guid);
+      const selected = charts.slice(0, 2).map(chart => commands.prepareDelete(chart));
+
+      if (scenario === 'changed usage') {
+        await TestBed.inject(IndexedDbTransactionService).runTransaction(['homeDashboards'], 'readwrite', tx => tx.put('homeDashboards', {
+          ...dashboard, revision: 2, definition: { ...definition, widgets: [...definition.widgets, chartWidget(charts[1].guid, 'new-link')] }
+        }));
+        await expect(commands.deleteSelected(account.guid, selected)).rejects.toThrow('Dashboard usage changed');
+        expect(await harness.getAll('homeDashboards')).toMatchObject([{ revision: 2, template: { customized: false } }]);
+      } else if (scenario === 'failed delete') {
+        const original = IndexedDbTransactionContext.prototype.deleteByKey;
+        vi.spyOn(IndexedDbTransactionContext.prototype, 'deleteByKey').mockImplementationOnce(async function(storeName, id) {
+          await original.call(this, storeName, id);
+          throw new Error('Abort after deleting the first chart');
+        });
+        await expect(commands.deleteSelected(account.guid, selected)).rejects.toMatchObject({
+          cause: expect.objectContaining({ message: 'Abort after deleting the first chart' })
+        });
+        expect(await harness.getAll('homeDashboards')).toEqual([dashboard]);
+      } else {
+        const persist = vi.spyOn(handler, 'deleteSelected');
+        const reload = vi.spyOn(workspace, 'reloadActiveWorkspace').mockRejectedValueOnce(new Error('Publication unavailable'));
+        await expect(commands.deleteSelected(account.guid, selected)).rejects.toMatchObject({ persistenceCommitted: true });
+        expect(store.savedVisualizations()).toEqual(charts);
+        await commands.refreshDeletion(account.guid);
+        expect(reload.mock.calls).toEqual([[true], [true]]);
+        expect(persist).toHaveBeenCalledOnce();
+        expect(store.savedVisualizations()).toEqual([charts[2]]);
+        await harness.reopen();
+        expect(await harness.getAll('homeDashboards')).toMatchObject([{ revision: 2, template: { customized: true }, definition }]);
+      }
+
+      expect(await harness.getAll('savedVisualizations')).toEqual(scenario === 'failed publication' ? [charts[2]] : charts);
+      expect(await harness.getAll('utilityMeter')).toEqual([sourceMeter]);
+    });
 
   it('keeps locked transfers unavailable until explicit source review and leaves other account records untouched', async () => {
     const handler = TestBed.inject(VisualizationCommandHandler), command = proposal();

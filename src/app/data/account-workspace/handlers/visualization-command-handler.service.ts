@@ -17,7 +17,7 @@ import { prepareVisualizationFacilityChange } from '@domain/visualizations/visua
 import { sameVisualizationFacilitySelection } from '@domain/visualizations/visualization-facilities';
 import { VisualizationReference, VisualizationReferenceIssue, visualizationReferences } from '@domain/visualizations/visualization-references';
 import { WorkspaceWriteError } from '../workspace-commands.models';
-import { protectLinkedHomeDashboards } from '@data/home/home-chart-protection';
+import { protectHomeDashboardsForCharts, protectLinkedHomeDashboards } from '@data/home/home-chart-protection';
 import { homeChartUsage, sameHomeJson } from '@data/home/home-references';
 import { CreateVisualizationCommand, DeleteVisualizationCommand, DuplicateVisualizationCommand,
   UpdateVisualizationCommand, RetargetVisualizationCommand, VisualizationConflictError } from '../visualization-commands.models';
@@ -172,15 +172,27 @@ export class VisualizationCommandHandler {
   }
 
   async delete(command: DeleteVisualizationCommand, activeAccountGuid: string): Promise<void> {
-    const submitted = structuredClone(command);
+    return this.deleteSelected([command], activeAccountGuid);
+  }
+
+  async deleteSelected(commands: readonly DeleteVisualizationCommand[], activeAccountGuid: string): Promise<void> {
+    const submitted = structuredClone(commands);
+    const guids = new Set(submitted.map(command => command.guid));
+    if (!submitted.length || guids.size !== submitted.length) this.invalid('Select distinct visualizations to delete.');
+    if (submitted.some(command => command.accountGuid !== activeAccountGuid))
+      throw new WorkspaceWriteError('cross-account-entity', 'A selected visualization belongs to another account.');
     return this.transactions.runTransaction(OWNER_STORES, 'readwrite', async tx => {
-      await this.assertOwner(tx, submitted.accountGuid, activeAccountGuid);
-      const current = await this.requireCurrent(tx, submitted.guid, submitted.accountGuid, submitted.expectedRevision);
-      const dashboards = await tx.getAllByIndex<IdbHomeDashboard>('homeDashboards', 'accountId', submitted.accountGuid);
-      if (!sameHomeJson(homeChartUsage(dashboards, current.guid), submitted.homeUsage ?? []))
-        throw new VisualizationConflictError(current, 'Dashboard usage changed. Reload saved state and review the affected widgets before deleting this visualization.');
-      await protectLinkedHomeDashboards(tx, submitted.accountGuid, current.guid);
-      await tx.deleteByKey('savedVisualizations', current.id!);
+      await this.assertOwner(tx, activeAccountGuid, activeAccountGuid);
+      const dashboards = await tx.getAllByIndex<IdbHomeDashboard>('homeDashboards', 'accountId', activeAccountGuid);
+      const ids: number[] = [];
+      for (const command of submitted) {
+        const current = await this.requireCurrent(tx, command.guid, activeAccountGuid, command.expectedRevision);
+        if (!sameHomeJson(homeChartUsage(dashboards, current.guid), command.homeUsage ?? []))
+          throw new VisualizationConflictError(current, 'Dashboard usage changed. Reload saved state and review the affected widgets before deleting this visualization.');
+        ids.push(current.id!);
+      }
+      await protectHomeDashboardsForCharts(tx, dashboards, guids);
+      for (const id of ids) await tx.deleteByKey('savedVisualizations', id);
     });
   }
 
