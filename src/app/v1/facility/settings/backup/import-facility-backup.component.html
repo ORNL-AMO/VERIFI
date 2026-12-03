@@ -1,101 +1,134 @@
-<button
-  type="button"
-  class="v1-drawer-backdrop"
-  aria-label="Close facility backup panel"
-  [disabled]="isImporting"
-  (click)="close()"></button>
-
-<aside class="v1-drawer" role="dialog" aria-modal="true" aria-labelledby="v1-import-facility-backup-title"
-  appModalFocusTrap (escapePressed)="close()">
-  <header class="v1-drawer__header">
-    <div>
-      <p class="v1-eyebrow">Facility backup</p>
-      <h2 id="v1-import-facility-backup-title">Import Facility Backup</h2>
-    </div>
-    <button
-      type="button"
-      class="v1-icon-btn"
-      title="Close facility backup panel"
-      aria-label="Close facility backup panel"
-      [disabled]="isImporting"
-      (click)="close()">
-      <app-ui-icon name="close"></app-ui-icon>
-    </button>
-  </header>
-
-  <div class="v1-drawer__body">
-    <p class="v1-drawer__intro" id="v1-import-facility-backup-description">
-      Import a VERIFI facility backup exported as a JSON file.
-    </p>
-
-    <label class="v1-file-picker" for="v1-facility-backup-file">
-      <app-ui-icon name="fileImport"></app-ui-icon>
-      <strong>{{ selectedFileName || 'Choose facility backup file' }}</strong>
-      <small>JSON facility backup exported from VERIFI</small>
-      <input #backupInput
-        id="v1-facility-backup-file"
-        type="file"
-        accept=".json,application/json"
-        [disabled]="isImporting"
-        aria-describedby="v1-import-facility-backup-description"
-        (change)="setImportFile(backupInput.files)">
-    </label>
-
-    @if (backupFileError) {
-      <div class="v1-alert v1-alert--danger" role="alert">
-        <app-ui-icon name="warning"></app-ui-icon>
-        <span>{{ backupFileError }}</span>
-      </div>
-    }
-
-    @if (backupFile && !backupFileError) {
-      <article class="v1-import-summary" aria-label="Selected facility backup">
-        <app-ui-icon name="facility"></app-ui-icon>
-        <div>
-          <strong>{{ backupName }}</strong>
-          <small>{{ meterCount }} meters / {{ predictorCount }} predictors</small>
-        </div>
-      </article>
-      @if (backupFileNotice) {
-        <div class="v1-alert v1-alert--warning" role="status">
-          <app-ui-icon name="warning"></app-ui-icon>
-          <span>{{ backupFileNotice }}</span>
-        </div>
-      }
-
-      <fieldset class="v1-settings-panel">
-        <legend>Import method</legend>
-        <label class="v1-settings-choice">
-          <input type="radio" name="facilityImportMode" [checked]="importMode === 'replace'"
-            [disabled]="isImporting" (change)="importMode = 'replace'">
-          <span>Replace {{ facility()?.name || 'the selected facility' }}</span>
-        </label>
-        <label class="v1-settings-choice">
-          <input type="radio" name="facilityImportMode" [checked]="importMode === 'new'"
-            [disabled]="isImporting" (change)="importMode = 'new'">
-          <span>Create as a new facility</span>
-        </label>
-      </fieldset>
-
-      @if (importMode === 'replace') {
-        <div class="v1-alert v1-alert--warning">
-          <app-ui-icon name="warning"></app-ui-icon>
-          <span>Replacing a facility removes its current meters, predictors, analyses, reports, and related data before importing the backup.</span>
-        </div>
-      }
-    }
-
-    <div class="v1-drawer__actions">
-      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="isImporting" (click)="close()">Cancel</button>
-      <button type="button" class="v1-btn v1-btn--primary" [disabled]="!backupFile || !!backupFileError || isImporting" (click)="importBackupFile()">
-        @if (isImporting) {
-          <app-ui-icon name="loading" spin></app-ui-icon>
-          Importing
-        } @else {
-          Import backup
-          <app-ui-icon name="arrowRight"></app-ui-icon>
-        }
+@let review = overwriteReview();
+@let backup = backupFile();
+@let reviewRequired = needsOverwriteReview;
+@let imported = committedImport();
+<app-workspace-slideout [title]="workspaceImport() ? 'Import Backup' : 'Import Facility Backup'"
+  [saving]="busy()" [hasFooter]="true" initialFocus="#v1-facility-backup-file" (closed)="close()">
+  @if (review) {
+    <div class="creation-selections" role="group" aria-label="Completed import selections">
+      <button type="button" class="creation-selection" [disabled]="isImporting()"
+        [attr.aria-label]="'Change backup file for ' + backupName" [title]="selectedFileName()" (click)="backToFile('file')">
+        <app-ui-icon name="fileImport"/><span>{{ backupName }}</span><app-ui-icon name="edit"/>
+      </button>
+      <button type="button" class="creation-selection" [disabled]="!canAddFacility() || isImporting()"
+        [attr.aria-label]="(canAddFacility() ? 'Change facility to overwrite, ' : 'Facility to overwrite, ') + review.target.name"
+        [title]="review.target.name" (click)="backToFile('target')">
+        <app-ui-icon name="facility"/><span>{{ review.target.name }}</span>
+        <app-ui-icon [name]="canAddFacility() ? 'edit' : 'check'"/>
       </button>
     </div>
+  }
+
+  <div class="backup-step" [hidden]="!!review || !!imported">
+    <p class="backup-help" id="v1-import-facility-backup-description">
+      {{ workspaceImport() ? 'Choose a VERIFI account or facility backup saved as a JSON file.' : 'Choose a VERIFI facility backup saved as a JSON file.' }}
+    </p>
+    <label class="backup-file-picker" for="v1-facility-backup-file">
+      <app-ui-icon name="fileImport" [size]="22"/>
+      <span>{{ selectedFileName() || (workspaceImport() ? 'Choose backup file' : 'Choose facility backup file') }}</span>
+      <input #backupInput id="v1-facility-backup-file" type="file" accept=".json,application/json"
+        [disabled]="busy()" aria-describedby="v1-import-facility-backup-description" (change)="setImportFile(backupInput.files)">
+    </label>
+
+    @if (backupFileError(); as message) {
+      <p class="v1-alert v1-alert--danger" role="alert"><app-ui-icon name="warning"/> {{ message }}</p>
+    }
+
+    @if (backup && !backupFileError()) {
+      @let accountBackup = backup.backupFileType === 'Account';
+      <article class="backup-summary" [attr.aria-label]="accountBackup ? 'Selected account backup' : 'Selected facility backup'">
+        <app-ui-icon [name]="accountBackup ? 'account' : 'facility'"/>
+        <div>
+          <strong>{{ backupName }}</strong>
+          <small>{{ accountBackup ? backup.facilities.length + ' facilities / ' + meterCount + ' meters' : meterCount + ' meters / ' + predictorCount + ' predictors' }}</small>
+        </div>
+      </article>
+      @if (backupFileNotice(); as notice) {
+        <p class="v1-alert v1-alert--warning" role="status"><app-ui-icon name="warning"/> {{ notice }}</p>
+      }
+
+      @if (accountBackup) {
+        <p class="backup-help">This backup will open as a new account.</p>
+      } @else {
+        @let currentTarget = target;
+        @if (canAddFacility()) {
+          <fieldset class="backup-method">
+            <legend>Import method</legend>
+            <label>
+              <input type="radio" name="facilityImportMode" value="new" [formControl]="importMode">
+              <span>Create as a new facility</span>
+            </label>
+            @if (!workspaceImport() || facilities().length) {
+              <label>
+                <input type="radio" name="facilityImportMode" value="replace" [formControl]="importMode">
+                <span>{{ workspaceImport() ? 'Overwrite an existing facility' : 'Replace ' + (currentTarget?.name || 'the selected facility') }}</span>
+              </label>
+            }
+          </fieldset>
+        }
+        @if (importMode.value === 'replace') {
+          @if (workspaceImport() && canAddFacility()) {
+            <label class="backup-target">
+              <span>Facility to overwrite</span>
+              <select #targetSelect class="v1-select" [formControl]="targetGuid">
+                <option value="">Choose a facility</option>
+                @for (facility of facilities(); track facility.guid) {
+                  <option [value]="facility.guid">{{ facility.name }}</option>
+                }
+              </select>
+            </label>
+          } @else if (currentTarget) {
+            <p class="backup-help">Facility to overwrite <strong>{{ currentTarget.name }}</strong></p>
+          }
+          @if (!reviewRequired) {
+            <p class="v1-alert v1-alert--warning"><app-ui-icon name="warning"/> Replacing a facility removes its current meters, predictors, analyses, reports, and related data.</p>
+          }
+        }
+      }
+    }
   </div>
-</aside>
+
+  @if (review) {
+    <section class="backup-step" aria-labelledby="backup-overwrite-heading">
+      <h3 id="backup-overwrite-heading" #reviewHeading tabindex="-1">Review overwrite</h3>
+      <p class="v1-alert v1-alert--warning">
+        <app-ui-icon name="warning"/>
+        <span>Overwriting <strong>{{ review.target.name }}</strong> permanently removes its current meters, predictors, analyses, reports, and related data.</span>
+      </p>
+      @if (backupFileNotice(); as notice) {
+        <p class="v1-alert v1-alert--warning" role="status"><app-ui-icon name="warning"/> {{ notice }}</p>
+      }
+    </section>
+  }
+  @if (imported) {
+    <section class="backup-step" aria-label="Backup import saved">
+      <p class="v1-alert v1-alert--warning" role="status">The backup was imported. Refresh the workspace to see the saved data.</p>
+      @if (refreshError(); as error) { <p class="v1-alert v1-alert--danger" role="alert">{{ error }}</p> }
+    </section>
+  }
+
+  <div slideoutFooter class="creation-draft-actions">
+    @if (imported) {
+      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="busy()" (click)="close()">Close</button>
+      <button #refreshButton type="button" class="v1-btn v1-btn--action" [disabled]="busy()" (click)="refreshImportedWorkspace()">
+        @if (isImporting()) { <app-ui-icon name="loading" spin/>Refreshing… }
+        @else { Refresh workspace }
+      </button>
+    } @else if (review) {
+      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="isImporting()" (click)="backToFile()">
+        <app-ui-icon name="arrowLeft"/>Back
+      </button>
+      <button type="button" class="v1-btn v1-btn--danger" [disabled]="!canImport" (click)="confirmOverwrite()">
+        @if (isImporting()) { <app-ui-icon name="loading" spin/>Overwriting… }
+        @else { <app-ui-icon name="fileImport"/>Overwrite facility }
+      </button>
+    } @else {
+      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="busy()" (click)="close()">Cancel</button>
+      <button #reviewButton type="button" class="v1-btn v1-btn--action" [disabled]="!canImport" (click)="requestImport()">
+        @if (isImporting()) { <app-ui-icon name="loading" spin/>Importing… }
+        @else if (preparingReview()) { <app-ui-icon name="loading" spin/>Checking facility… }
+        @else { {{ reviewRequired ? 'Review overwrite' : 'Import backup' }} <app-ui-icon name="arrowRight"/> }
+      </button>
+    }
+  </div>
+</app-workspace-slideout>

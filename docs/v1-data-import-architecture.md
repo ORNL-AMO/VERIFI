@@ -1,6 +1,6 @@
 # V1 Data import architecture
 
-Current reference for account-owned spreadsheet uploads, originally introduced by [#2643](https://github.com/ORNL-AMO/VERIFI/issues/2643). UI/session state lives in [`v1/account/imports`](../src/app/v1/account/imports/); neutral detection, parsers, mapping, and commit contracts live in [`data/import`](../src/app/data/import/). Both UI versions consume shared parsers directly. Legacy public import URLs and supported file formats remain operational; JSON backup coordination belongs to Settings > Backup.
+Current reference for account-owned spreadsheet uploads, originally introduced by [#2643](https://github.com/ORNL-AMO/VERIFI/issues/2643). UI/session state lives in [`v1/account/imports`](../src/app/v1/account/imports/); neutral detection, parsers, mapping, and commit contracts live in [`data/import`](../src/app/data/import/). Both UI versions consume shared parsers directly. Legacy public import URLs and supported file formats remain operational. Home and Settings use the shared backup coordinator for JSON backups.
 
 ## Routes and session ownership
 

@@ -1,2 +1,189 @@
-:host { display: block; overflow-wrap: anywhere; } li { padding-block: .5rem; } p { margin-block: .5rem; }
-@media print { button, app-pagination { display: none; } }
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 .75rem;
+}
+
+.todo-list li + li {
+  border-top: 1px solid var(--v1-divider);
+}
+
+.todo-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .625rem;
+  min-height: 2.75rem;
+  width: 100%;
+  padding: .45rem .25rem;
+  border: 0;
+  border-radius: var(--v1-radius-sm);
+  background: transparent;
+  color: var(--v1-link);
+  font: inherit;
+  font-size: .875rem;
+  line-height: 1.35;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.todo-row:hover {
+  background: var(--v1-panel);
+}
+
+.todo-row:hover .todo-title {
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+
+.todo-title {
+  font-weight: 650;
+}
+
+.todo-entity, .todo-chevron {
+  color: var(--v1-muted);
+}
+
+.todo-label {
+  overflow-wrap: anywhere;
+}
+
+.todo-icon {
+  --todo-severity: var(--v1-warning);
+  display: grid;
+  place-items: center;
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
+  border-radius: var(--v1-radius-sm);
+  color: var(--todo-severity);
+  background: color-mix(in srgb, var(--todo-severity) 9%, var(--v1-surface));
+}
+
+[data-severity='error'] .todo-icon {
+  --todo-severity: var(--v1-danger);
+}
+
+.todo-state {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  margin: 0;
+  padding: 1rem;
+  color: var(--v1-muted);
+  font-size: .875rem;
+}
+
+.todo-state app-ui-icon {
+  flex: none;
+}
+
+.todo-state--empty {
+  display: grid;
+  flex: 1;
+  min-block-size: 10.5rem;
+  place-content: center;
+  justify-items: center;
+  color: var(--v1-text);
+  font-size: max(1.125rem, 15px);
+  font-weight: 650;
+  text-align: center;
+}
+
+.todo-empty-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 4.5rem;
+  block-size: 4.5rem;
+  border-radius: var(--v1-radius-pill);
+  color: var(--v1-success);
+  background: color-mix(in srgb, var(--v1-success) 12%, var(--v1-surface));
+}
+
+.todo-state--error app-ui-icon {
+  color: var(--v1-danger);
+}
+
+.todo-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .625rem;
+  margin-block-start: auto;
+  padding: .375rem .75rem;
+  border-top: 1px solid var(--v1-divider);
+}
+
+.todo-open, .todo-page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-height: 2rem;
+  border: 0;
+  border-radius: var(--v1-radius-sm);
+  background: transparent;
+  color: var(--v1-link);
+  font: inherit;
+  font-size: .8125rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.todo-open {
+  padding-inline: .25rem;
+}
+
+.todo-paging {
+  display: flex;
+  align-items: center;
+  gap: .125rem;
+}
+
+.todo-page {
+  width: 2rem;
+  padding: 0;
+}
+
+.todo-count {
+  margin-inline-end: .25rem;
+  color: var(--v1-muted);
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.todo-open:hover, .todo-page:hover:not([aria-disabled='true']) {
+  background: var(--v1-panel);
+}
+
+.todo-page[aria-disabled='true'] {
+  color: var(--v1-muted);
+  opacity: .55;
+  cursor: default;
+}
+
+.todo-row:focus-visible, .todo-open:focus-visible, .todo-page:focus-visible {
+  outline: 2px solid var(--v1-focus);
+  outline-offset: -2px;
+}
+
+@media print {
+  :host { display: block; }
+  .todo-state--empty { min-block-size: 0; }
+
+  .todo-footer, .todo-chevron {
+    display: none;
+  }
+
+  .todo-row {
+    break-inside: avoid;
+    color: var(--v1-text);
+  }
+}

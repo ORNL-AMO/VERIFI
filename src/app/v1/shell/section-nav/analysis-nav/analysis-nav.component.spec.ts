@@ -201,7 +201,7 @@ describe('AnalysisNavComponent', () => {
   });
 
   it('lists account analyses and expands the selected four-stage workflow', () => {
-    const { activeSection, contextMode, account, activeDetail, activeAnalysisGuid, activeAccountAnalysisStageScope, accountAnalyses } = state;
+    const { activeSection, contextMode, account, activeDetail, activeAnalysisGuid, activeAccountAnalysisStageScope, accountAnalyses, statusItems } = state;
     activeSection.set('analysis');
     activeDetail.set('workbench');
     contextMode.set('account');
@@ -226,6 +226,9 @@ describe('AnalysisNavComponent', () => {
         facilityAnalysisItems: []
       }
     ]);
+    statusItems.set(presentFindings([makeFinding('account-analysis.children.warning', 'warning', 'quality', {
+      kind: 'account-analysis', guid: 'account-analysis-a', name: 'Portfolio Energy', accountGuid: 'account-a'
+    })]));
 
     const fixture = TestBed.createComponent(AnalysisNavComponent);
     fixture.detectChanges();
@@ -240,6 +243,7 @@ describe('AnalysisNavComponent', () => {
       .map(element => element.componentInstance.name)).toEqual(['accountAnalysis', 'accountAnalysis']);
     expect(workflow.querySelectorAll('a')).toHaveLength(3);
     expect(workflow.querySelector('[aria-disabled="true"]')?.textContent).toContain('Results');
+    expect(workflow.querySelector('.v1-status-attention')).toBeNull();
   });
 
   it('keeps account item icons consistent while category labels adapt and Dashboard retains its microscope', () => {
@@ -254,7 +258,7 @@ describe('AnalysisNavComponent', () => {
     expect(fixture.debugElement.query(By.css('.v1-nav__analysis-link app-ui-icon')).componentInstance.name).toBe('accountAnalysis');
   });
 
-  it('shows facility group warnings without blocking completion and distinguishes unavailable status', () => {
+  it('keeps facility stages accessible without warning counts and distinguishes unavailable status', () => {
     const { activeSection, contextMode, selectedFacility, activeDetail, activeAnalysisGuid, activeAnalysisStageScope, facilityMeterGroups, selectedFacilityAnalyses, statusItems, statusState } = state;
     activeSection.set('analysis');
     activeDetail.set('workbench');
@@ -274,23 +278,19 @@ describe('AnalysisNavComponent', () => {
     fixture.detectChanges();
     const stage: HTMLElement = fixture.nativeElement.querySelectorAll('.v1-analysis-stages li')[1];
     expect(stage.textContent).toContain('Complete');
-    expect(stage.textContent).toContain('1 issue: 0 errors, 1 warning');
+    expect(stage.querySelector('.v1-status-attention')).toBeNull();
     expect(stage.querySelector('a')).not.toBeNull();
 
     for (const unavailable of ['evaluating', 'error'] as const) {
       statusState.set(unavailable);
       fixture.detectChanges();
-      expect(fixture.nativeElement.querySelector('.v1-status-attention')).toBeNull();
-      expect(fixture.nativeElement.querySelector('app-status-evaluation-message, .compact-status, .v1-alert')).toBeNull();
+      expect(stage.textContent).toContain('Not complete');
+      expect(stage.querySelector('[aria-disabled="true"]')).not.toBeNull();
     }
     statusState.set('ready');
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.v1-status-attention')?.textContent).toContain('1');
-    // The status service publishes active findings only after a warning is discarded.
-    statusItems.set([]);
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.v1-status-attention')).toBeNull();
-    expect(fixture.nativeElement.querySelectorAll('.v1-analysis-stages li')[1].textContent).toContain('Complete');
+    expect(stage.textContent).toContain('Complete');
+    expect(stage.querySelector('a')).not.toBeNull();
   });
 
 });

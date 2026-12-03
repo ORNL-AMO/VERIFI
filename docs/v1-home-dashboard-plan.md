@@ -6,8 +6,8 @@ Delivery tracker for [Home1 #2912](https://github.com/ORNL-AMO/VERIFI/issues/291
 
 - The [Home dashboard specification](v1-home-dashboard-spec.md) owns the accepted intended templates, layouts, bindings, filters, lifecycle, future interface requirements and acceptance scenarios.
 - The [Home content map](v1-home-content-map.md) owns source-backed legacy dispositions and adapter gaps.
-- Built-in Home/Overview views use shipped configurations; viewing them creates no saved visualizations. Layout preferences and explicit chart customization are saved separately. The specification owns this planned product contract; Merged Home4 supplies storage compatibility and rendering; complete default-view activation remains gated on Home6 composition work.
-- Current runtime behavior remains owned by existing visualization, workspace, status, calculation and persistence references. Home1 has delivered a specification; [Home2 persistence](v1-home-persistence.md) implements storage and compatibility contracts. [Home3 workspace](v1-home-workspace.md) implements navigation/layout editing; Home4 compatibility, shared rendering and protected interactions are merged; Home5 widget capabilities are implemented; Home6 compositions and final human acceptance remain pending. Human review/QA and issue closure are separate from specification delivery.
+- Built-in Home/Overview views use shipped configurations; viewing them creates no saved visualizations. Layout preferences and explicit chart customization are saved separately. Home4 supplies storage compatibility and rendering; Home6 registers the complete Home composition, with other complete compositions released progressively.
+- Current runtime behavior remains owned by existing visualization, workspace, status, calculation and persistence references. Home1 has delivered a specification; [Home2 persistence](v1-home-persistence.md) implements storage and compatibility contracts. [Home3 workspace](v1-home-workspace.md) implements navigation/layout editing; Home4 compatibility, shared rendering and protected interactions are merged; Home5 widget capabilities and the complete Home composition are implemented. Remaining Home6 compositions and final human acceptance are pending. Human review/QA and issue closure are separate from implementation delivery.
 - Implement the new overview experience before migrating overview reports. Overview reports have not been migrated; their formats and creation flow remain later Reports work. Home must not advertise an unavailable v1 overview-report action.
 
 As phases land, move their implemented contracts into the appropriate current references and retire completed planning material after preserving unique invariants and open acceptance. Do not use this tracker as a competing behavior specification.
@@ -79,6 +79,10 @@ Prioritize the actions/goals needed by the complete first Home, then the summari
 ### Home6 starter templates and integrated acceptance
 
 [Issue #2917](https://github.com/ORNL-AMO/VERIFI/issues/2917). First complete compositions depend on their implemented Home4/Home5 capabilities and compatibility contracts. Final issue acceptance still depends on Home1–Home5 and Vis10.
+
+Follow the [Home6 page delivery plan](v1-home6-plan.md) one page at a time, beginning with the populated default Home. Each page includes implementation, validation, documentation and a focused PR, followed by maintainer page review before starting the next. The specification and content map remain the behavior and disposition owners.
+
+Home version 1 is registered for direct read-only first entry, including its conditional water progress bar and truthful setup states. Blank remains available; Goal Progress, Energy Use, Costs, Emissions and Water compositions remain pending. This first page does not establish the complete catalog, integrated parity or human acceptance below.
 
 - [ ] Ship versioned built-in compositions progressively, beginning with Home, without automatically saving their chart definitions or populating the visualization library. Expose each template only when complete, with useful descriptions; retain all six agreed compositions and Blank as the final catalog.
 - [ ] Apply water/emissions eligibility and live membership without overriding explicit user choices or changing exact saved-source intent.

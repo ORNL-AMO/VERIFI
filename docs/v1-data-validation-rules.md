@@ -23,7 +23,7 @@ Data inventories and their support panel show data findings only: account/facili
 - Warnings that require user remediation are included, even when their v1 fix workflow is not available yet.
 - Informational findings and statistical-outlier warnings are not global Todos.
 - Available fixes link to the narrowest useful v1 screen. Unavailable fixes are labeled **Fix workflow not yet available in v1** and never link back to v0.
-- Errors and informational findings cannot be discarded. Any warning can be discarded for its current evidence occurrence; it is removed from active status summaries, Todos, cards, inline findings, and navigation indicators until its evidence changes or the user restores it from the Todos panel.
+- Errors and informational findings cannot be discarded. Any warning can be discarded for its current evidence occurrence; it is removed from active status summaries, Todos, cards, inline findings, and workbench indicators until its evidence changes or the user restores it from the Todos panel.
 - Warning dismissal is an account-owned presentation preference. It does not change validation inputs, rule evaluation, stored source data, or domain exceptions. Full account backups preserve it; facility-only backups do not transfer it.
 - Settings > Data Validation controls expected-range status warnings for meter consumption, meter cost, and predictor values together. The setting defaults to enabled; facilities inherit the account unless they explicitly override it. Its inheritance is independent of data staleness.
 - Disabling expected-range warnings suppresses the three statistical-outlier findings, including locally generated report alerts while status is unavailable. Quality Report statistics, expected ranges, chart markers, and accessible outlier information remain unchanged. Other warnings and errors still apply. Re-enabling resumes existing evidence-based dismissal behavior without clearing saved dismissals.
@@ -76,7 +76,7 @@ Required meter configuration includes applicable name, source, starting and ener
 | `predictor.weather.warning` | Review weather data | Warning / quality | A weather predictor has a source gap above the effective cutoff, missing source data, a legacy combined warning while gap warnings are on, or revised source data that has not been reconciled or ignored. | Yes; Predictor Readings supports manual overrides, reviewed source refresh, range maintenance, and restoration of calculated values. |
 | `predictor.quality.outlier` | Review predictor outliers | Warning / quality | One or more finite values fall outside Median +/- 5 MAD. When MAD is zero, no values are classified as outliers. Evidence includes the count and affected periods. | Context only; Predictor Quality Report. |
 
-Independent predictor problems are all reported; one warning cannot hide an error. Active Predictor findings contribute to the Facility Data sidebar counts for both the Predictors parent and affected Predictor child. Predictor warnings can be discarded from Readings or Quality Report and restored from the Todos panel; discarded occurrences are excluded from those counts until their evidence changes.
+Independent predictor problems are all reported; one warning cannot hide an error. Predictor warnings can be discarded from Readings or Quality Report and restored from the Todos panel.
 
 ## Date and exception rules
 

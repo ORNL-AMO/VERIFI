@@ -34,6 +34,7 @@ export class MonthlyAnalysisSummaryDataClass {
 
     //used for calcs
     monthPredictorData: Array<IdbPredictorData>;
+    readonly predictorDataComplete: boolean;
     monthMeterData: Array<MonthlyData>;
     productionUsage: Array<number>;
     annualEnergyUse: number;
@@ -67,6 +68,10 @@ export class MonthlyAnalysisSummaryDataClass {
         this.setIsBaselineYear(monthlyGroupAnalysisClass.baselineYear);
         this.setIsBankedAnalysis();
         this.setMonthPredictorData(monthlyGroupAnalysisClass.groupPredictorData);
+        this.predictorDataComplete = monthlyGroupAnalysisClass.predictorVariables.every(variable => {
+            const readings = this.monthPredictorData.filter(entry => entry.predictorId === variable.id);
+            return readings.length === 1 && Number.isFinite(readings[0].amount);
+        });
         this.setMonthMeterData(monthlyGroupAnalysisClass.groupMonthlyData);
         this.setMonthIndex(previousMonthsSummaryData);
         this.setEnergyUse(monthlyGroupAnalysisClass.analysisItem.analysisCategory);

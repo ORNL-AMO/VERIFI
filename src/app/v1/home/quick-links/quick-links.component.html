@@ -1,0 +1,12 @@
+<nav aria-label="Quick links">
+  <ul class="quick-links" role="list">
+    @for (link of links(); track link.label) {
+      <li>
+        <a [routerLink]="link.route" [queryParams]="link.query">
+          <app-ui-icon [name]="link.icon" [size]="22"/>
+          <span>{{ link.label }}</span>
+        </a>
+      </li>
+    }
+  </ul>
+</nav>

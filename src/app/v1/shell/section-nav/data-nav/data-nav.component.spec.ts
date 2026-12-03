@@ -24,7 +24,7 @@ describe('DataNavComponent', () => {
   let state: ReturnType<typeof setupSectionNavTest>;
   beforeEach(() => { state = setupSectionNavTest(); });
 
-  it('lists scoped energy uses with canonical destinations and active item highlighting without validation badges', () => {
+  it('lists scoped energy uses with canonical destinations and active item highlighting', () => {
     state.contextMode.set('facility'); state.selectedFacility.set({ guid: 'facility-a', name: 'Facility A' });
     state.activeSection.set('data'); state.activeDetail.set('energy-uses'); state.activeEnergyUseGuid.set('energy-a'); state.activeEnergyUseGroupGuid.set('group-a');
     state.energyUseGroups.set([energyUseGroup()]);
@@ -37,7 +37,6 @@ describe('DataNavComponent', () => {
     const item = links.find(link => link.textContent?.trim() === 'Production')!;
     expect(item.getAttribute('href')).toContain('/facility/facility-a/data/energy-uses/groups/group-a');
     expect(item.getAttribute('aria-current')).toBe('page');
-    expect(root.querySelector('#v1-energy-use-nav-items-facility-a .v1-status-attention')).toBeNull();
     expect(links.filter(link => link.classList.contains('v1-nav__child')).map(link => link.textContent?.trim())).toEqual(['Production']);
   });
 
@@ -279,30 +278,36 @@ describe('DataNavComponent', () => {
     expect(currentLinks[0].classList.contains('v1-nav__child')).toBe(true);
   });
 
-  it('shows severity count badges for the meters parent and affected meter child', () => {
-    const { activeSection, contextMode, selectedFacility, account, activeDetail, facilityMeters, statusState, statusItems } = state;
+  it.each(['meter', 'predictor'] as const)('leaves %s sidebar links free of validation counts', kind => {
+    const { activeSection, contextMode, selectedFacility, activeDetail, facilityMeters, facilityPredictors, statusState, statusItems } = state;
+    const resource = kind === 'meter' ? 'Meters' : 'Predictors';
+    const name = kind === 'meter' ? 'Electric Main' : 'Production';
     contextMode.set('facility');
     selectedFacility.set({ guid: 'facility-a', name: 'Facility A' });
     activeSection.set('data');
-    activeDetail.set('meters');
-    facilityMeters.set([meterNav('meter-electric', 'Electric Main')]);
-    const entity = { kind: 'meter' as const, guid: 'meter-electric', name: 'Electric Main', accountGuid: 'account-a', facilityGuid: 'facility-a' };
+    activeDetail.set(resource.toLowerCase());
+    if (kind === 'meter') facilityMeters.set([meterNav('item-a', name)]);
+    else facilityPredictors.set([{ guid: 'item-a', name }]);
+    const entity = { kind, guid: 'item-a', name, accountGuid: 'account-a', facilityGuid: 'facility-a' };
     statusItems.set(presentFindings([
-      makeFinding('meter.configuration.invalid', 'error', 'configuration', entity, { fields: ['name'] }),
-      makeFinding('meter.currency.stale', 'warning', 'currency', entity, { latestPeriod: '2026-01', thresholdMonths: 3 })
+      kind === 'meter'
+        ? makeFinding('meter.configuration.invalid', 'error', 'configuration', entity, { fields: ['name'] })
+        : makeFinding('predictor.data.duplicate-month', 'error', 'quality', entity, { count: 1 }),
+      makeFinding(`${kind}.currency.stale`, 'warning', 'currency', entity, { latestPeriod: '2026-01', thresholdMonths: 3 })
     ]));
 
     const fixture = TestBed.createComponent(DataNavComponent);
-    fixture.detectChanges();
-    const badges = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.v1-status-attention'));
-
-    expect(badges).toHaveLength(2);
-    expect(badges.every(badge => badge.textContent?.includes('2 issues: 1 error, 1 warning'))).toBe(true);
-    expect(badges.every(badge => badge.classList.contains('v1-badge--danger'))).toBe(true);
-
-    statusState.set('evaluating');
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('.v1-status-attention')).toHaveLength(0);
+    const root: HTMLElement = fixture.nativeElement;
+    for (const status of ['ready', 'evaluating', 'error'] as const) {
+      statusState.set(status);
+      fixture.detectChanges();
+      const child = root.querySelector<HTMLAnchorElement>('.v1-nav__child');
+      const parent = child?.closest('app-resource-nav-group')?.querySelector('a');
+      expect(parent?.textContent?.trim()).toBe(resource);
+      expect(child?.textContent?.trim()).toBe(name);
+      expect(child?.getAttribute('href')).toContain(`/data/${resource.toLowerCase()}/item-a/settings`);
+      expect(root.querySelector('app-status-evaluation-message, .compact-status, .v1-alert')).toBeNull();
+    }
   });
 
   it('does not show a meter child toggle when there are no meters', () => {
@@ -344,8 +349,8 @@ describe('DataNavComponent', () => {
     expect(predictorChildLinks(element)).toHaveLength(0);
   });
 
-  it('groups weather predictors by station so sidebar attention matches the station workbench', () => {
-    const { activeSection, contextMode, selectedFacility, account, activeDetail, activeWeatherPredictorGroupKey, facilityPredictors, statusItems } = state;
+  it('groups weather predictors by station and lists the station outputs', () => {
+    const { activeSection, contextMode, selectedFacility, activeDetail, activeWeatherPredictorGroupKey, facilityPredictors, statusItems } = state;
     contextMode.set('facility');
     selectedFacility.set({ guid: 'facility-a', name: 'Facility A' });
     activeSection.set('data');
@@ -360,28 +365,16 @@ describe('DataNavComponent', () => {
       ...weatherPredictors,
       { guid: 'production', name: 'Production', predictorType: 'Standard' }
     ]);
-    const entity = (guid: string, name: string) => ({
-      kind: 'predictor' as const, guid, name, accountGuid: 'account-a', facilityGuid: 'facility-a'
-    });
-    statusItems.set(presentFindings([
-      ...weatherPredictors.flatMap(predictor => [
-        makeFinding('predictor.weather.warning', 'warning', 'quality', entity(predictor.guid, predictor.name)),
-        makeFinding('predictor.currency.stale', 'warning', 'currency', entity(predictor.guid, predictor.name), {
-          latestPeriod: '2025-12', thresholdMonths: 3
-        })
-      ]),
-      makeFinding('predictor.quality.outlier', 'warning', 'quality', entity('cdd', 'CDD 65'), {
-        count: 1, periods: ['2025-12']
-      })
-    ]));
+    statusItems.set(presentFindings([makeFinding('predictor.weather.warning', 'warning', 'quality', {
+      kind: 'predictor', guid: 'cdd', name: 'CDD 65', accountGuid: 'account-a', facilityGuid: 'facility-a'
+    })]));
 
     const fixture = TestBed.createComponent(DataNavComponent);
     fixture.detectChanges();
     const links = predictorChildLinks(fixture.nativeElement);
 
     expect(links).toHaveLength(2);
-    expect(links[0].textContent).toContain('Chicago O’Hare');
-    expect(links[0].querySelector('.v1-status-attention')?.textContent).toContain('7');
+    expect(links[0].textContent?.trim()).toBe('Chicago O’Hare');
     expect(links[0].getAttribute('href')).toContain('/predictors/weather/station:KORD/setup');
     expect(links[0].getAttribute('aria-current')).toBe('page');
     expect(links[1].textContent).toContain('Production');
@@ -391,37 +384,6 @@ describe('DataNavComponent', () => {
     expect(fixture.nativeElement.querySelectorAll('.v1-nav__weather-outputs a')).toHaveLength(0);
     expect(outputs.every(output => output.querySelector('app-ui-icon'))).toBe(true);
     expect(links[0].getAttribute('title')).toBe('Chicago O’Hare');
-  });
-
-  it('shows active severity counts for the Predictors parent and affected child', () => {
-    const { activeSection, contextMode, selectedFacility, account, activeDetail, facilityPredictors, statusState, statusItems } = state;
-    contextMode.set('facility');
-    selectedFacility.set({ guid: 'facility-a', name: 'Facility A' });
-    activeSection.set('data');
-    activeDetail.set('predictors');
-    facilityPredictors.set([{ guid: 'predictor-a', name: 'Production' }]);
-    const entity = { kind: 'predictor' as const, guid: 'predictor-a', name: 'Production', accountGuid: 'account-a', facilityGuid: 'facility-a' };
-    statusItems.set(presentFindings([
-      makeFinding('predictor.data.duplicate-month', 'error', 'quality', entity, { count: 1 }),
-      makeFinding('predictor.quality.outlier', 'warning', 'quality', entity, { count: 2, periods: ['2026-01', '2026-02'] })
-    ]));
-
-    const fixture = TestBed.createComponent(DataNavComponent);
-    fixture.detectChanges();
-    const badges = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.v1-status-attention'));
-
-    expect(badges).toHaveLength(2);
-    expect(badges.every(badge => badge.textContent?.includes('2 issues: 1 error, 1 warning'))).toBe(true);
-    expect(badges.every(badge => badge.classList.contains('v1-badge--danger'))).toBe(true);
-
-    statusItems.set(statusItems().filter(item => item.severity !== 'warning'));
-    fixture.detectChanges();
-    expect(Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.v1-status-attention'))
-      .every(badge => badge.textContent?.includes('1 issue: 1 error, 0 warnings'))).toBe(true);
-
-    statusState.set('evaluating');
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('.v1-status-attention')).toHaveLength(0);
   });
 
   it('does not show a predictor child toggle when there are no predictors', () => {
@@ -493,26 +455,6 @@ describe('DataNavComponent', () => {
       '/v1/workspace/facility/facility-a/data/custom-fuels',
       '/v1/workspace/facility/facility-a/data/custom-gwps'
     ]);
-  });
-
-  it('hides counts during evaluation failures and restores them when checks are ready', () => {
-    const { activeSection, contextMode, selectedFacility, activeDetail, facilityMeters, statusItems, statusState } = state;
-    activeSection.set('data');
-    activeDetail.set('meters');
-    contextMode.set('facility');
-    selectedFacility.set({ guid: 'facility-a', name: 'Facility A' });
-    facilityMeters.set([meterNav('meter-a', 'Meter A')]);
-    statusItems.set(presentFindings([makeFinding('meter.data.missing', 'error', 'completeness', {
-      kind: 'meter', guid: 'meter-a', name: 'Meter A', accountGuid: 'account-a', facilityGuid: 'facility-a'
-    })]));
-    const fixture = TestBed.createComponent(DataNavComponent);
-    for (const status of ['ready', 'evaluating', 'error', 'ready'] as const) {
-      statusState.set(status);
-      fixture.detectChanges();
-      expect(fixture.nativeElement.querySelectorAll('.v1-status-attention')).toHaveLength(status === 'ready' ? 2 : 0);
-      expect(fixture.nativeElement.querySelector('app-status-evaluation-message, .compact-status, .v1-alert')).toBeNull();
-      expect(fixture.nativeElement.querySelector('#v1-data-nav-title').nextElementSibling.tagName).toBe('APP-RESOURCE-NAV-GROUP');
-    }
   });
 
 });

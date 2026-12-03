@@ -1,0 +1,17 @@
+:host { display: contents; }
+
+.transfer-button {
+  min-height: 2.75rem;
+  color: var(--v1-inverse-text);
+}
+
+.export-option {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-block-end: 1rem;
+}
+
+@media print {
+  .home-transfer-overlay { display: none !important; }
+}

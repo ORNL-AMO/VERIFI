@@ -111,6 +111,7 @@ import ThermometerSunIcon from '@hugeicons/core-free-icons/ThermometerSunIcon';
 import ThermometerWarmIcon from '@hugeicons/core-free-icons/ThermometerWarmIcon';
 import TagsIcon from '@hugeicons/core-free-icons/TagsIcon';
 import Target02Icon from '@hugeicons/core-free-icons/Target02Icon';
+import TrophyIcon from '@hugeicons/core-free-icons/TrophyIcon';
 import ToolsIcon from '@hugeicons/core-free-icons/ToolsIcon';
 import Upload03Icon from '@hugeicons/core-free-icons/Upload03Icon';
 import Upload04Icon from '@hugeicons/core-free-icons/Upload04Icon';
@@ -238,6 +239,7 @@ export const ICON_REGISTRY = {
   thermometerWarm: ThermometerWarmIcon,
   tools: ToolsIcon,
   transfer: ArrowDataTransferHorizontalIcon,
+  trophy: TrophyIcon,
   upload: Upload04Icon,
   uploadData: Upload03Icon,
   vectorSquare: VectorSquareIcon,

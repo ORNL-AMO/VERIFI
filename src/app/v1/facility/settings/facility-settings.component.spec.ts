@@ -1,11 +1,13 @@
+import { TemplatePortal } from '@angular/cdk/portal';
 import { ManualBackupDownloadService } from '@app/v1/shared/backup/manual-backup-download.service';
 import { DataValidationSettingsCommandHandler } from '@data/account-workspace/handlers/data-validation-settings-command-handler.service';
 import { SingleFacilitySettingsCommandHandler } from '@data/account-workspace/handlers/single-facility-settings-command-handler.service';
 import { applyAccountSettingsChange, applyFacilitySettingsChange } from '@data/account-workspace/facility-settings.models';
 import { WorkspacePatch } from '@data/account-workspace/account-workspace.models';
 import { applyDataValidationSettings } from '@shared/settings-forms/data-validation-settings';
-import { computed, signal } from '@angular/core';
+import { DebugElement, computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, RouterModule } from '@angular/router';
 import { vi } from 'vitest';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
@@ -24,6 +26,7 @@ import { DEFAULT_DATA_STALENESS_MONTHS } from '@domain/calculations/status-check
 import { EGridService } from '@shared/helper-services/e-grid.service';
 import { SettingsFormService } from '@shared/settings-forms/settings-form.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
+import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { V1Routes } from '@app/v1/v1.routes';
 import { FacilitySettingsBackupComponent } from './backup/facility-settings-backup.component';
 import { ImportFacilityBackupComponent } from './backup/import-facility-backup.component';
@@ -556,9 +559,9 @@ describe('Facility settings routed components', () => {
     expect(manualBackups.download).toHaveBeenCalledWith({ scope: 'facility', accountGuid: 'account-a', facilityGuid: 'facility-a', format: 'json' });
 
     buttonByText(fixture, 'Import backup').click();
-    fixture.detectChanges(false);
+    const panel = mountImportPanel(fixture);
 
-    expect(fixture.nativeElement.textContent).toContain('Import Facility Backup');
+    expect(panel.nativeElement.querySelector('[role="dialog"] h2').textContent).toBe('Import Facility Backup');
   });
 
   it('hides ownership breadcrumbs and copy controls without reconciling different stored settings', () => {
@@ -585,13 +588,10 @@ describe('Facility settings routed components', () => {
     fixture.componentRef.setInput('facilityContext', sole); fixture.componentRef.setInput('embedded', true); fixture.detectChanges();
     fixture.componentInstance.openBackupConfirm();
     expect(fixture.componentInstance.backupRequest).toEqual({ scope: 'facility', accountGuid: 'account-a', facilityGuid: 'sole', format: 'json' });
-    fixture.componentInstance.cancelBackupConfirm(); fixture.componentInstance.openImportPanel(); fixture.changeDetectorRef.markForCheck(); fixture.detectChanges();
-    // The same explicit context is supplied when the replace panel mounts.
-    const panel = fixture.nativeElement.querySelector('app-import-facility-backup-panel'); expect(panel).not.toBeNull();
-    fixture.destroy();
-    const restore = TestBed.createComponent(ImportFacilityBackupComponent); restore.componentRef.setInput('facilityContext', sole); restore.detectChanges();
-    await restore.componentInstance.setImportFile(fileList(JSON.stringify(facilityBackupFile())));
-    await restore.componentInstance.importBackupFile();
+    fixture.componentInstance.cancelBackupConfirm(); fixture.componentInstance.openImportPanel();
+    const restore = mountImportPanel(fixture).componentInstance as ImportFacilityBackupComponent;
+    await restore.setImportFile(fileList(JSON.stringify(facilityBackupFile())));
+    await restore.importBackupFile();
     expect(backupImportCoordinator.replaceFacility).toHaveBeenCalledWith(expect.anything(), account(), sole);
   });
 
@@ -690,7 +690,8 @@ describe('Facility settings routed components', () => {
       selectedFacility()!
     );
 
-    fixture.componentInstance.importMode = 'new';
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('input[type="radio"][value="new"]').click();
     await fixture.componentInstance.importBackupFile();
 
     expect(backupImportCoordinator.importNewFacility).toHaveBeenCalledWith(
@@ -707,7 +708,7 @@ describe('Facility settings routed components', () => {
     await fixture.componentInstance.setImportFile(fileList('{}'));
     fixture.detectChanges(false);
 
-    expect(fixture.componentInstance.backupFileError).toContain('account backup');
+    expect(fixture.componentInstance.backupFileError()).toContain('account backup');
     expect(backupImportCoordinator.replaceFacility).not.toHaveBeenCalled();
   });
 
@@ -744,6 +745,17 @@ describe('Facility settings routed components', () => {
     expect(navigation.showWelcome).toHaveBeenCalled();
   });
 });
+
+function mountImportPanel(fixture: ComponentFixture<FacilitySettingsBackupComponent>): DebugElement {
+  const modal = TestBed.inject(ModalPortalService);
+  const portal = modal.activePortal();
+  expect(portal).toBeInstanceOf(TemplatePortal);
+  expect(modal.workspaceBlocked()).toBe(true);
+  const template = portal as TemplatePortal;
+  template.viewContainerRef.createEmbeddedView(template.templateRef);
+  fixture.detectChanges(false);
+  return fixture.debugElement.query(By.directive(ImportFacilityBackupComponent));
+}
 
 function createDetail<T>(component: new (...args: any[]) => T): ComponentFixture<T> {
   const fixture = TestBed.createComponent(component);

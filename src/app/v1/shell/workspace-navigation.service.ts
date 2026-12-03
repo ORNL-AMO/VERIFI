@@ -30,6 +30,7 @@ export class WorkspaceNavigationService {
 
   readonly sections = computed(() => WORKSPACE_SECTIONS.map(section => ({
     ...section,
+    icon: section.id === 'home' ? this.homeIcon() : section.icon,
     enabled: section.id === 'settings' || section.id === 'data' || section.id === 'analysis' || section.id === 'reports' || section.id === 'imports' || section.id === 'visualization'
       ? this.isWorkspaceRoute()
       : section.enabled
@@ -80,12 +81,12 @@ export class WorkspaceNavigationService {
   readonly inventoryScopeQuery = this.context.inventoryScopeQuery;
   readonly effectiveScope = this.context.effectiveScope;
   readonly contextFacility = this.context.contextFacility;
+  readonly homeIcon = computed(() => this.contextFacility() ? 'facility' : 'account');
   readonly contextMeters = this.context.contextMeters;
   readonly contextMeterGroups = this.context.contextMeterGroups;
   readonly contextEnergyUseGroups = this.context.contextEnergyUseGroups;
   readonly contextEnergyUses = this.context.contextEnergyUses;
   readonly contextPredictors = this.context.contextPredictors;
-  readonly contextPredictorData = this.context.contextPredictorData;
   readonly contextAnalyses = this.context.contextAnalyses;
   readonly contextReports = this.context.contextReports;
   readonly contextCounts = this.context.contextCounts;

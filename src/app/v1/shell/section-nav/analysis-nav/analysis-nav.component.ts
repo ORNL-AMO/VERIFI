@@ -1,6 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
-import { buildAnalysisWorkbenchStageAttention, buildAnalysisWorkbenchStageNavigation, buildAnalysisWorkbenchStages } from '@app/v1/analysis/facility/workbench/facility-analysis-workbench.models';
+import { buildAnalysisWorkbenchStageNavigation, buildAnalysisWorkbenchStages } from '@app/v1/analysis/facility/workbench/facility-analysis-workbench.models';
 import {
   accountAnalysisWorkbenchReadiness,
   buildAccountAnalysisWorkbenchStageNavigation,
@@ -41,7 +41,6 @@ export class AnalysisNavComponent {
       (item.entity.kind === 'facility-analysis' && item.entity.guid === analysisGuid)
       || (item.entity.kind === 'analysis-group' && item.entity.guid.startsWith(`${analysisGuid}:`))
     );
-    const attention = buildAnalysisWorkbenchStageAttention(stages, analysisGuid, findings);
     return {
       guid: analysis.guid,
       name: analysis.name || 'Untitled analysis',
@@ -52,7 +51,7 @@ export class AnalysisNavComponent {
         findings,
         false,
         this.status.state() === 'ready'
-      ).map(stage => ({ ...stage, attention: this.status.state() === 'ready' ? attention[stage.id] : undefined }))
+      )
     };
   });
   readonly activeAccountAnalysisNavigation = computed<AnalysisNavigation | undefined>(() => {
@@ -87,7 +86,7 @@ export class AnalysisNavComponent {
         this.navigation.activeAccountAnalysisStageScope() ?? 'setup',
         readiness,
         findings
-      ).map(stage => ({ ...stage, attention: this.status.state() === 'ready' ? stage.attention : undefined }))
+      )
     };
   });
 

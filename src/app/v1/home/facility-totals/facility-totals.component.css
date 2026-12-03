@@ -1,0 +1,206 @@
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  margin-block-start: 12px;
+}
+
+.facility-totals {
+  justify-self: start;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-surface);
+  color: var(--v1-text);
+}
+
+.facility-totals__header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem 1.5rem;
+  padding: .7rem .875rem;
+  border-bottom: 1px solid var(--v1-divider);
+}
+
+.facility-totals__header h2 {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  margin: 0;
+  font-size: max(1rem, 14px);
+  font-weight: 700;
+}
+
+.facility-totals__header app-ui-icon { color: var(--v1-link); }
+.facility-totals__header p {
+  margin: 0;
+  padding: .15rem .5rem;
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-panel);
+  color: var(--v1-muted);
+  font-size: .8125rem;
+  white-space: nowrap;
+}
+
+.facility-totals__table { overflow-x: auto; }
+.facility-totals__table:focus-visible { outline-offset: -2px; }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .55rem .875rem; text-align: start; vertical-align: top; }
+thead th { background: var(--v1-panel); font-size: .875rem; }
+tbody th { min-inline-size: 6.5rem; font-weight: 650; }
+tbody tr { border-block-start: 1px solid var(--v1-divider); }
+tbody tr:hover, tbody tr:focus-within { background: var(--v1-panel); }
+
+.facility-totals__name {
+  display: block;
+  max-inline-size: 14rem;
+  overflow-wrap: anywhere;
+}
+
+.facility-totals__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .1rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.25;
+  text-align: inherit;
+  vertical-align: top;
+}
+
+.facility-totals__sort:hover, th[aria-sort] .facility-totals__sort { color: var(--v1-link); }
+.facility-totals__sort:focus-visible { outline-offset: 2px; }
+.facility-totals__sort app-ui-icon,
+.facility-totals__sort-hint { flex: 0 0 1em; inline-size: 1em; text-align: center; }
+.facility-totals__sort-hint { color: var(--v1-muted); }
+
+.facility-totals__numeric {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.facility-totals__value { font-weight: 650; white-space: nowrap; }
+small { display: block; color: var(--v1-muted); font-size: .8rem; font-weight: 400; }
+.facility-totals__missing { color: var(--v1-muted); }
+
+.facility-totals__message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin: 0;
+  padding: .75rem 1rem;
+  color: var(--v1-muted);
+}
+
+.facility-totals__table + .facility-totals__message { border-block-start: 1px solid var(--v1-divider); }
+
+.facility-totals--cards {
+  inline-size: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.facility-totals--cards > .facility-totals__header,
+.facility-totals--cards > .facility-totals__message {
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-surface);
+}
+
+.facility-totals--cards > .facility-totals__message,
+.facility-totals__cards { margin-block-start: 8px; }
+
+.facility-totals__cards {
+  display: grid;
+  gap: 8px;
+}
+
+.facility-total-card {
+  --facility-metric-color: var(--v1-link);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'icon label map' 'icon reading reading';
+  align-items: center;
+  gap: .3rem .8rem;
+  min-block-size: 6.5rem;
+  padding: .85rem .875rem;
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-surface);
+  color: var(--v1-text);
+  text-align: start;
+}
+
+.facility-total-card[data-metric='energy'] { --facility-metric-color: var(--v1-success); }
+.facility-total-card[data-metric='cost'] { --facility-metric-color: var(--v1-muted); }
+.facility-total-card:hover { border-color: var(--v1-link); }
+.facility-total-card[aria-pressed='true'] {
+  border-color: var(--v1-link);
+  background: color-mix(in srgb, var(--v1-link) 4%, var(--v1-surface));
+}
+
+.facility-total-card__icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  inline-size: 3rem;
+  block-size: 3rem;
+  border-radius: var(--v1-radius-sm);
+  background: color-mix(in srgb, var(--facility-metric-color) 11%, var(--v1-surface));
+  color: var(--facility-metric-color);
+}
+
+.facility-total-card__label { grid-area: label; font-size: .875rem; font-weight: 650; }
+
+.facility-total-card__reading {
+  grid-area: reading;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .4rem;
+  line-height: 1.2;
+}
+
+.facility-total-card__reading strong { font-size: 2rem; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.facility-total-card__unit { color: var(--v1-muted); font-size: .875rem; white-space: nowrap; }
+.facility-total-card__status { color: var(--v1-muted); font-size: .8125rem; }
+
+.facility-total-card__map {
+  grid-area: map;
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  color: var(--v1-muted);
+  font-size: .8125rem;
+  white-space: nowrap;
+}
+
+.facility-total-card[aria-pressed='true'] .facility-total-card__map { color: var(--v1-link); }
+
+@container home-layout (min-width: 49rem) {
+  :host { grid-template-columns: fit-content(60%) minmax(0, 1fr); }
+  :host(.facility-totals-layout--facility) { grid-template-columns: minmax(17rem, min(39%, 31rem)) minmax(0, 1fr); }
+}
+@container home-layout (max-width: 32rem) {
+  th, td { padding-inline: .625rem; }
+}
+@media print {
+  :host { display: block; }
+  app-home-facility-map { display: none; }
+  .facility-totals__table { overflow: visible; }
+  .facility-totals__cards { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+  .facility-total-card { break-inside: avoid; }
+  .facility-total-card__map { display: none; }
+  tr { break-inside: avoid; }
+  .facility-totals__sort app-ui-icon, .facility-totals__sort-hint,
+  .facility-totals__message button { display: none !important; }
+}

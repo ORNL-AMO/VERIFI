@@ -10,6 +10,7 @@ import { availableHomeCharts, HomeShortcutChoice, HomeWidgetView } from '../home
 let nextHeading = 0;
 @Component({ selector: 'app-home-widget-card', standalone: false, templateUrl: './widget-card.component.html', styleUrls: ['./widget-card.component.css'],
   host: { role: 'listitem', '[attr.data-widget-id]': 'view().widget.id', '[class.home-widget--full]': 'view().widget.size === "full"',
+    '[class.home-widget--actions]': 'view().widget.kind === "actions" && !editing()',
     '(document:pointerup)': 'resizeEnd($event)', '(document:pointercancel)': 'resizeCancel()', '(window:blur)': 'resizeCancel()' } })
 export class HomeWidgetCardComponent {
   readonly editor = inject(HomeEditor);
