@@ -15,8 +15,7 @@ export function analysisGroupIssues(item: AnalysisDataCheckGroup) {
   const critical = [...item.critical];
   const moderate = [...item.moderate];
   if (item.model?.isValid === false && !critical.length) critical.push('The regression model is invalid.');
-  if ((item.model?.SEPValidationPass === false || item.model?.SEPValidation?.some(validation => !validation.isValid
-    || [validation.modelMinValid, validation.modelMaxValid, validation.modelMinus3StdDevValid, validation.modelPlus3StdDevValid].some(valid => valid === false))) && !moderate.length) {
+  if (item.model?.SEPValidationPass === false && !moderate.length) {
     moderate.push('Predictor data validation failed. Review the data validation table.');
   }
   return { critical, moderate, minor: item.minor };

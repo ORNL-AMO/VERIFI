@@ -488,8 +488,13 @@ describe('complete production Home first entry', () => {
     expect(replaceFacility).toHaveBeenCalledTimes(2);
     expect(replaceFacility).toHaveBeenLastCalledWith(expect.objectContaining({ backupFileType: 'Facility' }),
       expect.objectContaining({ guid: account.guid }), expect.objectContaining({ guid: other.guid }), expect.objectContaining({ facility: expect.objectContaining({ guid: other.guid }) }));
+    await expect.element(dialog).not.toBeInTheDocument();
+    const imported = store.facilities().find(item => item.guid !== facility.guid && item.guid !== other.guid);
+    if (!imported) throw new Error('Expected the replacement facility in the published workspace.');
+    await vi.waitFor(() => expect(router.url).toContain(`/facility/${imported.guid}/home/built-in/home/1`));
+    await settle();
     expect(await harness.getAll('utilityMeter')).toEqual([]);
-    expect((await harness.getAll<typeof facility>('facilities')).some(item => item.guid === other.guid)).toBe(false);
+    expect((await harness.getAll<typeof facility>('facilities')).map(item => item.guid).sort()).toEqual([facility.guid, imported.guid].sort());
   });
 
   it('requires overwrite review for a facility backup in a single-facility workspace', async () => {
