@@ -124,19 +124,21 @@ export function* weatherStationSelectionPreviewSteps(
   range: WeatherMonthRange,
   definitions: readonly WeatherPredictorDefinition[],
   hourlyData: readonly HourlyWeatherReading[],
-  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS,
+  sourceDate = new Date()
 ): Generator<void, WeatherStationSelectionPreview> {
   const rangeError = validateWeatherMonthRange(range);
   if (rangeError) throw new Error(rangeError);
   if (definitions.length === 0) {
     throw new Error('Add at least one weather predictor before selecting a station.');
   }
+  const currentMonth = currentWeatherMonthValue(sourceDate);
   const series: WeatherStationSelectionPreviewSeries[] = [];
   const warningKeys = new Set<string>();
   for (const [index, definition] of definitions.entries()) {
     validateWeatherDefinition(definition);
     const points: WeatherStationSelectionPreviewPoint[] = [];
-    for (const point of calculateWeatherDefinitionMonths(definition, station, range, hourlyData, gapHours)) {
+    for (const point of calculateWeatherDefinitionMonths(definition, station, range, hourlyData, gapHours, currentMonth)) {
       points.push(point);
       if (point.warning) warningKeys.add(weatherMonthKey(point.month.year, point.month.month));
       yield;
@@ -265,7 +267,8 @@ function* calculateWeatherDefinitionMonths(
   station: Pick<WeatherStation, 'ID' | 'name'>,
   range: WeatherMonthRange,
   hourlyData: readonly HourlyWeatherReading[],
-  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS,
+  currentMonth = currentWeatherMonthValue()
 ): Generator<WeatherStationSelectionPreviewPoint & { legacyWarning?: boolean }> {
   const heatingBase = definition.weatherDataType === 'HDD' ? definition.baseTemperature : undefined;
   const coolingBase = definition.weatherDataType === 'CDD' ? definition.baseTemperature : undefined;
@@ -279,7 +282,6 @@ function* calculateWeatherDefinitionMonths(
     if (readings) readings.push(reading);
     else readingsByMonth.set(key, [reading]);
   }
-  const currentMonth = currentWeatherMonthValue();
   for (const month of enumerateWeatherMonths(range)) {
     const key = weatherMonthValue(month);
     if (key > currentMonth) {

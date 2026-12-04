@@ -181,9 +181,9 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
       station.ID,
       range,
       'Loading hourly weather data for this station…',
-      async (hourly, waitForNextBatch) => {
+      async (hourly, waitForNextBatch, sourceDate) => {
         const gapHours = this.gapHours();
-        const steps = weatherStationSelectionPreviewSteps(station, range, definitions, hourly, gapHours);
+        const steps = weatherStationSelectionPreviewSteps(station, range, definitions, hourly, gapHours, sourceDate);
         let step = steps.next();
         for (let completedMonths = 1; !step.done; completedMonths++) {
           if (completedMonths % STATION_PREVIEW_MONTHS_PER_BATCH === 0 && !await waitForNextBatch()) {
@@ -304,7 +304,11 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
     stationId: string,
     range: WeatherMonthRange,
     loadingMessage: string,
-    build: (hourly: readonly HourlyWeatherReading[], waitForNextBatch: () => Promise<boolean>) => T | Promise<T | undefined>
+    build: (
+      hourly: readonly HourlyWeatherReading[],
+      waitForNextBatch: () => Promise<boolean>,
+      sourceDate: Date
+    ) => T | Promise<T | undefined>
   ): Promise<T | undefined> {
     this.cancelActiveRequest();
     const token = ++this.requestToken;
@@ -313,7 +317,8 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
     this.cancellation = cancellation;
     this.state.set({ status: 'loading', message: loadingMessage });
     try {
-      const sourceRange = weatherSourceRangeThroughPresent(range);
+      const sourceDate = new Date();
+      const sourceRange = weatherSourceRangeThroughPresent(range, sourceDate);
       const hourly = sourceRange
         ? await firstValueFrom(
           this.hourlyWeather.load({ stationId, range: sourceRange }).pipe(takeUntil(cancellation)),
@@ -328,7 +333,7 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
         return this.acceptRequest(token, scope);
       };
       if (!await waitForNextBatch()) return undefined;
-      const preview = await build(hourly, waitForNextBatch);
+      const preview = await build(hourly, waitForNextBatch, sourceDate);
       if (preview === undefined || !this.acceptRequest(token, scope)) return undefined;
       this.state.set({ status: 'preview-ready', message: 'Review the calculated changes before applying them.' });
       return preview;

@@ -115,6 +115,41 @@ describe('PredictorWeatherWorkflowService', () => {
     expect(actions.applyWeatherStationGroup).not.toHaveBeenCalled();
   });
 
+  it('uses the requested source cutoff for all predictors when calculation crosses a month boundary', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 0, 31, 23, 59));
+      const service = createService(of([hourlyReading()]));
+      const start = { year: 2025, month: 8 };
+      const end = { year: 2026, month: 2 };
+      const pending = service.previewStationSelection(
+        { ID: 'station-a', name: 'Oak Ridge' } as any,
+        { start, end },
+        [
+          { weatherDataType: 'HDD', name: 'HDD 60', baseTemperature: 60 },
+          { weatherDataType: 'relativeHumidity', name: 'Humidity' }
+        ]
+      );
+      expect(TestBed.inject(HourlyWeatherDataService).load).toHaveBeenCalledWith({
+        stationId: 'station-a', range: { start, end: { year: 2026, month: 1 } }
+      });
+
+      await vi.advanceTimersToNextTimerAsync();
+      expect(service.state().status).toBe('calculating');
+      vi.setSystemTime(new Date(2026, 1, 1, 0, 1));
+      await vi.runAllTimersAsync();
+
+      const result = await pending;
+      expect(result?.preview.series.map(series => series.points.at(-1))).toEqual([
+        expect.objectContaining({ month: end, amount: 0, warning: false }),
+        expect.objectContaining({ month: end, amount: 0, warning: false })
+      ]);
+      expect(result?.preview.warningMonths).not.toContainEqual(end);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('calculates a station month for each included predictor', async () => {
     const hourlyReadings = [hourlyReading()];
     const service = createService(of(hourlyReadings));
