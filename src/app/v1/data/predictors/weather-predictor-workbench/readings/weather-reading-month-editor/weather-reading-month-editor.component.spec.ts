@@ -122,6 +122,7 @@ describe('WeatherReadingMonthEditorComponent', () => {
     fixture.detectChanges();
     expect(humidity.disabled).toBe(true);
     expect(humidity.value).toBe('50');
+    expect(fixture.componentInstance.dirty()).toBe(true);
     fixture.componentInstance.save();
     expect(saved).toHaveBeenCalledWith(expect.objectContaining({ values: [
       expect.objectContaining({ predictorGuid: 'hdd', amount: 12, calculated: undefined }),
@@ -130,17 +131,27 @@ describe('WeatherReadingMonthEditorComponent', () => {
     ] }));
   });
 
-  it('clears the draft after restoring the saved calculation when station data is unavailable', () => {
+  it.each([
+    { name: 'a saved value when station data is unavailable', row: monthRow({ hdd: 12 }), calculatedValues: [], amount: '12' },
+    {
+      name: 'a current calculation when the predictor has no saved reading',
+      row: monthRow({ cdd: 5 }),
+      calculatedValues: [{ predictorGuid: 'hdd', amount: 14, weatherDataWarning: false }],
+      amount: '14'
+    }
+  ])('clears the draft after restoring $name', ({ row, calculatedValues, amount }) => {
     const fixture = TestBed.configureTestingModule({ imports: [WeatherReadingMonthEditorComponent] })
       .createComponent(WeatherReadingMonthEditorComponent);
     fixture.componentRef.setInput('mode', 'edit');
-    fixture.componentRef.setInput('columns', [column('hdd', 'Heating')]);
-    fixture.componentRef.setInput('row', monthRow({ hdd: 12 }));
-    fixture.componentRef.setInput('calculationError', 'Station data is unavailable.');
+    fixture.componentRef.setInput('columns', [column('hdd', 'Heating'), column('cdd', 'Cooling')]);
+    fixture.componentRef.setInput('row', row);
+    fixture.componentRef.setInput('calculatedValues', calculatedValues);
+    fixture.componentRef.setInput('calculationError', calculatedValues.length ? undefined : 'Station data is unavailable.');
     fixture.detectChanges();
     const editor = fixture.componentInstance;
-    const toggle = fixture.nativeElement.querySelector('.weather-month-editor__override') as HTMLButtonElement;
+    const toggle = fixture.nativeElement.querySelector('[aria-label="Override calculated value for Heating"]') as HTMLButtonElement;
 
+    expect(editor.values()['hdd']).toBe(amount);
     expect(editor.dirty()).toBe(false);
     toggle.click();
     editor.setValue('hdd', '17');
@@ -150,7 +161,7 @@ describe('WeatherReadingMonthEditorComponent', () => {
 
     toggle.click();
     fixture.detectChanges();
-    expect(editor.values()['hdd']).toBe('12');
+    expect(editor.values()['hdd']).toBe(amount);
     expect(editor.overriddenPredictorGuids().has('hdd')).toBe(false);
     expect(editor.dirty()).toBe(false);
   });
