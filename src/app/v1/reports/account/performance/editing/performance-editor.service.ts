@@ -8,11 +8,28 @@ import { ReportAutosaveController } from '@app/v1/reports/shared/editing/report-
 import { AccountReportActionsService } from '../../account-report-actions.service';
 import { AccountReportWorkbenchContext } from '../../workbench/account-report-workbench-context.service';
 
-export interface PerformanceDraft extends Omit<PerformanceReportSetup, 'analysisItemId'> { reportYear: number | null; }
+export interface PerformanceDraft extends Required<Omit<PerformanceReportSetup, 'analysisItemId'>> { reportYear: number | null; }
 interface PerformanceReportDraft { name: string; analysis: string | null; performance: PerformanceDraft; }
 export function performanceDraft(report?: IdbAccountReport): PerformanceDraft {
   const setup = report?.performanceReportSetup;
   return { reportYear: report?.reportYear ?? null,
+    includeOverview: setup?.includeOverview ?? true,
+    includeOverviewMetrics: setup?.includeOverviewMetrics ?? true,
+    includeOverviewContributions: setup?.includeOverviewContributions
+      ?? ((setup?.includeOverviewWaterfall ?? true) || (setup?.includeOverviewRankedChart ?? true)),
+    includeOverviewWaterfall: setup?.includeOverviewWaterfall ?? true,
+    includeOverviewRankedChart: setup?.includeOverviewRankedChart ?? true,
+    includeUtilityTable: setup?.includeUtilityTable ?? true,
+    includeUtilitySavingsChart: setup?.includeUtilitySavingsChart ?? setup?.includeSavings ?? true,
+    includeUtilityContributionChart: setup?.includeUtilityContributionChart ?? setup?.includeContribution ?? true,
+    includeFacilityTable: setup?.includeFacilityTable ?? true,
+    includeFacilitySavingsChart: setup?.includeFacilitySavingsChart ?? setup?.includeSavings ?? true,
+    includeFacilityContributionChart: setup?.includeFacilityContributionChart ?? setup?.includeContribution ?? true,
+    includeFacilityRankings: setup?.includeFacilityRankings ?? setup?.includeTopPerformersTable ?? true,
+    includeGroupTable: setup?.includeGroupTable ?? true,
+    includeGroupSavingsChart: setup?.includeGroupSavingsChart ?? setup?.includeSavings ?? true,
+    includeGroupContributionChart: setup?.includeGroupContributionChart ?? setup?.includeContribution ?? true,
+    includeGroupRankings: setup?.includeGroupRankings ?? setup?.includeTopPerformersTable ?? true,
     includeFacilityPerformanceDetails: setup?.includeFacilityPerformanceDetails ?? true,
     includeUtilityPerformanceDetails: setup?.includeUtilityPerformanceDetails ?? true,
     includeGroupPerformanceDetails: setup?.includeGroupPerformanceDetails ?? false,
@@ -33,6 +50,22 @@ export class PerformanceEditor {
     analysis: new FormControl<string | null>(null),
     performance: new FormGroup({
       reportYear: new FormControl<number | null>(null),
+      includeOverview: new FormControl(true, { nonNullable: true }),
+      includeOverviewMetrics: new FormControl(true, { nonNullable: true }),
+      includeOverviewContributions: new FormControl(true, { nonNullable: true }),
+      includeOverviewWaterfall: new FormControl(true, { nonNullable: true }),
+      includeOverviewRankedChart: new FormControl(true, { nonNullable: true }),
+      includeUtilityTable: new FormControl(true, { nonNullable: true }),
+      includeUtilitySavingsChart: new FormControl(true, { nonNullable: true }),
+      includeUtilityContributionChart: new FormControl(true, { nonNullable: true }),
+      includeFacilityTable: new FormControl(true, { nonNullable: true }),
+      includeFacilitySavingsChart: new FormControl(true, { nonNullable: true }),
+      includeFacilityContributionChart: new FormControl(true, { nonNullable: true }),
+      includeFacilityRankings: new FormControl(true, { nonNullable: true }),
+      includeGroupTable: new FormControl(true, { nonNullable: true }),
+      includeGroupSavingsChart: new FormControl(true, { nonNullable: true }),
+      includeGroupContributionChart: new FormControl(true, { nonNullable: true }),
+      includeGroupRankings: new FormControl(true, { nonNullable: true }),
       includeFacilityPerformanceDetails: new FormControl(true, { nonNullable: true }),
       includeUtilityPerformanceDetails: new FormControl(true, { nonNullable: true }),
       includeGroupPerformanceDetails: new FormControl(false, { nonNullable: true }),

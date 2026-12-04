@@ -12,7 +12,10 @@ import { PerformancePreviewComponent } from './preview/performance-preview.compo
 import { PerformanceTableComponent } from './table/performance-table.component';
 import { PerformanceChartComponent } from './chart/performance-chart.component';
 import { PerformanceRankingComponent } from './ranking/performance-ranking.component';
+import { PerformanceOverviewComponent } from './overview/performance-overview.component';
+import { RankedContributionChartComponent } from './ranked-contribution-chart/ranked-contribution-chart.component';
+import { PaginationComponent } from '@app/v1/shared/pagination/pagination.component';
 
-@NgModule({ declarations: [PerformanceSetupComponent, PerformanceDataChecksComponent, PerformancePreviewComponent, PerformanceTableComponent, PerformanceChartComponent, PerformanceRankingComponent],
-  imports: [CommonModule, ReactiveFormsModule, RouterModule, EChartsChartDirective, IconComponent, ReportsSharedModule, AccountReportSharedModule] })
+@NgModule({ declarations: [PerformanceSetupComponent, PerformanceDataChecksComponent, PerformancePreviewComponent, PerformanceTableComponent, PerformanceChartComponent, PerformanceRankingComponent, PerformanceOverviewComponent, RankedContributionChartComponent],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, EChartsChartDirective, IconComponent, PaginationComponent, ReportsSharedModule, AccountReportSharedModule] })
 export class PerformanceReportModule { }

@@ -82,6 +82,15 @@ describe('PerformanceEditor', () => {
     editor.form.controls.performance.controls.numberOfTopPerformers.setValue(11);
     expect(await editor.flush()).toBe(false); expect(editor.state()).toBe('invalid');
   });
+  it('saves independent content choices without changing metric or section settings', async () => {
+    editor.form.controls.performance.patchValue({ includeOverview: false, includeFacilityTable: false,
+      includeFacilityContributionChart: false, includeGroupRankings: false });
+    expect(await editor.flush()).toBe(true);
+    expect(updateSetup).toHaveBeenLastCalledWith('account-report', { performance: { includeOverview: false,
+      includeFacilityTable: false, includeFacilityContributionChart: false, includeGroupRankings: false } });
+    expect(store.accountReports()[0].performanceReportSetup.includeFacilityPerformanceDetails).toBe(true);
+    expect(store.accountReports()[0].performanceReportSetup.includeContribution).toBe(true);
+  });
   it('preserves failed drafts and retries without overwriting newer fields', async () => {
     updateSetup.mockRejectedValueOnce(new Error('Write failed'));
     editor.form.controls.performance.controls.includeActual.setValue(true);

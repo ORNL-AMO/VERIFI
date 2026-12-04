@@ -49,9 +49,15 @@ describe('Performance Setup, checks and report in Chromium', () => {
     Object.assign(root.style, { display: 'block', width: '100%', '--v1-rail-width': '0px', '--v1-section-nav-width': '0px', '--v1-support-panel-width': '0px', '--v1-header-height': '0px' });
     const session = workbench.workbench.session()!, coordinator = session.injector.get(PerformanceReportService), editor = session.injector.get(PerformanceEditor);
     expect(execute).not.toHaveBeenCalled(); expect(view.updateSetup).not.toHaveBeenCalled();
+    expect(root.querySelector('.content-matrix thead')!.textContent).toContain('Tables');
+    expect(root.querySelector('.content-matrix thead')!.textContent).toContain('Graphs');
     const actual = root.querySelector<HTMLInputElement>('app-performance-setup input[type=checkbox]')!;
     actual.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
     expect(view.updateSetup).toHaveBeenCalled();
+    const facilityGraph = root.querySelector<HTMLInputElement>('[data-content-section="facility-savings"] input')!;
+    facilityGraph.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
+    expect(editor.form.controls.performance.controls.includeFacilitySavingsChart.value).toBe(false);
+    expect(editor.form.controls.performance.controls.includeUtilitySavingsChart.value).toBe(true);
     editor.form.controls.performance.controls.includeUtilityPerformanceDetails.setValue(true); await editor.flush();
     view.status.items.set([{ id: 'warning-report', code: 'report.analysis.warning', severity: 'warning', category: 'configuration',
       title: 'Review linked analysis', description: 'Review the current analysis warnings.', todo: true, evidence: {}, destination: { kind: 'unavailable' },

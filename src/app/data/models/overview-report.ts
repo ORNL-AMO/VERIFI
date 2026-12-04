@@ -123,6 +123,25 @@ export interface DataOverviewReportSetup {
 
 export interface PerformanceReportSetup {
   analysisItemId: string,
+  /** Older reports include the Overview unless explicitly disabled. */
+  includeOverview?: boolean,
+  /** Legacy component preferences; v1 now includes the whole summary through includeOverview. */
+  includeOverviewMetrics?: boolean,
+  includeOverviewContributions?: boolean,
+  /** Retained for reports saved before the two contribution graphs shared one option. */
+  includeOverviewWaterfall?: boolean,
+  includeOverviewRankedChart?: boolean,
+  includeUtilityTable?: boolean,
+  includeUtilitySavingsChart?: boolean,
+  includeUtilityContributionChart?: boolean,
+  includeFacilityTable?: boolean,
+  includeFacilitySavingsChart?: boolean,
+  includeFacilityContributionChart?: boolean,
+  includeFacilityRankings?: boolean,
+  includeGroupTable?: boolean,
+  includeGroupSavingsChart?: boolean,
+  includeGroupContributionChart?: boolean,
+  includeGroupRankings?: boolean,
   includeFacilityPerformanceDetails: boolean,
   includeUtilityPerformanceDetails: boolean,
   includeGroupPerformanceDetails: boolean,

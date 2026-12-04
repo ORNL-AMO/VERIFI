@@ -1,0 +1,46 @@
+@let overview = view();
+@if (showMetrics()) {
+<div class="overview-summary-panel">
+<p class="overview-period">{{ overview.period }}</p>
+<dl class="overview-metrics">
+  @for (metric of overview.metrics; track metric.id) {
+    <div class="overview-metric" [class.overview-metric--primary]="metric.id === 'savings'" [class.overview-metric--positive]="metric.tone === 'positive'" [class.overview-metric--negative]="metric.tone === 'negative'">
+      <dt>{{ metric.label }}</dt>
+      <dd><span class="overview-metric__value">{{ metric.value }}</span> <span class="overview-metric__unit">{{ metric.unit }}</span></dd>
+      @if (metric.id === 'change' && metric.value === '—') { <dd class="overview-metric__detail">{{ metric.detail }}</dd> }
+    </div>
+  }
+</dl>
+<p class="overview-takeaway">{{ overview.takeaway }}</p>
+</div>
+}
+@if (showWaterfall()) {
+  @if (overview.steps.length) {
+  <figure>
+    <figcaption class="overview-chart-heading">
+      <h4>Savings Breakdown by Facility</h4>
+      <button type="button" class="v1-icon-btn" title="Download PNG" aria-label="Download savings breakdown by facility as PNG" (click)="downloadPng()"><app-ui-icon name="download"/></button>
+    </figcaption>
+    <div class="overview-chart-key" aria-label="Chart colors">
+      <span><span class="key-swatch key-swatch--positive" aria-hidden="true">+</span>Adds to savings</span>
+      <span><span class="key-swatch key-swatch--negative" aria-hidden="true">−</span>Reduces savings</span>
+      <span><span class="key-swatch key-swatch--total" aria-hidden="true">=</span>Net corporate savings</span>
+    </div>
+    <div #waterfallChart class="overview-chart" [style.height.px]="height()" [appV1ECharts]="option()" [deferUntilVisible]="true" role="img"
+      aria-label="Facility contribution waterfall. Impact is shown in percentage points; savings so far is shown as a percentage. The final row is the net corporate result. Accessible values follow."></div>
+    <div class="v1-sr-only"><table>
+      <caption>Savings Breakdown by Facility data. Impacts are percentage points; savings so far is a percentage. Corporate total is the net result.</caption>
+      <thead><tr><th scope="col">Facility or total</th><th scope="col">Impact (percentage points)</th><th scope="col">Savings so far (%)</th><th scope="col">Included facilities</th></tr></thead>
+      <tbody>@for (step of accessibleSteps(); track step.id) {
+        <tr><th scope="row">{{ step.label }}</th><td>{{ step.contribution }}</td><td>{{ step.runningTotal }}</td><td>{{ step.included }}</td></tr>
+      }</tbody>
+    </table></div>
+  </figure>
+  } @else {
+  <div class="overview-unavailable"><h4>Savings Breakdown by Facility</h4><p>{{ overview.waterfallMessage }}</p></div>
+  }
+}
+@if (showRanked()) {
+  @if (overview.steps.length) { <app-ranked-contribution-chart [view]="overview"/> }
+  @else if (!showWaterfall()) { <div class="overview-unavailable"><h4>Ranked Facility Contributions</h4><p>{{ overview.waterfallMessage }}</p></div> }
+}

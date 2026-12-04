@@ -219,7 +219,13 @@ export class ReportCommandHandler {
       if (changes.performance !== undefined) {
         if (report.reportType !== 'performance') throw new WorkspaceWriteError('validation-failed', 'These settings belong to a Performance report.');
         const options = { ...updated.performanceReportSetup };
-        const booleans = ['includeFacilityPerformanceDetails', 'includeUtilityPerformanceDetails', 'includeGroupPerformanceDetails',
+        const inheritedSavingsCharts = options.includeSavings ?? true;
+        const inheritedContributionCharts = options.includeContribution ?? true;
+        const booleans = ['includeOverview', 'includeFacilityPerformanceDetails', 'includeUtilityPerformanceDetails', 'includeGroupPerformanceDetails',
+          'includeOverviewMetrics', 'includeOverviewContributions', 'includeOverviewWaterfall', 'includeOverviewRankedChart',
+          'includeUtilityTable', 'includeUtilitySavingsChart', 'includeUtilityContributionChart',
+          'includeFacilityTable', 'includeFacilitySavingsChart', 'includeFacilityContributionChart', 'includeFacilityRankings',
+          'includeGroupTable', 'includeGroupSavingsChart', 'includeGroupContributionChart', 'includeGroupRankings',
           'groupPerformanceByYear', 'includeActual', 'includeAdjusted', 'includeContribution', 'includeSavings', 'includeTopPerformersTable'];
         for (const [key, value] of Object.entries(changes.performance)) {
           if (value === undefined) continue;
@@ -227,6 +233,18 @@ export class ReportCommandHandler {
             : booleans.includes(key) && typeof value === 'boolean';
           if (!valid) throw new WorkspaceWriteError('validation-failed', 'A Performance setting is invalid.');
           options[key] = value;
+        }
+        // Older reports used metric switches for charts too. Once those table-column switches
+        // are edited, retain the previous chart choices unless the command edits them explicitly.
+        if (changes.performance.includeSavings !== undefined) {
+          for (const key of ['includeUtilitySavingsChart', 'includeFacilitySavingsChart', 'includeGroupSavingsChart']) {
+            if (options[key] === undefined) options[key] = inheritedSavingsCharts;
+          }
+        }
+        if (changes.performance.includeContribution !== undefined) {
+          for (const key of ['includeUtilityContributionChart', 'includeFacilityContributionChart', 'includeGroupContributionChart']) {
+            if (options[key] === undefined) options[key] = inheritedContributionCharts;
+          }
         }
         updated = { ...updated, performanceReportSetup: options };
       }

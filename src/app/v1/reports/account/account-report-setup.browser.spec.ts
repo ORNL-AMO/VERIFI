@@ -237,6 +237,23 @@ describe('account report setup transactions in Chromium', () => {
     await expect(actions.updateSetup('account-report', { reportYear: 2024.5 })).rejects.toMatchObject({ code: 'validation-failed' });
     expect((await harness.getAll('accountReports')).find(report => report.guid === saved.guid)!['analysisReportSetup']).toEqual(saved.analysisReportSetup);
   });
+  it('keeps inherited chart selections when legacy table columns are edited and persists independent content options', async () => {
+    const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';
+    const settings = snapshot.accountReports[0].performanceReportSetup;
+    settings.includeSavings = false; settings.includeContribution = false;
+    delete settings.includeUtilitySavingsChart; delete settings.includeFacilitySavingsChart; delete settings.includeGroupSavingsChart;
+    delete settings.includeUtilityContributionChart; delete settings.includeFacilityContributionChart; delete settings.includeGroupContributionChart;
+    const { actions } = await setup(snapshot);
+    const saved = await actions.updateSetup('account-report', { performance: { includeSavings: true, includeContribution: true,
+      includeOverviewContributions: false, includeFacilityTable: false, includeFacilityRankings: false } });
+    expect(saved.performanceReportSetup).toMatchObject({ includeSavings: true, includeContribution: true,
+      includeUtilitySavingsChart: false, includeFacilitySavingsChart: false, includeGroupSavingsChart: false,
+      includeUtilityContributionChart: false, includeFacilityContributionChart: false, includeGroupContributionChart: false,
+      includeOverviewContributions: false, includeFacilityTable: false, includeFacilityRankings: false });
+    await harness.reopen();
+    const stored = (await harness.getAll('accountReports')).find(report => report.guid === saved.guid)!;
+    expect(stored['performanceReportSetup']).toEqual(saved.performanceReportSetup);
+  });
   it('merges Performance options with durable settings, preserving links through copy and reopen', async () => {
     const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';
     const { actions, transactions } = await setup(snapshot);

@@ -5,6 +5,7 @@ import { PerformanceEditor } from '../editing/performance-editor.service';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { getYearsWithFullDataAccount } from '@domain/calculations/shared-calculations/calculationsHelpers';
+import { matchingPerformanceContentPreset, PERFORMANCE_CONTENT_GROUPS, PERFORMANCE_CONTENT_PRESETS, PerformanceContentPreset, performanceContentPresetChanges } from './performance-content-options';
 
 @Component({ selector: 'app-performance-setup', standalone: false,
   templateUrl: './performance-setup.component.html', styleUrls: ['./performance-setup.component.css'] })
@@ -13,11 +14,8 @@ export class PerformanceSetupComponent {
   readonly editor = inject(PerformanceEditor);
   readonly form = this.editor.form.controls.performance;
   readonly counts = Array.from({ length: 11 }, (_, index) => index);
-  readonly sections = [
-    { key: 'includeUtilityPerformanceDetails', label: 'Utility performance' },
-    { key: 'includeFacilityPerformanceDetails', label: 'Facility performance' },
-    { key: 'includeGroupPerformanceDetails', label: 'Group performance' }
-  ] as const;
+  readonly contentGroups = PERFORMANCE_CONTENT_GROUPS;
+  readonly contentPresets = PERFORMANCE_CONTENT_PRESETS;
   readonly metrics = [
     { key: 'includeActual', label: 'Actual' }, { key: 'includeAdjusted', label: 'Adjusted' },
     { key: 'includeSavings', label: 'Savings' }, { key: 'includeContribution', label: 'Contribution' }
@@ -26,6 +24,10 @@ export class PerformanceSetupComponent {
   private readonly base = toSignal(this.calendarization.calendarizeBase(), { initialValue: IDLE_WORKSPACE_CALENDARIZATION });
   private readonly draft = toSignal(this.editor.form.valueChanges, { initialValue: this.editor.form.getRawValue() });
   private readonly current = computed(() => { this.draft(); this.context.report(); return this.editor.form.getRawValue(); });
+  readonly contentPreset = computed(() => matchingPerformanceContentPreset(this.current().performance));
+  setContentPreset(preset: PerformanceContentPreset): void {
+    if (this.editor.canEdit()) this.form.patchValue(performanceContentPresetChanges(preset));
+  }
   readonly analysis = computed(() => {
     const choice = this.context.analysisOptions().find(option => option.value === this.current().analysis)?.selection;
     return choice?.scope === 'facility'

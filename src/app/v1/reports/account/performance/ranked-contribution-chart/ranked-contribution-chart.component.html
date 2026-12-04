@@ -1,0 +1,30 @@
+@let current = pageView();
+<figure>
+  <figcaption>
+    <h4>Ranked Facility Contributions</h4>
+    <button type="button" class="v1-icon-btn" title="Download current page as PNG" aria-label="Download current page of ranked facility contributions as PNG"
+      [disabled]="!current.rows.length" (click)="downloadPng()"><app-ui-icon name="download"/></button>
+  </figcaption>
+  <div class="ranked-controls" role="group" aria-label="Ranked facility chart controls">
+    <label class="ranked-search">Search facilities<input class="v1-input" type="search" [formControl]="form.controls.search" placeholder="Facility name"></label>
+    <label>Contribution<select class="v1-select" [formControl]="form.controls.direction">
+      <option value="all">All facilities</option><option value="positive">Adds savings</option><option value="negative">Reduces savings</option>
+    </select></label>
+    <label>Sort by<select class="v1-select" [formControl]="form.controls.sort">
+      <option value="magnitude">Largest impact</option><option value="savings">Largest savings</option><option value="offsets">Largest offsets</option>
+    </select></label>
+    @if (hasFilters()) { <button type="button" class="v1-btn v1-btn--secondary" (click)="clearFilters()">Clear filters</button> }
+  </div>
+  <p class="ranked-range" role="status">{{ current.summary }}</p>
+  @if (current.rows.length) {
+    <div class="ranked-key"><span class="ranked-key--negative">← Reduces savings</span><span aria-hidden="true">0</span><span class="ranked-key--positive">Adds savings →</span></div>
+    <div class="ranked-chart" [style.height.px]="height()" [appV1ECharts]="option()" [deferUntilVisible]="true" role="img"
+      [attr.aria-label]="'Ranked facility contributions in percentage points. ' + current.summary + '. Bars start at zero. Accessible values follow.'"></div>
+    <div class="v1-sr-only"><table>
+      <caption>Ranked Facility Contributions: {{ current.summary }}</caption>
+      <thead><tr><th scope="col">Rank</th><th scope="col">Facility</th><th scope="col">Impact (percentage points)</th></tr></thead>
+      <tbody>@for (row of accessibleRows(); track row.id) { <tr><td>{{ row.rank }}</td><th scope="row">{{ row.label }}</th><td>{{ row.impact }}</td></tr> }</tbody>
+    </table></div>
+  } @else { <p class="ranked-empty" role="status">No facilities match these filters.</p> }
+  <app-pagination [collectionSize]="filtered().length" [pageSize]="pageSize" [page]="page()" ariaLabel="Ranked facility chart pages" (pageChange)="page.set($event)"/>
+</figure>

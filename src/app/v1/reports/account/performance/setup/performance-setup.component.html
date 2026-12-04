@@ -30,28 +30,53 @@
     </div>
   </section>
   <app-account-report-analysis-selection [sectioned]="true"/>
-  <section class="report-setup-section" aria-labelledby="performance-content-heading">
+  <section class="report-setup-section report-content" aria-labelledby="performance-content-heading">
     <h2 id="performance-content-heading" class="setup-section-heading">Included content</h2>
-    <div class="report-setup-body performance-content">
-      <fieldset>
-        <legend>Sections to include</legend>
-        <div class="performance-options">
-          @for (option of sections; track option.key) { <label class="report-setup-option"><input type="checkbox" [formControl]="fields[option.key]"><span>{{ option.label }}</span></label> }
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>Report content options</legend>
-        <div class="performance-options">
+    <div class="report-setup-body">
+      <div class="content-presets" role="group" aria-label="Content presets">
+        @for (preset of contentPresets; track preset.id) {
+          <button type="button" class="content-preset v1-segmented__btn" [attr.aria-pressed]="contentPreset() === preset.id"
+            [disabled]="!editor.canEdit()" (click)="setContentPreset(preset.id)">{{ preset.label }}</button>
+        }
+        @if (contentPreset() === 'custom') { <span class="performance-custom">Custom selection</span> }
+      </div>
+      <div class="performance-content-layout">
+      <div class="performance-content-main">
+      <table class="content-matrix" aria-labelledby="performance-content-heading">
+        <colgroup><col class="content-section-column"><col class="content-format-column"><col class="content-format-column"></colgroup>
+        <thead><tr><th scope="col">Section</th><th scope="col" class="content-format">Tables</th><th scope="col" class="content-format">Graphs</th></tr></thead>
+        @for (group of contentGroups; track group.id) {
+          <tbody>
+            <tr class="content-scope"><th colspan="3" scope="rowgroup"><label class="report-setup-option">
+              <input type="checkbox" [formControl]="fields[group.key]" [attr.aria-label]="'Include ' + group.label"><span>{{ group.label }}</span>
+            </label></th></tr>
+            @for (row of group.rows; track row.id) {
+              <tr [attr.data-content-section]="row.id">
+                <th scope="row">{{ row.label }}</th>
+                @if (row.table; as tableKey) {
+                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="fields[tableKey]" [attr.aria-label]="group.label + ': ' + row.label + ' table'"><span class="content-mobile-label">Table</span></label></td>
+                } @else { <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">—</td> }
+                @if (row.chart; as chartKey) {
+                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="fields[chartKey]" [attr.aria-label]="group.label + ': ' + row.label + ' graph'"><span class="content-mobile-label">Graph</span></label></td>
+                } @else { <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">—</td> }
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      <div class="performance-performer-option">
+        <label for="performance-count">Top / low performers to highlight</label>
+        <select id="performance-count" class="v1-select" [formControl]="fields.numberOfTopPerformers">@for (count of counts; track count) { <option [ngValue]="count">{{ count }}</option> }</select>
+      </div>
+      </div>
+      <fieldset class="performance-table-columns">
+        <legend>Table columns</legend>
+        <div class="performance-column-options">
           @for (option of metrics; track option.key) { <label class="report-setup-option"><input type="checkbox" [formControl]="fields[option.key]"><span>{{ option.label }}</span></label> }
-          <label class="report-setup-option"><input type="checkbox" [formControl]="fields.includeTopPerformersTable"><span>Include top / low performers tables</span></label>
+          <label class="report-setup-option performance-year-grouping"><input type="checkbox" [formControl]="fields.groupPerformanceByYear"><span>Group table columns by year</span></label>
         </div>
-        <div class="report-setup-field performance-performer-count">
-          <label for="performance-count">Number of top / low performers to highlight</label>
-          <select id="performance-count" class="v1-select" [formControl]="fields.numberOfTopPerformers" aria-describedby="performance-count-help">@for (count of counts; track count) { <option [ngValue]="count">{{ count }}</option> }</select>
-          <p id="performance-count-help" class="report-setup-help">Also controls which facility and group chart series are initially visible. Other series remain available in the legend.</p>
-        </div>
-        <label class="report-setup-option"><input type="checkbox" [formControl]="fields.groupPerformanceByYear"><span>Group performance by year</span></label>
       </fieldset>
+      </div>
     </div>
   </section>
 </section>
