@@ -61,7 +61,7 @@ The hourly source summary presents one missing-weather-data warning for either a
 
 Weather data review starts with the full monthly readings chart. Select a marker for a month flagged as incomplete or revised to see its hourly chart, or use the keyboard-accessible month buttons below the monthly chart. Opening Quality does not fetch station history; choosing a month loads only that month's current source data and cancels any previous request. Current station data may differ from the source originally used to save a reading. If the loaded hourly data shows no warnings, the review directs users to **Save and Update Readings** to recalculate with the latest data. Setup shows separate loading, calculation, and saving states. Range calculations group hourly inputs by calendar month before computing amounts and warning evidence, preserving input order and existing formulas.
 
-Choose weather station uses the same range calculation, shows loading and calculation as separate stages, and can return to the station list without waiting for a pending preview. Inspecting a flagged month reuses the candidate preview's hourly response and gap cutoff rather than fetching it again. The response is held only for that preview; confirming a station remains a draft change.
+Choose weather station uses the same range calculation, shows loading and calculation as separate stages, and can return to the station list while the preview loads hourly data or calculates monthly values in batches. Inspecting a flagged month reuses the candidate preview's hourly response and gap cutoff rather than fetching it again. The response is held only for that preview; confirming a station remains a draft change.
 
 ## Validation and outstanding work
 

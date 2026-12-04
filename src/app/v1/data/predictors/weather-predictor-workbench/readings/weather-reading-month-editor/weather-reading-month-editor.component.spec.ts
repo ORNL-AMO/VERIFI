@@ -130,6 +130,31 @@ describe('WeatherReadingMonthEditorComponent', () => {
     ] }));
   });
 
+  it('clears the draft after restoring the saved calculation when station data is unavailable', () => {
+    const fixture = TestBed.configureTestingModule({ imports: [WeatherReadingMonthEditorComponent] })
+      .createComponent(WeatherReadingMonthEditorComponent);
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('columns', [column('hdd', 'Heating')]);
+    fixture.componentRef.setInput('row', monthRow({ hdd: 12 }));
+    fixture.componentRef.setInput('calculationError', 'Station data is unavailable.');
+    fixture.detectChanges();
+    const editor = fixture.componentInstance;
+    const toggle = fixture.nativeElement.querySelector('.weather-month-editor__override') as HTMLButtonElement;
+
+    expect(editor.dirty()).toBe(false);
+    toggle.click();
+    editor.setValue('hdd', '17');
+    fixture.detectChanges();
+    expect(editor.dirty()).toBe(true);
+    expect(toggle.disabled).toBe(false);
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(editor.values()['hdd']).toBe('12');
+    expect(editor.overriddenPredictorGuids().has('hdd')).toBe(false);
+    expect(editor.dirty()).toBe(false);
+  });
+
   it('previews a changed calculation without replacing its saved value until chosen', () => {
     const fixture = TestBed.configureTestingModule({ imports: [WeatherReadingMonthEditorComponent] })
       .createComponent(WeatherReadingMonthEditorComponent);

@@ -71,18 +71,44 @@ describe('PredictorWeatherWorkflowService', () => {
     expect(service.state().status).toBe('cancelled');
   });
 
-  it('loads a station selection preview without saving the station', async () => {
+  it('cancels a multi-month station preview after its first calculation batch', async () => {
+    vi.useFakeTimers();
+    try {
+      const service = createService(of([hourlyReading()]));
+      const pending = service.previewStationSelection(
+        { ID: 'station-a', name: 'Oak Ridge' } as any,
+        { start: { year: 2024, month: 1 }, end: { year: 2026, month: 1 } },
+        [{ weatherDataType: 'HDD', name: 'HDD 60', baseTemperature: 60 }]
+      );
+
+      await Promise.resolve();
+      await vi.advanceTimersToNextTimerAsync();
+      expect(service.state().status).toBe('calculating');
+
+      service.cancel();
+      await expect(pending).resolves.toBeUndefined();
+      expect(service.state().status).toBe('cancelled');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('completes every calculation batch without saving the station', async () => {
     const hourly = [hourlyReading()];
     const service = createService(of(hourly));
     const result = await service.previewStationSelection(
       { ID: 'station-a', name: 'Oak Ridge' } as any,
-      { start: { year: 2026, month: 1 }, end: { year: 2026, month: 1 } },
+      { start: { year: 2025, month: 6 }, end: { year: 2026, month: 1 } },
       [{ weatherDataType: 'HDD', name: 'HDD 60', baseTemperature: 60 }]
     );
 
     expect(result?.preview.series).toEqual([
-      expect.objectContaining({ name: 'HDD 60', unit: 'days', points: [expect.objectContaining({ warning: true })] })
+      expect.objectContaining({ name: 'HDD 60', unit: 'days' })
     ]);
+    expect(result?.preview.series[0].points.map(point => [point.month, point.warning])).toEqual(
+      [6, 7, 8, 9, 10, 11, 12].map(month => [{ year: 2025, month }, true])
+        .concat([[{ year: 2026, month: 1 }, true]])
+    );
     expect(result?.hourlyReadings).toBe(hourly);
     expect(result?.gapHours).toBe(service.gapHours());
     expect(service.state().status).toBe('preview-ready');

@@ -187,7 +187,10 @@ export class WeatherReadingMonthEditorComponent implements OnChanges {
       const source = this.calculatedByPredictor().get(guid);
       const saved = this.savedCalculatedValues().get(guid);
       if (source) group.patchValue({ mode: 'calculated', amount: source.amount });
-      else if (saved != null) group.patchValue({ mode: 'saved', amount: saved });
+      else if (saved != null) {
+        group.patchValue({ mode: 'saved', amount: saved });
+        this.markPristineIfRestored();
+      }
     } else {
       group.controls.mode.setValue('override');
       const input = (event?.currentTarget as HTMLElement | null)?.parentElement?.querySelector<HTMLInputElement>('input');
@@ -202,7 +205,7 @@ export class WeatherReadingMonthEditorComponent implements OnChanges {
     if (!group || !update || group.controls.mode.value === 'override') return;
     if (update.selected) {
       group.patchValue(update.saved);
-      if (this.baseline && monthSnapshotEqual(this.editSnapshot(), this.baseline)) this.form.markAsPristine();
+      this.markPristineIfRestored();
     } else {
       group.patchValue({ mode: 'calculated', amount: update.current });
     }
@@ -253,6 +256,10 @@ export class WeatherReadingMonthEditorComponent implements OnChanges {
   @HostListener('document:keydown', ['$event'])
   saveFromKeyboard(event: KeyboardEvent): void {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); this.save(); }
+  }
+
+  private markPristineIfRestored(): void {
+    if (this.baseline && monthSnapshotEqual(this.editSnapshot(), this.baseline)) this.form.markAsPristine();
   }
 
   private savedSnapshot(): MonthSnapshot {

@@ -27,12 +27,14 @@ import {
   buildWeatherStationMonthCalculation,
   buildWeatherGenerationPreview,
   buildWeatherMaintenancePreview,
-  buildWeatherStationSelectionPreview,
   buildWeatherStationGroupPreview,
   weatherSourceRangeThroughPresent,
   weatherRangeForReadings
 } from './models';
 import { WeatherPredictorActionsService } from './weather-predictor-actions.service';
+import { weatherStationSelectionPreviewSteps } from './models/weather-generation.models';
+
+const STATION_PREVIEW_MONTHS_PER_BATCH = 6;
 
 export interface WeatherStationSelectionResult {
   readonly preview: WeatherStationSelectionPreview;
@@ -179,10 +181,17 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
       station.ID,
       range,
       'Loading hourly weather data for this station…',
-      hourly => {
+      async (hourly, waitForNextBatch) => {
         const gapHours = this.gapHours();
-        return { preview: buildWeatherStationSelectionPreview(station, range, definitions, hourly, gapHours),
-          hourlyReadings: hourly, gapHours };
+        const steps = weatherStationSelectionPreviewSteps(station, range, definitions, hourly, gapHours);
+        let step = steps.next();
+        for (let completedMonths = 1; !step.done; completedMonths++) {
+          if (completedMonths % STATION_PREVIEW_MONTHS_PER_BATCH === 0 && !await waitForNextBatch()) {
+            return undefined;
+          }
+          step = steps.next();
+        }
+        return { preview: step.value, hourlyReadings: hourly, gapHours };
       }
     );
   }
@@ -295,7 +304,7 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
     stationId: string,
     range: WeatherMonthRange,
     loadingMessage: string,
-    build: (hourly: Parameters<typeof buildWeatherGenerationPreview>[1]) => T
+    build: (hourly: readonly HourlyWeatherReading[], waitForNextBatch: () => Promise<boolean>) => T | Promise<T | undefined>
   ): Promise<T | undefined> {
     this.cancelActiveRequest();
     const token = ++this.requestToken;
@@ -314,10 +323,13 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
       if (!this.acceptRequest(token, scope) || !hourly) return undefined;
       if (sourceRange && hourly.length === 0) throw new Error('No hourly weather data is available for the requested range.');
       this.state.set({ status: 'calculating', message: 'Calculating monthly weather values…' });
-      await firstValueFrom(timer(0).pipe(takeUntil(cancellation)), { defaultValue: undefined });
-      if (!this.acceptRequest(token, scope)) return undefined;
-      const preview = build(hourly);
-      if (!this.acceptRequest(token, scope)) return undefined;
+      const waitForNextBatch = async () => {
+        await firstValueFrom(timer(0).pipe(takeUntil(cancellation)), { defaultValue: undefined });
+        return this.acceptRequest(token, scope);
+      };
+      if (!await waitForNextBatch()) return undefined;
+      const preview = await build(hourly, waitForNextBatch);
+      if (preview === undefined || !this.acceptRequest(token, scope)) return undefined;
       this.state.set({ status: 'preview-ready', message: 'Review the calculated changes before applying them.' });
       return preview;
     } catch (error) {
