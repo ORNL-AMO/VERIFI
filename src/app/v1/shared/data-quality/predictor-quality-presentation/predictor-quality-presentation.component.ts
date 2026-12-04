@@ -1,7 +1,8 @@
-import { Component, DestroyRef, ElementRef, ViewChild, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, ViewChild, computed, inject, input, output, signal } from '@angular/core';
 import { PredictorDataQualityReport } from '@domain/calculations/data-quality/predictor-data-quality';
 import { CopyTableService } from '@shared/helper-services/copy-table.service';
-import { EChartsChartDirective } from '@app/v1/shared/charts/echarts-chart.directive';
+import { EChartsChartDirective, V1EChartsPointClickEvent } from '@app/v1/shared/charts/echarts-chart.directive';
+import { WeatherMonth } from '@platform/weather/hourly-weather-data.models';
 import {
   predictorQualityStatistics, predictorQualityChartOption, predictorQualityChartRows
 } from './predictor-quality-presentation.view';
@@ -22,6 +23,8 @@ export class PredictorQualityPresentationComponent {
   readonly reportStatistics = input(false);
   readonly chartHeading = input('Readings over time');
   readonly chartFileName = input('predictor-data-quality-readings');
+  readonly inspectWeather = input(false);
+  readonly weatherMonthSelected = output<WeatherMonth>();
   private readonly copyTableService = inject(CopyTableService);
   private copyTimer?: ReturnType<typeof setTimeout>;
   readonly copyingStatisticsTable = signal(false);
@@ -30,7 +33,7 @@ export class PredictorQualityPresentationComponent {
   constructor() { inject(DestroyRef).onDestroy(() => { if (this.copyTimer) clearTimeout(this.copyTimer); }); }
   readonly statisticCells = computed(() => predictorQualityStatistics(this.report(), this.reportStatistics()));
   readonly qualityChartOption = computed(() => this.showChart()
-    ? predictorQualityChartOption(this.report(), this.showExpectedRangeLabel()) : undefined);
+    ? predictorQualityChartOption(this.report(), this.showExpectedRangeLabel(), this.inspectWeather()) : undefined);
   readonly accessibleChartRows = computed(() => predictorQualityChartRows(this.report()));
 
   copyStatisticsTable(): void {
@@ -44,4 +47,11 @@ export class PredictorQualityPresentationComponent {
     }, 200);
   }
   downloadQualityChart(): void { this.qualityChart?.downloadPng(this.chartFileName()); }
+
+  inspectChartPoint({ data }: V1EChartsPointClickEvent): void {
+    if (!this.inspectWeather() || !data || typeof data !== 'object' || !('inspectMonth' in data)
+      || typeof data.inspectMonth !== 'number' || !Number.isFinite(data.inspectMonth)) return;
+    const date = new Date(data.inspectMonth);
+    this.weatherMonthSelected.emit({ year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 });
+  }
 }

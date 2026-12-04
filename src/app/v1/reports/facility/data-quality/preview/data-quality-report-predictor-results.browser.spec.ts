@@ -4,9 +4,63 @@ import { CopyTableService } from '@shared/helper-services/copy-table.service';
 import { setupReportWorkbench } from '../../testing/report-workbench-test-setup';
 import { dataQualityPredictorReadingsSnapshot } from '../testing/data-quality-report-test-fixtures';
 import { DataQualityReportService } from '../data-quality-report.service';
+import { HourlyWeatherDataService } from '@platform/weather/hourly-weather-data.service';
+import { Subject } from 'rxjs';
+import { HourlyWeatherReading } from '@platform/weather/hourly-weather-data.models';
 
 describe('Data Quality predictor report in Chromium', () => {
   afterEach(async () => { await page.viewport(1280, 720); });
+  it('opens hourly detail from a monthly chart marker or a keyboard-accessible month button', async () => {
+    await page.viewport(420, 1600);
+    const snapshot = dataQualityPredictorReadingsSnapshot();
+    Object.assign(snapshot.facilityReports[0].dataQualityReportSettings, {
+      selectedMeterIds: [], includePredictorHistogram: false
+    });
+    Object.assign(snapshot.predictors[0], {
+      predictorType: 'Weather', weatherDataType: 'HDD', weatherStationId: 'station-a', heatingBaseTemperature: 65
+    });
+    const january = new Subject<readonly HourlyWeatherReading[]>();
+    const may = new Subject<readonly HourlyWeatherReading[]>();
+    const load = vi.fn().mockReturnValueOnce(january).mockReturnValueOnce(may);
+    const view = await setupReportWorkbench(snapshot.facilityReports,
+      [{ provide: HourlyWeatherDataService, useValue: { load } }], snapshot);
+    const workbench = await view.open('report-a', 'report');
+    const results = workbench.workbench.session()!.injector.get(DataQualityReportService);
+    await vi.waitFor(() => { view.harness.detectChanges(); expect(results.state().state).toBe('ready'); });
+    const months = page.getByRole('group', { name: 'Inspect hourly weather data' });
+    const januaryButton = months.getByRole('button', { name: 'Jan 2024' });
+    const mayButton = months.getByRole('button', { name: 'May 2024' });
+    expect(months.getByRole('button').elements()).toHaveLength(2);
+    expect(load).not.toHaveBeenCalled();
+
+    const monthlyChart = view.harness.fixture.nativeElement.querySelector('.predictor-quality__chart') as HTMLElement;
+    await expect.poll(() => echarts.getInstanceByDom(monthlyChart)?.getOption().series).toHaveLength(5);
+    const echart = echarts.getInstanceByDom(monthlyChart)!;
+    echart.setOption({ animation: false });
+    const series = (echart.getOption() as { series: { name: string; data: { value: number[] }[] }[] }).series;
+    const seriesIndex = series.findIndex(item => item.name === 'Weather warnings');
+    const [x, y] = echart.convertToPixel({ seriesIndex }, series[seriesIndex].data[0].value) as number[];
+    echart.getZr().refreshImmediately();
+    await userEvent.click(monthlyChart.querySelector('canvas')!, { position: { x: x + 2, y: y + 2 } });
+    await expect.element(page.getByText('Loading hourly source readings…')).toBeVisible();
+    await expect.element(januaryButton).toHaveAttribute('aria-pressed', 'true');
+    expect(load).toHaveBeenNthCalledWith(1, {
+      stationId: 'station-a', range: { start: { year: 2024, month: 1 }, end: { year: 2024, month: 1 } }
+    });
+    (mayButton.element() as HTMLButtonElement).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(january.observed).toBe(false);
+    expect(load).toHaveBeenNthCalledWith(2, {
+      stationId: 'station-a', range: { start: { year: 2024, month: 5 }, end: { year: 2024, month: 5 } }
+    });
+    may.next([{ time: new Date(2024, 4, 1), dry_bulb_temp: 45 }, { time: new Date(2024, 4, 4), dry_bulb_temp: 50 }]);
+    may.complete();
+    const chart = page.getByRole('img', { name: /Dry bulb temperature readings over time.*May 2024/ });
+    await expect.element(chart).toBeVisible();
+    await expect.element(page.getByRole('list', { name: 'Periods with missing weather data' })).toBeVisible();
+    await expect.poll(() => chart.element().querySelector('canvas')).not.toBeNull();
+  });
+
   it.each([
     ['light', [], 1600], ['dark', ['v1-theme-dark'], 760],
     ['high-contrast', ['v1-theme-dark', 'v1-contrast-strong'], 420]

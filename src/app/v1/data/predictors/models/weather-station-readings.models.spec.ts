@@ -45,6 +45,35 @@ describe('weather station reading models', () => {
     expect(changes.update).toEqual([expect.objectContaining({ amount: 11, notes: 'keep me', weatherOverride: true, weatherDataChanged: false })]);
   });
 
+  it('switches provenance even when the amount is unchanged and leaves unselected saved values alone', () => {
+    const evidence = { longestGapMinutes: 0, missingSource: true };
+    const existing = [
+      reading(1, 'a', 'hdd-55', 1, 0, { weatherOverride: true, notes: 'keep me' }),
+      reading(2, 'b', 'hdd-65', 1, 20, { weatherDataChanged: true })
+    ];
+    const restored = buildWeatherStationMonthChangeSet('edit', 'station:A', predictors, existing, {
+      year: 2026, month: 1,
+      values: [
+        { predictorGuid: 'hdd-55', amount: 0, calculated: true, weatherSourceEvidence: evidence },
+        { predictorGuid: 'hdd-65', amount: 20 }
+      ]
+    }, 7);
+    expect(restored.update).toEqual([expect.objectContaining({
+      id: 1, guid: 'a', amount: 0, notes: 'keep me',
+      weatherOverride: false, weatherDataWarning: true, weatherSourceEvidence: evidence
+    })]);
+
+    const overridden = buildWeatherStationMonthChangeSet('edit', 'station:A', predictors, [
+      restored.update[0], existing[1]
+    ], {
+      year: 2026, month: 1,
+      values: [{ predictorGuid: 'hdd-55', amount: 0, calculated: false }, { predictorGuid: 'hdd-65', amount: 20 }]
+    }, 8);
+    expect(overridden.update).toEqual([expect.objectContaining({
+      guid: 'a', amount: 0, weatherOverride: true, weatherDataWarning: false, weatherSourceEvidence: undefined
+    })]);
+  });
+
   it('adds calculated values with their source warning without marking manual overrides', () => {
     const changes = buildWeatherStationMonthChangeSet('add', 'station:A', predictors, [], {
       year: 2026,

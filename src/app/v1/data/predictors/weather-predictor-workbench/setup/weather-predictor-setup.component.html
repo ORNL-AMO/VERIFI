@@ -1,5 +1,7 @@
 @let selectedStation = station();
-@let busy = workflow.busy() || committing() || deleting();
+@let weatherOperation = workflow.state();
+@let working = workflow.busy();
+@let busy = working || committing() || deleting();
 @let canEditSetup = canEdit();
 @let rangeValidation = form.errors?.['weatherRange'];
 
@@ -17,6 +19,9 @@
       Save and Update Readings
     </button>
   </div>
+  @if (working && !preview()) {
+    <div class="v1-alert v1-alert--info" role="status"><app-ui-icon name="loading" spin></app-ui-icon><span>{{ weatherOperation.message }}</span></div>
+  }
 
   <app-weather-station-selector
     [contextKey]="editIdentity() ?? ''"
@@ -127,11 +132,8 @@
     </div>
   </section>
 
-  @if (workflow.state().status === 'loading' || workflow.state().status === 'calculating' || workflow.state().status === 'committing') {
-    <div class="v1-alert v1-alert--info" role="status"><app-ui-icon name="loading" spin></app-ui-icon><span>{{ workflow.state().message }}</span></div>
-  }
-  @if (workflow.state().error || saveError()) {
-    <div class="v1-alert v1-alert--danger" role="alert"><app-ui-icon name="warning"></app-ui-icon><span>{{ workflow.state().error || saveError() }}</span></div>
+  @if (weatherOperation.error || saveError()) {
+    <div class="v1-alert v1-alert--danger" role="alert"><app-ui-icon name="warning"></app-ui-icon><span>{{ weatherOperation.error || saveError() }}</span></div>
   }
 
   @if (!isCreation()) {
@@ -159,6 +161,8 @@
       (cancelled)="closeSaveProcess()">
       @if (saveCompleted()) {
         <div class="v1-alert v1-alert--success" role="status"><app-ui-icon name="success"></app-ui-icon><span>The station setup and its readings were saved together.</span></div>
+      } @else if (committing()) {
+        <div class="v1-alert v1-alert--info" role="status"><app-ui-icon name="loading" spin></app-ui-icon><span>Saving station setup and readings…</span></div>
       } @else {
         <p>Saving changes for <strong>{{ changePreview.station.name }}</strong> will update the following stored data.</p>
       }

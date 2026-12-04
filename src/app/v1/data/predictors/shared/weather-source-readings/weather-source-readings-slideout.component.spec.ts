@@ -48,6 +48,15 @@ describe('WeatherSourceReadingsSlideoutComponent', () => {
     expect(chart.missingValueCount).toBe(1);
   });
 
+  it('does not count a full-month gap when no timestamp has a usable calculation reading', () => {
+    const chart = buildWeatherSourceReadingChart(predictor('HDD'), { year: 2026, month: 1 }, [
+      reading('2026-01-03T00:00:00', {}), reading('2026-01-05T00:00:00', {})
+    ], 48);
+    expect(chart.points.map(point => point.value)).toEqual([null, null]);
+    expect(chart.missingValueCount).toBe(2);
+    expect(chart.gaps).toEqual([]);
+  });
+
   it('projects the custom cutoff and off state without changing the source points', () => {
     const hourly = [
       reading('2026-01-01T00:00:00', { dry_bulb_temp: 40, humidity: 45 }),
@@ -121,21 +130,54 @@ describe('WeatherSourceReadingsSlideoutComponent', () => {
       range: { start: { year: 2026, month: 1 }, end: { year: 2026, month: 1 } }
     });
     expect(fixture.nativeElement.querySelector('[role="img"]')).not.toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('gaps longer than 12 hours');
-    expect(fixture.nativeElement.textContent).toContain('2 source readings');
+    const warning = fixture.nativeElement.querySelector('.v1-alert--warning');
+    expect(normalizedText(warning)).toBe('Some weather data needed to calculate this predictor is missing. Found 2 gaps longer than 12 hours.');
     expect(fixture.nativeElement.querySelector('caption').textContent).toContain('HDD 55 source readings for Jan 2026');
     const gapDetails = fixture.nativeElement.querySelectorAll('.weather-source-readings__gap-list li');
     expect(gapDetails).toHaveLength(2);
-    expect(normalizedText(gapDetails[0])).toContain('There is a gap from Jan 1, 2026, 12:00 AM to Jan 2, 2026, 2:00 AM.');
-    expect(normalizedText(gapDetails[1])).toContain('There is a gap from Jan 2, 2026, 2:00 AM to Feb 1, 2026, 12:00 AM.');
+    expect(normalizedText(gapDetails[0])).toContain('Missing data from Jan 1, 2026, 12:00 AM to Jan 2, 2026, 2:00 AM.');
+    expect(normalizedText(gapDetails[1])).toContain('Missing data from Jan 2, 2026, 2:00 AM to Feb 1, 2026, 12:00 AM.');
 
     account.set({ weatherGapSettings: { enabled: false, thresholdHours: 12 } });
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Gap warnings are off');
+    const status = fixture.nativeElement.querySelector('.v1-alert--info');
+    expect(normalizedText(status)).toBe('No missing weather data was detected by the enabled checks.');
     expect(fixture.nativeElement.querySelector('.weather-source-readings__gap-list')).toBeNull();
     expect(fixture.nativeElement.querySelector('.v1-alert--warning')).toBeNull();
     expect(fixture.nativeElement.querySelector('[role="img"]')).not.toBeNull();
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { enabled: true, gap: false, missing: 1, warning: true },
+    { enabled: true, gap: true, missing: 2, warning: true, detail: ' Found 1 gap longer than 48 hours.' },
+    { enabled: true, gap: false, missing: 0, warning: false },
+    { enabled: false, gap: true, missing: 1, warning: true }
+  ])('only adds gap counts when gaps exceed the configured cutoff (gap=$gap, missing=$missing, enabled=$enabled)', ({
+    enabled, gap, missing, warning, detail = ''
+  }) => {
+    TestBed.configureTestingModule({
+      providers: [{
+        provide: AccountWorkspaceStore, useValue: {
+          account: () => ({ weatherGapSettings: { enabled, thresholdHours: 48 } }),
+          selectedFacility: () => undefined
+        }
+      }]
+    });
+    const fixture = setup(vi.fn());
+    fixture.componentRef.setInput('embedded', true);
+    fixture.componentRef.setInput('predictor', predictor('relativeHumidity'));
+    fixture.componentRef.setInput('month', { year: 2026, month: 1 });
+    fixture.componentRef.setInput('monthLabel', 'Jan 2026');
+    fixture.componentRef.setInput('hourlyReadings', Array.from({ length: 31 }, (_, index) => ({
+      time: new Date(2026, 0, index + 1), dry_bulb_temp: 40, humidity: index < missing ? undefined : 45
+    })).filter((_, index) => !gap || (index !== 9 && index !== 10)));
+    fixture.detectChanges();
+
+    const alert = fixture.nativeElement.querySelector(warning ? '.v1-alert--warning' : '.v1-alert--info');
+    expect(normalizedText(alert)).toBe(warning
+      ? `Some weather data needed to calculate this predictor is missing.${detail}`
+      : 'No missing weather data was detected.');
   });
 
   it('renders the source detail inline without opening another slideout', async () => {

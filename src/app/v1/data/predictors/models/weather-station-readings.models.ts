@@ -46,6 +46,7 @@ export interface WeatherStationReadingMatrix {
 export interface WeatherStationMonthValue {
   readonly predictorGuid: string;
   readonly amount: number;
+  /** Omit to keep the provenance of an unchanged saved value. */
   readonly calculated?: boolean;
   readonly weatherDataWarning?: boolean;
   readonly weatherSourceEvidence?: WeatherSourceEvidence;
@@ -144,34 +145,30 @@ export function buildWeatherStationMonthChangeSet(
       throw new Error(`Resolve duplicate readings for ${predictor.name} before editing this month.`);
     }
     const value = values.get(predictor.guid)!;
-    const amount = value.amount;
-    if (existing.length === 0) {
+    const saved = existing[0];
+    if (saved && value.calculated === undefined && saved.amount === value.amount) continue;
+
+    const evidence = value.calculated ? value.weatherSourceEvidence : undefined;
+    const warning = !!value.calculated && hasWeatherSourceWarning({
+      weatherDataWarning: !!value.weatherDataWarning, weatherSourceEvidence: evidence
+    });
+    const fields = {
+      amount: value.amount,
+      weatherOverride: !value.calculated,
+      weatherDataWarning: warning,
+      weatherSourceEvidence: evidence,
+      weatherDataChanged: false
+    };
+    if (!saved) {
       const reading = getNewIdbPredictorData(predictor);
       delete reading.id;
-      reading.year = draft.year;
-      reading.month = draft.month;
-      reading.amount = amount;
-      reading.notes = '';
-      reading.weatherOverride = !value.calculated;
-      if (value.calculated) {
-        reading.weatherSourceEvidence = value.weatherSourceEvidence;
-        reading.weatherDataWarning = hasWeatherSourceWarning({
-          weatherDataWarning: !!value.weatherDataWarning, weatherSourceEvidence: value.weatherSourceEvidence
-        });
-      }
-      reading.weatherDataChanged = false;
-      add.push(reading);
-      continue;
+      add.push({ ...reading, year: draft.year, month: draft.month, ...fields });
+    } else if (saved.amount !== fields.amount || !!saved.weatherOverride !== fields.weatherOverride
+      || (value.calculated && (!!saved.weatherDataWarning !== warning || !!saved.weatherDataChanged
+        || saved.weatherSourceEvidence?.longestGapMinutes !== evidence?.longestGapMinutes
+        || saved.weatherSourceEvidence?.missingSource !== evidence?.missingSource))) {
+      update.push({ ...structuredClone(saved), ...fields });
     }
-    if (existing[0].amount === amount) continue;
-    update.push({
-      ...structuredClone(existing[0]),
-      amount,
-      weatherOverride: true,
-      weatherDataWarning: false,
-      weatherSourceEvidence: undefined,
-      weatherDataChanged: false
-    });
   }
 
   return {

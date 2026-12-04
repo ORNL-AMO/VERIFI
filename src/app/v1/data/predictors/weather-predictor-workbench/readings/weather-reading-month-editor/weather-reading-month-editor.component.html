@@ -1,9 +1,11 @@
 <app-workspace-slideout
   [title]="mode === 'add' ? 'Add weather month' : 'Edit weather month'"
-  [description]="mode === 'add' ? 'Review calculated values or override them before saving.' : 'Edit values for every predictor at this station.'"
+  description="Review weather source data and choose calculated or manual values for this station."
+  size="large"
+  [hasFooter]="true"
   [saving]="saving"
   (closed)="cancelled.emit()">
-  <form class="weather-month-editor" [formGroup]="form" (submit)="$event.preventDefault(); save()">
+  <form id="weather-month-draft" class="weather-month-editor" [formGroup]="form" (ngSubmit)="save()">
     <app-editor-conflict-review [conflicts]="conflicts()" [disabled]="saving" (resolved)="resolveConflicts($event)"></app-editor-conflict-review>
     @if (unavailable) {
       <div class="v1-alert v1-alert--warning" role="alert">This saved month is no longer available. Your unsaved values are retained and cannot recreate it.</div>
@@ -18,70 +20,112 @@
       <span>Month</span>
       <input type="month" required formControlName="month">
     </label>
-    @if (mode === 'add' && calculating) {
+    @if (calculating) {
       <div class="v1-alert v1-alert--info" role="status">
         <app-ui-icon name="loading" spin></app-ui-icon>
         <span>Calculating values from station data…</span>
       </div>
     }
-    @if (mode === 'add' && gapPredictorNames().length > 0) {
+    @if (predictorsWithMissingData().length > 0) {
       <div class="v1-alert v1-alert--warning" role="alert">
         <app-ui-icon name="cloudRain"></app-ui-icon>
         <span>
-          The calculated {{ gapPredictorNames().length === 1 ? 'value' : 'values' }} for
-          <strong>{{ gapPredictorNames().join(', ') }}</strong>
-          {{ gapPredictorNames().length === 1 ? 'contains' : 'contain' }} gaps or missing weather source data.
+          Some weather data needed to calculate <strong>{{ predictorsWithMissingData().join(', ') }}</strong> is missing.
         </span>
       </div>
     }
-    @if (mode === 'add' && calculationError) {
+    @if (calculationError && !unavailable) {
       <div class="v1-alert v1-alert--danger" role="alert">
         <app-ui-icon name="warning"></app-ui-icon>
         <span>{{ calculationError }} You can override each value manually.</span>
       </div>
-      <button type="button" class="v1-btn v1-btn--secondary" [disabled]="saving || calculating || !month()" (click)="refreshCalculation()">Recalculate month</button>
+      <button type="button" class="v1-btn v1-btn--secondary" [disabled]="saving || calculating || !selectedMonth() || monthIsFuture()" (click)="refreshCalculation()">Recalculate month</button>
     }
-    @if (mode === 'add' && monthIsFuture()) {
+    @if (monthIsFuture()) {
       <div class="v1-alert v1-alert--warning" role="alert">
         <app-ui-icon name="warning"></app-ui-icon>
-        <span>Sorry, we cannot predict the future. If you wish, you can try by using the override buttons.</span>
+        <span>Hourly weather data is not available for future months. Use Override to enter a manual value.</span>
       </div>
     }
     <div class="weather-month-editor__values" aria-label="Weather predictor values">
       @for (column of displayColumns(); track column.predictor.guid) {
         @let overridden = overriddenPredictorGuids().has(column.predictor.guid);
+        @let update = calculationUpdates().get(column.predictor.guid);
+        @let comparisonId = 'weather-month-comparison-' + $index;
         <div class="weather-month-editor__field">
           <label [for]="'weather-month-value-' + $index">
             <span>{{ column.predictor.name }} <small>{{ column.typeLabel }}</small></span>
           </label>
           <div class="input-group weather-month-editor__input-group">
             <input class="v1-input" [id]="'weather-month-value-' + $index" type="number" step="any" required
-              [placeholder]="calculating ? 'Calculating…' : ''"
+              [placeholder]="calculating && !overridden ? 'Calculating…' : ''"
               [formControl]="form.controls.values.controls[column.predictor.guid].controls.amount">
             <span class="input-group-text">{{ column.unit }}</span>
-            @if (mode === 'add') {
-              <button type="button" class="weather-month-editor__override"
-                [attr.aria-pressed]="overridden"
-                [attr.aria-label]="(overridden ? 'Use calculated value for ' : 'Override calculated value for ') + column.predictor.name"
-                [disabled]="saving || calculating || unavailable || conflicts().length > 0 || !month()"
-                (click)="toggleOverride(column.predictor.guid, $event)">
-                <app-ui-icon [name]="overridden ? 'refresh' : 'edit'"></app-ui-icon>
-                {{ overridden ? 'Use calculated' : 'Override' }}
-              </button>
-            }
+            <button type="button" class="weather-month-editor__override"
+              [attr.aria-pressed]="overridden"
+              [attr.aria-label]="(overridden ? 'Use calculated value for ' : 'Override calculated value for ') + column.predictor.name"
+              [attr.aria-describedby]="overridden && update && !unavailable ? comparisonId : null"
+              [disabled]="saving || calculationBlocksEditing || unavailable || conflicts().length > 0 || !selectedMonth()
+                || (overridden && (calculating || (!calculatedByPredictor().has(column.predictor.guid) && !savedCalculatedValues().has(column.predictor.guid))))"
+              (click)="toggleOverride(column.predictor.guid, $event)">
+              <app-ui-icon [name]="overridden ? 'refresh' : 'edit'"></app-ui-icon>
+              {{ overridden ? 'Use calculated' : 'Override' }}
+            </button>
           </div>
+          @if (update && !unavailable) {
+            <div class="weather-month-editor__comparison">
+              <div [id]="comparisonId">
+                <span>Saved: <strong>{{ update.saved.amount }} {{ column.unit }}</strong></span>
+                <span>Current calculation: <strong>{{ update.current }} {{ column.unit }}</strong></span>
+              </div>
+              @if (!overridden) {
+                <button type="button" class="v1-btn v1-btn--secondary"
+                  [attr.aria-label]="(update.selected ? 'Keep saved value for ' : 'Use updated value for ') + column.predictor.name"
+                  [attr.aria-describedby]="comparisonId"
+                  [disabled]="saving || calculating || conflicts().length > 0 || removedOutputs().length > 0"
+                  (click)="toggleCalculationUpdate(column.predictor.guid)">
+                  {{ update.selected ? 'Keep saved value' : 'Use updated value' }}
+                </button>
+              }
+            </div>
+          }
         </div>
       }
     </div>
-    @if (validationError() || error) {
-      <div class="v1-alert v1-alert--danger" role="alert"><app-ui-icon name="warning"></app-ui-icon><span>{{ validationError() || error }}</span></div>
+    @if (hourlyReadings && !unavailable && selectedMonth(); as sourceMonth) {
+      @if (sourcePredictor(); as predictor) {
+        <section class="weather-month-editor__source" aria-labelledby="weather-month-source-title">
+          <h3 id="weather-month-source-title">{{ mode === 'edit' ? 'Current hourly weather source data' : 'Hourly weather source data' }}</h3>
+          @if (displayColumns().length > 1) {
+            <label>
+              <span>Weather predictor to chart</span>
+              <select class="v1-select" [formControl]="sourcePredictorControl">
+                @for (column of displayColumns(); track column.predictor.guid) {
+                  <option [value]="column.predictor.guid">{{ column.predictor.name }}</option>
+                }
+              </select>
+            </label>
+          }
+          <app-weather-source-readings-slideout
+            [embedded]="true"
+            [predictor]="predictor"
+            [month]="sourceMonth"
+            [monthLabel]="monthLabel()"
+            [hourlyReadings]="hourlyReadings">
+          </app-weather-source-readings-slideout>
+        </section>
+      }
     }
-    <footer>
-      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="saving" (click)="cancelled.emit()">Cancel</button>
-      <button type="submit" class="v1-btn v1-btn--action" [disabled]="saving || calculating || unavailable || conflicts().length > 0 || removedOutputs().length > 0">
-        <app-ui-icon [name]="saving ? 'loading' : 'check'" [spin]="saving"></app-ui-icon>
-        {{ saving ? 'Saving…' : 'Save month' }}
-      </button>
-    </footer>
   </form>
+  <div slideoutFooter class="weather-month-editor__actions">
+    @if (validationError() || error; as message) {
+      <div class="v1-alert v1-alert--danger" role="alert"><app-ui-icon name="warning"></app-ui-icon><span>{{ message }}</span></div>
+    }
+    <button type="button" class="v1-btn v1-btn--quiet" [disabled]="saving" (click)="cancelled.emit()">Cancel</button>
+    <button type="submit" form="weather-month-draft" class="v1-btn v1-btn--action"
+      [disabled]="saving || calculationBlocksEditing || unavailable || conflicts().length > 0 || removedOutputs().length > 0">
+      <app-ui-icon [name]="saving ? 'loading' : 'check'" [spin]="saving"></app-ui-icon>
+      {{ saving ? 'Saving…' : 'Save month' }}
+    </button>
+  </div>
 </app-workspace-slideout>

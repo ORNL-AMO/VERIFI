@@ -32,7 +32,7 @@ import { CopyTableService } from '@shared/helper-services/copy-table.service';
 import { DEFAULT_TIME_PERIOD_PAGE_SIZE, TIME_PERIOD_PAGE_SIZE_OPTIONS } from '@shared/table-pagination';
 import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { WeatherStation } from '@data/models/degreeDays';
-import { WeatherMonth, WeatherMonthRange } from '@platform/weather/hourly-weather-data.models';
+import { HourlyWeatherReading, WeatherMonth, WeatherMonthRange } from '@platform/weather/hourly-weather-data.models';
 import { FacilityPredictorsWorkspaceService } from '../../facility-predictors-workspace.service';
 import {
   WeatherStationMonthCalculationValue,
@@ -45,7 +45,8 @@ import {
   buildWeatherStationStatusChecks,
   validateWeatherMonthRange,
   weatherFutureMonthCount,
-  weatherRangeForReadings
+  weatherRangeForReadings,
+  weatherSourceRangeThroughPresent
 } from '../../models';
 import { PredictorWeatherWorkflowService } from '../../predictor-weather-workflow.service';
 import { WeatherPredictorActionsService } from '../../weather-predictor-actions.service';
@@ -156,6 +157,7 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
   readonly saving = signal(false);
   readonly actionError = signal<string | undefined>(undefined);
   readonly calculatedValues = signal<readonly WeatherStationMonthCalculationValue[]>([]);
+  readonly hourlyReadings = signal<readonly HourlyWeatherReading[] | undefined>(undefined);
   readonly calculatedMonth = signal<string | undefined>(undefined);
   readonly calculating = signal(false);
   readonly calculationError = signal<string | undefined>(undefined);
@@ -216,7 +218,7 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
       if (group) this.synchronizeSavedRange({ startMonth: range ? toMonthInput(range.start) : '', endMonth: range ? toMonthInput(range.end) : '' });
       if (fingerprint !== this.lastCalculationFingerprint && this.lastCalculationFingerprint !== undefined) {
         this.resetCalculation();
-        if (this.editor()?.mode === 'add') this.calculationError.set('Weather setup changed. Recalculate this month or enter manual overrides.');
+        if (this.editor()) this.calculationError.set('Weather setup changed. Recalculate this month or enter manual overrides.');
       }
       if (revision !== this.lastRevision && !this.rangeCommitting) this.invalidateRangeReview();
       this.lastRevision = revision;
@@ -261,7 +263,8 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
   }
   hasUnsavedChanges(): boolean { return this.hasDraftChanges(); }
   isNavigationBlocked(): boolean {
-    return this.saving() || this.calculating() || this.updatingRange() || this.weatherWorkflow.busy();
+    return this.saving() || this.updatingRange()
+      || (this.calculating() ? this.editor()?.mode === 'add' : this.weatherWorkflow.busy());
   }
 
   setStartMonth(value: string): void {
@@ -365,6 +368,8 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
       if (this.deferEditorReplacement({ kind: 'edit', row })) return;
       this.resetCalculation(); this.captureFocus(event); this.actionError.set(undefined);
       this.editor.set({ mode: 'edit', row, sessionKey: `weather-month-${++this.editorSequence}` });
+      const month = { year: row.year, month: row.month };
+      if (weatherSourceRangeThroughPresent({ start: month, end: month })) void this.calculateMonth(month);
     }
   }
   requestCloseEditor(): void {
@@ -395,6 +400,7 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
   async calculateMonth(month?: WeatherMonth): Promise<void> {
     const request = ++this.calculationRequest;
     this.calculatedValues.set([]);
+    this.hourlyReadings.set(undefined);
     this.calculationError.set(undefined);
     this.calculatedMonth.set(undefined);
     if (!month) {
@@ -404,16 +410,19 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
     }
     const group = this.context.group();
     const editor = this.editor();
-    if (!group || editor?.mode !== 'add') return;
+    if (!group || !editor || this.editorUnavailable()) return;
     const identity = this.editIdentity();
     const session = editor.sessionKey;
     const fingerprint = weatherCalculationFingerprint(group.predictors);
     this.calculating.set(true);
     try {
-      const values = await this.weatherWorkflow.calculateStationMonth(group.predictors, month);
+      const result = await this.weatherWorkflow.calculateStationMonth(group.predictors, month);
       if (!this.acceptCalculation(request, identity, session, fingerprint)) return;
       this.calculatedMonth.set(toMonthInput(month));
-      if (values) this.calculatedValues.set(values);
+      if (result) {
+        this.calculatedValues.set(result.values);
+        this.hourlyReadings.set(result.hourlyReadings);
+      }
       else this.calculationError.set(this.weatherWorkflow.state().error || 'Calculated weather values are unavailable for this month.');
     } catch (error) {
       if (this.acceptCalculation(request, identity, session, fingerprint)) this.calculationError.set(error instanceof Error ? error.message : 'Calculated weather values are unavailable for this month.');
@@ -508,6 +517,7 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
     if (this.calculating()) this.weatherWorkflow.cancel();
     this.calculating.set(false);
     this.calculatedValues.set([]);
+    this.hourlyReadings.set(undefined);
     this.calculatedMonth.set(undefined);
     this.calculationError.set(undefined);
     this.weatherWorkflow.reset();
@@ -543,7 +553,7 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
   }
 
   confirmEditorReplacement(): void {
-    if (this.saving() || this.calculating()) return;
+    if (this.saving()) return;
     const action = this.pendingReplacement();
     this.cancelEditorReplacement();
     this.closeEditor(true);
@@ -603,7 +613,7 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
 
   private acceptCalculation(request: number, identity: string | undefined, session: string, fingerprint: string): boolean {
     return !this.destroyed && request === this.calculationRequest && identity === this.editIdentity()
-      && this.editor()?.sessionKey === session && this.editor()?.mode === 'add'
+      && this.editor()?.sessionKey === session
       && fingerprint === weatherCalculationFingerprint(this.context.predictors());
   }
 }
