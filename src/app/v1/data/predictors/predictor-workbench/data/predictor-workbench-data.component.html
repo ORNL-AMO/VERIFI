@@ -1,0 +1,100 @@
+@let currentPredictor = predictor();
+@let currentHistory = history();
+@let historyMessage = currentHistory && currentHistory.state !== 'ready' ? currentHistory.message : undefined;
+
+@if (!currentPredictor) {
+  <article class="v1-empty-state" role="status">
+    <app-ui-icon name="predictor"/>
+    <h2>Predictor not found</h2>
+    <p>{{ isWeather ? 'This predictor is not associated with the selected weather station.' : 'This predictor is not available in the selected facility.' }}</p>
+  </article>
+} @else {
+  @if (isWeather) {
+    <nav class="predictor-data__toolbar" aria-label="Predictor data views">
+      <a class="v1-btn v1-btn--sm v1-btn--quiet" routerLink="../monthly-chart" [attr.aria-current]="yearly ? null : 'page'">Monthly Chart</a>
+      <a class="v1-btn v1-btn--sm v1-btn--quiet" routerLink="../yearly" [attr.aria-current]="yearly ? 'page' : null">Yearly Data</a>
+    </nav>
+  }
+
+  @if (yearly) {
+    @let result = annual();
+    @let periodLabel = result?.context?.label ?? 'Full year';
+    <app-meter-results-chart period="yearly"
+      [ariaLabel]="(currentPredictor.name || 'Predictor') + ' yearly data chart'"
+      [contextLabel]="ytd() ? periodLabel : undefined"
+      errorTitle="Yearly data could not be prepared"
+      [errorDescription]="historyMessage || 'Saved predictor readings are unavailable.'"
+      emptyTitle="No yearly data to chart"
+      [emptyDescription]="historyMessage || 'Add readings for this predictor to see yearly data.'"
+      downloadFileName="predictor-yearly-data-chart"
+      [state]="!currentHistory || currentHistory.state === 'error' ? 'error' : 'ready'"
+      [chartRows]="result?.rows ?? []" [metrics]="metrics()" defaultLeftMetricId="value"
+      [joinsFollowingSection]="!!result">
+      <div chartControls class="predictor-data__mode" role="group" aria-label="Yearly period">
+        <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [disabled]="!result" [attr.aria-pressed]="!ytd()" (click)="setYearToDate(false)">Full year</button>
+        <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [disabled]="!result" [attr.aria-pressed]="ytd()" (click)="setYearToDate(true)">Year to Date</button>
+      </div>
+    </app-meter-results-chart>
+    @if (result) {
+      <section class="predictor-data__section" aria-label="Predictor yearly data table">
+        <div class="v1-table-scroll" tabindex="0" role="region" aria-label="Yearly results">
+          <table #yearlyTable class="v1-results-table">
+            <caption>{{ periodLabel }} · {{ result.method }}</caption>
+            <thead>
+              <tr>
+                <th scope="col" [attr.aria-sort]="sortAria()['year']">
+                  <button type="button" class="v1-results-table__sort" (click)="requestSort('year')">
+                    {{ yearLabel() }}
+                    <app-ui-icon [name]="sortAria()['year'] === 'ascending' ? 'sortAsc' : 'sortDesc'"/>
+                  </button>
+                </th>
+                <th scope="col" [attr.aria-sort]="sortAria()['value']">
+                  <button type="button" class="v1-results-table__sort" (click)="requestSort('value')">
+                    {{ currentPredictor.name || 'Value' }}
+                    @if (metrics()[0]?.unit; as unit) { ({{ unit }}) }
+                    <app-ui-icon [name]="sortAria()['value'] === 'ascending' ? 'sortAsc' : 'sortDesc'"/>
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of sortedRows(); track row.periodKey) {
+                <tr>
+                  <th scope="row">{{ row.periodLabel }}</th>
+                  <td [attr.title]="row.annotations?.['value']">{{ (row.values['value'] | number:'1.0-2') ?? '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <footer class="predictor-data__toolbar">
+          <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" (click)="copyTable()">
+            <app-ui-icon name="copy"/> Copy Table
+          </button>
+        </footer>
+      </section>
+    }
+  } @else {
+    @let patterns = comparison();
+    <app-meter-results-chart period="monthly"
+      [ariaLabel]="(currentPredictor.name || 'Predictor') + ' monthly data chart'"
+      errorTitle="Monthly chart could not be prepared"
+      [errorDescription]="historyMessage || 'Saved predictor readings are unavailable.'"
+      emptyTitle="No monthly data to chart"
+      [emptyDescription]="historyMessage || 'Add readings for this predictor to see monthly data.'"
+      downloadFileName="predictor-monthly-data-chart"
+      [state]="!currentHistory || currentHistory.state === 'error' ? 'error' : 'ready'"
+      [chartRows]="currentHistory?.state === 'ready' ? currentHistory.monthlyRows : []" [metrics]="metrics()" defaultLeftMetricId="value"
+      [joinsFollowingSection]="!!patterns"/>
+    @if (patterns) {
+      <section class="predictor-data__section" aria-labelledby="predictor-year-comparison">
+        <header class="predictor-data__toolbar">
+          <h2 id="predictor-year-comparison">Monthly comparison by year</h2>
+          <button type="button" class="v1-icon-btn" title="Download comparison PNG" aria-label="Download comparison PNG"
+            (click)="downloadComparison()"><app-ui-icon name="download"/></button>
+        </header>
+        <app-monthly-patterns-chart [model]="patterns" (visibilityChanged)="setHiddenYears($event)"/>
+      </section>
+    }
+  }
+}

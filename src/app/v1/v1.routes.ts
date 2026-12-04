@@ -42,6 +42,7 @@ import { MeterGroupWorkbenchYearlyDataComponent } from '@app/v1/data/meters/mete
 import { MeterGroupWorkbenchComponent } from '@app/v1/data/meters/meter-group-workbench/meter-group-workbench.component';
 import { MeterGroupingComponent } from '@app/v1/data/meters/meter-grouping/meter-grouping.component';
 import { PredictorWorkbenchComponent } from '@app/v1/data/predictors/predictor-workbench/predictor-workbench.component';
+import { PredictorWorkbenchDataComponent } from '@app/v1/data/predictors/predictor-workbench/data/predictor-workbench-data.component';
 import { PredictorWorkbenchQualityReportComponent } from '@app/v1/data/predictors/predictor-workbench/quality-report/predictor-workbench-quality-report.component';
 import { PredictorWorkbenchReadingsComponent } from '@app/v1/data/predictors/predictor-workbench/readings/predictor-workbench-readings.component';
 import { PredictorWorkbenchSettingsComponent } from '@app/v1/data/predictors/predictor-workbench/settings/predictor-workbench-settings.component';
@@ -319,6 +320,8 @@ export const V1Routes: Routes = [
                               { path: '', pathMatch: 'full', redirectTo: '../../setup' },
                               { path: 'settings', pathMatch: 'full', redirectTo: '../../setup' },
                               { path: 'readings', pathMatch: 'full', redirectTo: '../../readings' },
+                              { path: 'monthly-chart', component: PredictorWorkbenchDataComponent, data: { weatherTab: 'data', predictorTab: 'monthly-chart' } },
+                              { path: 'yearly', component: PredictorWorkbenchDataComponent, data: { weatherTab: 'data', predictorTab: 'yearly' } },
                               {
                                 path: 'quality',
                                 pathMatch: 'full',
@@ -340,6 +343,8 @@ export const V1Routes: Routes = [
                       { path: '', pathMatch: 'full', redirectTo: 'settings' },
                       { path: 'settings', component: PredictorWorkbenchSettingsComponent, canDeactivate: [unsavedChangesGuard], runGuardsAndResolvers: 'paramsChange', data: { predictorTab: 'settings' } },
                       { path: 'readings', component: PredictorWorkbenchReadingsComponent, canDeactivate: [unsavedChangesGuard], runGuardsAndResolvers: 'paramsChange', data: { predictorTab: 'readings' } },
+                      { path: 'monthly-chart', component: PredictorWorkbenchDataComponent, data: { predictorTab: 'monthly-chart' } },
+                      { path: 'yearly', component: PredictorWorkbenchDataComponent, data: { predictorTab: 'yearly' } },
                       {
                         path: 'quality',
                         component: PredictorWorkbenchQualityReportComponent,

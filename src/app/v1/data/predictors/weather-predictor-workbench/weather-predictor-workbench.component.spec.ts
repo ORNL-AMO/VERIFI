@@ -14,7 +14,7 @@ import { WeatherPredictorWorkbenchContextService } from './weather-predictor-wor
 import { WeatherPredictorWorkbenchComponent } from './weather-predictor-workbench.component';
 
 describe('WeatherPredictorWorkbenchComponent', () => {
-  it('renders one quality tab per predictor and routes the selected report', () => {
+  it('renders Data followed by Quality for each predictor and routes the selected output', () => {
     const events = new Subject<unknown>();
     const navigate = vi.fn();
     const weatherEntity = (guid: string, name: string) => ({
@@ -53,7 +53,7 @@ describe('WeatherPredictorWorkbenchComponent', () => {
       ])
     });
     const qualitySnapshot = {
-      data: { weatherTab: 'quality' },
+      data: { weatherTab: 'quality', predictorTab: '' },
       paramMap: { get: (key: string) => key === 'predictorGuid' ? 'weather-b' : null },
       firstChild: null
     };
@@ -92,6 +92,8 @@ describe('WeatherPredictorWorkbenchComponent', () => {
             facilityPredictorRoute: (_facility: string, predictor: string, tab: string) =>
               ['/predictors', predictor, tab],
             facilityWeatherPredictorRoute: (_facility: string, key: string, tab = 'setup') => ['/weather', key, tab],
+            facilityWeatherPredictorDataRoute: (_facility: string, key: string, predictor: string, tab: string) =>
+              ['/weather', key, 'outputs', predictor, tab],
             facilityWeatherPredictorQualityRoute: (_facility: string, key: string, predictor: string) =>
               ['/weather', key, 'quality', predictor]
           }
@@ -134,10 +136,11 @@ describe('WeatherPredictorWorkbenchComponent', () => {
     expect(fixture.componentInstance.breadcrumbs()).toEqual(portfolioCrumbs);
 
     expect(fixture.componentInstance.activeTab()).toBe('quality:weather-b');
-    expect(fixture.componentInstance.tabs().map(tab => tab.label)).toEqual([
-      'Setup', 'Readings', 'HDD 65 Quality', 'CDD 70 Quality'
+    const tabs = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.v1-data-tabs__tab')];
+    expect(tabs.map(tab => [...tab.childNodes].filter(node => node.nodeType === Node.TEXT_NODE)
+      .map(node => node.textContent).join('').trim())).toEqual([
+      'Setup', 'Readings', 'HDD 65 Data', 'HDD 65 Quality', 'CDD 70 Data', 'CDD 70 Quality'
     ]);
-    expect(fixture.nativeElement.querySelectorAll('.v1-data-tabs__tab')).toHaveLength(4);
     expect(fixture.nativeElement.querySelector('.weather-workbench__sticky app-data-workbench-tabs')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[aria-current="page"]')?.textContent).toContain('CDD 70 Quality');
     expect(fixture.nativeElement.querySelector('.weather-workbench__predictors')?.textContent).toContain('HDD 65');
@@ -169,5 +172,14 @@ describe('WeatherPredictorWorkbenchComponent', () => {
     qualitySnapshot.data.weatherTab = 'readings';
     events.next(new NavigationEnd(1, '', '/weather/station%3AKORD/readings'));
     expect(fixture.componentInstance.activeTab()).toBe('readings');
+
+    fixture.componentInstance.openTab('data:weather-b');
+    expect(navigate).toHaveBeenLastCalledWith(['/weather', 'station:KORD', 'outputs', 'weather-b', 'monthly-chart']);
+    qualitySnapshot.data = { weatherTab: 'data', predictorTab: 'yearly' };
+    events.next(new NavigationEnd(2, '', '/weather/station%3AKORD/outputs/weather-b/yearly'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-current="page"]')?.textContent).toContain('CDD 70 Data');
+    fixture.componentInstance.openTab('data:weather-a');
+    expect(navigate).toHaveBeenLastCalledWith(['/weather', 'station:KORD', 'outputs', 'weather-a', 'yearly']);
   });
 });

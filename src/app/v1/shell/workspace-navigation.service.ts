@@ -353,6 +353,7 @@ export class WorkspaceNavigationService {
   readonly facilityWeatherPredictorCreateRoute = routes.facilityWeatherPredictorCreateRoute;
   readonly facilityWeatherPredictorRoute = routes.facilityWeatherPredictorRoute;
   readonly facilityWeatherPredictorQualityRoute = routes.facilityWeatherPredictorQualityRoute;
+  readonly facilityWeatherPredictorDataRoute = routes.facilityWeatherPredictorDataRoute;
 
   facilitySettingsRoute(facilityGuid: string, detail = 'profile'): Array<string> {
     if (detail === 'backup' && this.singleFacilityContext()?.guid === facilityGuid) return this.accountSettingsRoute(this.workspace.account()!.guid, 'backup');

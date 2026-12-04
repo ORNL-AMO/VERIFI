@@ -1,0 +1,36 @@
+:host { display: block; min-width: 0; }
+
+.predictor-data__section {
+  min-width: 0;
+  border: 1px solid var(--v1-divider);
+  background: var(--v1-surface);
+}
+
+.predictor-data__toolbar,
+.predictor-data__mode {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--v1-space-2);
+}
+
+.predictor-data__toolbar {
+  justify-content: space-between;
+  padding: var(--v1-space-2) var(--v1-space-3);
+  background: var(--v1-content-block);
+}
+
+nav.predictor-data__toolbar {
+  justify-content: flex-start;
+  border: 1px solid var(--v1-divider);
+  border-bottom: 0;
+}
+
+.predictor-data__toolbar h2 { margin: 0; font-size: 1rem; }
+
+.predictor-data__toolbar [aria-current="page"],
+.predictor-data__mode [aria-pressed="true"] {
+  color: var(--v1-action);
+  border-color: var(--v1-action);
+  background: var(--v1-content-block);
+}

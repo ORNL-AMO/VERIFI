@@ -38,6 +38,7 @@ import { MeterGroupWorkbenchComponent } from '@app/v1/data/meters/meter-group-wo
 import { MeterGroupingComponent } from '@app/v1/data/meters/meter-grouping/meter-grouping.component';
 import { FacilityPredictorsWorkspaceService } from '@app/v1/data/predictors/facility-predictors-workspace.service';
 import { PredictorWorkbenchComponent } from '@app/v1/data/predictors/predictor-workbench/predictor-workbench.component';
+import { PredictorWorkbenchDataComponent } from '@app/v1/data/predictors/predictor-workbench/data/predictor-workbench-data.component';
 import { PredictorWorkbenchQualityReportComponent } from '@app/v1/data/predictors/predictor-workbench/quality-report/predictor-workbench-quality-report.component';
 import { PredictorWorkbenchReadingsComponent } from '@app/v1/data/predictors/predictor-workbench/readings/predictor-workbench-readings.component';
 import { PredictorWorkbenchSettingsComponent } from '@app/v1/data/predictors/predictor-workbench/settings/predictor-workbench-settings.component';
@@ -384,6 +385,9 @@ describe('V1Routes facility data meters routes', () => {
       data: { predictorTab: 'readings' }
     });
     expect(children.find(child => child.path === 'quality')).toMatchObject({ component: PredictorWorkbenchQualityReportComponent, data: { predictorTab: 'quality' } });
+    for (const tab of ['monthly-chart', 'yearly']) {
+      expect(children.find(child => child.path === tab)).toMatchObject({ component: PredictorWorkbenchDataComponent, data: { predictorTab: tab } });
+    }
     expect(children.find(child => child.path === '**')).toMatchObject({ path: '**', redirectTo: 'settings' });
   });
 
@@ -413,6 +417,11 @@ describe('V1Routes facility data meters routes', () => {
       redirectTo: '../../setup'
     });
     expect(outputRoute?.children?.find(child => child.path === 'readings')).toMatchObject({ redirectTo: '../../readings' });
+    for (const tab of ['monthly-chart', 'yearly']) {
+      expect(outputRoute?.children?.find(child => child.path === tab)).toMatchObject({
+        component: PredictorWorkbenchDataComponent, data: { weatherTab: 'data', predictorTab: tab }
+      });
+    }
     const legacyOutputQualityRoute = outputRoute?.children?.find(child => child.path === 'quality');
     expect(legacyOutputQualityRoute?.redirectTo).toEqual(expect.any(Function));
     expect((legacyOutputQualityRoute?.redirectTo as Function)({ params: { predictorGuid: 'weather-a' } }))
