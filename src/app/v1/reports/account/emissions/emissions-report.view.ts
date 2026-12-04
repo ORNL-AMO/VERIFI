@@ -202,7 +202,7 @@ export function buildEmissionsReportView(report: EmissionsReportData, settings: 
       return emissionsCell(column.kind === 'emissionsResults' ? year.totalEmissions : year.percentEmissionsReduction, column.kind !== 'emissionsResults');
     })].map(cell => ({ ...cell, emphasized: true })));
     const chartKeys: { key: EmissionsKey; label: string }[] = [
-      { key: settings.emissionsDisplay === 'market' ? 'scope2MarketEmissions' : 'scope2LocationEmissions', label: `Scope 2: Electricity (${settings.emissionsDisplay === 'market' ? 'Market' : 'Location'})` },
+      { key: settings.emissionsDisplay === 'market' ? 'marketElectricityEmissions' : 'locationElectricityEmissions', label: `Scope 2: Electricity (${settings.emissionsDisplay === 'market' ? 'Market' : 'Location'})` },
       { key: 'otherScope2Emissions', label: 'Scope 2: Other' },
       { key: 'stationaryEmissions', label: 'Scope 1: Stationary' }, { key: 'mobileTotalEmissions', label: 'Scope 1: Mobile' },
       { key: 'fugitiveEmissions', label: 'Scope 1: Fugitive' }, { key: 'processEmissions', label: 'Scope 1: Process' }

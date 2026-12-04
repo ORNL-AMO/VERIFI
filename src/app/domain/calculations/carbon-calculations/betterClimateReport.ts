@@ -19,7 +19,8 @@ export class BetterClimateReport extends EmissionsReportSummary {
         customGWPs: Array<IdbCustomGWP>) {
         const reportFacilities = selectedFacilities(betterClimateReportSetup, accountFacilities);
         const reportMeters = selectedMeters(betterClimateReportSetup, accountMeters);
-        const siteAccount = { ...account, energyIsSource: false };
+        // Emissions must use the same unit as the report's converted readings.
+        const siteAccount = { ...account, energyUnit: 'MMBtu', energyIsSource: false };
         const calanderizedMeters: Array<CalanderizedMeter> = getCalanderizedMeterData(reportMeters, meterData, siteAccount, false, { energyIsSource: false, neededUnits: 'MMBtu' }, co2Emissions, customFuels, reportFacilities, account.assessmentReportVersion, customGWPs);
         super(calanderizedMeters, reportFacilities, baselineYear, reportYear, emissionsDisplay, emissionsGoal);
     }

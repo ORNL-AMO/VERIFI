@@ -175,7 +175,12 @@ export function getFacilityGroups(facilityId: string, groups: Array<IdbUtilityMe
     return facilityGroups;
 }
 
-/** Shared defaults for new records and detached Emissions drafts; reading never persists them. */
+/** Resolve saved Emissions settings without persisting defaults or discarding unknown fields. */
+export function resolveEmissionsReportSetup(settings?: Partial<BetterClimateReportSetup> | null): BetterClimateReportSetup {
+    return { ...getEmissionsReportSetup(), ...settings };
+}
+
+/** Defaults for a new report, optionally including its current facility groups. */
 export function getEmissionsReportSetup(facilities: IdbFacility[] = [], groups: IdbUtilityMeterGroup[] = []): BetterClimateReportSetup {
     return {
         emissionsDisplay: 'location',

@@ -7,13 +7,19 @@ import { EChartsImageService, PDF_CHART_IMAGE_OPTIONS } from '@app/v1/shared/cha
 import { EmissionsReportService } from '../emissions-report.service';
 import { emissionsOutputSnapshot } from '../testing/emissions-report-output-fixture';
 import { EmissionsReportOutputService } from './emissions-report-output.service';
+import { emissionsWithSteamFixture } from '@domain/reports/emissions/testing/emissions-report-fixtures';
 
 describe('Emissions report files in Chromium', () => {
   afterEach(() => { TestBed.resetTestingModule(); vi.restoreAllMocks(); });
 
-  it.each(['market', 'location'] as const)('builds a real %s PDF and DOE workbook without a mounted preview', async basis => {
-    const snapshot = emissionsOutputSnapshot();
-    snapshot.report.betterClimateReportSetup.emissionsDisplay = basis;
+  it.each((['market', 'location'] as const).flatMap(basis => ['MMBtu', 'GJ', 'kWh'].map(unit => ({ basis, unit }))))(
+    'builds a correctly scaled $basis PDF and DOE workbook with account unit $unit without a mounted preview', async ({ basis, unit }) => {
+    const workspace = emissionsWithSteamFixture();
+    workspace.accountReports[0].betterClimateReportSetup.emissionsDisplay = basis;
+    const expected = emissionsOutputSnapshot(workspace).summary;
+    workspace.account.energyUnit = unit;
+    const snapshot = emissionsOutputSnapshot(workspace);
+    expect(snapshot.summary).toEqual(expected);
     snapshot.report.betterClimateReportSetup.includeCalculationsForGraphs = true;
     const stage = signal('report'), delivered: ReportArtifact[] = [], flush = vi.fn(async () => true);
     TestBed.configureTestingModule({ providers: [EmissionsReportOutputService,
@@ -34,6 +40,12 @@ describe('Emissions report files in Chromium', () => {
     expect(pdf).toContain('/Title (Scope 2 Location Based Facility Emissions)');
     expect((pdf.match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThanOrEqual(10);
     expect(capture).toHaveBeenCalledTimes(8);
+    const absoluteSeries = capture.mock.calls[0][0].series as { name: string; data: number[] }[];
+    const electricityKey = basis === 'market' ? 'marketElectricityEmissions' : 'locationElectricityEmissions';
+    expect(absoluteSeries.find(series => series.name.startsWith('Scope 2: Electricity'))!.data)
+      .toEqual(expected.portfolioYearDetails.map(year => year.emissionsResults[electricityKey]));
+    expect(absoluteSeries.find(series => series.name === 'Scope 2: Other')!.data)
+      .toEqual(expected.portfolioYearDetails.map(year => year.emissionsResults.otherScope2Emissions));
     expect(capture.mock.calls.every(([, options]) => options === PDF_CHART_IMAGE_OPTIONS)).toBe(true);
     expect(document.querySelector('[data-report-chart-capture]')).toBeNull();
 
@@ -47,8 +59,13 @@ describe('Emissions report files in Chromium', () => {
     expect(portfolio.getCell('D6').value).toBe(snapshot.report.baselineYear);
     expect(portfolio.getCell('J6').value).toBe(`${basis === 'market' ? 'Market' : 'Location'}-Based GHG Goal`);
     expect(portfolio.getCell('D17').value).toBe(snapshot.summary.portfolioYearDetails[0].emissionsResults.totalScope1Emissions);
+    expect(portfolio.getCell('D22').value).toBe(expected.portfolioYearDetails[0].emissionsResults.locationElectricityEmissions);
+    expect(portfolio.getCell('D23').value).toBe(expected.portfolioYearDetails[0].emissionsResults.marketElectricityEmissions);
     expect(facilities.getCell('C3').value).toBe(snapshot.report.reportYear);
     expect(facilities.getCell('B6').value).toBe(snapshot.summary.annualFacilitiesSummaries[0].facility.name);
+    const facilityYear = expected.annualFacilitiesSummaries[0].betterClimateYearDetails.at(-1)!;
+    expect(facilities.getCell('G6').value).toBe(facilityYear.emissionsResults.scope2LocationEmissions);
+    expect(facilities.getCell('H6').value).toBe(facilityYear.emissionsResults.scope2MarketEmissions);
     expect(delivered[1].fileName).toMatch(/\.xlsx$/);
     stage.set('setup'); TestBed.tick(); expect(output.available()).toBe(false);
   }, 30000);

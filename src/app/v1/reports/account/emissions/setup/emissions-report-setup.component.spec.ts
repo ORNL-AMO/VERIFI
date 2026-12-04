@@ -4,9 +4,27 @@ import { emissionFactorsRates } from '@domain/reports/testing/emission-factors-f
 import { EGridService } from '@shared/helper-services/e-grid.service';
 import { setupAccountReportWorkbench } from '../../testing/account-report-workbench-test-setup';
 import { EmissionsReportService } from '../emissions-report.service';
+import { getEmissionsReportSetup, IdbAccountReport } from '@data/models/idbModels/accountReport';
 
 describe('Emissions Setup', () => {
   afterEach(() => { TestBed.resetTestingModule(); vi.unstubAllGlobals(); });
+  it('opens omitted saved settings with defaults and generates the report without saving a repair', async () => {
+    vi.stubGlobal('Worker', undefined);
+    const snapshot = emissionsReportFixture();
+    delete (snapshot.accountReports[0] as Partial<IdbAccountReport>).betterClimateReportSetup;
+    const saved = structuredClone(snapshot.accountReports[0]);
+    const view = await setupAccountReportWorkbench(snapshot, [{ provide: EGridService, useValue: { builtinEmissions: () => emissionFactorsRates() } }]);
+    const workbench = await view.open(), service = workbench.workbench.session()!.injector.get(EmissionsReportService);
+    await vi.waitFor(() => { view.harness.detectChanges(); expect(service.years()).toHaveLength(3); });
+    expect(service.editor.draft().settings).toEqual(getEmissionsReportSetup());
+    const root: HTMLElement = view.harness.fixture.nativeElement;
+    expect(root.querySelector<HTMLInputElement>('input[type="radio"]')!.checked).toBe(true);
+    await view.open('account-report', 'report');
+    await vi.waitFor(() => { view.harness.detectChanges(); expect(service.state().state).toBe('ready'); });
+    expect(service.exportSnapshot()!.report.betterClimateReportSetup).toEqual(getEmissionsReportSetup());
+    expect(view.updateSetup).not.toHaveBeenCalled();
+    expect(view.store.accountReports()[0]).toEqual(saved);
+  });
   it.each([false, true])('keeps report-data and goal radio selections independent with selectMeterData=%s', async selectMeterData => {
     vi.stubGlobal('Worker', undefined);
     const snapshot = emissionsReportFixture();

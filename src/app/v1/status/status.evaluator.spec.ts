@@ -42,6 +42,17 @@ describe('v1 workspace status evaluator', () => {
     expect(entityCodes(evaluate({ ...selected, meterGroups: [] }), report.guid)).toContain('report.data.incomplete');
     expect(report).toEqual(saved);
   });
+  it('defaults an Emissions report with omitted setup without changing the saved record', () => {
+    const value = snapshot();
+    const report = { ...getNewIdbAccountReport(value.account, [...value.facilities], [...value.meterGroups]),
+      guid: 'emissions', reportType: 'betterClimate' as const, baselineYear: 2022, reportYear: 2022 };
+    delete (report as Partial<IdbAccountReport>).betterClimateReportSetup;
+    const selected = { ...value, accountReports: [report] }, before = structuredClone(selected);
+    expect(entityCodes(evaluate(selected), report.guid)).not.toContain('report.data.incomplete');
+    expect(entityCodes(evaluate({ ...selected, meters: [] }), report.guid)).toContain('report.data.incomplete');
+    expect(selected).toEqual(before);
+  });
+
   it('derives Data Quality selection readiness from owned records rather than a stale saved missingSelection flag', () => {
     const report = { ...getNewIdbFacilityReport('facility-a', 'account-a', 'dataQuality', []), guid: 'quality-report' };
     report.dataQualityReportSettings = { ...report.dataQualityReportSettings,

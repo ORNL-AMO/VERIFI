@@ -14,7 +14,7 @@ describe('Emissions aggregation compatibility', () => {
     const base = emissionsCalendarization(snapshot);
     const projection = projectWorkspaceCalendarization(base, snapshot, { context: { kind: 'account', guid: snapshot.account.guid },
       energyUnit: 'MMBtu', energyIsSource: false, includeEmissions: true });
-    const actual = new EmissionsReportSummary(projectEmissionsReportMeters(base.meters, projection.meters, snapshot.account.energyUnit), snapshot.facilities,
+    const actual = new EmissionsReportSummary(projectEmissionsReportMeters(base.meters, projection.meters), snapshot.facilities,
       report.baselineYear, report.reportYear, basis, snapshot.account.sustainabilityQuestions.greenhouseReductionPercent);
     const expected = legacyEmissionsReport(snapshot);
     expect(actual.portfolioYearDetails).toEqual(expected.portfolioYearDetails);
@@ -22,20 +22,22 @@ describe('Emissions aggregation compatibility', () => {
     expect(actual.facilityMaxMins).toEqual(expected.facilityMaxMins);
     expect(snapshot.account.energyIsSource).toBe(true);
   });
-  it.each(['MMBtu', 'kWh', 'GJ'])('retains legacy emissions with account unit %s and noncalendar years', unit => {
+  it.each(['MMBtu', 'kWh', 'GJ'])('keeps canonical emissions with account display unit %s and noncalendar years', unit => {
     const snapshot = emissionsReportFixture(), report = snapshot.accountReports[0];
     Object.assign(snapshot.account, { energyUnit: unit, fiscalYear: 'nonCalendarYear', fiscalYearMonth: 6, fiscalYearCalendarEnd: true });
     const base = emissionsCalendarization(snapshot);
     const projection = projectWorkspaceCalendarization(base, snapshot, { context: { kind: 'account', guid: snapshot.account.guid },
       energyUnit: 'MMBtu', energyIsSource: false, includeEmissions: true });
-    const actual = new EmissionsReportSummary(projectEmissionsReportMeters(base.meters, projection.meters, snapshot.account.energyUnit), snapshot.facilities,
+    const actual = new EmissionsReportSummary(projectEmissionsReportMeters(base.meters, projection.meters), snapshot.facilities,
       report.baselineYear, report.reportYear, 'location', snapshot.account.sustainabilityQuestions.greenhouseReductionPercent);
-    const expected = legacyEmissionsReport(snapshot);
+    const expected = new EmissionsReportSummary([...projection.meters], snapshot.facilities,
+      report.baselineYear, report.reportYear, 'location', snapshot.account.sustainabilityQuestions.greenhouseReductionPercent);
     for (const year of actual.portfolioYearDetails) {
       const original = expected.portfolioYearDetails.find(item => item.year === year.year)!;
       expect(year.totalElectricity).toBeCloseTo(original.totalElectricity, 8);
       expect(year.totalEmissions).toBeCloseTo(original.totalEmissions, 8);
     }
+    expect(actual.annualFacilitiesSummaries).toEqual(expected.annualFacilitiesSummaries);
   });
   it('resolves owned groups once, ignores missing references, and includes ungrouped meters in all mode', () => {
     const snapshot = emissionsReportFixture(), settings = snapshot.accountReports[0].betterClimateReportSetup;
@@ -71,9 +73,9 @@ describe('Emissions aggregation compatibility', () => {
     const base = emissionsCalendarization(snapshot);
     const projection = projectWorkspaceCalendarization(base, snapshot, { context: { kind: 'account', guid: snapshot.account.guid },
       energyUnit: 'MMBtu', energyIsSource: false, includeEmissions: true });
-    const actual = new EmissionsReportSummary(projectEmissionsReportMeters(base.meters, projection.meters, snapshot.account.energyUnit),
+    const actual = new EmissionsReportSummary(projectEmissionsReportMeters(base.meters, projection.meters),
       snapshot.facilities, report.baselineYear, report.reportYear, 'location', snapshot.account.sustainabilityQuestions.greenhouseReductionPercent);
-    const expected = legacyEmissionsReport(snapshot);
+    const expected = legacyEmissionsReport({ ...snapshot, account: { ...snapshot.account, energyUnit: 'MMBtu' } });
     for (const [index, year] of actual.portfolioYearDetails.entries()) {
       for (const key of Object.keys(year.emissionsResults) as (keyof typeof year.emissionsResults)[]) {
         expect(year.emissionsResults[key], `${key} in ${year.year}`).toBeCloseTo(expected.portfolioYearDetails[index].emissionsResults[key], 8);

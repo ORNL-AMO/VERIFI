@@ -1,7 +1,7 @@
 import { DestroyRef, Injectable, computed, inject } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { getEmissionsReportSetup, IdbAccountReport } from '@data/models/idbModels/accountReport';
+import { resolveEmissionsReportSetup, IdbAccountReport } from '@data/models/idbModels/accountReport';
 import { BetterClimateReportSetup } from '@data/models/overview-report';
 import { emissionsSettingsChanges, rebaseEmissionsSelections } from '@data/account-workspace/emissions-report-setup.models';
 import { ReportAutosaveController } from '@app/v1/reports/shared/editing/report-autosave-controller';
@@ -12,7 +12,7 @@ import { ReportEditor } from '@app/v1/reports/shared/workbench/report-runtime.mo
 
 function reportDraft(report?: IdbAccountReport) {
   return { name: report?.name ?? '', baselineYear: report?.baselineYear ?? null, reportYear: report?.reportYear ?? null,
-    settings: structuredClone({ ...getEmissionsReportSetup(), ...report?.betterClimateReportSetup }) };
+    settings: structuredClone(resolveEmissionsReportSetup(report?.betterClimateReportSetup)) };
 }
 type EmissionsDraft = ReturnType<typeof reportDraft>;
 

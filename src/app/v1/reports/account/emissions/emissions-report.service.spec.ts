@@ -8,6 +8,7 @@ import { emissionFactorsRates } from '@domain/reports/testing/emission-factors-f
 import { emissionsCalendarization, emissionsReportFixture } from '@domain/reports/emissions/testing/emissions-report-fixtures';
 import { EmissionsReportEditor } from './editing/emissions-report-editor.service';
 import { EmissionsReportService } from './emissions-report.service';
+import { getEmissionsReportSetup, IdbAccountReport } from '@data/models/idbModels/accountReport';
 
 describe('Emissions report result lifetime', () => {
   afterEach(() => TestBed.resetTestingModule());
@@ -25,6 +26,35 @@ describe('Emissions report result lifetime', () => {
       { provide: EGridService, useValue: { builtinEmissions: () => emissionFactorsRates() } } ] });
     return { service: TestBed.inject(EmissionsReportService), snapshot, stage, pending, valid, calendarization };
   }
+  it.each(['market', 'location'] as const)('keeps %s report and export CO2e unchanged when only the account display unit changes', basis => {
+    const { service, stage, snapshot } = setup();
+    snapshot.update(value => ({ ...value, accountReports: [{ ...value.accountReports[0],
+      betterClimateReportSetup: { ...value.accountReports[0].betterClimateReportSetup, emissionsDisplay: basis } }] }));
+    stage.set('report'); TestBed.tick();
+    const expected = service.exportSnapshot()!.summary;
+    for (const unit of ['MMBtu', 'GJ', 'kWh']) {
+      snapshot.update(value => ({ ...value, account: { ...value.account, energyUnit: unit } }));
+      TestBed.tick();
+      expect(service.state().value!.portfolioYearDetails).toEqual(expected.portfolioYearDetails);
+      expect(service.state().value!.annualFacilitiesSummaries).toEqual(expected.annualFacilitiesSummaries);
+      expect(service.exportSnapshot()!.summary).toEqual(expected);
+    }
+  });
+
+  it('generates a report and complete detached export defaults when saved setup is omitted', () => {
+    const { service, stage, snapshot } = setup();
+    snapshot.update(value => {
+      const report = { ...value.accountReports[0] };
+      delete (report as Partial<IdbAccountReport>).betterClimateReportSetup;
+      return { ...value, accountReports: [report] };
+    });
+    const saved = structuredClone(snapshot());
+    stage.set('report'); TestBed.tick();
+    expect(service.state().state).toBe('ready');
+    expect(service.state().value!.portfolioYearDetails).toHaveLength(3);
+    expect(service.exportSnapshot()!.report.betterClimateReportSetup).toEqual(getEmissionsReportSetup());
+    expect(snapshot()).toEqual(saved);
+  });
   it('aggregates only on Report, reuses numerical results for content/name edits, and hides pending results immediately', () => {
     const { service, stage, snapshot, pending } = setup(); TestBed.tick();
     expect(service.state().state).toBe('idle');

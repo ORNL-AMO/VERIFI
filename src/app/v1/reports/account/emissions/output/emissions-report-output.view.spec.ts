@@ -1,5 +1,5 @@
 import { getEmissionsReportSetup } from '@data/models/idbModels/accountReport';
-import { legacyEmissionsReport, emissionsReportFixture } from '@domain/reports/emissions/testing/emissions-report-fixtures';
+import { legacyEmissionsReport, emissionsReportFixture, emissionsWithSteamFixture } from '@domain/reports/emissions/testing/emissions-report-fixtures';
 import { ChartSection, TableSection } from '@shared/report-output/report-section.model';
 import { EMISSIONS_SECTION_OPTIONS } from '../emissions-report-options';
 import { emissionsOutputSnapshot } from '../testing/emissions-report-output-fixture';
@@ -7,6 +7,17 @@ import { buildEmissionsReportView } from '../emissions-report.view';
 import { emissionsPdfDocument } from './emissions-report-output.view';
 
 describe('Emissions PDF content', () => {
+  it.each(['market', 'location'] as const)('keeps %s PDF table values independent of the account energy display unit', basis => {
+    const workspace = emissionsWithSteamFixture();
+    workspace.accountReports[0].betterClimateReportSetup.emissionsDisplay = basis;
+    const tables = () => emissionsPdfDocument(emissionsOutputSnapshot(workspace), () => async () => 'chart')
+      .sections.filter(section => section.type === 'table');
+    const expected = tables();
+    for (const unit of ['MMBtu', 'GJ', 'kWh']) {
+      workspace.account.energyUnit = unit;
+      expect(tables()).toEqual(expected);
+    }
+  });
   it.each([...EMISSIONS_SECTION_OPTIONS.map(option => option.key), 'includeCalculationsForGraphs'] as const)(
     'includes only the enabled %s content, including saved graph calculations', key => {
       const snapshot = emissionsOutputSnapshot(), settings = getEmissionsReportSetup();

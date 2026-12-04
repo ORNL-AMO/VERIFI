@@ -8,6 +8,7 @@ import { resolveEmissionsSelection, validEmissionsPeriod } from '@domain/reports
 import { projectEmissionsReportMeters } from '@domain/reports/emissions/emissions-report-projection';
 import { CalanderizedMeter } from '@data/models/calanderization';
 import { IdbFacility } from '@data/models/idbModels/facility';
+import { resolveEmissionsReportSetup } from '@data/models/idbModels/accountReport';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { ReportResultController, ReportResultRequest } from '@app/v1/reports/shared/calculation/report-result-controller';
@@ -55,7 +56,7 @@ export class EmissionsReportService {
       return { state: { key, state: 'waiting', message: 'Preparing current emissions data…' } };
     }
     try {
-      const snapshot = workspace.snapshot()!, settings = report.betterClimateReportSetup;
+      const snapshot = workspace.snapshot()!, settings = resolveEmissionsReportSetup(report.betterClimateReportSetup);
       const selection = resolveEmissionsSelection(report.accountId, settings, snapshot.facilities, snapshot.meterGroups, snapshot.meters);
       const projection = this.calendarization.project(base, { context: { kind: 'account', guid: report.accountId },
         meterGuids: selection.meters.map(meter => meter.guid), energyUnit: 'MMBtu', energyIsSource: false, includeEmissions: true });
@@ -63,7 +64,7 @@ export class EmissionsReportService {
       if (!projection.meters.some(meter => meter.monthlyData.length)) {
         return { state: { key, state: 'ready', value: null, message: 'The selected meters have no readings. Add meter data to generate this report.' } };
       }
-      const meters = projectEmissionsReportMeters(base.meters, projection.meters, snapshot.account.energyUnit);
+      const meters = projectEmissionsReportMeters(base.meters, projection.meters);
       const input: EmissionsInput = structuredClone({ meters, facilities: selection.facilities,
         baselineYear: report.baselineYear, reportYear: report.reportYear, emissionsDisplay: settings.emissionsDisplay,
         goal: snapshot.account.sustainabilityQuestions.greenhouseReductionPercent });
@@ -87,7 +88,7 @@ export class EmissionsReportService {
       account: { name: account.name, fiscalYear: account.fiscalYear, fiscalYearMonth: account.fiscalYearMonth,
         sustainabilityQuestions: account.sustainabilityQuestions },
       report: { name: report.name, baselineYear: report.baselineYear, reportYear: report.reportYear,
-        betterClimateReportSetup: report.betterClimateReportSetup },
+        betterClimateReportSetup: resolveEmissionsReportSetup(report.betterClimateReportSetup) },
       summary: { baselineYear: state.value.baselineYear, reportYear: state.value.reportYear,
         portfolioYearDetails: state.value.portfolioYearDetails, annualFacilitiesSummaries: state.value.annualFacilitiesSummaries }
     });

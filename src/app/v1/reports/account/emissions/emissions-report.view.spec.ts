@@ -1,9 +1,31 @@
 import { getEmissionsReportSetup } from '@data/models/idbModels/accountReport';
-import { legacyEmissionsReport, emissionsReportFixture } from '@domain/reports/emissions/testing/emissions-report-fixtures';
+import { legacyEmissionsReport, emissionsReportFixture, emissionsReportSummary, emissionsWithSteamFixture } from '@domain/reports/emissions/testing/emissions-report-fixtures';
 import { buildEmissionsReportView, emissionsCell, emissionsComparisonCell, emissionsTableYears, formatEmissionsTooltipValue } from './emissions-report.view';
 import { EMISSIONS_SECTION_OPTIONS } from './emissions-report-options';
 
 describe('Emissions report presentation', () => {
+  it.each(['market', 'location'] as const)('counts electricity and purchased steam once in the %s Absolute Emissions chart', basis => {
+    const snapshot = emissionsWithSteamFixture(), settings = snapshot.accountReports[0].betterClimateReportSetup;
+    settings.emissionsDisplay = basis;
+    const summary = emissionsReportSummary(snapshot), sections = buildEmissionsReportView(summary, settings);
+    const section = sections.find(section => section.title.startsWith('Absolute Emissions'))!;
+    const chart = section.charts[0], electricity = basis === 'market' ? 'marketElectricityEmissions' : 'locationElectricityEmissions';
+    const series = chart.option.series as { name: string; data: number[] }[];
+    for (const [index, year] of summary.portfolioYearDetails.entries()) {
+      const electric = series.find(item => item.name.startsWith('Scope 2: Electricity'))!.data[index];
+      const steam = series.find(item => item.name === 'Scope 2: Other')!.data[index];
+      expect(electric).toBeGreaterThan(0); expect(steam).toBeGreaterThan(0);
+      expect(electric).toBe(year.emissionsResults[electricity]);
+      expect(steam).toBe(year.emissionsResults.otherScope2Emissions);
+      expect(electric + steam).toBeCloseTo(year.totalEmissions, 8);
+      const tableRow = section.tables[0].rows.find(row => row[0].value === `Scope 2 Emissions (${basis === 'market' ? 'Market' : 'Location'}-Based) from Electricity & District Energy`)!;
+      expect(tableRow[index + 1].value).toBe(electric);
+    }
+    snapshot.meters = snapshot.meters.filter(meter => meter.source !== 'Electricity');
+    const steamOnly = buildEmissionsReportView(emissionsReportSummary(snapshot), settings).find(section => section.title.startsWith('Absolute Emissions'))!;
+    const steamSeries = steamOnly.charts[0].option.series as { name: string; data: number[] }[];
+    expect(steamSeries.map(item => item.name)).toEqual(['Scope 2: Other']);
+  });
   it.each([...EMISSIONS_SECTION_OPTIONS.map(item => item.key), 'includeCalculationsForGraphs'] as const)('renders the saved %s section independently', key => {
     const settings = getEmissionsReportSetup();
     for (const section of EMISSIONS_SECTION_OPTIONS) settings[section.key] = false;
@@ -94,6 +116,6 @@ describe('Emissions report presentation', () => {
     expect(table.rows.find(row => row[0].value === 'Other Scope 2 Emissions')?.[0]).toMatchObject({ indent: 1, emphasized: false });
     expect(table.rows.find(row => row[0].value === 'Scope 1 Emissions')?.[0].emphasized).toBe(true);
     expect(table.rows.find(row => row[0].value === 'Scope 2 Emissions (Location-Based) from Electricity & District Energy')?.[1].value).toBe(40);
-    expect(section.charts[0].data.rows[0][1].value).toBe(50);
+    expect(section.charts[0].data.rows[0][1].value).toBe(40);
   });
 });
