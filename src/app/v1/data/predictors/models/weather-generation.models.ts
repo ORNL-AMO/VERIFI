@@ -251,12 +251,25 @@ function calculateWeatherDefinitionMonths(
 ): (WeatherStationSelectionPreviewPoint & { legacyWarning?: boolean })[] {
   const heatingBase = definition.weatherDataType === 'HDD' ? definition.baseTemperature : undefined;
   const coolingBase = definition.weatherDataType === 'CDD' ? definition.baseTemperature : undefined;
+  const readingsByMonth = new Map<number, HourlyWeatherReading[]>();
+  const first = weatherMonthValue(range.start);
+  const last = weatherMonthValue(range.end);
+  for (const reading of hourlyData) {
+    const key = weatherMonthValue({ year: reading.time.getFullYear(), month: reading.time.getMonth() + 1 });
+    if (!(key >= first && key <= last)) continue;
+    const readings = readingsByMonth.get(key);
+    if (readings) readings.push(reading);
+    else readingsByMonth.set(key, [reading]);
+  }
+  const currentMonth = currentWeatherMonthValue();
   return enumerateWeatherMonths(range).map(month => {
-    if (weatherMonthValue(month) > currentWeatherMonthValue()) {
+    const key = weatherMonthValue(month);
+    if (key > currentMonth) {
       return { month, monthLabel: formatWeatherMonth(month), amount: 0, warning: false };
     }
+    const monthReadings = readingsByMonth.get(key) ?? [];
     const details = getDetailedDataForMonth(
-      hourlyData,
+      monthReadings,
       month.month - 1,
       month.year,
       heatingBase,
@@ -264,7 +277,9 @@ function calculateWeatherDefinitionMonths(
       station.ID,
       station.name
     );
-    const weatherSourceEvidence = getWeatherSourceEvidence(hourlyData, month.month - 1, month.year, definition.weatherDataType);
+    // The legacy evidence helper's Date constructor offsets years 1–99 by 1900.
+    const evidenceReadings = month.year < 100 ? hourlyData : monthReadings;
+    const weatherSourceEvidence = getWeatherSourceEvidence(evidenceReadings, month.month - 1, month.year, definition.weatherDataType);
     return {
       month,
       monthLabel: formatWeatherMonth(month),

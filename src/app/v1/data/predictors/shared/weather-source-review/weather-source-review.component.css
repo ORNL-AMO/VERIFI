@@ -1,0 +1,35 @@
+:host {
+  display: block;
+}
+
+.weather-source-review {
+  display: grid;
+  gap: .65rem;
+  margin-block-start: .8rem;
+}
+
+.weather-source-review p {
+  color: var(--v1-muted);
+  margin: 0;
+}
+
+.weather-source-review__months {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+
+.weather-source-review__months strong {
+  flex-basis: 100%;
+}
+
+.weather-source-review__months button[aria-pressed="true"] {
+  border-color: var(--v1-content-control);
+  background: color-mix(in srgb, var(--v1-content-control) 9%, var(--v1-surface));
+  color: var(--v1-text);
+}
+
+.weather-source-review h3 {
+  margin: 0;
+  font-size: 1rem;
+}

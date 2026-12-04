@@ -54,31 +54,53 @@ describe('PredictorWeatherWorkflowService', () => {
     expect(service.state().status).toBe('cancelled');
   });
 
-  it('loads a station selection preview without saving the station', async () => {
+  it('yields the calculation status to the UI and allows cancellation before preparing the preview', async () => {
     const service = createService(of([hourlyReading()]));
-    const preview = await service.previewStationSelection(
+    const pending = service.previewStationSelection(
       { ID: 'station-a', name: 'Oak Ridge' } as any,
       { start: { year: 2026, month: 1 }, end: { year: 2026, month: 1 } },
       [{ weatherDataType: 'HDD', name: 'HDD 60', baseTemperature: 60 }]
     );
 
-    expect(preview?.series).toEqual([
+    await Promise.resolve();
+    expect(service.state()).toMatchObject({ status: 'calculating', message: expect.stringContaining('Calculating monthly') });
+    await Promise.resolve();
+    expect(service.state().status).toBe('calculating');
+    service.cancel();
+    await expect(pending).resolves.toBeUndefined();
+    expect(service.state().status).toBe('cancelled');
+  });
+
+  it('loads a station selection preview without saving the station', async () => {
+    const hourly = [hourlyReading()];
+    const service = createService(of(hourly));
+    const result = await service.previewStationSelection(
+      { ID: 'station-a', name: 'Oak Ridge' } as any,
+      { start: { year: 2026, month: 1 }, end: { year: 2026, month: 1 } },
+      [{ weatherDataType: 'HDD', name: 'HDD 60', baseTemperature: 60 }]
+    );
+
+    expect(result?.preview.series).toEqual([
       expect.objectContaining({ name: 'HDD 60', unit: 'days', points: [expect.objectContaining({ warning: true })] })
     ]);
+    expect(result?.hourlyReadings).toBe(hourly);
+    expect(result?.gapHours).toBe(service.gapHours());
     expect(service.state().status).toBe('preview-ready');
     expect(actions.applyWeatherStationGroup).not.toHaveBeenCalled();
   });
 
   it('calculates a station month for each included predictor', async () => {
-    const service = createService(of([hourlyReading()]));
-    const values = await service.calculateStationMonth([{
+    const hourlyReadings = [hourlyReading()];
+    const service = createService(of(hourlyReadings));
+    const result = await service.calculateStationMonth([{
       guid: 'hdd', name: 'HDD 60', predictorType: 'Weather', weatherDataType: 'HDD',
       weatherStationId: 'station-a', weatherStationName: 'Oak Ridge', heatingBaseTemperature: 60
     } as any], { year: 2026, month: 1 });
 
-    expect(values).toEqual([
+    expect(result?.values).toEqual([
       expect.objectContaining({ predictorGuid: 'hdd', weatherDataWarning: true })
     ]);
+    expect(result?.hourlyReadings).toBe(hourlyReadings);
     expect(service.state().status).toBe('preview-ready');
   });
 

@@ -1,0 +1,28 @@
+@if (months().length) {
+  <div class="weather-source-review d-print-none">
+    @if (hasStation()) {
+      @let selected = selectedMonth();
+      <div class="weather-source-review__months" role="group" aria-label="Inspect hourly weather data">
+        <strong>{{ chartMarkersAvailable() ? 'Select a weather marker or a flagged month to inspect hourly data' : 'Inspect hourly weather data' }}</strong>
+        @for (month of months(); track month.key) {
+          <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet"
+            [attr.aria-pressed]="selected?.key === month.key" (click)="toggleMonth(month.key)">
+            {{ month.monthLabel }}
+          </button>
+        }
+      </div>
+      <p>
+        The hourly chart shows current station data for the selected month. It may differ from the data used to save the predictor reading.
+        If the loaded hourly data shows no warnings, use <strong>Save and Update Readings</strong> in the weather predictor workbench
+        to recalculate with the latest available data.
+      </p>
+      @if (selected; as month) {
+        <h3 #detailHeading tabindex="-1" [attr.aria-level]="headingLevel()">Hourly weather data for {{ month.monthLabel }}</h3>
+        <app-weather-source-readings-slideout [embedded]="true" [predictor]="report().predictor"
+          [month]="month" [monthLabel]="month.monthLabel" [sourceGapHours]="gapHours()"/>
+      }
+    } @else {
+      <p>Hourly weather data is unavailable because this predictor has no saved weather station.</p>
+    }
+  </div>
+}

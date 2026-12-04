@@ -22,6 +22,8 @@ The Data Quality preview reuses the shared document surface used by Analysis: ea
 
 Meter report tables and charts each end with a theme-aware horizontal separator. Report charts hide the visible expected-range label while retaining range shading and outlier markers; the Meter Quality workbench keeps its existing label behavior.
 
+For Weather predictors, the in-app Data Quality report shows saved incomplete and revised months on the monthly readings chart. Readers can select a weather marker on the chart or use the keyboard-accessible month buttons below it, which also work when the monthly chart is disabled. Only the chosen month is fetched. The hourly chart shows current station data and marks gaps using the report facility's weather settings, so it may differ from the saved evidence. Interactive inspection is not part of print or PDF output, which retains the saved weather evidence without fetching remote data.
+
 Final Data Quality acceptance covers the complete Setup to Report journey in both selection modes with every content option, including standard/weather predictors and annual totals. Meter and predictor statistics use labeled, keyboard-focusable scroll regions, matching Analysis tables; chart date labels suppress overlap at narrow widths. Shared document framing, centered report/source headings, section separators, independent table/chart controls, copy actions, and chart PNG controls remain intact. Annual Year headings stay centered and year values stay left-aligned. Browser acceptance covers light/dark/high-contrast themes, narrow layouts, and practical desktop renderer sizes. No production v0 UI imports, formulas, persisted shapes, or output formats were added.
 
 ## Ownership and extension pattern

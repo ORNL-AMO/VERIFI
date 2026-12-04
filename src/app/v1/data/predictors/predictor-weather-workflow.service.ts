@@ -10,8 +10,8 @@ import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { WeatherStation } from '@data/models/degreeDays';
 import { HourlyWeatherDataService } from '@platform/weather/hourly-weather-data.service';
-import { WeatherMonthRange } from '@platform/weather/hourly-weather-data.models';
-import { Subject, firstValueFrom, takeUntil } from 'rxjs';
+import { HourlyWeatherReading, WeatherMonth, WeatherMonthRange } from '@platform/weather/hourly-weather-data.models';
+import { Subject, firstValueFrom, takeUntil, timer } from 'rxjs';
 import {
   PredictorWeatherWorkflowState,
   WeatherMaintenancePreview,
@@ -33,6 +33,12 @@ import {
   weatherRangeForReadings
 } from './models';
 import { WeatherPredictorActionsService } from './weather-predictor-actions.service';
+
+export interface WeatherStationSelectionResult {
+  readonly preview: WeatherStationSelectionPreview;
+  readonly hourlyReadings: readonly HourlyWeatherReading[];
+  readonly gapHours: number | null;
+}
 
 @Injectable()
 export class PredictorWeatherWorkflowService implements OnDestroy {
@@ -168,29 +174,36 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
     station: WeatherStation,
     range: WeatherMonthRange,
     definitions: readonly WeatherPredictorDefinition[]
-  ): Promise<WeatherStationSelectionPreview | undefined> {
+  ): Promise<WeatherStationSelectionResult | undefined> {
     return this.loadPreview(
       station.ID,
       range,
-      'Loading predictor data for this station…',
-      hourly => buildWeatherStationSelectionPreview(station, range, definitions, hourly, this.gapHours())
+      'Loading hourly weather data for this station…',
+      hourly => {
+        const gapHours = this.gapHours();
+        return { preview: buildWeatherStationSelectionPreview(station, range, definitions, hourly, gapHours),
+          hourlyReadings: hourly, gapHours };
+      }
     );
   }
 
   async calculateStationMonth(
     predictors: readonly IdbPredictor[],
-    month: WeatherMonthRange['start']
-  ): Promise<readonly WeatherStationMonthCalculationValue[] | undefined> {
+    month: WeatherMonth
+  ): Promise<{ values: readonly WeatherStationMonthCalculationValue[]; hourlyReadings: readonly HourlyWeatherReading[] } | undefined> {
     const stationId = predictors[0]?.weatherStationId?.trim();
     if (!stationId) {
-      this.fail('This weather station is unavailable. Choose a station in Setup before adding a month.');
+      this.fail('This weather station is unavailable. Choose a station in Setup to calculate its readings.');
       return undefined;
     }
     return this.loadPreview(
       stationId,
       { start: month, end: month },
       'Calculating values from station data…',
-      hourly => buildWeatherStationMonthCalculation(predictors, month, hourly, this.gapHours())
+      hourly => ({
+        values: buildWeatherStationMonthCalculation(predictors, month, hourly, this.gapHours()),
+        hourlyReadings: hourly
+      })
     );
   }
 
@@ -301,7 +314,8 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
       if (!this.acceptRequest(token, scope) || !hourly) return undefined;
       if (sourceRange && hourly.length === 0) throw new Error('No hourly weather data is available for the requested range.');
       this.state.set({ status: 'calculating', message: 'Calculating monthly weather values…' });
-      await Promise.resolve();
+      await firstValueFrom(timer(0).pipe(takeUntil(cancellation)), { defaultValue: undefined });
+      if (!this.acceptRequest(token, scope)) return undefined;
       const preview = build(hourly);
       if (!this.acceptRequest(token, scope)) return undefined;
       this.state.set({ status: 'preview-ready', message: 'Review the calculated changes before applying them.' });

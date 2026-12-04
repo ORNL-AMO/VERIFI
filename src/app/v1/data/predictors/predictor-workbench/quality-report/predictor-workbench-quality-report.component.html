@@ -137,7 +137,7 @@
       </section>
     }
 
-    @if (currentReport.weatherWarningMonths.length > 0 || currentReport.weatherChangedMonths.length > 0) {
+    @if (predictor.predictorType === 'Weather') {
       <section class="predictor-quality__panel" [attr.aria-labelledby]="panelIds.weather">
         <div class="predictor-quality__panel-heading">
           <div>
@@ -146,7 +146,7 @@
           </div>
           <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" (click)="openReadings()">Manage Calculated Data</button>
         </div>
-        @if (predictor.ignoreWeatherDataWarning) {
+        @if (predictor.ignoreWeatherDataWarning && (currentReport.weatherWarningMonths.length || currentReport.weatherChangedMonths.length)) {
           <p class="predictor-quality__note">These source conditions are currently ignored in workspace status.</p>
         }
         @if (currentReport.weatherWarningMonths.length > 0) {
@@ -169,10 +169,15 @@
             </div>
           </div>
         }
+        <app-predictor-quality-presentation [report]="currentReport" [idPrefix]="context.idPrefix()" [showStatistics]="false"
+          [chartFileName]="chartFileName()" [inspectWeather]="inspectWeather()" (weatherMonthSelected)="weatherSource.inspectMonth($event)"/>
+        <app-weather-source-review #weatherSource [report]="currentReport" [gapHours]="context.weatherGapHours?.()"
+          [chartMarkersAvailable]="inspectWeather()"/>
       </section>
     }
 
-    <app-predictor-quality-presentation [report]="currentReport" [idPrefix]="context.idPrefix()" [chartFileName]="chartFileName()"/>
+    <app-predictor-quality-presentation [report]="currentReport" [idPrefix]="context.idPrefix()" [chartFileName]="chartFileName()"
+      [showChart]="predictor.predictorType !== 'Weather'"/>
     @if (distribution(); as plot) {
       <app-data-quality-dot-plot [data]="plot" [idPrefix]="context.idPrefix() + '-' + predictor.guid + '-distribution'"
         heading="Predictor value distribution" [chartFileName]="distributionFileName()"/>
