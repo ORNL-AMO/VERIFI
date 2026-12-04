@@ -1,0 +1,141 @@
+@let draft = editor.draft();
+<section class="report-section report-setup" aria-label="Emissions report setup">
+  @if (!editor.canEdit()) {
+  <p class="setup-notice v1-alert v1-alert--warning" role="status">Report settings are read-only while workspace editing
+    is unavailable.</p>
+  }
+  <section class="report-setup-section" aria-labelledby="emissions-information">
+    <h2 id="emissions-information" class="setup-section-heading">Report information</h2>
+    <div class="report-setup-body report-setup-body--with-period">
+      <div class="report-setup-field report-setup-name">
+        <label for="report-workbench-name">Name <span aria-hidden="true">*</span></label>
+        <input id="report-workbench-name" class="v1-input" [formControl]="fields.name" required autocomplete="off"
+          [attr.aria-invalid]="fields.name.invalid ? true : null" aria-describedby="emissions-name-help">
+        <p id="emissions-name-help" class="report-setup-help" [class.v1-field-error]="fields.name.invalid">
+          {{ fields.name.invalid ? 'Enter a nonblank report name.' : 'Changes save automatically, including incomplete
+          periods and selections.' }}
+        </p>
+      </div>
+      <div>
+        <div class="report-setup-fields">
+          <div class="report-setup-field">
+            <label for="emissions-baseline">Baseline year <span aria-hidden="true">*</span></label>
+            <select id="emissions-baseline" class="v1-select" [formControl]="fields.baselineYear" required
+              [attr.aria-invalid]="periodError() ? true : null"
+              [attr.aria-describedby]="periodError() ? 'emissions-period-help' : null">
+              <option [ngValue]="null">Choose a year</option>
+              @if (baselineUnavailable()) { <option [ngValue]="draft.baselineYear" disabled>{{ fiscalPrefix() }}{{
+                draft.baselineYear }} (saved)</option> }
+              @for (year of report.years(); track year) { <option [ngValue]="year">{{ fiscalPrefix() }}{{ year }}
+              </option> }
+            </select>
+          </div>
+          <div class="report-setup-field">
+            <label for="emissions-year">Report year <span aria-hidden="true">*</span></label>
+            <select id="emissions-year" class="v1-select" [formControl]="fields.reportYear" required
+              [attr.aria-invalid]="periodError() ? true : null"
+              [attr.aria-describedby]="periodError() ? 'emissions-period-help' : null">
+              <option [ngValue]="null">Choose a year</option>
+              @if (reportYearUnavailable()) { <option [ngValue]="draft.reportYear" disabled>{{ fiscalPrefix() }}{{
+                draft.reportYear }} (saved)</option> }
+              @for (year of report.years(); track year) { <option [ngValue]="year">{{ fiscalPrefix() }}{{ year }}
+              </option> }
+            </select>
+          </div>
+        </div>
+        @if (periodError(); as error) {
+        <p id="emissions-period-help" class="report-setup-help v1-field-error" role="status">{{ error }}</p>
+        }
+        @if (report.calendarizationState() === 'error') {
+        <div class="v1-alert v1-alert--danger" role="alert">Year choices could not be prepared.
+          <button type="button" class="v1-btn v1-btn--secondary" (click)="report.retry()">Retry</button>
+        </div>
+        } @else if (report.calendarizationState() !== 'ready') {
+        <p class="report-setup-help" role="status">Preparing years from account meter history…</p>
+        } @else {
+        @if (!report.years().length) { <p class="report-setup-help" role="status">No complete years are available in
+          this account’s meter history.</p> }
+        @if (baselineUnavailable() || reportYearUnavailable()) { <p class="report-setup-help" role="status">Saved years
+          outside the current complete meter history are retained.</p> }
+        }
+      </div>
+    </div>
+  </section>
+  <section class="report-setup-section" aria-labelledby="emissions-data">
+    <h2 id="emissions-data" class="setup-section-heading">Choose report data</h2>
+    <div class="report-setup-body">
+      <fieldset aria-labelledby="emissions-data">
+        <div class="option-list">
+          <label class="report-setup-option"><input type="radio" name="emissions-meter-data" [formControl]="options.selectMeterData"
+              [value]="false"><span>Include all account meter data</span></label>
+          <label class="report-setup-option"><input type="radio" name="emissions-meter-data" [formControl]="options.selectMeterData"
+              [value]="true"><span>Select meter groups to include</span></label>
+        </div>
+      </fieldset>
+      @if (draft.settings.selectMeterData) {
+      <div class="facility-selections mt-4 ms-5">
+        @for (facility of facilities(); track facility.guid) {
+        <section class="facility-selection" [attr.aria-labelledby]="'emissions-facility-' + facility.guid">
+          <label class="report-setup-option facility-selection__name">
+            <input type="checkbox" [formControl]="selections.controls.facilities.controls[facility.guid]"
+              [attr.aria-label]="'Include facility ' + facility.name">
+            <span [id]="'emissions-facility-' + facility.guid">{{ facility.name }}</span>
+          </label>
+          @if (facility.included) {
+          <fieldset class="group-selections" [attr.aria-label]="'Meter groups for ' + facility.name">
+            @for (group of facility.groups; track group.guid) {
+            <label class="report-setup-option">
+              <input type="checkbox" [formControl]="selections.controls.groups.controls[group.guid]">
+              <span>{{ group.name }}</span>
+            </label>
+            } @empty { <p class="report-setup-help">This facility has no meter groups.</p> }
+          </fieldset>
+          }
+        </section>
+        } @empty { <p role="status">This account has no facilities.</p> }
+      </div>
+      }
+      @if (!editor.selection().meters.length) {
+      <p class="report-setup-help" role="status">Choose available meter data to continue.</p>
+      }
+    </div>
+  </section>
+  <section class="report-setup-section" aria-labelledby="emissions-content">
+    <h2 id="emissions-content" class="setup-section-heading">Included content</h2>
+    <div class="report-setup-body settings-columns">
+      <fieldset>
+        <legend class="report-setup-label">Report sections</legend>
+        <div class="option-list">
+          @for (section of sections; track section.key) {
+          <label class="report-setup-option"><input type="checkbox" [formControl]="options[section.key]"><span>{{
+              section.label }}</span></label>
+          }
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend class="report-setup-label">Reporting toward a market-based or location-based goal?</legend>
+        <div class="option-list">
+          <label class="report-setup-option"><input type="radio" name="emissions-goal-basis" [formControl]="options.emissionsDisplay"
+              value="market"><span>Market-based</span></label>
+          <label class="report-setup-option"><input type="radio" name="emissions-goal-basis" [formControl]="options.emissionsDisplay"
+              value="location"><span>Location-based</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend class="report-setup-label">Data table options</legend>
+        <div class="option-list">
+          @for (option of tableOptions; track option.key) {
+          <label class="report-setup-option"><input type="checkbox" [formControl]="options[option.key]"><span>{{
+              option.label }}</span></label>
+          }
+        </div>
+        <div class="report-setup-field performer-field">
+          <label for="emissions-performers">Number of top performers to highlight</label>
+          <select id="emissions-performers" class="v1-select" [formControl]="options.numberOfTopPerformers">
+            @for (count of performerCounts; track count) { <option [ngValue]="count">{{ count }}</option> }
+          </select>
+        </div>
+      </fieldset>
+    </div>
+  </section>
+</section>

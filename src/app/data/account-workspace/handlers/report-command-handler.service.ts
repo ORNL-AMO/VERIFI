@@ -23,6 +23,9 @@ import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
 import { validEmissionFactorYear } from '@domain/reports/emission-factors/emission-factors-period';
+import { validEmissionsYear } from '@domain/reports/emissions/emissions-report-selection';
+import { mergeEmissionsReportSettings } from '../merge-emissions-report-settings';
+import { IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { ReviewedReportDeletion } from '../report-deletion.models';
 
 @Injectable({ providedIn: 'root' })
@@ -165,7 +168,7 @@ export class ReportCommandHandler {
 
   /** Read the latest records and commit a report edit and its optional hidden pair together. */
   async updateAccountReportSetup(reportGuid: string, changes: AccountReportSetupChanges, accountGuid: string): Promise<AccountReportSetupResult> {
-    return this.transactions.runTransaction(['accounts', 'facilities', 'accountReports', 'accountAnalysisItems', 'analysisItems'], 'readwrite',
+    return this.transactions.runTransaction(['accounts', 'facilities', 'utilityMeterGroups', 'accountReports', 'accountAnalysisItems', 'analysisItems'], 'readwrite',
       transaction => this.applyAccountReportSetup(transaction, reportGuid, changes, accountGuid));
   }
 
@@ -192,7 +195,24 @@ export class ReportCommandHandler {
           updated = { ...updated, [field]: year ?? undefined };
         }
       }
-      if (changes.reportYear !== undefined || changes.betterPlants !== undefined) {
+      if (report.reportType === 'betterClimate' && changes.reportYear !== undefined) {
+        if (changes.reportYear !== null && !validEmissionsYear(changes.reportYear)) throw new WorkspaceWriteError('validation-failed', 'Enter a valid report year.');
+        updated = { ...updated, reportYear: changes.reportYear ?? undefined };
+      }
+      if (changes.baselineYear !== undefined || changes.betterClimate !== undefined) {
+        if (report.reportType !== 'betterClimate') throw new WorkspaceWriteError('validation-failed', 'These settings belong to an Emissions report.');
+        if (changes.baselineYear !== undefined) {
+          if (changes.baselineYear !== null && !validEmissionsYear(changes.baselineYear)) throw new WorkspaceWriteError('validation-failed', 'Enter a valid baseline year.');
+          updated = { ...updated, baselineYear: changes.baselineYear ?? undefined };
+        }
+        if (changes.betterClimate) {
+          const facilities = await transaction.getAllByIndex<IdbFacility>('facilities', 'accountId', accountGuid);
+          const groups = await transaction.getAllByIndex<IdbUtilityMeterGroup>('utilityMeterGroups', 'accountId', accountGuid);
+          updated = { ...updated, betterClimateReportSetup: mergeEmissionsReportSettings(report.betterClimateReportSetup,
+            changes.betterClimate, facilities, groups) };
+        }
+      }
+      if ((changes.reportYear !== undefined && report.reportType !== 'betterClimate') || changes.betterPlants !== undefined) {
         if (report.reportType !== 'betterPlants' && (report.reportType !== 'analysis' || changes.betterPlants !== undefined)) {
           throw new WorkspaceWriteError('validation-failed', 'These settings do not belong to this report type.');
         }

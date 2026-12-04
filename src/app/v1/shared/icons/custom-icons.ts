@@ -43,6 +43,13 @@ export const EmissionsFactorsReportIcon = [
   ['circle', { fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', cx: 20.6, cy: 14.1, r: 1.5 }]
 ] as const satisfies IconSvgObject;
 
+/** Design source: src/assets/icons/emissions-report.svg. Keep geometry in sync. */
+export const EmissionsReportIcon = [
+  ['path', { d: 'M13 2.5V3C13 5.82843 13 7.24264 13.8787 8.12132C14.7574 9 16.1716 9 19 9H19.5M20 10.6569V11M8 22C5 22 4 20.5 4 17V9.45584C4 6.21082 4 4.58831 4.88607 3.48933C5.06508 3.26731 5.26731 3.06508 5.48933 2.88607C6.58831 2 8.21082 2 11.4558 2C12.1614 2 12.5141 2 12.8372 2.11401C12.9044 2.13772 12.9702 2.165 13.0345 2.19575C13.3436 2.34355 13.593 2.593 14.0919 3.09188L18.8284 7.82843C19.4065 8.40649 19.6955 8.69552 19.8478 9.06306C20 9.4306 20 9.83935 20 10.6569', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M7.5 8.75h2m-2 3.25H9', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M16.25 21.5 C13.48858 21.5 11.25 19.2614 11.25 16.5 C11.25 15.10373 11.82232 13.84113 12.74518 12.93401 M16.25 21.5 C15.7685 21.1432 15.84535 20.72775 16.0869 20.31235 C16.4583 19.6737 16.4583 19.6737 16.4583 18.8222 C16.4583 17.9707 16.9643 17.57145 18.75 17.92855 C19.55235 18.08905 20.13705 16.98045 21.17865 17.3465 M16.25 21.5 C18.7229 21.5 20.7765 19.7048 21.17865 17.3465 M21.17865 17.3465 C21.22555 17.07135 21.25 16.78855 21.25 16.5 C21.25 14.05928 19.5012 12.02703 17.1883 11.58789 M17.1883 11.58789 C17.4436 12.058 17.3408 12.61775 16.80135 12.83149 C15.92145 13.18015 16.55145 13.82172 15.80175 14.2178 C15.3019 14.48186 14.5522 14.41576 13.80248 13.62358 C13.40759 13.20632 13.16983 12.97883 12.74518 12.93401 M17.1883 11.58789 C16.88435 11.53019 16.5707 11.5 16.25 11.5 C14.88485 11.5 13.64748 12.04711 12.74518 12.93401', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' }]
+] as const satisfies IconSvgObject;
+
 /** Design source: src/assets/icons/pump.svg. Keep geometry in sync. */
 export const PumpIcon = [
   ['path', { d: 'M4 4.5V12.5C4 16.8 7.5 19.5 12.5 19.5C17.3 19.5 21 16.6 21 12.2C21 8 17.6 5 13.3 5C11 5 8.9 5.9 7.5 7.5V4.5', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }],
@@ -198,6 +205,7 @@ export const CUSTOM_ICONS = {
   facilityAnalysisReport: FacilityAnalysisReportIcon,
   modelingReport: ModelingReportIcon,
   emissionsFactorsReport: EmissionsFactorsReportIcon,
+  emissionsReport: EmissionsReportIcon,
   pump: PumpIcon,
   fan: FanIcon,
   processHeating: ProcessHeatingIcon,

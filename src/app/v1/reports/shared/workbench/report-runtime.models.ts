@@ -28,6 +28,8 @@ export interface ReportRuntime {
   readonly gateSetup: boolean;
   readonly output?: ReportOutputCapability;
   readonly presentation?: ReportPresentationCapability;
+  /** Show the final primary return-to-inventory action when no output is registered. */
+  readonly showReturnAction?: boolean;
 }
 
 export interface ReportFeatureDefinition {

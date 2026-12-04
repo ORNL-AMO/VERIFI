@@ -4,6 +4,7 @@ import { CalanderizedMeter, MonthlyData } from '@data/models/calanderization';
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { AnalysisGroup, JStatRegressionModel } from '@data/models/analysis';
 import { IdbAccount } from '@data/models/idbModels/account';
+import { resolveEmissionsReportSetup } from '@data/models/idbModels/accountReport';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { IdbCustomFuel } from '@data/models/idbModels/customFuel';
 import { IdbFacility } from '@data/models/idbModels/facility';
@@ -15,6 +16,7 @@ import { AnalysisSetupErrors, GroupAnalysisErrors } from '@data/models/validatio
 import { getStatistics } from '@domain/calculations/data-quality/meter-data-quality';
 import { getPredictorDataQualityOutliers } from '@domain/calculations/data-quality/predictor-data-quality';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
+import { resolveEmissionsSelection, validEmissionsYear } from '@domain/reports/emissions/emissions-report-selection';
 import { getDataQualityReportSettings } from '@data/models/idbModels/facilityReport';
 import { getLatestCompleteAnalysisYear, getYearsWithFullData } from '@domain/calculations/shared-calculations/calculationsHelpers';
 import { getAccountAnalysisSetupErrors } from '@domain/calculations/status-check-calculations/validation/accountAnalysisValidation';
@@ -469,7 +471,14 @@ function evaluateReports(
     }
   }
   for (const report of snapshot.accountReports) {
-    const errors = getAccountReportErrors(report, [...accountAnalysisErrors.values()]);
+    const errors = { ...getAccountReportErrors(report, [...accountAnalysisErrors.values()]), missingSelection: false };
+    if (report.reportType === 'betterClimate') {
+      errors.missingBaselineYear = !validEmissionsYear(report.baselineYear);
+      errors.missingReportYear = !validEmissionsYear(report.reportYear);
+      errors.missingSelection = !resolveEmissionsSelection(report.accountId, resolveEmissionsReportSetup(report.betterClimateReportSetup),
+        snapshot.facilities, snapshot.meterGroups, snapshot.meters).meters.length;
+      errors.hasErrors ||= errors.missingBaselineYear || errors.missingReportYear || errors.missingSelection;
+    }
     const validType = ['betterPlants', 'dataOverview', 'performance', 'betterClimate', 'analysis', 'accountEmissionFactors', 'accountSavings'].includes(report.reportType);
     const reportErrors = validType ? errors : { ...errors, hasErrors: true, missingReportType: true };
     const entity = accountReportEntity(report, snapshot.account);

@@ -8,6 +8,7 @@ import { ACCOUNT_REPORT_TYPES } from '@app/v1/reports/catalog/report-catalog';
 import { accountReportSnapshot } from '../testing/account-report-test-fixtures';
 import { setupAccountReportWorkbench } from '../testing/account-report-workbench-test-setup';
 import { buildSingleFacilityAnalysisPair } from '@data/account-workspace/single-facility-analysis-pairs';
+import { emissionsReportFixture } from '@domain/reports/emissions/testing/emissions-report-fixtures';
 
 describe('account report workbench', () => {
   it('disables later tabs and Continue immediately for invalid setup and restores them after correction', async () => {
@@ -41,15 +42,20 @@ describe('account report workbench', () => {
   it.each(ACCOUNT_REPORT_TYPES)('opens $value with applicable stages and migrated or pending content without writes', async ({ value }) => {
     const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = value;
     if (value === 'accountEmissionFactors') Object.assign(snapshot.accountReports[0], { startYear: 2022, endYear: 2024 });
+    if (value === 'betterClimate') {
+      snapshot.accountReports[0].baselineYear = 2022;
+      snapshot.meters = emissionsReportFixture().meters.map(meter => ({ ...meter, accountId: snapshot.account.guid, facilityId: snapshot.facilities[0].guid }));
+    }
     const { open, harness, updateSetup, store } = await setupAccountReportWorkbench(snapshot);
     const workbench = await open();
     expect(workbench.context.stages().map(stage => stage.id)).toEqual(['betterPlants', 'performance', 'accountSavings'].includes(value) ? ['setup', 'data-checks', 'report'] : ['setup', 'report']);
-    const icon = value === 'betterPlants' ? 'betterPlantsReport' : value === 'accountEmissionFactors' ? 'emissionsFactorsReport' : value === 'analysis' ? 'modelingReport' : 'report';
+    const icon = value === 'betterPlants' ? 'betterPlantsReport' : value === 'accountEmissionFactors' ? 'emissionsFactorsReport' : value === 'analysis' ? 'modelingReport'
+      : value === 'betterClimate' ? 'emissionsReport' : 'report';
     expect(workbench.context.stages().find(stage => stage.id === 'report')?.icon).toBe(icon);
     expect(workbench.context.resources().find(resource => resource.id === 'account-report')?.icon).toBe(icon);
     expect(harness.routeDebugElement!.query(By.css('h1 app-ui-icon')).componentInstance.name).toBe(icon);
     expect(!!harness.routeNativeElement!.querySelector('#account-report-analysis')).toBe(['betterPlants', 'performance', 'analysis', 'accountSavings'].includes(value));
-    if (!['betterPlants', 'accountEmissionFactors'].includes(value)) {
+    if (!['betterPlants', 'accountEmissionFactors', 'betterClimate'].includes(value)) {
       const headings = [...harness.routeNativeElement!.querySelectorAll('.setup-section-heading')];
       expect(headings.map(heading => heading.textContent?.trim())).toEqual([
         'Report information', ...(['performance', 'analysis', 'accountSavings'].includes(value) ? ['Analysis *'] : []), value === 'analysis' ? 'Included content' : 'Report-specific settings'
@@ -64,9 +70,9 @@ describe('account report workbench', () => {
     await open('account-report', 'report');
     expect(workbench.context.stage()).toBe('report');
     const outputs = harness.routeNativeElement!.querySelector('footer app-report-output-actions');
-    if (['betterPlants', 'accountEmissionFactors'].includes(value)) {
+    if (['betterPlants', 'accountEmissionFactors', 'betterClimate'].includes(value)) {
       const outputButtons = Array.from(outputs!.querySelectorAll<HTMLButtonElement>('button'));
-      expect(outputButtons.map(button => button.textContent?.trim())).toEqual(value === 'betterPlants' ? ['PDF', 'Excel'] : ['PDF']);
+      expect(outputButtons.map(button => button.textContent?.trim())).toEqual(value === 'accountEmissionFactors' ? ['PDF'] : ['PDF', 'Excel']);
       expect(outputButtons.every(button => button.disabled && button.type === 'button')).toBe(true);
     } else if (value === 'analysis') {
       expect(Array.from(outputs!.querySelectorAll('button')).map(button => button.textContent?.trim())).toEqual(['PDF', 'PowerPoint', 'Excel']);
@@ -79,6 +85,9 @@ describe('account report workbench', () => {
       expect(harness.routeNativeElement!.textContent).not.toContain('Report content pending');
     } else if (value === 'analysis') {
       expect(harness.routeNativeElement!.querySelector('app-account-modeling-report-preview')).not.toBeNull();
+    } else if (value === 'betterClimate') {
+      expect(harness.routeNativeElement!.querySelector('app-emissions-report-preview')).not.toBeNull();
+      expect(harness.routeNativeElement!.textContent).not.toContain('Report content pending');
     } else {
       expect(harness.routeNativeElement!.textContent).toContain('Report content pending');
       expect(harness.routeNativeElement!.textContent).toContain('Setup readiness does not indicate');

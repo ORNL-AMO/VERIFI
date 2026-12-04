@@ -10,6 +10,7 @@ import { vi } from 'vitest';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { AccountReportSetupChanges, accountReportAnalysisSetupKey } from '@data/account-workspace/account-report-setup.models';
+import { mergeEmissionsReportSettings } from '@data/account-workspace/merge-emissions-report-settings';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
@@ -28,10 +29,14 @@ export async function setupAccountReportWorkbench(snapshot: AccountWorkspaceSnap
   const updateSetup = vi.fn(async (guid: string, changes: AccountReportSetupChanges) => {
     const report = store.accountReports().find(item => item.guid === guid)!;
     const key = accountReportAnalysisSetupKey(report.reportType);
-    const updated = { ...report, ...(changes.reportYear !== undefined ? { reportYear: changes.reportYear ?? undefined } : {}),
+    const updated = { ...report,
       ...(changes.modeling ? { analysisReportSetup: { ...report.analysisReportSetup, ...changes.modeling } } : {}), ...(changes.name !== undefined ? { name: changes.name } : {}),
       ...(changes.startYear !== undefined ? { startYear: changes.startYear ?? undefined } : {}),
       ...(changes.endYear !== undefined ? { endYear: changes.endYear ?? undefined } : {}),
+      ...(changes.baselineYear !== undefined ? { baselineYear: changes.baselineYear ?? undefined } : {}),
+      ...(changes.reportYear !== undefined ? { reportYear: changes.reportYear ?? undefined } : {}),
+      ...(changes.betterClimate ? { betterClimateReportSetup: mergeEmissionsReportSettings(report.betterClimateReportSetup,
+        changes.betterClimate, store.facilities(), store.meterGroups()) } : {}),
       ...(key && changes.analysis !== undefined ? { [key]: { ...report[key], ...(key === 'analysisReportSetup' ? changes.modeling : {}), analysisItemId: changes.analysis?.analysisGuid } } : {}) };
     store.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [updated] }] }); return updated;
   });

@@ -32,6 +32,7 @@ export interface ReportEquation { readonly label: string; readonly expression: s
 export interface ChartSection extends BaseSection {
     type: 'chart';
     imageDataProvider?: () => Promise<string>;
+    caption?: string;
 }
 
 export interface ImageSection extends BaseSection {
