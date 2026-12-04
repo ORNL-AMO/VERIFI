@@ -9,7 +9,8 @@ export type WorkspaceRouteMotion = NavigationMotion;
 export type SectionId = 'home' | 'data' | 'visualization' | 'analysis' | 'reports' | 'settings' | 'imports';
 export type FacilityMeterRouteTab = 'settings' | 'readings' | 'bill-inspection' | 'monthly' | 'monthly-chart' | 'yearly' | 'quality';
 export type FacilityMeterGroupRouteTab = 'monthly-table' | 'monthly-chart' | 'yearly';
-export type FacilityPredictorRouteTab = 'settings' | 'readings' | 'quality';
+export type PredictorDataTab = 'monthly-chart' | 'yearly';
+export type FacilityPredictorRouteTab = 'settings' | 'readings' | 'quality' | PredictorDataTab;
 export type FacilityWeatherPredictorRouteTab = 'setup' | 'readings' | 'quality';
 export type FacilityAnalysisRouteTab = 'setup' | 'used-by';
 export type FacilityAnalysisGroupRouteTab = 'setup' | 'banking' | 'regression' | 'annual' | 'monthly-table' | 'monthly-chart';
@@ -245,6 +246,15 @@ export function facilityWeatherPredictorQualityRoute(
     ...facilityWeatherPredictorRoute(facilityGuid, groupKey, 'quality'),
     predictorGuid
   ];
+}
+
+export function facilityWeatherPredictorDataRoute(
+  facilityGuid: string,
+  groupKey: string,
+  predictorGuid: string,
+  tab: PredictorDataTab
+): string[] {
+  return ['/v1', 'workspace', 'facility', facilityGuid, 'data', 'predictors', 'weather', groupKey, 'outputs', predictorGuid, tab];
 }
 
 export function facilitySettingsRoute(facilityGuid: string, detail = 'profile'): string[] {

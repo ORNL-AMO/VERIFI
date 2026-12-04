@@ -16,7 +16,7 @@ import {
 import { DataWorkbenchFactsToggleComponent } from '@app/v1/shared/data-workbench/data-workbench-facts-toggle.component';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { FacilityPredictorsWorkspaceService } from '../facility-predictors-workspace.service';
-import { PREDICTOR_WORKBENCH_TABS, PredictorWorkbenchTabId, buildPredictorWorkbenchTabAttention } from '../models';
+import { PREDICTOR_WORKBENCH_TABS, PredictorWorkbenchTabId, buildPredictorWorkbenchTabAttention, isPredictorDataTab } from '../models/predictor-workbench.models';
 import { PREDICTOR_QUALITY_CONTEXT } from '../predictor-quality-context';
 import { PredictorWorkbenchContextService } from './predictor-workbench-context.service';
 
@@ -46,7 +46,7 @@ export class PredictorWorkbenchComponent {
   readonly workspace = inject(FacilityPredictorsWorkspaceService);
   readonly context = inject(PredictorWorkbenchContextService);
   readonly navigation = inject(WorkspaceNavigationService);
-  readonly tabs = PREDICTOR_WORKBENCH_TABS;
+  get tabs() { return PREDICTOR_WORKBENCH_TABS; }
   readonly activeTab = this.activeTabState.asReadonly();
   readonly resources = computed<readonly DataWorkbenchResource[]>(() => [
     ...this.workspace.standardPredictorCards().map(card => ({
@@ -109,7 +109,15 @@ export class PredictorWorkbenchComponent {
   switchWeatherStation(groupKey: string): void {
     const facility = this.workspace.facility();
     if (!facility) return;
-    const tab = this.activeTab() === 'readings' ? 'readings' : 'setup';
+    const activeTab = this.activeTab();
+    if (isPredictorDataTab(activeTab)) {
+      const output = this.workspace.weatherStationGroups().find(group => group.routeKey === groupKey)?.predictors[0];
+      if (output) {
+        void this.router.navigate(this.navigation.facilityWeatherPredictorDataRoute(facility.guid, groupKey, output.guid, activeTab));
+        return;
+      }
+    }
+    const tab = activeTab === 'readings' ? 'readings' : 'setup';
     void this.router.navigate(this.navigation.facilityWeatherPredictorRoute(facility.guid, groupKey, tab));
   }
 
@@ -125,5 +133,5 @@ export class PredictorWorkbenchComponent {
 }
 
 function isPredictorTab(value: unknown): value is PredictorWorkbenchTabId {
-  return value === 'settings' || value === 'readings' || value === 'quality';
+  return PREDICTOR_WORKBENCH_TABS.some(tab => tab.id === value);
 }
