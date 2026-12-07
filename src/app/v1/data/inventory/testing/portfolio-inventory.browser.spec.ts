@@ -208,9 +208,14 @@ describe('uniform account inventories in Chromium', () => {
   });
 
   it('expands the workspace to fit every matching row when printing the meter table', async () => {
-    const { fixture, root, open } = setup(64, InventoryPrintHost);
+    await page.viewport(720, 800);
+    const { fixture, root, open, workspace } = setup(64, InventoryPrintHost);
     const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
     try {
+      workspace.facilities.update(facilities => facilities.map((facility, index) => index === 0
+        ? { ...facility, name: 'MainManufacturingProcessPlantNorthCampus' } : facility));
+      workspace.meterGroups.update(groups => groups.map((group, index) => index === 0
+        ? { ...group, name: 'CombinedElectricityAndProcessWaterMeters' } : group));
       await open('meters');
       await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table');
       fixture.detectChanges();
@@ -226,10 +231,12 @@ describe('uniform account inventories in Chromium', () => {
       expect(getComputedStyle(root).overflowY).toBe('visible');
       expect(content.clientHeight).toBeGreaterThan(window.innerHeight);
       expect(rows[63].getBoundingClientRect().bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
+      expect(print.scrollWidth).toBeLessThanOrEqual(print.clientWidth + 1);
       expect(getComputedStyle(root.querySelector('.v1-account-portfolio__header-actions')!).display).toBe('none');
     } finally {
       await client.send('Emulation.setEmulatedMedia', { media: '' });
       fixture.destroy();
+      await page.viewport(1500, 1000);
     }
   });
 

@@ -7,4 +7,4 @@
 .meter-table-icon[data-tone="danger"] app-ui-icon { color: var(--v1-danger); }
 .meter-table-icon[data-tone="warning"] app-ui-icon { color: var(--v1-warning); }
 .meter-table-icon[data-tone="success"] app-ui-icon { color: var(--v1-success); }
-@media print { :host { break-inside: avoid; } }
+@media print { :host { break-inside: avoid; overflow-wrap: anywhere; } }
