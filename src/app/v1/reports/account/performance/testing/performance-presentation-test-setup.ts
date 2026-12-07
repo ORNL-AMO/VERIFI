@@ -6,7 +6,7 @@ import { buildAnalysisReportInputs } from '@domain/reports/analysis-report-input
 import { calculateAnalysisDataChecks } from '@domain/reports/analysis-data-checks';
 import { calculatePerformanceReport } from '@domain/reports/performance-report-calculation';
 import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
-import { EChartsChartDirective, V1EChartsOption } from '@app/v1/shared/charts/echarts-chart.directive';
+import { EChartsChartDirective, V1EChartsOption, V1EChartsPointClickEvent } from '@app/v1/shared/charts/echarts-chart.directive';
 import { ReportResultState } from '@app/v1/reports/shared/calculation/report-result-state';
 import { AccountReportWorkbenchContext } from '../../workbench/account-report-workbench-context.service';
 import { PerformanceReportModule } from '../performance-report.module';
@@ -18,6 +18,7 @@ export class PerformanceChartStub {
   @Input('appV1ECharts') option?: V1EChartsOption;
   @Input() deferUntilVisible = false;
   @Output() legendSelectionChanged = new EventEmitter<Readonly<Record<string, boolean>>>();
+  @Output() chartPointClicked = new EventEmitter<V1EChartsPointClickEvent>();
 }
 export async function setupPerformancePresentation(category: 'energy' | 'water' = 'energy') {
   const original = analysisReportFixture(category);

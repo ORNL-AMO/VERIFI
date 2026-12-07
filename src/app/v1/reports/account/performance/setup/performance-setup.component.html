@@ -48,16 +48,17 @@
         @for (group of contentGroups; track group.id) {
           <tbody>
             <tr class="content-scope"><th colspan="3" scope="rowgroup"><label class="report-setup-option">
-              <input type="checkbox" [formControl]="fields[group.key]" [attr.aria-label]="'Include ' + group.label"><span>{{ group.label }}</span>
+              <input type="checkbox" [formControl]="fields[group.key]" [indeterminate]="partialContentGroups()[group.id]"
+                (change)="setContentGroup(group)" [attr.aria-label]="'Include ' + group.label"><span>{{ group.label }}</span>
             </label></th></tr>
             @for (row of group.rows; track row.id) {
               <tr [attr.data-content-section]="row.id">
                 <th scope="row">{{ row.label }}</th>
                 @if (row.table; as tableKey) {
-                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="fields[tableKey]" [attr.aria-label]="group.label + ': ' + row.label + ' table'"><span class="content-mobile-label">Table</span></label></td>
+                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="fields[tableKey]" (change)="updateContentGroup(group)" [attr.aria-label]="group.label + ': ' + row.label + ' table'"><span class="content-mobile-label">Table</span></label></td>
                 } @else { <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">—</td> }
                 @if (row.chart; as chartKey) {
-                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="fields[chartKey]" [attr.aria-label]="group.label + ': ' + row.label + ' graph'"><span class="content-mobile-label">Graph</span></label></td>
+                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="fields[chartKey]" (change)="updateContentGroup(group)" [attr.aria-label]="group.label + ': ' + row.label + ' graph'"><span class="content-mobile-label">Graph</span></label></td>
                 } @else { <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">—</td> }
               </tr>
             }

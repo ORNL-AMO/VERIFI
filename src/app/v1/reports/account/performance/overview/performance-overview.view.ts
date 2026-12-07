@@ -29,7 +29,7 @@ export interface PerformanceOverviewView {
   readonly steps: readonly PerformanceContributionStep[];
   readonly waterfallMessage?: string;
 }
-interface OverviewContext { readonly baselineYear: number; readonly fiscal: boolean; readonly water: boolean; readonly unit: string; }
+export interface OverviewContext { readonly baselineYear: number; readonly fiscal: boolean; readonly water: boolean; readonly unit: string; }
 const usageNumber = new AnalysisResultNumberPipe();
 const finite = (value: number | undefined): number | undefined => Number.isFinite(value) ? value : undefined;
 const tone = (value: number | undefined, precision = .005): OverviewTone => value === undefined || Math.abs(value) < precision ? 'neutral' : value > 0 ? 'positive' : 'negative';
@@ -39,9 +39,10 @@ export function overviewPoints(value: number, signed = false): string {
 }
 
 /** Present existing report-year results; do not substitute raw baseline-year consumption. */
-export function performanceOverview(result: PerformanceReportResult, facilities: readonly IdbFacility[], context: OverviewContext): PerformanceOverviewView {
-  const current = result.facilityTotals.find(item => item.year === result.reportYear);
-  const previous = result.reportYear > context.baselineYear ? result.facilityTotals.find(item => item.year === result.reportYear - 1) : undefined;
+export function performanceOverview(result: PerformanceReportResult, facilities: readonly IdbFacility[], context: OverviewContext,
+  year = result.reportYear): PerformanceOverviewView {
+  const current = result.facilityTotals.find(item => item.year === year);
+  const previous = year > context.baselineYear ? result.facilityTotals.find(item => item.year === year - 1) : undefined;
   const savings = finite(current?.savings), priorSavings = finite(previous?.savings);
   const usage = current && finite(current.adjusted) !== undefined && finite(current.actual) !== undefined ? finite(current.adjusted - current.actual) : undefined;
   const change = savings !== undefined && priorSavings !== undefined ? finite(savings - priorSavings) : undefined;
@@ -50,24 +51,24 @@ export function performanceOverview(result: PerformanceReportResult, facilities:
     ? 'Actual usage matched the adjusted baseline to the displayed precision.'
     : `Actual usage was ${overviewPoints(Math.abs(savings))}% ${savings > 0 ? 'below' : 'above'} the adjusted baseline.`;
   return {
-    period: `${period(result.reportYear)} · ${context.water ? 'Water' : 'Source energy'} performance`, takeaway,
+    period: `${period(year)} · ${context.water ? 'Water' : 'Source energy'} performance`, takeaway,
     metrics: [
       { id: 'savings', label: 'Corporate savings', value: savings === undefined ? '—' : overviewPoints(savings), unit: '%',
         detail: 'Compared with the adjusted baseline', tone: tone(savings) },
       { id: 'usage', label: 'Net usage saved', value: usageNumber.transform(usage), unit: context.unit,
         detail: 'Adjusted baseline minus actual usage', tone: tone(usage, .00001) },
       { id: 'change', label: 'Change from prior year', value: change === undefined ? '—' : overviewPoints(change, true), unit: 'pp', tone: changeTone,
-        detail: change === undefined ? result.reportYear === context.baselineYear ? 'No prior year in report' : 'Prior-year comparison unavailable'
-          : `${changeTone === 'positive' ? 'Improved' : changeTone === 'negative' ? 'Declined' : 'Unchanged'} vs ${period(result.reportYear - 1)}` }
+        detail: change === undefined ? year === context.baselineYear ? 'No prior year in report' : 'Prior-year comparison unavailable'
+          : `${changeTone === 'positive' ? 'Improved' : changeTone === 'negative' ? 'Declined' : 'Unchanged'} vs ${period(year - 1)}` }
     ],
-    ...contributionWaterfall(result, facilities, savings)
+    ...contributionWaterfall(result, facilities, savings, year)
   };
 }
 
-function contributionWaterfall(result: PerformanceReportResult, facilities: readonly IdbFacility[], savings: number | undefined): Pick<PerformanceOverviewView, 'steps' | 'waterfallMessage'> {
+function contributionWaterfall(result: PerformanceReportResult, facilities: readonly IdbFacility[], savings: number | undefined, year: number): Pick<PerformanceOverviewView, 'steps' | 'waterfallMessage'> {
   const rows = result.annualFacilityData.map(row => ({ id: row.facility.guid,
     label: facilities.find(facility => facility.guid === row.facility.guid)?.name ?? row.facility.name,
-    value: finite(row.annualData.find(item => item.year === result.reportYear)?.contribution) }));
+    value: finite(row.annualData.find(item => item.year === year)?.contribution) }));
   const unavailable = (message: string) => ({ steps: [], waterfallMessage: message });
   if (savings === undefined || !rows.length || rows.some(row => row.value === undefined)) {
     return unavailable('The contribution breakdown is unavailable because report-year values are missing or invalid.');
@@ -92,7 +93,7 @@ function contributionWaterfall(result: PerformanceReportResult, facilities: read
   return { steps };
 }
 
-export function performanceOverviewChartOption(view: PerformanceOverviewView, width = 900): V1EChartsOption {
+export function performanceOverviewChartOption(view: PerformanceOverviewView, width = 900, filterLabel = 'All facilities'): V1EChartsOption {
   const bounds = view.steps.flatMap(step => [step.start, step.end]);
   const minimum = Math.min(0, ...bounds), maximum = Math.max(0, ...bounds), span = Math.max(1, maximum - minimum);
   const axisMin = minimum < 0 ? minimum - span * .08 : 0, axisMax = maximum + span * .08;
@@ -104,14 +105,16 @@ export function performanceOverviewChartOption(view: PerformanceOverviewView, wi
     animation: false,
     // The explicit color key explains the bars; a series legend would label the whole waterfall.
     legend: { show: false },
-    aria: { enabled: true, label: { description: 'Each facility adds to or reduces corporate savings. Impact is in percentage points; savings so far is a percentage. The highlighted corporate total is the combined result, not an additional contribution. Accessible values follow the chart.' } },
+    aria: { enabled: true, label: { description: `${view.period}. ${filterLabel}. Each facility adds to or reduces corporate savings. Impact is in percentage points; savings so far is a percentage. The highlighted corporate total is the combined result, not an additional contribution. Accessible values follow the chart.` } },
     title: [
-      { id: 'waterfall-facility-heading', text: 'Facility', left: 8, top: 12, padding: 0, textStyle: headerStyle },
+      { id: 'waterfall-period', text: view.period, left: 'center', top: 0, padding: 0,
+        textStyle: { color: 'var(--v1-text)', fontSize: 12, fontWeight: 500 } },
+      { id: 'waterfall-facility-heading', text: 'Facility', left: 8, top: 36, padding: 0, textStyle: headerStyle },
       // Explicit right-aligned text needs its anchor, rather than a right-positioned title box.
-      { id: 'waterfall-impact-heading', text: compact ? 'Impact (pp)\nSavings so far (%)' : 'Impact\n(percentage points)', left: impactX, top: 8, padding: 0, textAlign: 'right', textStyle: headerStyle },
-      { id: 'waterfall-running-heading', show: !compact, text: 'Savings so far\n(%)', left: runningX, top: 8, padding: 0, textAlign: 'right', textStyle: headerStyle }
+      { id: 'waterfall-impact-heading', text: compact ? 'Impact (pp)\nSavings so far (%)' : 'Impact\n(percentage points)', left: impactX, top: 32, padding: 0, textAlign: 'right', textStyle: headerStyle },
+      { id: 'waterfall-running-heading', show: !compact, text: 'Savings so far\n(%)', left: runningX, top: 32, padding: 0, textAlign: 'right', textStyle: headerStyle }
     ],
-    grid: { left: gridLeft, right: gridRight, top: 62, bottom: 56 },
+    grid: { left: gridLeft, right: gridRight, top: 86, bottom: 56 },
     tooltip: { trigger: 'item', renderMode: 'richText', formatter: params => {
       const item = Array.isArray(params) ? params[0] : params, step = view.steps[item.dataIndex];
       if (!step) return '';

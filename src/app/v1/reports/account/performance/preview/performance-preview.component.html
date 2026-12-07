@@ -12,19 +12,27 @@
   @if (summary) {
     <article class="report-document" aria-label="Performance Summary">
       <header class="document-title"><h2>{{ context.report()?.name }}</h2><p>{{ description() }}</p></header>
-      <section class="document-section"><h3>Performance Summary</h3><app-performance-overview [view]="summary"/></section>
+      <section class="document-section"><h3>Performance Summary</h3><app-performance-overview [result]="summary.result" [facilities]="summary.facilities" [context]="summary.context"/></section>
     </article>
   }
   @for (section of content; track section.id; let first = $first) {
     <article class="report-document" [attr.aria-label]="section.title">
       @if (first && !summary) { <header class="document-title"><h2>{{ context.report()?.name }}</h2><p>{{ description() }}</p></header> }
       <section class="document-section"><h3>{{ section.title }}</h3>
-        @if (section.id === 'utility' && section.showTable) { <ng-container [ngTemplateOutlet]="detailTable"/> }
+        @if (section.id === 'utility' && section.showTable) {
+          <ng-container [ngTemplateOutlet]="detailTable"/>
+          <app-utility-history [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals" [groupByYear]="contentSettings().groupPerformanceByYear"/>
+        }
         <div class="rankings">@for (ranking of section.rankings; track ranking.metric) {
           <app-performance-ranking [ranking]="ranking" [label]="section.title + ': ' + ranking.title"/>
         }</div>
         @for (chart of section.charts; track chart.title) { <app-performance-chart [view]="chart"/> }
+        @if (section.facilityExplorer; as explorer) { <app-facility-performance-explorer [view]="explorer"/> }
+        @if (section.groupCharts; as groupCharts) { <app-group-performance-charts [view]="groupCharts"/> }
         @if (section.id !== 'utility' && section.showTable) { <ng-container [ngTemplateOutlet]="detailTable"/> }
+        @if (section.id === 'facility' && section.showTable) {
+          <app-facility-details [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals" [reportYear]="section.reportYear" [fiscal]="section.fiscal"/>
+        }
         <ng-template #detailTable>
           <app-performance-table [label]="section.title + ' details'" [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals" [showState]="section.id === 'facility'"/>
         </ng-template>

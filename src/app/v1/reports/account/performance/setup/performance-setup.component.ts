@@ -7,6 +7,8 @@ import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/w
 import { getYearsWithFullDataAccount } from '@domain/calculations/shared-calculations/calculationsHelpers';
 import { matchingPerformanceContentPreset, PERFORMANCE_CONTENT_GROUPS, PERFORMANCE_CONTENT_PRESETS, PerformanceContentPreset, performanceContentPresetChanges } from './performance-content-options';
 
+type ContentGroup = (typeof PERFORMANCE_CONTENT_GROUPS)[number];
+
 @Component({ selector: 'app-performance-setup', standalone: false,
   templateUrl: './performance-setup.component.html', styleUrls: ['./performance-setup.component.css'] })
 export class PerformanceSetupComponent {
@@ -25,6 +27,31 @@ export class PerformanceSetupComponent {
   private readonly draft = toSignal(this.editor.form.valueChanges, { initialValue: this.editor.form.getRawValue() });
   private readonly current = computed(() => { this.draft(); this.context.report(); return this.editor.form.getRawValue(); });
   readonly contentPreset = computed(() => matchingPerformanceContentPreset(this.current().performance));
+  readonly partialContentGroups = computed<Record<string, boolean>>(() => {
+    const settings = this.current().performance;
+    return Object.fromEntries(this.contentGroups.map(group => {
+      const selected = group.rows.flatMap(row => [row.table, row.chart].filter(key => key !== undefined))
+        .map(key => settings[key]);
+      return [group.id, selected.some(Boolean) && !selected.every(Boolean)];
+    }));
+  });
+  setContentGroup(group: ContentGroup): void {
+    if (!this.editor.canEdit() || !group.rows.length) return;
+    // Clicking a mixed selection includes the entire section.
+    const checked = this.partialContentGroups()[group.id] || this.form.controls[group.key].value;
+    const changes: ReturnType<typeof performanceContentPresetChanges> = { [group.key]: checked };
+    for (const row of group.rows) {
+      if (row.table) changes[row.table] = checked;
+      if (row.chart) changes[row.chart] = checked;
+    }
+    this.form.patchValue(changes);
+  }
+  updateContentGroup(group: ContentGroup): void {
+    if (!this.editor.canEdit()) return;
+    const settings = this.form.getRawValue();
+    this.form.controls[group.key].setValue(group.rows.some(row =>
+      (row.table && settings[row.table]) || (row.chart && settings[row.chart])));
+  }
   setContentPreset(preset: PerformanceContentPreset): void {
     if (this.editor.canEdit()) this.form.patchValue(performanceContentPresetChanges(preset));
   }

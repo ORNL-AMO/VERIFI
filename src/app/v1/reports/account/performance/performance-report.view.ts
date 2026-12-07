@@ -20,6 +20,7 @@ export interface PerformanceRanking { readonly metric: PerformanceMetric; readon
 
 const LABELS: Record<PerformanceMetric, string> = { actual: 'Actual', adjusted: 'Adjusted', savings: 'Savings', contribution: 'Contribution',
   changeInSavings: 'Change in Savings', changeInContribution: 'Change in Contribution', changeInAdjustedBaseline: 'Change in Performance (Annual Savings)' };
+export function performanceMetricLabel(metric: PerformanceMetric): string { return LABELS[metric]; }
 const number = new AnalysisResultNumberPipe();
 export function performanceValue(value: number | undefined, metric: PerformanceMetric): string {
   if (!Number.isFinite(value)) return '—';

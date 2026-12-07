@@ -1,3 +1,26 @@
 @import '../performance-report-table.css';
-thead th:nth-child(2), thead th:nth-child(4) { width: 30%; }
-tbody td:nth-child(2), tbody td:nth-child(4) { text-align: left; overflow-wrap: anywhere; }
+:host { container: performance-ranking / inline-size; }
+.performance-table-title { margin-block-end: 1rem; font-weight: 700; }
+.ranking-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--v1-border); }
+.ranking-panel { min-width: 0; }
+.ranking-panel + .ranking-panel { border-inline-start: 1px solid var(--v1-border); }
+.ranking-panel-heading { padding: .875rem 1rem; border-block-end: 1px solid var(--v1-border); background: color-mix(in srgb, var(--v1-facility) 9%, var(--v1-surface)); }
+.ranking-panel-heading h5 { margin: 0; color: var(--v1-text); font-family: inherit; font-size: 1rem; font-weight: 700; line-height: 1.4; text-align: center; }
+table { table-layout: fixed; }
+.rank-column { width: 4.5rem; }
+.value-column { width: 7.5rem; }
+th, td { padding: .75rem; border: 0; border-block-end: 1px solid var(--v1-border); }
+thead th { background: var(--v1-panel); text-align: left; }
+th button { display: inline-flex; justify-content: flex-start; align-items: center; text-align: left; }
+.value-heading button { justify-content: flex-end; }
+tbody tr:nth-child(even) { background: color-mix(in srgb, var(--v1-surface-muted) 35%, var(--v1-surface)); }
+tbody tr:last-child th, tbody tr:last-child td { border-block-end: 0; }
+tbody th { text-align: center; }
+.rank-number { display: inline-flex; justify-content: center; align-items: center; min-width: 1.75rem; min-height: 1.75rem; padding-inline: .25rem; border: 1px solid var(--v1-border); color: var(--v1-text); font-size: .875rem; font-weight: 700; line-height: 1.2; }
+.performer-name { text-align: left; overflow-wrap: anywhere; }
+.performer-value { color: var(--v1-text); text-align: right; white-space: nowrap; font-weight: 600; }
+.ranking-empty { margin: 0; padding: 1rem; border: 1px solid var(--v1-border); color: var(--v1-muted); text-align: center; }
+@container performance-ranking (max-width: 48rem) {
+  .ranking-panels { grid-template-columns: minmax(0, 1fr); }
+  .ranking-panel + .ranking-panel { border-inline-start: 0; border-block-start: 1px solid var(--v1-border); }
+}

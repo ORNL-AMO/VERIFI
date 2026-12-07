@@ -15,7 +15,11 @@ import { PerformanceRankingComponent } from './ranking/performance-ranking.compo
 import { PerformanceOverviewComponent } from './overview/performance-overview.component';
 import { RankedContributionChartComponent } from './ranked-contribution-chart/ranked-contribution-chart.component';
 import { PaginationComponent } from '@app/v1/shared/pagination/pagination.component';
+import { UtilityHistoryComponent } from './utility-history/utility-history.component';
+import { FacilityExplorerComponent } from './facility-explorer/facility-explorer.component';
+import { FacilityDetailsComponent } from './facility-details/facility-details.component';
+import { GroupChartsComponent } from './group-charts/group-charts.component';
 
-@NgModule({ declarations: [PerformanceSetupComponent, PerformanceDataChecksComponent, PerformancePreviewComponent, PerformanceTableComponent, PerformanceChartComponent, PerformanceRankingComponent, PerformanceOverviewComponent, RankedContributionChartComponent],
+@NgModule({ declarations: [PerformanceSetupComponent, PerformanceDataChecksComponent, PerformancePreviewComponent, PerformanceTableComponent, PerformanceChartComponent, PerformanceRankingComponent, PerformanceOverviewComponent, RankedContributionChartComponent, UtilityHistoryComponent, FacilityExplorerComponent, FacilityDetailsComponent, GroupChartsComponent],
   imports: [CommonModule, ReactiveFormsModule, RouterModule, EChartsChartDirective, IconComponent, PaginationComponent, ReportsSharedModule, AccountReportSharedModule] })
 export class PerformanceReportModule { }

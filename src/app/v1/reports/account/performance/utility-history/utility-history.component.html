@@ -1,0 +1,64 @@
+@let view = history();
+@if (view.metrics.length) {
+  <h4>Utility history by year</h4>
+  <div class="table-scroll utility-history-scroll" tabindex="0" role="region" aria-label="All utilities performance by year, with corporate totals">
+    <table>
+      <caption class="v1-sr-only">All utilities performance by year, with corporate totals</caption>
+      <thead><tr><th scope="col">Year</th><th scope="col">Utility</th>
+        @for (metric of view.metrics; track metric.metric; let first = $first) {
+          <th scope="col" [class.metric-start]="first">{{ metric.label }}</th>
+        }
+      </tr></thead>
+      @for (year of view.rows; track year.year) {
+        <tbody class="year-group">
+          @for (row of year.utilities; track row.id; let first = $first) {
+            <tr>
+              @if (first) { <th scope="rowgroup" [attr.rowspan]="year.utilities.length + 1" class="year-label">{{ year.label }}</th> }
+              <th scope="row">{{ row.name }}</th>
+              @for (cell of row.cells; track $index) {
+                <td [class.positive]="cell.tone === 'positive'" [class.negative]="cell.tone === 'negative'" [class.usage]="cell.fill !== undefined"
+                  [class.metric-start]="$first"
+                  [style.--performance-strength]="cell.strength ?? 0" [style.background-size]="cell.fill !== undefined ? cell.fill + '% 100%' : null">{{ cell.label }}</td>
+              }
+            </tr>
+          }
+          <tr class="totals-row"><th scope="row">Totals</th>
+            @for (cell of year.totals; track $index) {
+              <td [class.metric-start]="$first">{{ cell.label }}</td>
+            }
+          </tr>
+        </tbody>
+      } @empty { <tbody><tr><td [attr.colspan]="view.metrics.length + 2">No included utility data is available.</td></tr></tbody> }
+    </table>
+  </div>
+} @else if (!view.changeMetrics.length) {
+  <p class="utility-history-empty" role="status">Choose table columns in Setup to display utility history.</p>
+}
+@for (change of view.annualChanges; track change.year) {
+  <section class="annual-change-section" aria-label="Report year annual change">
+    <h4>Annual change — Report year {{ change.label }}</h4>
+    <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="'Annual change for report year ' + change.label + ', all utilities and corporate totals'">
+      <table>
+        <caption class="v1-sr-only">Annual change — Report year {{ change.label }}, all utilities and corporate totals</caption>
+        <thead><tr><th scope="col">Utility</th>
+          @for (metric of view.changeMetrics; track metric.metric) { <th scope="col" [class.metric-start]="$first">{{ metric.label }}</th> }
+        </tr></thead>
+        <tbody>
+          @for (row of change.utilities; track row.id) {
+            <tr><th scope="row">{{ row.name }}</th>
+              @for (cell of row.cells; track $index) {
+                <td [class.positive]="cell.tone === 'positive'" [class.negative]="cell.tone === 'negative'" [class.metric-start]="$first"
+                  [style.--performance-strength]="cell.strength ?? 0">{{ cell.label }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+        <tfoot><tr class="totals-row"><th scope="row">Totals</th>
+          @for (cell of change.totals; track $index) { <td [class.metric-start]="$first">{{ cell.label }}</td> }
+        </tr></tfoot>
+      </table>
+    </div>
+  </section>
+} @empty {
+  @if (view.changeMetrics.length && !view.metrics.length) { <p class="utility-history-empty" role="status">No included utility data is available.</p> }
+}

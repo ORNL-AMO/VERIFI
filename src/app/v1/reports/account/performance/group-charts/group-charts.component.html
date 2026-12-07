@@ -1,0 +1,39 @@
+@let current = data();
+@let fields = form.controls;
+<div class="graph-switch performance-graph-switch" [class.performance-graph-switch--ranked]="graph() === 'ranked'" role="group" aria-label="Group graph view">
+  <button type="button" class="v1-segmented__btn" [attr.aria-pressed]="graph() === 'breakdown'" (click)="fields.graph.setValue('breakdown')">Breakdown by Group</button>
+  <button type="button" class="v1-segmented__btn" [attr.aria-pressed]="graph() === 'ranked'" (click)="fields.graph.setValue('ranked')">Ranked Group</button>
+</div>
+<div class="group-controls">
+  @if (view().metrics.length > 1) {
+    <div class="v1-segmented metric-switch" role="group" aria-label="Group graph metric">
+      <button type="button" class="v1-segmented__btn" [attr.aria-pressed]="metric() === 'savings'" (click)="fields.metric.setValue('savings')">Savings</button>
+      <button type="button" class="v1-segmented__btn" [attr.aria-pressed]="metric() === 'contribution'" (click)="fields.metric.setValue('contribution')">Contribution</button>
+    </div>
+  }
+  <label>Search groups<input type="search" class="v1-input" [formControl]="fields.search" placeholder="Facility or group name"/></label>
+  <label>{{ metricLabel() }}<select class="v1-select" [formControl]="fields.direction"><option value="all">All groups</option><option value="positive">Positive</option><option value="negative">Negative</option></select></label>
+  <label>Sort by<select class="v1-select" [formControl]="fields.sort"><option value="magnitude">Largest impact</option><option value="highest">Highest first</option><option value="lowest">Lowest first</option></select></label>
+  <button type="button" class="v1-btn v1-btn--secondary" (click)="clearFilters()">Clear filters</button>
+</div>
+@if (metric() === 'savings') { <p class="metric-note">The waterfall adds saved usage in {{ view().unit }}. The ranking compares each group's savings percentage against its own adjusted baseline.</p> }
+@if (current.incomplete) { <p role="status">Some groups have unavailable values. The ranking includes only groups with valid report-year values.</p> }
+@if (!filtered().length) {
+  <p role="status">No groups match these filters or have valid report-year values.</p>
+} @else if (graph() === 'breakdown') {
+  <figure>
+    <figcaption><h4>{{ metricLabel() }} Breakdown by Group — {{ current.period }}</h4><button type="button" class="v1-icon-btn" title="Download PNG" aria-label="Download group waterfall as PNG" [disabled]="!!current.message" (click)="downloadWaterfall()"><app-ui-icon name="download"/></button></figcaption>
+    @if (current.message) { <p role="status">{{ current.message }}</p> } @else {
+      <div class="chart-key"><span class="positive-key">Adds savings</span><span class="negative-key">Reduces savings</span><span>Corporate total</span></div>
+      <div #waterfall class="group-waterfall" [style.height.px]="waterfallHeight()" [appV1ECharts]="waterfallOption()" [deferUntilVisible]="true" role="img" [attr.aria-label]="'Group ' + metricLabel() + ' waterfall. ' + current.period + '. Accessible values follow.'"></div>
+      <div class="v1-sr-only"><table><caption>Group waterfall values ({{ current.waterfallUnit }})</caption><thead><tr><th scope="col">Group or total</th><th scope="col">Impact</th><th scope="col">Cumulative savings</th></tr></thead><tbody>@for (row of accessibleSteps(); track row.id) { <tr><th scope="row">{{ row.label }}</th><td>{{ row.impact }}</td><td>{{ row.cumulative }}</td></tr> }</tbody></table></div>
+    }
+  </figure>
+} @else {
+  <figure>
+    <figcaption><h4>Ranked Group {{ metricLabel() }} — {{ current.period }}</h4><button type="button" class="v1-icon-btn" title="Download current page as PNG" aria-label="Download ranked groups as PNG" (click)="downloadRanked()"><app-ui-icon name="download"/></button></figcaption>
+    <div #ranked class="group-ranked" [style.height.px]="rankedHeight()" [appV1ECharts]="rankedOption()" [deferUntilVisible]="true" role="img" [attr.aria-label]="'Ranked group ' + metricLabel() + ' in ' + current.rankUnit + '. Accessible values follow.'"></div>
+    <div class="v1-sr-only"><table><caption>Ranked group values</caption><thead><tr><th scope="col">Group</th><th scope="col">{{ metricLabel() }} ({{ current.rankUnit }})</th></tr></thead><tbody>@for (row of accessibleRanks(); track row.id) { <tr><th scope="row">{{ row.label }}</th><td>{{ row.reading }}</td></tr> }</tbody></table></div>
+    <app-pagination [collectionSize]="filtered().length" [pageSize]="10" [page]="page()" ariaLabel="Ranked group chart pages" (pageChange)="page.set($event)"/>
+  </figure>
+}

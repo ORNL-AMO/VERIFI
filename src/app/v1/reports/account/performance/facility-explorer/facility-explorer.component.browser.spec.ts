@@ -1,0 +1,178 @@
+import { TestBed } from '@angular/core/testing';
+import { cdp, page, userEvent } from 'vitest/browser';
+import { echarts } from '@app/v1/shared/charts/echarts';
+import { PerformanceReportModule } from '../performance-report.module';
+import { FacilityExplorerComponent } from './facility-explorer.component';
+import { facilityExplorerFixture } from './facility-explorer.testing';
+
+describe('Facility performance explorer in Chromium', () => {
+  afterEach(async () => { vi.restoreAllMocks(); TestBed.resetTestingModule(); await page.viewport(1280, 720); });
+
+  it('fits six years inside a padded report frame and keeps color-scale hover purely informational', async () => {
+    await page.viewport(1200, 900);
+    await TestBed.configureTestingModule({ imports: [PerformanceReportModule] }).compileComponents();
+    const fixture = TestBed.createComponent(FacilityExplorerComponent), root = fixture.nativeElement as HTMLElement;
+    root.classList.add('v1-root'); Object.assign(root.style, {
+      display: 'block', width: '560px', maxWidth: '100%', height: 'auto', overflow: 'visible', padding: '16px', border: '1px solid transparent'
+    });
+    const original = facilityExplorerFixture(3), years = [2018, 2019, 2020, 2021, 2022, 2023];
+    const view = { ...original, annualTotals: years.map(year => ({ year, savings: 3 })), rows: original.rows.map((row, index) => ({ ...row,
+      annualData: years.map(year => ({ ...row.annualData[0], year, savings: index === 1 ? -14.4 : 34.05,
+        contribution: index === 1 ? -.12 : .12 })) })) };
+    fixture.componentRef.setInput('view', view); fixture.detectChanges();
+    const host = root.querySelector<HTMLElement>('.explorer-heatmap-chart')!, region = root.querySelector<HTMLElement>('.explorer-scroll')!;
+    host.scrollIntoView();
+    await vi.waitFor(() => { fixture.detectChanges(); expect(host.querySelector('canvas')).not.toBeNull(); });
+    const chart = echarts.getInstanceByDom(host)!, highlight = vi.fn(); chart.on('highlight', highlight);
+    for (const metric of ['Savings', 'Contribution']) {
+      await page.getByRole('button', { name: metric, exact: true }).click(); fixture.detectChanges();
+      await vi.waitFor(() => expect(Math.abs(chart.getWidth() - region.clientWidth)).toBeLessThanOrEqual(1));
+      expect(region.scrollWidth).toBeLessThanOrEqual(region.clientWidth + 1);
+      expect(region.offsetHeight - region.clientHeight).toBeLessThanOrEqual(1);
+      expect(getComputedStyle(region).overflowX).toBe('hidden');
+      expect(getComputedStyle(region, '::-webkit-scrollbar').display).toBe('none');
+      const gradient = chart.getZr().storage.getDisplayList().find(element => {
+        const fill = (element as unknown as { style: { fill: unknown } }).style.fill;
+        return fill !== null && typeof fill === 'object' && 'colorStops' in fill;
+      });
+      expect(gradient).toBeDefined();
+      const bounds = gradient!.getBoundingRect(), [x, y] = gradient!.transformCoordToGlobal(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      const selected = fixture.componentInstance.selected()!.id;
+      highlight.mockClear();
+      await userEvent.hover(host, { position: { x, y } }); fixture.detectChanges();
+      expect(highlight).not.toHaveBeenCalled(); expect(fixture.componentInstance.selected()!.id).toBe(selected);
+      expect((chart.getOption() as any).visualMap[0].hoverLink).toBe(false);
+    }
+    fixture.destroy(); expect(chart.isDisposed()).toBe(true);
+  });
+
+  it('contains long year ranges and labels without page overflow or a vertical chart scrollbar', async () => {
+    await page.viewport(390, 900);
+    await TestBed.configureTestingModule({ imports: [PerformanceReportModule] }).compileComponents();
+    const fixture = TestBed.createComponent(FacilityExplorerComponent), root = fixture.nativeElement as HTMLElement;
+    root.classList.add('v1-root'); Object.assign(root.style, { display: 'block', width: '100%', height: 'auto', overflow: 'visible' });
+    const original = facilityExplorerFixture(3), years = Array.from({ length: 24 }, (_, index) => 2000 + index);
+    const view = { ...original, annualTotals: years.map(year => ({ year, savings: 3 })), rows: original.rows.map((row, index) => ({ ...row,
+      name: `A very long facility name that must wrap and remain identifiable in the accessible values ${index}`,
+      annualData: index === 1 ? [] : years.map(year => ({ ...row.annualData[0], year })) })) };
+    fixture.componentRef.setInput('view', view); fixture.detectChanges();
+    const host = root.querySelector<HTMLElement>('.explorer-heatmap-chart')!; host.scrollIntoView();
+    await vi.waitFor(() => { fixture.detectChanges(); expect(host.querySelector('canvas')).not.toBeNull(); });
+    const chart = echarts.getInstanceByDom(host)!;
+    expect((chart.getOption() as any).xAxis[0].data).toHaveLength(24);
+    expect((chart.getOption() as any).series[1].data).toHaveLength(24);
+    const scroll = root.querySelector<HTMLElement>('.explorer-scroll')!;
+    await vi.waitFor(() => expect(getComputedStyle(scroll).overflowX).toBe('auto'));
+    expect(scroll.scrollWidth).toBeGreaterThan(scroll.clientWidth);
+    expect(scroll.scrollHeight).toBeLessThanOrEqual(scroll.clientHeight + 1);
+    expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+    expect(root.querySelector('.explorer-heatmap tbody th')!.textContent).toBe(view.rows[0].name);
+    scroll.scrollLeft = scroll.scrollWidth;
+    expect(scroll.scrollLeft).toBeGreaterThan(0);
+    fixture.componentRef.setInput('view', original); fixture.detectChanges();
+    await vi.waitFor(() => expect(getComputedStyle(scroll).overflowX).toBe('hidden'));
+    expect(getComputedStyle(scroll, '::-webkit-scrollbar').display).toBe('none');
+    fixture.destroy(); expect(chart.isDisposed()).toBe(true);
+  });
+
+  it.each([false, true])('pages, focuses real heatmap cells, switches metrics and downloads with fiscal=%s', async fiscal => {
+    await page.viewport(1200, 900);
+    await TestBed.configureTestingModule({ imports: [PerformanceReportModule] }).compileComponents();
+    const fixture = TestBed.createComponent(FacilityExplorerComponent), root = fixture.nativeElement as HTMLElement;
+    root.classList.add('v1-root'); Object.assign(root.style, { display: 'block', width: '100%', height: 'auto', overflow: 'visible' });
+    const original = facilityExplorerFixture(18, fiscal);
+    const view = { ...original, rows: original.rows.map((row, index) => index === 17
+      ? { ...row, annualData: row.annualData.filter(annual => annual.year === 2023) } : row) };
+    const before = structuredClone(view), downloads: { name: string; url: string }[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push({ name: this.download, url: this.href });
+    });
+    fixture.componentRef.setInput('view', view); fixture.detectChanges();
+    const component = fixture.componentInstance;
+    async function rendered(selector: string) {
+      const element = root.querySelector<HTMLElement>(selector)!; element.scrollIntoView();
+      await vi.waitFor(() => { fixture.detectChanges(); expect(echarts.getInstanceByDom(element)?.getWidth()).toBeGreaterThan(0); expect(element.querySelector('canvas')).not.toBeNull(); });
+      return echarts.getInstanceByDom(element)!;
+    }
+    const heatmap = await rendered('.explorer-heatmap-chart'), trend = await rendered('.explorer-trend-chart');
+    expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(10);
+    const labels = heatmap.getZr().storage.getDisplayList().filter(element => element.type === 'tspan'
+      && /^Plant \d+$/.test((element as unknown as { style: { text: string } }).style.text));
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) {
+      const bounds = label.getBoundingRect(), [left] = label.transformCoordToGlobal(bounds.x, bounds.y);
+      expect(left).toBeGreaterThanOrEqual(0); expect(left).toBeLessThanOrEqual(6);
+    }
+    const scale = (heatmap.getOption() as any).visualMap[0];
+    await page.getByRole('button', { name: 'Next page', exact: true }).click(); fixture.detectChanges();
+    await vi.waitFor(() => expect((heatmap.getOption() as any).yAxis[0].data).toHaveLength(8));
+    expect((heatmap.getOption() as any).series[1].data).toHaveLength(1);
+    expect(root.querySelector('.explorer-heatmap tbody tr:last-child')!.textContent).toContain('—');
+    expect((heatmap.getOption() as any).visualMap[0]).toMatchObject({ min: scale.min, max: scale.max });
+    const [x, y] = heatmap.convertToPixel({ seriesIndex: 0 }, [1, 1]) as number[];
+    await page.elementLocator(heatmap.getDom()).click({ position: { x, y } }); fixture.detectChanges();
+    expect(component.selected()!.id).toBe('facility-11'); expect(component.page()).toBe(2);
+    await vi.waitFor(() => expect((trend.getOption() as any).series[0].id).toBe('facility-11'));
+    const outline = heatmap.getZr().storage.getDisplayList().find(element => element.type === 'polygon'
+      && (element as unknown as { style: { lineWidth: number; fill: string } }).style.lineWidth === 1
+      && (element as unknown as { style: { fill: string } }).style.fill === 'transparent');
+    expect(outline).toBeDefined();
+    const outlineBounds = outline!.getBoundingRect();
+    const firstCenter = heatmap.convertToPixel({ seriesIndex: 0 }, [0, 0]) as number[];
+    const secondCenter = heatmap.convertToPixel({ seriesIndex: 0 }, [0, 1]) as number[];
+    expect(outlineBounds.height).toBeCloseTo(Math.abs(secondCenter[1] - firstCenter[1]) + 1, 0);
+    expect((trend.getOption() as any).series[1].lineStyle.type).toBe('dashed');
+    root.querySelector<HTMLButtonElement>('.explorer-heatmap .v1-icon-btn')!.click();
+    expect(downloads[0].name).toContain('Page-2'); expect(downloads[0].name).toContain('2023');
+
+    const contribution = page.getByRole('button', { name: 'Contribution', exact: true });
+    await contribution.click(); fixture.detectChanges();
+    expect(component.page()).toBe(1); expect(component.selected()!.id).toBe('facility-11');
+    await vi.waitFor(() => expect((trend.getOption() as any).series).toHaveLength(1));
+    expect((trend.getOption() as any).series[0].markLine.data).toMatchObject([{ yAxis: 0 }]);
+    expect(root.querySelector('.explorer-focus tbody')!.textContent).toContain('pp');
+    await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('Plant 02'); fixture.detectChanges();
+    expect(root.querySelector('.explorer-controls select')).toBeNull();
+    expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(1);
+    expect(component.selected()!.id).toBe('facility-11');
+    root.querySelector<HTMLButtonElement>('.explorer-heatmap .v1-icon-btn')!.click();
+    root.querySelector<HTMLButtonElement>('.explorer-focus .v1-icon-btn')!.click();
+    expect(downloads[1].name).toContain('Search-Plant-02');
+    expect(downloads[2].name).toContain('Plant-12'); expect(downloads[2].name).toContain('Contribution');
+    for (const download of downloads) {
+      expect(download.url).toMatch(/^data:image\/png;base64,/);
+      const image = new Image(); image.src = download.url; await image.decode(); expect(image.naturalWidth).toBeGreaterThan(0);
+    }
+    const select = root.querySelector<HTMLSelectElement>('.explorer-focus select')!;
+    select.focus(); expect(document.activeElement).toBe(select);
+    await page.getByRole('combobox', { name: 'Focused facility', exact: true }).selectOptions([...select.options].find(option => option.textContent === 'Plant 18')!.value);
+    fixture.detectChanges(); expect(component.selected()!.id).toBe('facility-17');
+    await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('no such plant'); fixture.detectChanges();
+    expect(root.querySelector('.explorer-empty')!.textContent).toContain('No facilities match'); expect(heatmap.isDisposed()).toBe(true);
+    await page.getByRole('button', { name: 'Reset facility filters', exact: true }).click(); fixture.detectChanges();
+    const restored = await rendered('.explorer-heatmap-chart');
+    for (const theme of [[], ['v1-theme-dark'], ['v1-theme-dark', 'v1-contrast-strong']]) {
+      root.className = ['v1-root', ...theme].join(' ');
+      for (const width of [1200, 390]) {
+        await page.viewport(width, 900); fixture.detectChanges();
+        await vi.waitFor(() => expect(Math.abs(trend.getWidth() - trend.getDom().clientWidth)).toBeLessThanOrEqual(1));
+        expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+        const region = root.querySelector<HTMLElement>('.explorer-scroll')!;
+        await vi.waitFor(() => expect(Math.abs(restored.getWidth() - region.clientWidth)).toBeLessThanOrEqual(1));
+        expect(region.scrollWidth).toBeLessThanOrEqual(region.clientWidth + 1);
+        expect(region.scrollHeight).toBeLessThanOrEqual(region.clientHeight + 1);
+        region.focus(); expect(document.activeElement).toBe(region);
+        expect(Number(getComputedStyle(root.querySelector('.explorer-heading h4')!).fontWeight)).toBeGreaterThanOrEqual(700);
+      }
+    }
+    await userEvent.keyboard('{ArrowRight}');
+    expect(root.querySelector('.explorer-scroll')!.scrollLeft).toBe(0);
+    const media = cdp() as { send(command: string, parameters: Record<string, unknown>): Promise<void> };
+    try {
+      await media.send('Emulation.setEmulatedMedia', { media: 'print' }); fixture.detectChanges();
+      expect(getComputedStyle(root.querySelector('.explorer-controls')!).display).toBe('none');
+      expect(getComputedStyle(root.querySelector('.explorer-focus > label')!).display).toBe('none');
+    } finally { await media.send('Emulation.setEmulatedMedia', { media: '', features: [] }); }
+    expect(view).toEqual(before); fixture.destroy(); expect(restored.isDisposed()).toBe(true); expect(trend.isDisposed()).toBe(true);
+  });
+});

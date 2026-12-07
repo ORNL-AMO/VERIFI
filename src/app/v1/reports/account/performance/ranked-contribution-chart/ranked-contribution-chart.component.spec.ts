@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { setupPerformancePresentation } from '../testing/performance-presentation-test-setup';
 import { PerformanceContributionStep, performanceOverview } from '../overview/performance-overview.view';
 import { RankedContributionChartComponent } from './ranked-contribution-chart.component';
+import { filterContributions } from '../overview/performance-contributions';
 
 describe('Ranked facility contributions', () => {
   afterEach(() => TestBed.resetTestingModule());
@@ -15,7 +16,8 @@ describe('Ranked facility contributions', () => {
     });
     steps.push({ id: 'total', label: 'Corporate total', members: [], value: running, start: 0, end: running, total: true });
     const view = { ...original, steps }, fixture = TestBed.createComponent(RankedContributionChartComponent);
-    fixture.componentRef.setInput('view', view); fixture.detectChanges();
+    fixture.componentRef.setInput('view', view);
+    fixture.componentRef.setInput('rows', filterContributions(steps, { search: '', direction: 'all', sort: 'magnitude' })); fixture.detectChanges();
     return { fixture, view, workspace, root: fixture.nativeElement as HTMLElement };
   }
 
@@ -34,22 +36,25 @@ describe('Ranked facility contributions', () => {
     expect(root.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.disabled).toBe(true);
   });
 
-  it('searches, filters and sorts without saving and resets paging when the selection changes', async () => {
-    const { fixture, root, workspace } = await setup(), publish = vi.spyOn(workspace, 'publishCommittedPatch');
-    const select = root.querySelectorAll('select');
-    select[1].value = 'offsets'; select[1].dispatchEvent(new Event('change', { bubbles: true })); fixture.detectChanges();
+  it('renders controlled facility selections without saving and resets paging when they change', async () => {
+    const { fixture, root, workspace, view } = await setup(), publish = vi.spyOn(workspace, 'publishCommittedPatch');
+    const select = (search = '', direction: 'all' | 'negative' = 'all') => {
+      fixture.componentRef.setInput('rows', filterContributions(view.steps, { search, direction, sort: 'offsets' })); fixture.detectChanges();
+    };
+    root.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click(); fixture.detectChanges();
+    select();
+    expect(fixture.componentInstance.page()).toBe(1);
     expect(root.querySelector('tbody th')!.textContent).toBe('Plant 16');
-    select[0].value = 'negative'; select[0].dispatchEvent(new Event('change', { bubbles: true })); fixture.detectChanges();
+    select('', 'negative');
     expect(root.querySelectorAll('tbody tr')).toHaveLength(6);
     expect(root.querySelector('.ranked-range')!.textContent).toContain('filtered from 18');
-    const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
-    search.value = 'plant 16'; search.dispatchEvent(new Event('input', { bubbles: true })); fixture.detectChanges();
+    select('plant 16', 'negative');
     expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
-    search.value = 'missing facility'; search.dispatchEvent(new Event('input', { bubbles: true })); fixture.detectChanges();
+    select('missing facility');
     expect(root.querySelector('.ranked-empty')!.textContent).toContain('No facilities match');
     expect(root.querySelector<HTMLButtonElement>('figcaption button')!.disabled).toBe(true);
     expect(fixture.componentInstance.page()).toBe(1);
-    [...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Clear filters')!.click(); fixture.detectChanges();
+    select();
     expect(root.querySelectorAll('tbody tr')).toHaveLength(10);
     expect(root.querySelector('.ranked-range')!.textContent).toBe('Showing 1–10 of 18 facilities');
     expect(publish).not.toHaveBeenCalled();
@@ -59,6 +64,7 @@ describe('Ranked facility contributions', () => {
     const { fixture, root, view } = await setup();
     root.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click(); fixture.detectChanges();
     fixture.componentRef.setInput('view', { ...view, steps: view.steps.slice(0, 3) }); fixture.detectChanges();
+    fixture.componentRef.setInput('rows', view.steps.slice(0, 3)); fixture.detectChanges();
     expect(fixture.componentInstance.page()).toBe(1);
     expect(root.querySelectorAll('tbody tr')).toHaveLength(3);
     expect(root.querySelector('.ranked-range')!.textContent).toBe('Showing 1–3 of 3 facilities');

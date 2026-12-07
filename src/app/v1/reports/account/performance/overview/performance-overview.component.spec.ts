@@ -3,32 +3,27 @@ import { PerformanceReportResult } from '@domain/reports/performance-report-calc
 import { setupPerformancePresentation } from '../testing/performance-presentation-test-setup';
 import { PerformanceOverviewComponent } from './performance-overview.component';
 import { performanceOverview } from './performance-overview.view';
+import { performanceSummaryResult, SUMMARY_CONTEXT } from '../testing/performance-summary-fixture';
 
 describe('Performance Overview', () => {
   afterEach(() => TestBed.resetTestingModule());
   const context = { baselineYear: 2022, fiscal: false, water: false, unit: 'MMBtu' };
   async function report(contributions = [20]): Promise<PerformanceReportResult> {
-    const { state } = await setupPerformancePresentation();
-    const original = state().value!.performance!, source = original.annualFacilityData[0];
-    const savings = contributions.reduce((sum, value) => sum + value, 0);
-    return { ...original, reportYear: 2023,
-      facilityTotals: [
-        { ...original.facilityTotals[0], year: 2022, savings: 15 },
-        { ...original.facilityTotals[0], year: 2023, actual: 100 - savings, adjusted: 100, savings }
-      ],
-      annualFacilityData: contributions.map((contribution, index) => ({ facility: { ...source.facility, guid: `facility-${index}`, name: `Plant ${index + 1}` },
-        annualData: [{ ...source.annualData[0], year: 2023, contribution }] })) };
+    await setupPerformancePresentation();
+    return performanceSummaryResult(contributions);
   }
 
   it('presents report-year savings, usage and percentage-point change with an accessible breakdown', async () => {
     const result = await report(), fixture = TestBed.createComponent(PerformanceOverviewComponent);
-    fixture.componentRef.setInput('view', performanceOverview(result, [], context)); fixture.detectChanges();
+    fixture.componentRef.setInput('result', result); fixture.componentRef.setInput('context', context); fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect([...root.querySelectorAll('.overview-metric__value')].map(value => value.textContent)).toEqual(['20', '20', '+5']);
     expect(root.textContent).toContain('MMBtu');
-    expect(root.querySelector('.overview-takeaway')!.textContent).toContain('20% below the adjusted baseline');
+    expect(root.querySelector('.overview-takeaway')).toBeNull();
+    expect(root.querySelector('.overview-metric__detail')).toBeNull();
     expect(root.querySelector('h4')!.textContent).toBe('Savings Breakdown by Facility');
-    expect(root.querySelector('button')!.getAttribute('aria-label')).toContain('PNG');
+    expect(root.querySelector('button[aria-label*="PNG"]')).not.toBeNull();
+    expect(root.querySelector('app-ranked-contribution-chart')).toBeNull();
     expect(root.querySelector('table')!.querySelectorAll('tbody tr')).toHaveLength(2);
     expect(root.querySelector('tbody')!.textContent).toContain('Corporate total');
     expect(root.querySelector('thead')!.textContent).toContain('Impact (percentage points)');
@@ -41,7 +36,7 @@ describe('Performance Overview', () => {
 
   it('distinguishes each signed impact from the cumulative savings percentage', async () => {
     const result = await report([2, -.5]), fixture = TestBed.createComponent(PerformanceOverviewComponent);
-    fixture.componentRef.setInput('view', performanceOverview(result, [], context)); fixture.detectChanges();
+    fixture.componentRef.setInput('result', result); fixture.componentRef.setInput('context', context); fixture.detectChanges();
     const rows = [...(fixture.nativeElement as HTMLElement).querySelector('table')!.querySelectorAll('tbody tr')];
     expect(rows.map(row => [...row.querySelectorAll('td')].slice(0, 2).map(cell => cell.textContent)))
       .toEqual([['+2 pp', '2%'], ['-0.5 pp', '1.5%'], ['—', '1.5%']]);
@@ -73,5 +68,51 @@ describe('Performance Overview', () => {
     const unavailable = performanceOverview(incomplete, [], context);
     expect(unavailable.steps).toEqual([]); expect(unavailable.waterfallMessage).toContain('missing or invalid');
     expect(unavailable.metrics[0].value).toBe('-3');
+  });
+
+  it('shares facility controls across graphs while keeping corporate numbers and the Setup year intact', async () => {
+    const { workspace } = await setupPerformancePresentation(), publish = vi.spyOn(workspace, 'publishCommittedPatch');
+    const result = performanceSummaryResult([8, -3, 2]), before = structuredClone(result);
+    const fixture = TestBed.createComponent(PerformanceOverviewComponent);
+    fixture.componentRef.setInput('result', result); fixture.componentRef.setInput('context', SUMMARY_CONTEXT); fixture.detectChanges();
+    const component = fixture.componentInstance, root = fixture.nativeElement as HTMLElement;
+    component.form.patchValue({ search: 'Plant 2', sort: 'offsets' }); fixture.detectChanges();
+    expect([...root.querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(['Plant 2', 'Other facilities (2)', 'Corporate total']);
+    expect(root.querySelector('.overview-metric__value')!.textContent).toBe('7');
+    component.form.controls.graph.setValue('ranked'); fixture.detectChanges();
+    expect(root.querySelector('.overview-chart')).toBeNull();
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(root.querySelector('tbody th')!.textContent).toBe('Plant 2');
+    component.form.controls.year.setValue(2022); fixture.detectChanges();
+    expect([...root.querySelectorAll('.overview-metric__value')].map(cell => cell.textContent)).toEqual(['15', '15', '—']);
+    expect(root.querySelector('#performance-preview-note')!.textContent).toContain('report year remains 2023');
+    expect(component.form.controls.search.value).toBe('Plant 2');
+    component.form.controls.graph.setValue('breakdown'); fixture.detectChanges();
+    expect(root.querySelector('tbody th')!.textContent).toBe('Plant 2');
+    component.form.controls.search.setValue('missing'); fixture.detectChanges();
+    expect(root.querySelector('.overview-empty')!.textContent).toContain('No facilities match');
+    expect(root.querySelector('button[aria-label*="PNG"]')).toBeNull();
+    component.clearFilters(); fixture.detectChanges();
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(4);
+    expect(component.selectedYear()).toBe(2022);
+    expect(component.graph()).toBe('breakdown');
+    expect(result).toEqual(before);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('bounds preview years, disables a single-year selection and resets when the Setup year changes', async () => {
+    const result = await report([8, 12]), fixture = TestBed.createComponent(PerformanceOverviewComponent);
+    fixture.componentRef.setInput('result', result); fixture.componentRef.setInput('context', context); fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(component.years()).toEqual([2023, 2022]);
+    component.form.controls.year.setValue(2030); fixture.detectChanges();
+    expect(component.selectedYear()).toBe(2023);
+    component.form.controls.year.setValue(2022); fixture.detectChanges();
+    fixture.componentRef.setInput('result', { ...result, reportYear: 2022 }); fixture.detectChanges();
+    expect(component.form.controls.year.disabled).toBe(true);
+    expect(component.selectedYear()).toBe(2022);
+    fixture.componentRef.setInput('result', result); fixture.detectChanges();
+    expect(component.form.controls.year.enabled).toBe(true);
+    expect(component.selectedYear()).toBe(2023);
   });
 });

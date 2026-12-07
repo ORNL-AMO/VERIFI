@@ -1,5 +1,2 @@
 @import '../performance-report-table.css';
 th, td { white-space: nowrap; }
-.positive { background-color: color-mix(in srgb, var(--performance-positive-fill) calc(var(--performance-strength) * 28%), var(--v1-surface)); }
-.negative { background-color: color-mix(in srgb, var(--performance-negative-fill) calc(var(--performance-strength) * 28%), var(--v1-surface)); }
-.usage { background-image: linear-gradient(to right, var(--performance-usage-fill), var(--performance-usage-fill)); background-repeat: no-repeat; }

@@ -18,3 +18,6 @@ th button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; 
 tbody th, tfoot th { text-align: left; font-weight: 700; }
 td { text-align: center; }
 tfoot { background: transparent; font-weight: 700; }
+.positive { background-color: color-mix(in srgb, var(--performance-positive-fill) calc(var(--performance-strength) * 28%), var(--v1-surface)); }
+.negative { background-color: color-mix(in srgb, var(--performance-negative-fill) calc(var(--performance-strength) * 28%), var(--v1-surface)); }
+.usage { background-image: linear-gradient(to right, var(--performance-usage-fill), var(--performance-usage-fill)); background-repeat: no-repeat; }

@@ -3,7 +3,8 @@ import { AccountReportWorkbenchContext } from '../../workbench/account-report-wo
 import { PerformanceReportService } from '../performance-report.service';
 import { performanceDraft } from '../editing/performance-editor.service';
 import { performanceChart, performanceColumns, performanceRankings, performanceSections, performanceTableRows, performanceTotals } from '../performance-report.view';
-import { performanceOverview } from '../overview/performance-overview.view';
+import { FacilityExplorerInput } from '../facility-explorer/facility-explorer.view';
+import { GroupChartsInput } from '../group-charts/group-charts.view';
 
 @Component({ selector: 'app-performance-preview', standalone: false, templateUrl: './performance-preview.component.html', styleUrls: ['./performance-preview.component.css'] })
 export class PerformancePreviewComponent {
@@ -16,10 +17,10 @@ export class PerformancePreviewComponent {
     const settings = this.contentSettings();
     if (state.state !== 'ready' || !state.value?.performance || !saved || !account || !settings.includeOverview) return undefined;
     const analysis = state.value.inputs.analysis;
-    return performanceOverview(state.value.performance, this.context.workspace.facilities(), {
+    return { result: state.value.performance, facilities: this.context.workspace.facilities(), context: {
       baselineYear: analysis.baselineYear, fiscal: account.fiscalYear === 'nonCalendarYear', water: analysis.analysisCategory === 'water',
       unit: analysis.analysisCategory === 'water' ? analysis.waterUnit : analysis.energyUnit
-    });
+    } };
   });
   readonly sections = computed(() => {
     const state = this.report.state(), result = state.value?.performance, saved = this.context.report();
@@ -35,6 +36,16 @@ export class PerformancePreviewComponent {
           ? { table: setup.includeFacilityTable, savings: setup.includeFacilitySavingsChart, contribution: setup.includeFacilityContributionChart, rankings: setup.includeFacilityRankings }
           : { table: setup.includeGroupTable, savings: setup.includeGroupSavingsChart, contribution: setup.includeGroupContributionChart, rankings: setup.includeGroupRankings };
       return { ...section, columns, showTable: visibility.table,
+        reportYear: result.reportYear, fiscal: account.fiscalYear === 'nonCalendarYear',
+        groupCharts: section.id === 'group' && (visibility.savings || visibility.contribution) ? {
+          rows: section.rows, totals: result.facilityTotals, reportYear: result.reportYear, fiscal: account.fiscalYear === 'nonCalendarYear',
+          unit: water ? analysis.waterUnit : analysis.energyUnit,
+          metrics: [...(visibility.savings ? ['savings' as const] : []), ...(visibility.contribution ? ['contribution' as const] : [])]
+        } satisfies GroupChartsInput : undefined,
+        facilityExplorer: section.id === 'facility' && (visibility.savings || visibility.contribution) ? {
+          rows: section.rows, annualTotals: result.facilityTotals, reportYear: result.reportYear, fiscal: account.fiscalYear === 'nonCalendarYear',
+          metrics: [...(visibility.savings ? ['savings' as const] : []), ...(visibility.contribution ? ['contribution' as const] : [])]
+        } satisfies FacilityExplorerInput : undefined,
         tableRows: visibility.table ? performanceTableRows(section, columns, result, water ? account.sustainabilityQuestions.waterReductionPercent : account.sustainabilityQuestions.energyReductionPercent) : [],
         totals: visibility.table ? performanceTotals(section, columns, result) : [],
         rankings: performanceRankings(section, { ...setup, includeTopPerformersTable: visibility.rankings }, result.reportYear),

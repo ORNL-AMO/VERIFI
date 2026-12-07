@@ -1,0 +1,19 @@
+@import '../performance-report-table.css';
+:host { margin-block: 1.75rem 2rem; padding-block-start: 1.5rem; border-block-start: 1px solid var(--v1-border); }
+h4 { margin: 0 0 .875rem; padding: 0; border: 0; color: var(--v1-text); font-family: inherit; font-size: 1.1rem; font-weight: 700; line-height: 1.4; }
+.annual-change-section { margin-block-start: 1.5rem; }
+th, td { white-space: nowrap; }
+thead th { position: sticky; top: 0; z-index: 2; min-width: 6.5rem; white-space: normal; box-shadow: 0 1px 0 var(--v1-border); }
+thead th:first-child { min-width: 4.5rem; }
+.year-label { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--v1-surface); vertical-align: top; }
+tbody th { background-color: var(--v1-surface); }
+thead th:first-child { inset-inline-start: 0; z-index: 3; }
+.year-group + .year-group { border-block-start: 2px solid var(--v1-border-strong, var(--v1-text)); }
+.metric-start { border-inline-start-width: 2px; }
+.totals-row th, .totals-row td { font-weight: 700; background-color: color-mix(in srgb, var(--v1-facility) 7%, var(--v1-surface)); border-block-start-width: 2px; }
+.totals-row th { white-space: normal; }
+.utility-history-empty { margin: 0; padding: 1rem; border: 1px solid var(--v1-border); color: var(--v1-muted); }
+@media print {
+  .table-scroll { overflow: visible; }
+  thead th, tbody th { position: static; }
+}

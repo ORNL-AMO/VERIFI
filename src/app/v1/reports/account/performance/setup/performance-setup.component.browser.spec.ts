@@ -54,6 +54,33 @@ describe('Performance Setup, checks and report in Chromium', () => {
     const actual = root.querySelector<HTMLInputElement>('app-performance-setup input[type=checkbox]')!;
     actual.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
     expect(view.updateSetup).toHaveBeenCalled();
+    for (const label of ['Utility Performance', 'Facility Performance', 'Group Performance']) {
+      const parent = root.querySelector<HTMLInputElement>(`input[aria-label="Include ${label}"]`)!;
+      const children = [...root.querySelectorAll<HTMLInputElement>(`input[aria-label^="${label}:"]`)];
+      expect(children.length).toBeGreaterThan(0);
+      parent.focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
+      expect(children.every(input => !input.checked)).toBe(true);
+      expect(parent.checked).toBe(false);
+      expect(parent.indeterminate).toBe(false);
+      children[0].focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
+      expect(parent.checked).toBe(true);
+      expect(parent.indeterminate).toBe(true);
+      parent.focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
+      expect(children.every(input => input.checked)).toBe(true);
+      expect(parent.indeterminate).toBe(false);
+      expect(parent).toBe(document.activeElement);
+      for (const child of children) {
+        child.focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
+      }
+      expect(parent.checked).toBe(false);
+      expect(parent.indeterminate).toBe(false);
+      for (const child of children) {
+        child.focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
+      }
+      expect(parent.checked).toBe(true);
+      expect(parent.indeterminate).toBe(false);
+      expect(await editor.flush()).toBe(true);
+    }
     const facilityGraph = root.querySelector<HTMLInputElement>('[data-content-section="facility-savings"] input')!;
     facilityGraph.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
     expect(editor.form.controls.performance.controls.includeFacilitySavingsChart.value).toBe(false);
@@ -77,6 +104,27 @@ describe('Performance Setup, checks and report in Chromium', () => {
     expect(workbench.workbench.session()!.injector.get(PerformanceReportService)).toBe(coordinator);
     expect(root.querySelectorAll('app-performance-table')).toHaveLength(3);
     expect(root.textContent).toContain(category === 'energy' ? 'MMBtu' : 'kgal');
+    const explorer = root.querySelector<HTMLElement>('app-facility-performance-explorer')!;
+    expect(explorer).not.toBeNull();
+    const setupSaveCount = view.updateSetup.mock.calls.length, workerCount = execute.mock.calls.length;
+    const explorerMetric = explorer.querySelector<HTMLButtonElement>('.explorer-metrics button:last-child');
+    if (explorerMetric) { explorerMetric.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); }
+    const search = explorer.querySelector<HTMLInputElement>('input[type=search]')!;
+    await page.elementLocator(search).fill('not a matching facility'); view.harness.detectChanges();
+    expect(explorer.textContent).toContain('No facilities match');
+    await page.elementLocator(explorer.querySelector<HTMLButtonElement>('.explorer-controls .v1-btn')!).click(); view.harness.detectChanges();
+    expect(explorer.querySelector('.explorer-heatmap')).not.toBeNull();
+    const details = root.querySelector<HTMLElement>('app-facility-details')!;
+    expect(details).not.toBeNull();
+    expect(details.querySelector('select')).toBeNull();
+    expect(details.querySelectorAll('tbody.year-group')).toHaveLength(2);
+    expect(details.querySelector('.annual-change h4')!.textContent).toContain('2023');
+    const facilitySearch = details.querySelector<HTMLInputElement>('input[type=search]')!;
+    await page.elementLocator(facilitySearch).fill('no matching facility'); view.harness.detectChanges();
+    expect(details.querySelectorAll('.facility-row')).toHaveLength(0);
+    await page.elementLocator(facilitySearch).fill(''); view.harness.detectChanges();
+    expect(view.updateSetup).toHaveBeenCalledTimes(setupSaveCount);
+    expect(execute).toHaveBeenCalledTimes(workerCount);
     for (const classes of [[], ['v1-theme-dark'], ['v1-theme-dark', 'v1-contrast-strong']]) {
       root.className = ['v1-root', ...classes].join(' ');
       for (const width of [1200, 390]) {

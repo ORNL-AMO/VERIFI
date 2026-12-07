@@ -1,21 +1,44 @@
 @let overview = view();
-@if (showMetrics()) {
+@let fields = form.controls;
+<div class="overview-preview-controls">
+  <label><app-ui-icon name="calendar" [size]="18"/><span>Preview year</span><select class="v1-select" [formControl]="fields.year" aria-describedby="performance-preview-note">
+    @for (year of years(); track year) { <option [ngValue]="year">{{ context().fiscal ? 'FY ' : '' }}{{ year }}</option> }
+  </select></label>
+  <p id="performance-preview-note">Summary preview only. The report year remains <strong>{{ setupYearLabel() }}</strong>, as selected in Setup.</p>
+</div>
 <div class="overview-summary-panel">
 <p class="overview-period">{{ overview.period }}</p>
 <dl class="overview-metrics">
   @for (metric of overview.metrics; track metric.id) {
     <div class="overview-metric" [class.overview-metric--primary]="metric.id === 'savings'" [class.overview-metric--positive]="metric.tone === 'positive'" [class.overview-metric--negative]="metric.tone === 'negative'">
       <dt>{{ metric.label }}</dt>
-      <dd><span class="overview-metric__value">{{ metric.value }}</span> <span class="overview-metric__unit">{{ metric.unit }}</span></dd>
-      @if (metric.id === 'change' && metric.value === '—') { <dd class="overview-metric__detail">{{ metric.detail }}</dd> }
+      <dd class="overview-metric__reading"><span class="overview-metric__value">{{ metric.value }}</span> <span class="overview-metric__unit">{{ metric.unit }}</span></dd>
     </div>
   }
 </dl>
-<p class="overview-takeaway">{{ overview.takeaway }}</p>
 </div>
-}
-@if (showWaterfall()) {
-  @if (overview.steps.length) {
+<div class="overview-graph-controls">
+  <div class="overview-graph-switch performance-graph-switch" [class.performance-graph-switch--ranked]="graph() === 'ranked'" role="group" aria-label="Summary graph">
+    <button type="button" class="v1-segmented__btn" [attr.aria-pressed]="graph() === 'breakdown'" (click)="fields.graph.setValue('breakdown')">Savings Breakdown by Facility</button>
+    <button type="button" class="v1-segmented__btn" [attr.aria-pressed]="graph() === 'ranked'" (click)="fields.graph.setValue('ranked')">Ranked Facility Contributions</button>
+  </div>
+  <div class="overview-filters" role="group" aria-label="Summary facility filters">
+    <label class="overview-search">Search facilities<input class="v1-input" type="search" [formControl]="fields.search" placeholder="Facility name"></label>
+    <label>Contribution<select class="v1-select" [formControl]="fields.direction">
+      <option value="all">All facilities</option><option value="positive">Adds savings</option><option value="negative">Reduces savings</option>
+    </select></label>
+    <label>Sort by<select class="v1-select" [formControl]="fields.sort">
+      <option value="magnitude">Largest impact</option><option value="savings">Largest savings</option><option value="offsets">Largest offsets</option>
+    </select></label>
+    @if (hasFilters()) { <button type="button" class="v1-btn v1-btn--secondary" (click)="clearFilters()">Clear filters</button> }
+  </div>
+  @if (overview.steps.length) { <p class="v1-sr-only" role="status">{{ filterSummary() }}</p> }
+</div>
+@if (overview.waterfallMessage) {
+  <div class="overview-unavailable" role="status"><p>{{ overview.waterfallMessage }}</p></div>
+} @else if (!filtered().length) {
+  <p class="overview-empty" role="status">No facilities match these filters. Clear filters to show all facilities.</p>
+} @else if (graph() === 'breakdown') {
   <figure>
     <figcaption class="overview-chart-heading">
       <h4>Savings Breakdown by Facility</h4>
@@ -27,20 +50,15 @@
       <span><span class="key-swatch key-swatch--total" aria-hidden="true">=</span>Net corporate savings</span>
     </div>
     <div #waterfallChart class="overview-chart" [style.height.px]="height()" [appV1ECharts]="option()" [deferUntilVisible]="true" role="img"
-      aria-label="Facility contribution waterfall. Impact is shown in percentage points; savings so far is shown as a percentage. The final row is the net corporate result. Accessible values follow."></div>
+      [attr.aria-label]="overview.period + '. ' + filterSummary() + '. Facility contribution waterfall. Impact is shown in percentage points; savings so far is shown as a percentage. The final row is the net corporate result. Accessible values follow.'"></div>
     <div class="v1-sr-only"><table>
-      <caption>Savings Breakdown by Facility data. Impacts are percentage points; savings so far is a percentage. Corporate total is the net result.</caption>
+      <caption>Savings Breakdown by Facility data. {{ overview.period }}. {{ filterSummary() }}. Impacts are percentage points; savings so far is a percentage. Corporate total is the net result.</caption>
       <thead><tr><th scope="col">Facility or total</th><th scope="col">Impact (percentage points)</th><th scope="col">Savings so far (%)</th><th scope="col">Included facilities</th></tr></thead>
       <tbody>@for (step of accessibleSteps(); track step.id) {
         <tr><th scope="row">{{ step.label }}</th><td>{{ step.contribution }}</td><td>{{ step.runningTotal }}</td><td>{{ step.included }}</td></tr>
       }</tbody>
     </table></div>
   </figure>
-  } @else {
-  <div class="overview-unavailable"><h4>Savings Breakdown by Facility</h4><p>{{ overview.waterfallMessage }}</p></div>
-  }
-}
-@if (showRanked()) {
-  @if (overview.steps.length) { <app-ranked-contribution-chart [view]="overview"/> }
-  @else if (!showWaterfall()) { <div class="overview-unavailable"><h4>Ranked Facility Contributions</h4><p>{{ overview.waterfallMessage }}</p></div> }
+} @else {
+  <app-ranked-contribution-chart [view]="overview" [rows]="filtered()" [filterLabel]="filterLabel()" [exportLabel]="exportLabel()"/>
 }

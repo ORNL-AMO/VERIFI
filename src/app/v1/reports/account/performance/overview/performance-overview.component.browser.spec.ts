@@ -1,75 +1,106 @@
 import { TestBed } from '@angular/core/testing';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import * as echarts from 'echarts/core';
 import { PerformanceReportModule } from '../performance-report.module';
+import { performanceSummaryResult, SUMMARY_CONTEXT } from '../testing/performance-summary-fixture';
 import { PerformanceOverviewComponent } from './performance-overview.component';
-import { PerformanceContributionStep, PerformanceOverviewView } from './performance-overview.view';
 
 describe('Performance summary charts in Chromium', () => {
   afterEach(async () => {
-    vi.restoreAllMocks();
-    TestBed.resetTestingModule();
-    await page.viewport(1280, 720);
+    vi.restoreAllMocks(); TestBed.resetTestingModule(); await page.viewport(1280, 720);
   });
 
-  it('renders every waterfall facility, pages the ranked canvas, resizes and exports the displayed data', async () => {
-    await page.viewport(1200, 900);
-    let running = 0;
-    const steps: PerformanceContributionStep[] = Array.from({ length: 18 }, (_, index) => {
-      const value = index % 3 === 0 ? -.1 : .2, start = running;
-      running += value;
-      return { id: `plant-${index}`, label: `Plant ${index + 1}`, members: [`Plant ${index + 1}`], value, start, end: running, total: false };
-    });
-    steps.push({ id: 'total', label: 'Corporate total', members: [], value: running, start: 0, end: running, total: true });
-    const view: PerformanceOverviewView = { period: '2024 · Source energy performance', takeaway: 'Actual usage was below the adjusted baseline.',
-      metrics: [{ id: 'savings', label: 'Corporate savings', value: '1.8', unit: '%', detail: '', tone: 'positive' }], steps };
-    await TestBed.configureTestingModule({ imports: [PerformanceReportModule] }).compileComponents();
-    const fixture = TestBed.createComponent(PerformanceOverviewComponent), root = fixture.nativeElement as HTMLElement;
-    root.classList.add('v1-root');
-    Object.assign(root.style, { display: 'block', width: '100%' });
-    fixture.componentRef.setInput('view', view); fixture.detectChanges();
-    const waterfall = root.querySelector<HTMLElement>('.overview-chart')!;
-    const ranked = root.querySelector<HTMLElement>('.ranked-chart')!;
-    async function rendered(host: HTMLElement) {
-      host.scrollIntoView();
-      await vi.waitFor(() => {
-        fixture.detectChanges();
-        expect(echarts.getInstanceByDom(host)?.getWidth()).toBeGreaterThan(0);
-        expect(host.querySelector('canvas')).not.toBeNull();
+  it.each([{ water: false, fiscal: false, unit: 'MMBtu' }, { water: true, fiscal: true, unit: 'kgal' }])(
+    'switches one graph, previews years, filters, resizes and downloads $unit results', async context => {
+      await page.viewport(1200, 900);
+      const result = performanceSummaryResult(Array.from({ length: 18 }, (_, index) => index % 3 === 0 ? -.1 : .2));
+      const before = structuredClone(result), downloads: { name: string; url: string }[] = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        downloads.push({ name: this.download, url: this.href });
       });
-      return echarts.getInstanceByDom(host)!;
-    }
-    const waterfallChart = await rendered(waterfall);
-    expect((waterfallChart.getOption() as any).yAxis[0].data).toHaveLength(19);
-    const rankedChart = await rendered(ranked);
-    expect((rankedChart.getOption() as any).yAxis[0].data).toHaveLength(10);
-    root.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click(); fixture.detectChanges();
-    await vi.waitFor(() => expect((rankedChart.getOption() as any).yAxis[0].data).toHaveLength(8));
-    expect(root.querySelector('.ranked-range')!.textContent).toContain('11–18 of 18');
-
-    const downloads: { name: string; url: string }[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      downloads.push({ name: this.download, url: this.href });
-    });
-    root.querySelector<HTMLButtonElement>('app-ranked-contribution-chart figcaption button')!.click();
-    root.querySelector<HTMLButtonElement>('.overview-chart-heading button')!.click();
-    expect(downloads).toHaveLength(2);
-    expect(downloads[0].name).toMatch(/^Ranked-Facility-Contributions-+page-2\.png$/);
-    expect(downloads[1].name).toBe('Savings-Breakdown-by-Facility.png');
-    for (const download of downloads) {
-      expect(download.url).toMatch(/^data:image\/png;base64,/);
-      const image = new Image(); image.src = download.url; await image.decode();
-      expect(image.naturalWidth).toBeGreaterThan(0); expect(image.naturalHeight).toBeGreaterThan(0);
-    }
-    for (const width of [1200, 390]) {
-      await page.viewport(width, 900);
-      for (const host of [waterfall, ranked]) {
-        const chart = await rendered(host);
-        await vi.waitFor(() => expect(Math.abs(chart.getWidth() - host.clientWidth)).toBeLessThanOrEqual(1));
+      await TestBed.configureTestingModule({ imports: [PerformanceReportModule] }).compileComponents();
+      const fixture = TestBed.createComponent(PerformanceOverviewComponent), root = fixture.nativeElement as HTMLElement;
+      root.classList.add('v1-root'); Object.assign(root.style, { display: 'block', width: '100%' });
+      fixture.componentRef.setInput('result', result);
+      fixture.componentRef.setInput('context', { ...SUMMARY_CONTEXT, ...context }); fixture.detectChanges();
+      async function rendered(selector: string) {
+        const host = root.querySelector<HTMLElement>(selector)!; host.scrollIntoView();
+        await vi.waitFor(() => {
+          fixture.detectChanges();
+          expect(echarts.getInstanceByDom(host)?.getWidth()).toBeGreaterThan(0);
+          expect(host.querySelector('canvas')).not.toBeNull();
+        });
+        expect(root.querySelectorAll('.overview-chart, .ranked-chart')).toHaveLength(1);
+        return echarts.getInstanceByDom(host)!;
       }
-      expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
-    }
-    fixture.destroy();
-    expect(waterfallChart.isDisposed()).toBe(true); expect(rankedChart.isDisposed()).toBe(true);
-  });
+      const waterfall = await rendered('.overview-chart');
+      expect((waterfall.getOption() as any).yAxis[0].data).toHaveLength(19);
+      expect(root.querySelector('app-ranked-contribution-chart')).toBeNull();
+      const rankedButton = root.querySelector<HTMLButtonElement>('.overview-graph-switch button:last-child')!;
+      rankedButton.focus(); await userEvent.keyboard(' '); fixture.detectChanges();
+      expect(rankedButton.getAttribute('aria-pressed')).toBe('true');
+      expect(waterfall.isDisposed()).toBe(true);
+      const ranked = await rendered('.ranked-chart');
+      expect((ranked.getOption() as any).yAxis[0].data).toHaveLength(10);
+      await page.getByRole('button', { name: 'Next page', exact: true }).click(); fixture.detectChanges();
+      await vi.waitFor(() => expect((ranked.getOption() as any).yAxis[0].data).toHaveLength(8));
+      root.querySelector<HTMLButtonElement>('app-ranked-contribution-chart figcaption button')!.click();
+      expect(downloads[0].name).toContain('2023'); expect(downloads[0].name).toContain('page-2');
+
+      await page.getByRole('combobox', { name: 'Contribution', exact: true }).selectOptions('negative'); fixture.detectChanges();
+      expect(root.querySelector('.ranked-range')!.textContent).toContain('1–6 of 6');
+      await page.getByRole('combobox', { name: 'Sort by', exact: true }).selectOptions('offsets'); fixture.detectChanges();
+      await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('Plant 1'); fixture.detectChanges();
+      expect(root.querySelectorAll('tbody tr')).toHaveLength(4);
+      expect(root.querySelector('.overview-metric__value')!.textContent).toBe('1.8');
+      const year = root.querySelector<HTMLSelectElement>('.overview-preview-controls select')!;
+      await page.getByRole('combobox', { name: 'Preview year', exact: true })
+        .selectOptions([...year.options].find(option => option.textContent?.includes('2022'))!.value);
+      fixture.detectChanges();
+      expect(root.querySelector('.overview-empty')!.textContent).toContain('No facilities match');
+      expect(ranked.isDisposed()).toBe(true);
+      expect([...root.querySelectorAll('.overview-metric__value')].map(cell => cell.textContent)).toEqual(['15', '15', '—']);
+      expect(root.querySelector('#performance-preview-note')!.textContent).toContain('2023');
+      await page.getByRole('combobox', { name: 'Contribution', exact: true }).selectOptions('all'); fixture.detectChanges();
+      await page.getByRole('button', { name: 'Savings Breakdown by Facility', exact: true }).click(); fixture.detectChanges();
+      const filtered = await rendered('.overview-chart');
+      expect((filtered.getOption() as any).yAxis[0].data).toHaveLength(12);
+      expect(root.querySelector('tbody')!.textContent).toContain('Other facilities (8)');
+      expect(root.querySelector('tbody tr:last-child')!.textContent).toContain('15%');
+      root.querySelector<HTMLButtonElement>('.overview-chart-heading button')!.click();
+      expect(downloads[1].name).toContain('2022'); expect(downloads[1].name).toContain('Search-Plant-1');
+      expect(JSON.stringify(filtered.getOption())).toContain('2022');
+      expect(JSON.stringify(filtered.getOption())).toContain('Largest offsets');
+      await page.getByRole('button', { name: 'Clear filters', exact: true }).click(); fixture.detectChanges();
+      expect(fixture.componentInstance.selectedYear()).toBe(2022);
+      expect(root.querySelectorAll('tbody tr')).toHaveLength(19);
+      for (const download of downloads) {
+        expect(download.url).toMatch(/^data:image\/png;base64,/);
+        const image = new Image(); image.src = download.url; await image.decode();
+        expect(image.naturalWidth).toBeGreaterThan(0); expect(image.naturalHeight).toBeGreaterThan(0);
+      }
+      const charts: echarts.ECharts[] = [waterfall, ranked, filtered];
+      for (const theme of [[], ['v1-theme-dark'], ['v1-theme-dark', 'v1-contrast-strong']]) {
+        root.className = ['v1-root', ...theme].join(' ');
+        for (const width of [1200, 390]) {
+          await page.viewport(width, 900);
+          for (const graph of ['Savings Breakdown by Facility', 'Ranked Facility Contributions']) {
+            await page.getByRole('button', { name: graph, exact: true }).click(); fixture.detectChanges();
+            const chart = await rendered(graph.startsWith('Savings') ? '.overview-chart' : '.ranked-chart');
+            charts.push(chart);
+            await vi.waitFor(() => expect(Math.abs(chart.getWidth() - chart.getDom().clientWidth)).toBeLessThanOrEqual(1));
+            expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+            expect(Number(getComputedStyle(root.querySelector('figure h4')!).fontWeight)).toBeGreaterThanOrEqual(700);
+            const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            expect(parseFloat(getComputedStyle(year).fontSize)).toBeGreaterThanOrEqual(rootFontSize);
+            expect(parseFloat(getComputedStyle(rankedButton).fontSize)).toBeGreaterThanOrEqual(rootFontSize);
+            const metrics = root.querySelector('.overview-metrics')!.getBoundingClientRect();
+            const switchBounds = root.querySelector('.overview-graph-switch')!.getBoundingClientRect();
+            expect(switchBounds.top - metrics.bottom).toBeGreaterThanOrEqual(rootFontSize);
+          }
+        }
+      }
+      expect(result).toEqual(before);
+      fixture.destroy(); expect(charts.every(chart => chart.isDisposed())).toBe(true);
+    }, 30_000);
 });
