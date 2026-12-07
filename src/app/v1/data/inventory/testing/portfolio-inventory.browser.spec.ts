@@ -99,6 +99,133 @@ function expectResourceRows(tile: HTMLElement) {
 }
 
 describe('uniform account inventories in Chromium', () => {
+  it('fits the meter table at medium widths and shares pagination with the card views', async () => {
+    await page.viewport(720, 800);
+    const { fixture, root, open } = setup(26);
+    const detail = page.getByRole('combobox', { name: 'Detail level', exact: true });
+    const pageSize = page.getByRole('combobox', { name: 'Items per page', exact: true });
+    const rows = () => root.querySelectorAll('.meter-table-scroll tbody tr');
+    const cards = () => root.querySelectorAll('.portfolio-inventory > li');
+    const pager = () => root.querySelector('.portfolio-pagination');
+    try {
+      await open('meters');
+      await expect.element(pageSize).toBeVisible();
+      await detail.selectOptions('table'); fixture.detectChanges();
+      const scroller = root.querySelector<HTMLElement>('.meter-table-scroll')!;
+      expect(scroller.scrollWidth).toBe(scroller.clientWidth);
+      expect(rows()[rows().length - 1].getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+
+      await page.getByRole('button', { name: 'Next', exact: true }).click(); fixture.detectChanges();
+      expect(rows()).toHaveLength(2);
+      await pageSize.selectOptions(pageSize.getByRole('option', { name: '12', exact: true })); fixture.detectChanges();
+      expect(rows()).toHaveLength(12);
+      expect(pager()?.textContent).toContain('Items 1–12 of 26');
+      expect(pager()?.textContent).toContain('Page 1 of 3');
+      await page.getByRole('button', { name: 'Next', exact: true }).click(); fixture.detectChanges();
+      expect(pager()?.textContent).toContain('Items 13–24 of 26');
+
+      await detail.selectOptions('summary'); fixture.detectChanges();
+      expect(cards()).toHaveLength(12);
+      expect(pager()?.textContent).toContain('Items 13–24 of 26');
+      await pageSize.selectOptions(pageSize.getByRole('option', { name: '48', exact: true })); fixture.detectChanges();
+      expect(cards()).toHaveLength(26);
+      expect(pager()).toBeNull();
+      await detail.selectOptions('detailed'); fixture.detectChanges();
+      expect(cards()).toHaveLength(26);
+      await detail.selectOptions('table'); fixture.detectChanges();
+      expect(rows()).toHaveLength(26);
+      expect(pager()).toBeNull();
+      await expect.element(pageSize).toBeVisible();
+    } finally {
+      fixture.destroy();
+      await page.viewport(1500, 1000);
+    }
+  });
+
+  it('keeps meter table paging, selection, return focus and print usable at narrow widths', async () => {
+    await page.viewport(390, 800);
+    const { fixture, root, open, router } = setup(26);
+    const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
+    const detail = page.getByRole('combobox', { name: 'Detail level', exact: true });
+    const rows = () => [...root.querySelectorAll<HTMLTableRowElement>('.meter-table-scroll tbody tr')];
+    try {
+      await open('meters');
+      await detail.selectOptions('table'); fixture.detectChanges();
+      expect(rows()).toHaveLength(24);
+      const scroller = root.querySelector<HTMLElement>('.meter-table-scroll')!;
+      expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+      expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+
+      await page.getByRole('button', { name: 'Select meters', exact: true }).click(); fixture.detectChanges();
+      const first = rows()[0].querySelector<HTMLInputElement>('input')!;
+      first.focus(); await userEvent.keyboard(' '); fixture.detectChanges();
+      expect(first.checked).toBe(true);
+      await page.getByRole('button', { name: 'Next', exact: true }).click(); fixture.detectChanges();
+      expect(rows()).toHaveLength(2);
+      expect(root.querySelector('.portfolio-pagination')?.textContent).toContain('Page 2 of 2');
+
+      await detail.selectOptions('summary'); fixture.detectChanges();
+      expect(root.querySelectorAll('.portfolio-inventory > li')).toHaveLength(2);
+      await detail.selectOptions('table'); fixture.detectChanges();
+      expect(rows()).toHaveLength(2);
+      await page.getByRole('button', { name: 'Previous', exact: true }).click(); fixture.detectChanges();
+      expect(rows()[0].querySelector<HTMLInputElement>('input')?.checked).toBe(true);
+      await page.getByRole('button', { name: 'Next', exact: true }).click(); fixture.detectChanges();
+
+      await client.send('Emulation.setEmulatedMedia', { media: 'print' });
+      expect(getComputedStyle(root.querySelector('.meter-table-scroll')!).display).toBe('none');
+      const print = root.querySelector<HTMLElement>('.meter-table-print')!;
+      expect(getComputedStyle(print).display).toBe('block');
+      expect(print.querySelectorAll('tbody tr')).toHaveLength(26);
+      expect(print.querySelector('button, input, a')).toBeNull();
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+
+      const meterLink = rows()[0].querySelector<HTMLAnchorElement>('th a')!;
+      meterLink.focus(); await userEvent.keyboard('{Enter}'); await fixture.whenStable(); fixture.detectChanges();
+      expect(router.url).toBe('/v1/workspace/facility/f0/data/meters/m24/settings');
+      await router.navigateByUrl('/portfolio/meters'); fixture.detectChanges(); await fixture.whenStable();
+      expect(rows()).toHaveLength(2);
+      await vi.waitFor(() => expect(document.activeElement).toBe(rows()[0].querySelector('th a')));
+    } finally {
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+      fixture.destroy();
+      await page.viewport(1500, 1000);
+    }
+  });
+
+  it('sorts all matching meters from the keyboard before paging and restores the sort', async () => {
+    const { fixture, root, open, router } = setup(26);
+    const detail = page.getByRole('combobox', { name: 'Detail level', exact: true });
+    const sort = page.getByRole('combobox', { name: 'Sort', exact: true });
+    const table = () => root.querySelector('.meter-table-scroll')!;
+    const firstId = () => table().querySelector('tbody th a')?.getAttribute('data-browse-id');
+    try {
+      await open('meters');
+      await detail.selectOptions('table'); fixture.detectChanges();
+      await page.getByRole('button', { name: 'Next', exact: true }).click(); fixture.detectChanges();
+      expect(firstId()).toBe('m24');
+
+      const name = page.getByRole('button', { name: 'Meter', exact: true }).element() as HTMLButtonElement;
+      name.focus();
+      await userEvent.keyboard('{Enter}'); fixture.detectChanges();
+      expect(firstId()).toBe('m0');
+      await userEvent.keyboard(' '); fixture.detectChanges();
+      expect(firstId()).toBe('m25');
+      expect(name.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+      expect(root.querySelector('.meter-table-print tbody th')?.textContent?.trim()).toBe('Meter 025');
+      await expect.element(sort).toHaveValue('name:descending');
+
+      await router.navigateByUrl('/v1/workspace/facility/f0/data/meters/m25/settings');
+      await router.navigateByUrl('/portfolio/meters'); fixture.detectChanges(); await fixture.whenStable();
+      expect(firstId()).toBe('m25');
+      await sort.selectOptions('attention'); fixture.detectChanges();
+      expect(firstId()).toBe('m0');
+      expect(table().querySelector('[aria-sort]')).toBeNull();
+    } finally {
+      fixture.destroy();
+    }
+  });
+
   it('uses the native Defined order sort, follows Portfolio saves, and remembers the chosen sort on return visits', async () => {
     const { fixture, root, open, workspace } = setup(3);
     workspace.account.update(value => ({ ...value, portfolioFacilityOrder: ['f2', 'f0', 'f1'] }));

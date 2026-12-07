@@ -25,6 +25,16 @@ describe('portfolio detail preferences', () => {
     const restored = TestBed.runInInjectionContext(() => new InventoryDetailPreferencesService());
     expect(restored.read('a', 'analyses')).toBe('simple');
   });
+  it('restores table for meters without applying it to other inventories or accounts', () => {
+    const { service } = setup({ '["a","predictors"]': 'table' });
+    service.save('a', 'meters', 'table');
+    service.save('b', 'predictors', 'summary');
+    const reloaded = TestBed.runInInjectionContext(() => new InventoryDetailPreferencesService());
+    expect(reloaded.read('a', 'meters')).toBe('table');
+    expect(reloaded.read('a', 'predictors')).toBe('simple');
+    expect(reloaded.read('b', 'meters')).toBe('simple');
+    expect(reloaded.read('b', 'predictors')).toBe('summary');
+  });
   it('keeps browsing and in-memory preferences working when storage throws', () => {
     const { service, storage } = setup(); storage.retrieve.mockImplementation(() => { throw Error('Blocked'); });
     storage.store.mockImplementation(() => { throw Error('Full'); });

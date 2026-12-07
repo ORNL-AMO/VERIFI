@@ -3,6 +3,7 @@ import type { StatusEvaluationState } from '@app/v1/status/status.models';
 import type { Params } from '@angular/router';
 
 export type InventoryDetailLevel = 'simple' | 'summary' | 'detailed';
+export type InventoryDisplayMode = InventoryDetailLevel | 'table';
 export interface InventoryTileFact { readonly label: string; readonly value: string; }
 export interface InventoryTileLink { readonly label: string; readonly route: readonly string[]; readonly queryParams?: Params; readonly facilityInventory?: FacilityInventoryDestination; }
 export interface InventoryFacilityLink extends InventoryTileLink {
@@ -65,6 +66,7 @@ export interface InventoryReadingSnapshot {
   readonly remainingFindings: number;
 }
 export interface InventoryMeterSnapshot extends InventoryReadingSnapshot {
+  readonly firstReading?: Pick<InventoryRecentReading, 'dateKey' | 'dateLabel'>;
   readonly group: InventoryMeterSnapshotFact;
 }
 export interface InventoryTile {
@@ -130,8 +132,13 @@ export interface InventoryTileMenuAction { readonly id: 'readings' | 'quality' |
 export interface InventoryTileActionRequest { readonly guid: string; readonly action: InventoryTileMenuAction['id']; }
 export const INVENTORY_DETAIL_LEVELS: readonly InventoryDetailLevel[] = ['simple', 'summary', 'detailed'];
 export const INVENTORY_PAGE_SIZE = 24;
+export const INVENTORY_PAGE_SIZE_OPTIONS = [12, INVENTORY_PAGE_SIZE, 48] as const;
+export type InventoryPageSize = (typeof INVENTORY_PAGE_SIZE_OPTIONS)[number];
 export function isInventoryDetailLevel(value: unknown): value is InventoryDetailLevel {
   return value === 'simple' || value === 'summary' || value === 'detailed';
+}
+export function isInventoryDisplayMode(value: unknown): value is InventoryDisplayMode {
+  return value === 'table' || isInventoryDetailLevel(value);
 }
 
 export interface InventoryReportSnapshot {
@@ -146,7 +153,7 @@ export interface InventoryReportSnapshot {
   readonly findings: readonly (Pick<InventoryFindingPreview, 'id' | 'title' | 'description' | 'severity' | 'action'> & { readonly unavailableReason?: string })[];
 }
 
-export interface InventoryView { readonly page: number; readonly detail?: InventoryDetailLevel; readonly overrides: Readonly<Record<string, InventoryDetailLevel>>; }
+export interface InventoryView { readonly page: number; readonly detail?: InventoryDisplayMode; readonly pageSize?: InventoryPageSize; readonly overrides: Readonly<Record<string, InventoryDetailLevel>>; }
 
 export interface InventoryVisualizationSnapshot {
   readonly scope: 'account' | 'facility';

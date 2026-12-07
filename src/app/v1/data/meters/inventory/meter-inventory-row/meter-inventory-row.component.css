@@ -1,0 +1,10 @@
+:host > * { padding: .6rem .7rem; border-bottom: 1px solid var(--v1-divider); vertical-align: middle; }
+:host:last-child > * { border-bottom: 0; }
+:host(:hover) > *, :host(:focus-within) > * { background: color-mix(in srgb, var(--v1-content-control) 6%, var(--v1-surface)); }
+:host th, :host a { overflow-wrap: anywhere; }
+.meter-table-icon, .meter-table-actions { display: flex; align-items: center; gap: .4rem; }
+.meter-table-icon app-ui-icon { flex-shrink: 0; }
+.meter-table-icon[data-tone="danger"] app-ui-icon { color: var(--v1-danger); }
+.meter-table-icon[data-tone="warning"] app-ui-icon { color: var(--v1-warning); }
+.meter-table-icon[data-tone="success"] app-ui-icon { color: var(--v1-success); }
+@media print { :host { break-inside: avoid; } }
