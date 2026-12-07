@@ -1,5 +1,5 @@
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
-import { buildPredictorDataQualityReport, predictorDataQualityUnit } from '@domain/calculations/data-quality/predictor-data-quality';
+import { buildPredictorDataQualityReport } from '@domain/calculations/data-quality/predictor-data-quality';
 import { PredictorInventoryEntry } from './predictor-inventory.models';
 import { formatPredictorReadingAmount, predictorMonthKey, validPredictorReadingDate } from '../models/predictor-reading.models';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
@@ -27,11 +27,11 @@ export function buildPredictorSnapshots(entries: readonly PredictorInventoryEntr
 
 function predictorSnapshot(entry: PredictorInventoryEntry, readings: readonly IdbPredictorData[], state: StatusEvaluationState, navigation: Navigation, gapHours?: number | null): InventoryPredictorSnapshot {
   const predictor = entry.card.predictor;
+  const { unit } = entry;
   const dated = readings.filter(reading => validPredictorReadingDate(reading) && reading.year <= 9999)
     .sort((a, b) => b.year - a.year || b.month - a.month || a.guid.localeCompare(b.guid));
   const active = state === 'ready' ? entry.card.statusFindings : [];
   const annotations = readingAnnotations(entry, readings, active, gapHours);
-  const unit = predictorDataQualityUnit(predictor);
   const recentReadings: InventoryRecentReading[] = dated.slice(0, 3).map(reading => {
     const findings = annotations.get(reading) ?? [];
     const tone = findings.some(finding => finding.severity === 'error') ? 'danger' : findings.length ? 'warning' : 'neutral';

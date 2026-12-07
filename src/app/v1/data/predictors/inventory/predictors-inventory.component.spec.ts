@@ -67,7 +67,7 @@ describe('account Predictor inventory', () => {
   it('shows separate station rows, valid saved months and only permitted Predictor actions', () => {
     const workspace = inventoryWorkspace(5);
     workspace.predictors.update(items => items.map(item => {
-      if (item.guid === 'p3') return { ...item, predictorType: 'Weather', weatherDataType: 'CDD', weatherStationId: 'KORD', weatherStationName: 'Chicago', unit: '' };
+      if (item.guid === 'p3') return { ...item, predictorType: 'Weather', weatherDataType: 'relativeHumidity', weatherStationId: 'KORD', weatherStationName: 'Chicago', unit: '' };
       if (item.guid === 'p4') return { ...item, predictorType: 'Math' };
       if (item.guid === 'p5') return { ...item, weatherStationId: undefined, weatherStationName: undefined };
       return item;
@@ -101,7 +101,7 @@ describe('account Predictor inventory', () => {
     expect(row('p1').cells[4].textContent?.trim()).toBe('');
     expect(row('p2').cells[4].textContent?.trim()).toBe('Chicago');
     expect(row('p3').cells[4].textContent?.trim()).toBe('Chicago');
-    expect(row('p3').cells[3].textContent?.trim()).toBe('days');
+    expect(row('p3').cells[3].textContent?.trim()).toBe('%');
     expect(row('p4').textContent).toContain('No readings');
     expect(row('p5').textContent).toContain('Dates unavailable');
     expect(row('p5').cells[4].textContent).toContain('Station required');
@@ -135,5 +135,8 @@ describe('account Predictor inventory', () => {
     column('Latest reading').click(); fixture.detectChanges();
     expect(order().slice(0, 3)).toEqual(['p1', 'p2', 'p3']);
     expect(order().slice(3).sort()).toEqual(['p4', 'p5']);
+
+    fixture.componentInstance.filtersForm.controls.search.setValue('%'); fixture.detectChanges();
+    expect(order()).toEqual(['p3']);
   });
 });
