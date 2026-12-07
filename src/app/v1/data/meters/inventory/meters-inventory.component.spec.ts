@@ -106,6 +106,8 @@ describe('MetersInventoryComponent', () => {
     meters.update(items => [...items, meter({ guid: 'meter-gas', name: 'Gas', source: 'Natural Gas', facilityId: 'facility-a' })]);
     data.update(readings => [
       ...readings,
+      reading({ guid: 'invalid-date', meterId: 'meter-electric', facilityId: 'facility-a', month: 2, day: 31, year: 2027 }),
+      reading({ guid: 'foreign-reading', meterId: 'meter-water', facilityId: 'facility-a', month: 1, day: 1, year: 2028 }),
       reading({ guid: 'water-first', meterId: 'meter-water', facilityId: 'facility-b', month: 1, day: 3, year: 1000 }),
       reading({ guid: 'water-latest', meterId: 'meter-water', facilityId: 'facility-b', month: 12, day: 1, year: 2026 }),
       reading({ guid: 'gas-first', meterId: 'meter-gas', facilityId: 'facility-a', month: 1, day: 3, year: 999 }),
@@ -132,6 +134,12 @@ describe('MetersInventoryComponent', () => {
     expect(sortBy('Latest reading')?.getAttribute('aria-sort')).toBe('descending');
     expect(currentOrder()).toEqual(['Gas', 'City Water', 'Main Electric']);
     expect(root.querySelectorAll('.meter-table-scroll [aria-sort]')).toHaveLength(1);
+
+    const sortPreset = root.querySelector<HTMLSelectElement>('select[formcontrolname="sort"]')!;
+    sortPreset.value = 'latestReading';
+    sortPreset.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(currentOrder()).toEqual(['Gas', 'City Water', 'Main Electric']);
   });
 
   it('uses the owning routes and reviewed meter actions from table rows', () => {

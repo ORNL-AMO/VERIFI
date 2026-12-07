@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, ViewEncapsulation, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
@@ -24,10 +24,24 @@ type InventoryTestResource = 'facilities' | 'meters' | 'predictors';
 
 @Component({ standalone: true, imports: [RouterOutlet], template: '<main class="v1-root" style="height:600px;min-height:0;overflow:auto;width:100%"><div><router-outlet/></div></main>' })
 class InventoryBrowserHost { }
+@Component({
+  standalone: true,
+  imports: [RouterOutlet],
+  encapsulation: ViewEncapsulation.None,
+  styleUrls: ['../../../shell/shell.component.css', '../../../shell/workspace-shell/workspace-shell.component.css'],
+  template: `<main class="v1-root">
+    <div class="v1-route-stage">
+      <div class="v1-workspace v1-workspace--panel-closed" style="--v1-rail-width: 0px; --v1-section-nav-width: 0px">
+        <section class="v1-workspace__main"><router-outlet/></section>
+      </div>
+    </div>
+  </main>`
+})
+class InventoryPrintHost { }
 @Component({ standalone: true, template: '<h1>Resource settings</h1>' })
 class ResourceDestination { }
 
-function setup(count = 260) {
+function setup(count = 260, host = InventoryBrowserHost) {
   const facilities = signal(Array.from({ length: count > 24 ? 64 : 3 }, (_, index) => facility({ guid: `f${index}`, name: `Plant ${String(index).padStart(2,'0')}`, city: 'Oak Ridge', state: 'TN' })));
   const owner = (index: number) => facilities()[index < 40 ? 0 : index * 7 % facilities().length].guid;
   const meters = signal(Array.from({ length: count }, (_, index) => meter({ guid: `m${index}`, facilityId: owner(index), name: `Meter ${String(index).padStart(3,'0')}${index===0?' — A long manufacturing process and packaging line name':''}`, source: index % 2 ? 'Natural Gas' : 'Electricity', groupId: 'g' })));
@@ -48,7 +62,7 @@ function setup(count = 260) {
     { path:'v1/workspace/facility/:facility/data/predictors/weather/:key/:tab', component:ResourceDestination },
     { path:'v1/workspace/facility/:facility/data/predictors/:guid/:tab', component:ResourceDestination },
     { path:'v1/workspace/facility/:facility/data/:resource', component:ResourceDestination }];
-  TestBed.configureTestingModule({ imports:[DataModule, InventoryBrowserHost], providers:[provideRouter(routes),
+  TestBed.configureTestingModule({ imports:[DataModule, host], providers:[provideRouter(routes),
     { provide:AccountWorkspaceStore, useValue:workspace }, { provide:WorkspaceStatusService, useValue:{ state:statusState, items:statusItems } },
     { provide:WorkspaceNavigationService, useValue:{ ...inventoryNavigation, inventoryFacilityGuid: scope, activePortfolioTab:active,
       changeFacilityScope: async (selected: { kind: 'facility'; facilityGuid: string }, resource: 'meters' | 'predictors') => {
@@ -58,7 +72,7 @@ function setup(count = 260) {
       }, facilityMeterRoute:(facility:string,guid:string,tab:string)=>['/v1','workspace','facility',facility,'data','meters',guid,tab] } },
     { provide:LocalStorageService, useValue:{ retrieve:(key:string)=>stored.get(key), store:(key:string,value:unknown)=>stored.set(key,value) } }
   ] });
-  const fixture = TestBed.createComponent(InventoryBrowserHost); fixture.detectChanges();
+  const fixture = TestBed.createComponent(host); fixture.detectChanges();
   const router = TestBed.inject(Router), root = fixture.nativeElement.querySelector('main') as HTMLElement;
   const open = async(resource:InventoryTestResource) => {
     if (resource === 'facilities') scope.set(undefined);
@@ -190,6 +204,32 @@ describe('uniform account inventories in Chromium', () => {
       await client.send('Emulation.setEmulatedMedia', { media: '' });
       fixture.destroy();
       await page.viewport(1500, 1000);
+    }
+  });
+
+  it('expands the workspace to fit every matching row when printing the meter table', async () => {
+    const { fixture, root, open } = setup(64, InventoryPrintHost);
+    const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
+    try {
+      await open('meters');
+      await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table');
+      fixture.detectChanges();
+      const content = root.querySelector<HTMLElement>('.v1-workspace__main')!;
+      const print = root.querySelector<HTMLElement>('.meter-table-print')!;
+      expect(getComputedStyle(content).overflowY).toBe('auto');
+      expect(getComputedStyle(print).display).toBe('none');
+
+      await client.send('Emulation.setEmulatedMedia', { media: 'print' });
+      const rows = print.querySelectorAll('tbody tr');
+      expect(rows).toHaveLength(64);
+      expect(getComputedStyle(content).overflowY).toBe('visible');
+      expect(getComputedStyle(root).overflowY).toBe('visible');
+      expect(content.clientHeight).toBeGreaterThan(window.innerHeight);
+      expect(rows[63].getBoundingClientRect().bottom).toBeLessThanOrEqual(content.getBoundingClientRect().bottom);
+      expect(getComputedStyle(root.querySelector('.v1-account-portfolio__header-actions')!).display).toBe('none');
+    } finally {
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+      fixture.destroy();
     }
   });
 

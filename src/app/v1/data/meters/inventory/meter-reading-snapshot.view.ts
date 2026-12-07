@@ -45,7 +45,7 @@ function meterSnapshot(view: MeterSnapshotEntry, readings: readonly IdbUtilityMe
     .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1)
       || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   const dated = readings.flatMap(reading => {
-    const date = readingDate(reading);
+    const date = savedMeterReadingDate(reading);
     return date ? [{ reading, date }] : [];
   }).sort((a, b) => b.date.getTime() - a.date.getTime() || a.reading.guid.localeCompare(b.reading.guid));
   const first = dated.at(-1);
@@ -134,7 +134,7 @@ function readingDateDisplay(reading: IdbUtilityMeterData, date: Date): Pick<Inve
 function readingDateKey(reading: IdbUtilityMeterData): string {
   return `${reading.year}-${String(reading.month).padStart(2, '0')}-${String(reading.day).padStart(2, '0')}`;
 }
-function readingDate(reading: IdbUtilityMeterData): Date | undefined {
+export function savedMeterReadingDate(reading: IdbUtilityMeterData): Date | undefined {
   if (monthIndex(reading.year, reading.month) === undefined || !Number.isInteger(reading.day)) return undefined;
   const date = new Date(reading.year, reading.month - 1, reading.day);
   return date.getFullYear() === reading.year && date.getMonth() === reading.month - 1 && date.getDate() === reading.day ? date : undefined;
