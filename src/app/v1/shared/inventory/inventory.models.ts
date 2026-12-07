@@ -14,14 +14,17 @@ export interface FacilityInventoryDestination {
   readonly facilityGuid: string;
   readonly resource: 'meters' | 'predictors' | 'energy-uses';
 }
-export interface InventoryResourceSummary {
+export interface InventoryFacilityResourceLink {
   readonly facilityGuid: string;
   readonly queryParams?: Params;
-  readonly kind: 'meters' | 'predictors';
+  readonly kind: FacilityInventoryDestination['resource'] | 'analysis' | 'reports';
   readonly label: string;
   readonly icon: IconName;
   readonly route: readonly string[];
   readonly total: number;
+}
+export interface InventoryResourceSummary extends InventoryFacilityResourceLink {
+  readonly kind: 'meters' | 'predictors';
   readonly errorCount: number;
   readonly warningCount: number;
   readonly validCount: number;
@@ -92,6 +95,7 @@ export interface InventoryTile {
   readonly stationIssue?: string;
   readonly status: { readonly tone: 'danger' | 'warning' | 'success' | 'neutral'; readonly icon: IconName; readonly label: string };
   readonly facilitySnapshot?: InventoryFacilitySnapshot;
+  readonly facilityPortfolioResources?: readonly InventoryFacilityResourceLink[];
   readonly meterSnapshot?: InventoryMeterSnapshot;
   readonly predictorSnapshot?: InventoryPredictorSnapshot;
   readonly energyUseSnapshot?: InventoryEnergyUseSnapshot;

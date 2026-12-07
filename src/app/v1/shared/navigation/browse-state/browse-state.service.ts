@@ -5,7 +5,8 @@ import { DestroyRef, Injectable, Signal, computed, effect, inject, signal, untra
 import { Observable } from 'rxjs';
 import type { PredictorInventoryFilters } from '@app/v1/data/predictors/inventory/predictor-inventory.models';
 import type { PredictorBrowseSort } from '@app/v1/data/predictors/inventory/predictor-table-sort.view';
-import type { FacilitySort, FacilityStatusFilter } from '@app/v1/data/facilities/inventory/facility-inventory.view';
+import type { FacilityStatusFilter } from '@app/v1/data/facilities/inventory/facility-inventory.view';
+import type { FacilityBrowseSort } from '@app/v1/data/facilities/inventory/facility-table-sort.view';
 import type { MeterInventoryStatusFilter } from '@app/v1/data/meters/inventory/meter-inventory.view';
 import type { MeterBrowseSort } from '@app/v1/data/meters/inventory/meter-table-sort.view';
 import { InventoryView } from '@app/v1/shared/inventory/inventory.models';
@@ -17,7 +18,7 @@ export interface BrowseFilters {
   reports: ReportInventoryFilters;
   analyses: { search: string; scope: 'all' | 'account' | 'facility'; category: 'all' | 'energy' | 'water'; status: 'all' | 'ready' | 'warning' | 'error' | 'active'; sort: 'account-first' | 'attention' | 'modified' | 'name' | 'baseline' };
   predictors: Omit<PredictorInventoryFilters, 'sort'> & { sort: PredictorBrowseSort };
-  facilities: { search: string; status: FacilityStatusFilter; sort: FacilitySort };
+  facilities: { search: string; status: FacilityStatusFilter; sort: FacilityBrowseSort };
   meters: { search: string; status: MeterInventoryStatusFilter; sort: MeterBrowseSort };
 }
 export type BrowseKind = keyof BrowseFilters;

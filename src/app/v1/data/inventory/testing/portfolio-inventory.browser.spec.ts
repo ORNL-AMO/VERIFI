@@ -49,14 +49,15 @@ function setup(count = 260, host = InventoryBrowserHost) {
   const findings = presentFindings(meters().slice(0,3).map((item,index) => makeFinding('meter.configuration.invalid', index===0?'error':'warning', 'configuration', { kind: 'meter', guid: item.guid, name: item.name, accountGuid: account().guid, facilityGuid: item.facilityId })));
   const workspace = { account: signal(account()), facilities, meters, meterData: signal(meters().map(item => reading({ meterId: item.guid, facilityId: item.facilityId }))),
     meterGroups: signal(facilities().map(item => group({ guid:'g', facilityId:item.guid }))), predictors, predictorData: signal(predictors().map(item => inventoryReading(item.guid, { accountId: account().guid, facilityId: item.facilityId }))),
-    facilityAnalyses: signal([]), accountAnalyses: signal([]), facilityReports: signal([]), energyUseEquipment: signal([]), canWrite: signal(true), hasPending: signal(false) };
+    facilityAnalyses: signal([]), accountAnalyses: signal([]), facilityReports: signal([]), energyUseGroups: signal([]), energyUseEquipment: signal([]), canWrite: signal(true), hasPending: signal(false) };
   const scope = signal<string | undefined>(undefined);
   const active = signal<InventoryTestResource>('meters'); const stored = new Map<string,unknown>();
   const statusState = signal<StatusEvaluationState>('ready');
   const statusItems = signal(findings);
   const routes = [{ path: 'portfolio', component: DataInventoryComponent, children: [
     { path:'facilities', component:FacilitiesInventoryComponent }, { path:'meters', component:MetersInventoryComponent }, { path:'predictors', component:PredictorsInventoryComponent }
-  ] }, { path:'v1/workspace/facility/:facility/data/meters/:meter/:tab', component:ResourceDestination },
+  ] }, { path:'reports/dashboard', component:ResourceDestination },
+    { path:'v1/workspace/facility/:facility/data/meters/:meter/:tab', component:ResourceDestination },
     { path:'v1/workspace/facility/:facility/data/meter-grouping/:group/:tab', component:ResourceDestination },
     { path:'v1/workspace/facility/:facility/data/predictors/weather/:key/quality/:guid', component:ResourceDestination },
     { path:'v1/workspace/facility/:facility/data/predictors/weather/:key/:tab', component:ResourceDestination },
@@ -68,6 +69,10 @@ function setup(count = 260, host = InventoryBrowserHost) {
       changeFacilityScope: async (selected: { kind: 'facility'; facilityGuid: string }, resource: 'meters' | 'predictors') => {
         const opened = await TestBed.inject(Router).navigate(['/portfolio', resource], { queryParams: { facility: selected.facilityGuid } });
         if (opened) { scope.set(selected.facilityGuid); active.set(resource); }
+        return opened;
+      }, openFacilityInventory: async (facilityGuid: string, resource: 'analysis' | 'reports') => {
+        const opened = await TestBed.inject(Router).navigate(['/', resource, 'dashboard'], { queryParams: { facility: facilityGuid } });
+        if (opened) scope.set(facilityGuid);
         return opened;
       }, facilityMeterRoute:(facility:string,guid:string,tab:string)=>['/v1','workspace','facility',facility,'data','meters',guid,tab] } },
     { provide:LocalStorageService, useValue:{ retrieve:(key:string)=>stored.get(key), store:(key:string,value:unknown)=>stored.set(key,value) } }
@@ -113,6 +118,66 @@ function expectResourceRows(tile: HTMLElement) {
 }
 
 describe('uniform account inventories in Chromium', () => {
+  it('sorts and prints the Facilities table and restores its page and resource link', async () => {
+    await page.viewport(720, 800);
+    const { fixture, root, open, router, workspace, scope } = setup(64, InventoryPrintHost);
+    const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
+    const rows = () => [...root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
+    const names = () => rows().map(row => row.querySelector('th')?.textContent?.trim());
+    const reportLink = () => rows()[0].querySelector<HTMLAnchorElement>('a[data-browse-control="reports"]')!;
+    try {
+      workspace.account.update(value => ({ ...value, portfolioFacilityOrder: ['f4', 'f2', 'f0'] }));
+      await open('facilities');
+      await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table');
+      fixture.detectChanges();
+      expect(names().slice(0, 3)).toEqual(['Plant 04', 'Plant 02', 'Plant 00']);
+      const table = page.getByRole('region', { name: 'Facilities table', exact: true });
+      const sort = table.getByRole('button', { name: 'Meters', exact: true }).element() as HTMLButtonElement;
+      sort.focus(); await userEvent.keyboard('{Enter}'); fixture.detectChanges();
+      expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+      expect(rows()[0].cells[2].textContent?.trim()).toBe('0');
+      await userEvent.keyboard(' '); fixture.detectChanges();
+      expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+      expect(names()[0]).toBe('Plant 00');
+      expect(rows()[0].cells[2].textContent?.trim()).toBe('40');
+
+      const pageSize = page.getByRole('combobox', { name: 'Items per page', exact: true });
+      await pageSize.selectOptions(pageSize.getByRole('option', { name: '12', exact: true }));
+      await page.getByRole('button', { name: 'Next', exact: true }).click();
+      fixture.detectChanges();
+      expect(rows()).toHaveLength(12);
+      const secondPage = names();
+
+      await client.send('Emulation.setEmulatedMedia', { media: 'print' });
+      const print = root.querySelector<HTMLElement>('.inventory-table-print')!;
+      expect(getComputedStyle(print).display).toBe('block');
+      expect(print.querySelectorAll('tbody tr')).toHaveLength(64);
+      expect(print.querySelector('tbody th')?.textContent?.trim()).toBe('Plant 00');
+      expect([...print.querySelectorAll('thead th')].map(cell => cell.textContent?.trim())).toContain('Reports');
+      expect(print.querySelector('a, button, input')).toBeNull();
+      expect(print.scrollWidth).toBeLessThanOrEqual(print.clientWidth + 1);
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+
+      await page.viewport(390, 800);
+      expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+      const guid = reportLink().dataset['browseId'];
+      reportLink().focus(); await userEvent.keyboard('{Enter}');
+      await fixture.whenStable(); fixture.detectChanges();
+      expect(router.url).toBe(`/reports/dashboard?facility=${guid}`);
+      scope.set(undefined);
+      await router.navigateByUrl('/portfolio/facilities');
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(names()).toEqual(secondPage);
+        expect(document.activeElement).toBe(reportLink());
+      });
+    } finally {
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+      fixture.destroy();
+      await page.viewport(1500, 1000);
+    }
+  });
+
   it('fits the meter table at medium widths and shares pagination with the card views', async () => {
     await page.viewport(720, 800);
     const { fixture, root, open } = setup(26);

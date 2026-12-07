@@ -50,7 +50,7 @@ export abstract class InventoryTableRow {
     if (this.useWorkspaceNavigation(event)) this.facilityScopeRequested.emit(facilityGuid);
   }
 
-  private useWorkspaceNavigation(event: MouseEvent): boolean {
+  protected useWorkspaceNavigation(event: MouseEvent): boolean {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return false;
     event.preventDefault();
     return true;

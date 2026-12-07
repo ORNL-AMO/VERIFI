@@ -26,7 +26,8 @@ describe('portfolio detail preferences', () => {
     expect(restored.read('a', 'analyses')).toBe('simple');
   });
   it('restores table only for the account and supported inventory that selected it', () => {
-    const { service } = setup({ '["a","facilities"]': 'table' });
+    const { service } = setup({ '["a","analyses"]': 'table' });
+    service.save('a', 'facilities', 'table');
     service.save('a', 'meters', 'table');
     service.save('a', 'predictors', 'table');
     service.save('a', 'energy-uses', 'table');
@@ -37,7 +38,9 @@ describe('portfolio detail preferences', () => {
     expect(reloaded.read('a', 'meters')).toBe('table');
     expect(reloaded.read('a', 'predictors')).toBe('table');
     expect(reloaded.read('a', 'energy-uses')).toBe('table');
-    expect(reloaded.read('a', 'facilities')).toBe('simple');
+    expect(reloaded.read('a', 'facilities')).toBe('table');
+    expect(reloaded.read('a', 'analyses')).toBe('simple');
+    expect(reloaded.read('b', 'facilities')).toBe('simple');
     expect(reloaded.read('b', 'meters')).toBe('simple');
     expect(reloaded.read('b', 'energy-uses')).toBe('simple');
     expect(reloaded.read('b', 'predictors')).toBe('summary');
