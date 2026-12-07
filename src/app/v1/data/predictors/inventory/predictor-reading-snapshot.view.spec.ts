@@ -75,7 +75,6 @@ describe('account predictor reading snapshots',()=>{
     ['wetBulbTemp','°F'],['dewPointTemp','°F'],['precipitation','in']
   ] as const)('uses the implied %s weather unit when no unit is saved', (weatherDataType,unit)=>{
     const view=snapshot([row(1,0)],[],{predictorType:'Weather',weatherDataType,unit:' '});
-    expect(view.unit).toBe(unit);
     expect(view.recentReadings[0].valueLabel).toBe(`0 ${unit}`);
     expect(view.facts).toEqual([]);
   });

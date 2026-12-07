@@ -10,7 +10,6 @@ export const PREDICTOR_TABLE_COLUMNS = [
   { key: 'name', label: 'Predictor', value: (tile: InventoryTile) => tile.name },
   { key: 'facility', label: 'Facility', value: (tile: InventoryTile) => tile.owner?.label },
   { key: 'type', label: 'Type', value: (tile: InventoryTile) => tile.predictorSnapshot?.typeLabel },
-  { key: 'unit', label: 'Unit', value: (tile: InventoryTile) => tile.predictorSnapshot?.unit },
   { key: 'station', label: 'Station', value: (tile: InventoryTile) => tile.stationLink?.label },
   { key: 'first', label: 'First reading', value: (tile: InventoryTile) => tile.predictorSnapshot?.firstReading?.dateKey },
   latestReadingColumn,

@@ -71,7 +71,6 @@ export interface InventoryMeterSnapshot extends InventoryReadingSnapshot {
 }
 export interface InventoryPredictorSnapshot extends InventoryReadingSnapshot {
   readonly typeLabel: string;
-  readonly unit: string;
 }
 export interface InventoryTile {
   readonly guid: string;

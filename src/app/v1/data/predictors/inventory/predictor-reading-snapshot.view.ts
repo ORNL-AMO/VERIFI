@@ -53,7 +53,7 @@ function predictorSnapshot(entry: PredictorInventoryEntry, readings: readonly Id
     ...(predictor.description?.trim() ? [{ label: 'Description', value: predictor.description.trim() }] : [])
   ];
   return {
-    typeLabel: entry.card.typeLabel, unit,
+    typeLabel: entry.card.typeLabel,
     readingCount: readings.length, invalidDateCount: readings.length - dated.length,
     rangeLabel: first && latest ? first.dateKey === latest.dateKey ? latest.dateLabel : `${first.dateLabel} – ${latest.dateLabel}`
       : readings.length ? 'Reading dates unavailable' : 'No readings yet',
