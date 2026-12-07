@@ -26,6 +26,7 @@ function readyState(): Extract<AccountAnalysisResultState, { state: 'ready' }> {
 
 function configureHeader() {
   const expanded = signal(true);
+  const isActiveForReporting = signal(true);
   const analysis = signal({
     guid: 'analysis-a', name: 'Portfolio Energy', analysisCategory: 'energy', baselineYear: 2020,
     energyIsSource: false, energyUnit: 'MMBtu', waterUnit: 'gal'
@@ -58,7 +59,7 @@ function configureHeader() {
         account: signal({ guid: 'account-a', name: 'Account A', fiscalYear: 'calendarYear' }),
         analysis, analyses: signal([analysis()]),
         status: { state: signal('ready'), navigateTo }, hasBlockingErrors: signal(false), findings,
-        isActiveForReporting: signal(true), selectionCounts, linkedReports
+        isActiveForReporting, selectionCounts, linkedReports
       } },
       { provide: AccountAnalysisWorkbenchNavigationService, useValue: { currentStageFindings: signal([]) } },
       { provide: AccountAnalysisAutosaveService, useValue: {
@@ -74,7 +75,7 @@ function configureHeader() {
   const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(AccountAnalysisWorkbenchHeaderComponent);
   fixture.detectChanges();
-  return { fixture, expanded, analysis, results, saveState, findings, linkedReports, selectionCounts, navigateTo, flush, navigate, reportOrigin, returnToReport };
+  return { fixture, expanded, analysis, isActiveForReporting, results, saveState, findings, linkedReports, selectionCounts, navigateTo, flush, navigate, reportOrigin, returnToReport };
 }
 
 describe('AccountAnalysisWorkbenchHeaderComponent', () => {
@@ -87,6 +88,40 @@ describe('AccountAnalysisWorkbenchHeaderComponent', () => {
     expect(fixture.debugElement.query(By.css('h1 > app-ui-icon')).componentInstance.name).toBe('accountAnalysis');
     expect(fixture.debugElement.query(By.css('app-page-identity nav a app-ui-icon')).componentInstance.name).toBe('account');
     expect(fixture.nativeElement.querySelector('h1').textContent).toContain('Portfolio Energy');
+  });
+
+  it('describes both reporting designations and updates the category icon', async () => {
+    const { fixture, analysis, isActiveForReporting } = configureHeader();
+    const [reporting, category] = fixture.debugElement.queryAll(By.css('.v1-data-workbench-actions .v1-chip'));
+    const reportingChip = reporting.nativeElement as HTMLElement;
+    expect(reportingChip.textContent?.trim()).toBe('Active');
+    expect(reportingChip.tabIndex).toBe(0);
+    reportingChip.focus();
+    fixture.detectChanges();
+    const activeTooltipId = reportingChip.getAttribute('aria-describedby');
+    expect(activeTooltipId).toBeTruthy();
+    expect(document.getElementById(activeTooltipId!)?.textContent?.trim()).toBe('This analysis is active for reporting.');
+    reportingChip.blur();
+    await vi.waitFor(() => expect(document.getElementById(activeTooltipId!)).toBeNull());
+    expect(reporting.query(By.css('app-ui-icon')).componentInstance.name).toBe('target');
+    expect(category.nativeElement.textContent.trim()).toBe('Energy');
+    expect(category.query(By.css('app-ui-icon')).componentInstance.name).toBe('energy');
+
+    isActiveForReporting.set(false);
+    analysis.update(item => ({ ...item, analysisCategory: 'water' }));
+    fixture.detectChanges();
+    expect(reporting.nativeElement.textContent.trim()).toBe('Exploratory');
+    expect(reporting.query(By.css('app-ui-icon')).componentInstance.name).toBe('exploratoryAnalysis');
+    expect(category.nativeElement.textContent.trim()).toBe('Water');
+    expect(category.query(By.css('app-ui-icon')).componentInstance.name).toBe('droplet');
+    expect(reportingChip.tabIndex).toBe(0);
+    reportingChip.focus();
+    fixture.detectChanges();
+    const tooltipId = reportingChip.getAttribute('aria-describedby');
+    expect(tooltipId).toBeTruthy();
+    expect(document.getElementById(tooltipId!)?.textContent)
+      .toContain('open Used By and select Set Active for Reporting');
+    reportingChip.blur();
   });
 
   it('shows Return to Report only for an available origin and waits for a successful save', async () => {
@@ -111,7 +146,6 @@ describe('AccountAnalysisWorkbenchHeaderComponent', () => {
     expect(host.textContent).toContain('7.5%');
     expect(host.textContent).toContain('Site energy · MMBtu');
     expect(host.textContent).toContain('2 included · 3 need attention');
-    expect(host.textContent).toContain('Active for reporting');
     const dependencyNote = host.querySelector('[aria-label="Downstream dependencies"] span');
     expect(dependencyNote?.textContent).toBe('Changes can affect 1 report.');
     expect(host.querySelector('[aria-label="Downstream dependencies"] a')).toBeNull();

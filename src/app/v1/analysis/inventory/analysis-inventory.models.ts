@@ -45,7 +45,7 @@ export function analysisInventoryTile(entry: AnalysisInventoryEntry, outcome: Ac
   const card = entry.card;
   const analysis = card.analysis;
   const display = analysisOutcomeDisplay(outcome ?? { state: 'loading', message: 'Results not loaded' }, card.category);
-  const statusLabel = analysisInventoryStatusLabel(card.status, evaluation);
+  const statusLabel = evaluation === 'ready' && card.status === 'ready' ? '' : analysisInventoryStatusLabel(card.status, evaluation);
   const unchecked = evaluation !== 'ready' || card.status === 'evaluating';
   const basis = card.category === 'water' ? 'Water' : analysis.energyIsSource ? 'Source energy' : 'Site energy';
   const roster: InventoryAnalysisSnapshot['roster'] = entry.scope === 'account'

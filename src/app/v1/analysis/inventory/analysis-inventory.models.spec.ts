@@ -18,8 +18,12 @@ describe('analysis inventory projection', () => {
   it.each([
     ['ready', 'ready', 'All data valid'], ['warning', 'ready', 'Has warnings'], ['error', 'ready', 'Has errors'],
     ['evaluating', 'evaluating', 'Checks pending'], ['error', 'error', 'Checks unavailable']
-  ] as const)('uses the Data status language for %s/%s', (status, evaluation, label) => {
+  ] as const)('preserves the status label and omits successful validation from the card for %s/%s', (status, evaluation, label) => {
+    const entry = facilityEntry();
+    if (entry.scope !== 'facility') throw new Error('Expected facility entry');
+    const tile = analysisInventoryTile({ ...entry, card: { ...entry.card, status } }, undefined, [], navigation, 'account-a', evaluation);
     expect(analysisInventoryStatusLabel(status, evaluation)).toBe(label);
+    expect(tile.status.label).toBe(status === 'ready' ? '' : label);
   });
   it('keeps separate scope identities even with duplicate names and GUIDs', () => {
     const account = accountEntry('same'), facility = facilityEntry('same');

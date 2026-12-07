@@ -18,7 +18,7 @@ class HeaderHost {
     owner: { facilityGuid: 'facility-a', label: 'North manufacturing facility with a very long name', route: ['/north'] },
     status: { tone: 'success', icon: 'success', label: 'All data valid' } };
   readonly account: InventoryTile = { guid: 'analysis', name: 'Annual energy', icon: 'accountAnalysis', route: ['/analysis'],
-    status: { tone: 'success', icon: 'success', label: 'All data valid' },
+    status: { tone: 'success', icon: 'success', label: '' },
     analysisSnapshot: { scope: 'account', active: false, outcomes: [], facts: [], rosterTitle: '', roster: [], findings: [], modified: 'Today' } };
   readonly report: InventoryTile = { guid: 'report', name: 'Annual report', icon: 'report', route: ['/report'],
     status: { tone: 'success', icon: 'success', label: 'Setup valid' },
@@ -41,6 +41,8 @@ describe('inventory ownership header presentation', () => {
     expect(root.querySelectorAll('[data-visualization-scope="account"] [aria-label="Data sources"] [role="img"]')).toHaveLength(4);
     expect(root.querySelector('[data-visualization-scope="account"] .portfolio-tile__chip')).toBeNull();
     const owner = headers[0].querySelector('a')!;
+    const analysis = headers[1].closest('article')!;
+    const exploratory = analysis.querySelector<HTMLElement>('.portfolio-tile__analysis-reporting')!;
     const menu = root.querySelector<HTMLButtonElement>('.portfolio-tile__menu-button')!;
     expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
     expect(owner.getBoundingClientRect().right).toBeLessThan(menu.getBoundingClientRect().left);
@@ -60,6 +62,7 @@ describe('inventory ownership header presentation', () => {
       root.className = `v1-root v1-palette-${palette}${dark ? ' v1-theme-dark' : ''}${contrast ? ' v1-contrast-strong' : ''}`;
       for (const header of headers) expect(textContrast(header), `${palette}, dark=${dark}, contrast=${contrast}`).toBeGreaterThanOrEqual(4.5);
       expect(textContrast(owner, headers[0])).toBeGreaterThanOrEqual(4.5);
+      expect(textContrast(exploratory, analysis), `Exploratory Analysis: ${palette}, dark=${dark}, contrast=${contrast}`).toBeGreaterThanOrEqual(4.5);
       expect(getComputedStyle(headers[0]).backgroundColor).not.toBe(getComputedStyle(headers[1]).backgroundColor);
       for (const property of ['backgroundColor', 'borderBottomColor', 'fontSize', 'fontWeight'] as const)
         expect(getComputedStyle(headers[3])[property]).toBe(getComputedStyle(headers[2])[property]);

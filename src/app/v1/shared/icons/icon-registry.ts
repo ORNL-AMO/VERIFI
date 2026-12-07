@@ -95,6 +95,7 @@ import PiggyBankIcon from '@hugeicons/core-free-icons/PiggyBankIcon';
 import PieChartIcon from '@hugeicons/core-free-icons/PieChartIcon';
 import Ppt01Icon from '@hugeicons/core-free-icons/Ppt01Icon';
 import Presentation01Icon from '@hugeicons/core-free-icons/Presentation01Icon';
+import Quiz02Icon from '@hugeicons/core-free-icons/Quiz02Icon';
 import RefreshIcon from '@hugeicons/core-free-icons/RefreshIcon';
 import RainDropIcon from '@hugeicons/core-free-icons/RainDropIcon';
 import RulerIcon from '@hugeicons/core-free-icons/RulerIcon';
@@ -133,6 +134,7 @@ export const ICON_REGISTRY = {
   accountIssue: Alert02Icon,
   add: Add01Icon,
   analysis: MicroscopeIcon,
+  exploratoryAnalysis: Quiz02Icon,
   apple: Apple01Icon,
   arrowLeft: ArrowLeft01Icon,
   arrowRight: ArrowRight01Icon,

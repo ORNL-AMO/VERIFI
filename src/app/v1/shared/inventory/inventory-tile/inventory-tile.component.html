@@ -62,7 +62,10 @@
     @if (report.contentPending !== false) { <p class="portfolio-tile__report-pending"><app-ui-icon name="info" [size]="18"/>Report content pending</p> }
     @if (level !== 'simple') { <app-report-snapshot [snapshot]="report" [detailed]="level === 'detailed'" [resourceName]="tile.name" [attr.data-browse-id]="print ? null : tile.guid" (navigationRequested)="navigationRequested.emit($event)"/> }
   } @else if (tile.analysisSnapshot; as analysis) {
-    @if (analysis.active) { <p class="portfolio-tile__analysis-active"><app-ui-icon name="target" [size]="18"/>Active for {{ analysis.scope }} reporting</p> }
+    <p class="portfolio-tile__analysis-reporting" [class.portfolio-tile__analysis-reporting--active]="analysis.active">
+      <app-ui-icon [name]="analysis.active ? 'target' : 'exploratoryAnalysis'" [size]="18"/>
+      {{ analysis.active ? 'Active for ' + analysis.scope + ' reporting' : 'Exploratory Analysis' }}
+    </p>
     @if (level !== 'simple') { <app-analysis-snapshot [snapshot]="analysis" [detailed]="level === 'detailed'" [print]="print" (detailsRequested)="actionRequested.emit({guid: tile.guid, action: 'details'})"/> }
   } @else if (tile.energyUseGroupSnapshot; as snapshot) {
     @if (level !== 'simple') { <app-energy-use-group-snapshot [snapshot]="snapshot" [detailed]="level === 'detailed'" [groupName]="tile.name" [browseId]="tile.guid" [print]="print" (navigationRequested)="navigationRequested.emit($event)"/> }

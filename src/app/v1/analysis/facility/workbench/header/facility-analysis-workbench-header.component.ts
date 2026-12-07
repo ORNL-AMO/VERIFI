@@ -3,6 +3,7 @@ import { analysisDependencyMessage as facilityAnalysisDependencyMessage } from '
 import { Component, computed, inject } from '@angular/core';
 import { ReportAnalysisReturnService } from '@app/v1/reports/shared/analysis-inspection/report-analysis-return.service';
 import { Router } from '@angular/router';
+import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { DataWorkbenchFactsToggleComponent } from '@app/v1/shared/data-workbench/data-workbench-facts-toggle.component';
 import { DataWorkbenchResourceSwitcherComponent } from '@app/v1/shared/data-workbench/data-workbench-resource-switcher.component';
 import { PageBreadcrumb, PageIdentityComponent } from '@app/v1/shared/page-identity/page-identity.component';
@@ -32,7 +33,8 @@ import { presentFinding } from '@app/v1/status/status.catalog';
     DataWorkbenchFactsToggleComponent,
     DataWorkbenchResourceSwitcherComponent,
     FacilityAnalysisGroupModelRosterComponent,
-    AnalysisStatusNotesComponent
+    AnalysisStatusNotesComponent,
+    NgbTooltip
   ],
   templateUrl: './facility-analysis-workbench-header.component.html',
   styleUrls: ['./facility-analysis-workbench-header.component.css']

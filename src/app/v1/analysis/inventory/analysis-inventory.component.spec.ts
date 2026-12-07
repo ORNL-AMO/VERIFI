@@ -5,6 +5,7 @@ import { provideRouter, Router } from '@angular/router';
 import { LocalStorageService } from 'ngx-webstorage';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
+import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { FacilityAnalysisActionsService } from '@app/v1/analysis/facility/facility-analysis-actions.service';
 import { AccountAnalysisActionsService } from '../account/account-analysis-actions.service';
@@ -98,7 +99,6 @@ describe('Unified account Analysis dashboard', () => {
     expect(root.querySelector('h1')?.textContent.trim()).toBe('Analysis');
     expect(root.textContent).toContain('Account analysis');
     expect(root.querySelector('[data-analysis-scope="facility"] app-inventory-card-header')?.textContent).toContain('Plant');
-    expect(root.textContent).toContain('Active for account reporting'); expect(root.textContent).toContain('Active for facility reporting');
     expect(root.querySelector('app-active-summary-card')).toBeNull();
     expect(root.querySelector('[data-analysis-scope="account"] .portfolio-tile__owner')).toBeNull();
     expect(root.querySelector('[data-analysis-scope="facility"] .portfolio-tile__analysis-scope .portfolio-tile__owner')).not.toBeNull();
@@ -110,6 +110,25 @@ describe('Unified account Analysis dashboard', () => {
     }
     expect(root.querySelector('.portfolio-tile__analysis-modified')).toBeNull(); expect(root.textContent).not.toContain('12.5%'); expect(fixture.componentInstance.resultDemand()).toEqual([]);
   });
+  it.each(['simple', 'summary', 'detailed'] as const)('shows reporting designation on %s cards without a success message', level => {
+    fixture.componentInstance.inventory.detailControl.setValue(level);
+    fixture.detectChanges();
+
+    const cards = fixture.debugElement.queryAll(By.css('.portfolio-inventory .portfolio-tile'));
+    const reporting = cards.map(card => {
+      expect(card.nativeElement.textContent).not.toContain('All data valid');
+      const designation = card.query(By.css('.portfolio-tile__analysis-reporting'));
+      return [designation.nativeElement.textContent.trim(), designation.query(By.directive(IconComponent)).componentInstance.name];
+    });
+    expect(reporting).toEqual([
+      ['Active for account reporting', 'target'],
+      ['Exploratory Analysis', 'exploratoryAnalysis'],
+      ['Active for facility reporting', 'target'],
+      ['Exploratory Analysis', 'exploratoryAnalysis'],
+      ['Exploratory Analysis', 'exploratoryAnalysis']
+    ]);
+  });
+
   it('loads only expanded cards and clears overrides when the global level changes', () => {
     const host = fixture.componentInstance;
     host.inventory.setTileDetail({ guid: 'facility:alternate', level: 'detailed' }); fixture.detectChanges();
