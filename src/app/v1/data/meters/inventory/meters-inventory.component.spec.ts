@@ -67,13 +67,13 @@ describe('MetersInventoryComponent', () => {
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
     const detail = root.querySelector<HTMLSelectElement>('select[aria-label="Detail level"]')!;
-    const rows = () => [...root.querySelectorAll<HTMLTableRowElement>('.meter-table-scroll tbody tr')];
+    const rows = () => [...root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
 
     detail.value = 'table';
     detail.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(root.querySelector('.portfolio-inventory')).toBeNull();
-    const headers = [...root.querySelectorAll('.meter-table-scroll thead th button span:first-child')].map(label => label.textContent?.trim());
+    const headers = [...root.querySelectorAll('.inventory-table-scroll thead th button span:first-child')].map(label => label.textContent?.trim());
     expect(headers).not.toContain('Readings');
     expect(headers.slice(4, 6)).toEqual(['First reading', 'Latest reading']);
     expect(rows().map(row => row.querySelector('th')?.textContent?.trim())).toEqual(['Main Electric', 'City Water']);
@@ -82,7 +82,7 @@ describe('MetersInventoryComponent', () => {
     expect(rows()[0].textContent).toContain('Has warnings');
     expect(rows()[1].querySelector('a[aria-label="Filter by facility Beta Works"]')?.getAttribute('href')).toContain('?facility=facility-b');
     expect([...rows()[1].querySelectorAll('time')].map(date => date.getAttribute('datetime'))).toEqual(['2026-01-15', '2026-02-01']);
-    const waterRow = fixture.debugElement.queryAll(By.css('.meter-table-scroll tbody tr'))[1];
+    const waterRow = fixture.debugElement.queryAll(By.css('.inventory-table-scroll tbody tr'))[1];
     const icons = waterRow.queryAll(By.css('th app-ui-icon, td:nth-child(2) app-ui-icon, td:nth-child(4) app-ui-icon'));
     expect(icons.map(icon => icon.injector.get(IconComponent).name)).toEqual(['meter', 'facility', 'meterGroupItem']);
 
@@ -117,12 +117,12 @@ describe('MetersInventoryComponent', () => {
     fixture.componentInstance.inventory.detailControl.setValue('table');
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
-    const currentOrder = () => [...root.querySelectorAll('.meter-table-scroll tbody th')].map(cell => cell.textContent?.trim());
+    const currentOrder = () => [...root.querySelectorAll('.inventory-table-scroll tbody th')].map(cell => cell.textContent?.trim());
     const sortBy = (label: string) => {
-      const buttons = [...root.querySelectorAll<HTMLButtonElement>('.meter-table-scroll thead button')];
+      const buttons = [...root.querySelectorAll<HTMLButtonElement>('.inventory-table-scroll thead button')];
       buttons.find(button => button.firstElementChild?.textContent?.trim() === label)!.click();
       fixture.detectChanges();
-      return root.querySelector('.meter-table-scroll [aria-sort]');
+      return root.querySelector('.inventory-table-scroll [aria-sort]');
     };
 
     expect(sortBy('First reading')?.getAttribute('aria-sort')).toBe('ascending');
@@ -133,7 +133,7 @@ describe('MetersInventoryComponent', () => {
     expect(currentOrder()).toEqual(['City Water', 'Gas', 'Main Electric']);
     expect(sortBy('Latest reading')?.getAttribute('aria-sort')).toBe('descending');
     expect(currentOrder()).toEqual(['Gas', 'City Water', 'Main Electric']);
-    expect(root.querySelectorAll('.meter-table-scroll [aria-sort]')).toHaveLength(1);
+    expect(root.querySelectorAll('.inventory-table-scroll [aria-sort]')).toHaveLength(1);
 
     const sortPreset = root.querySelector<HTMLSelectElement>('select[formcontrolname="sort"]')!;
     sortPreset.value = 'latestReading';
@@ -150,7 +150,7 @@ describe('MetersInventoryComponent', () => {
     fixture.componentInstance.inventory.detailControl.setValue('table');
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
-    const table = root.querySelector<HTMLElement>('.meter-table-scroll')!;
+    const table = root.querySelector<HTMLElement>('.inventory-table-scroll')!;
     expect(table.querySelectorAll('thead th').length).toBe(7);
     expect(table.querySelector('[aria-label^="Filter by facility"]')).toBeNull();
     const readingsLink = table.querySelector<HTMLAnchorElement>('a[aria-label="Feb 1, 2026: open readings for City Water"]')!;

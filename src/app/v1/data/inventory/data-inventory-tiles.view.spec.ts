@@ -37,12 +37,12 @@ describe('resource-specific portfolio tile facts', () => {
     expect(weather.stationLink?.route).toEqual(inventoryNavigation.facilityWeatherPredictorRoute('facility', 'station:KORD'));
     expect(tiles.find(tile => tile.guid === 'p1')?.predictorSnapshot?.readingsLink.route).toEqual(inventoryNavigation.facilityPredictorRoute('facility', 'p1', 'readings'));
   });
-  it('orders individual predictor priorities and latest readings globally across duplicate facility and station names', () => {
+  it('orders individual predictors by attention, name, or facility across the portfolio', () => {
     const workspace = inventoryWorkspace(5), all = buildPredictorInventory(workspace.predictorCards(), workspace.weatherStationGroups(), workspace.facility()!, 'ready');
-    const a = { ...all[0], attentionRank: 4, card: { ...all[0].card, latestReadingSortValue: 2 } };
-    const b = { ...all[1], facility: { ...all[1].facility, guid: 'b', name: 'Other' }, attentionRank: 0, card: { ...all[1].card, latestReadingSortValue: 9 } };
+    const a = { ...all[0], attentionRank: 4 };
+    const b = { ...all[1], facility: { ...all[1].facility, guid: 'b', name: 'Other' }, attentionRank: 0 };
     expect(orderPortfolioPredictors([a,b], 'attention').map(item => item.guid)).toEqual([b.guid,a.guid]);
-    expect(orderPortfolioPredictors([a,b], 'latestReading').map(item => item.guid)).toEqual([b.guid,a.guid]);
+    expect(orderPortfolioPredictors([b,a], 'name').map(item => item.guid)).toEqual([a.guid,b.guid]);
     expect(orderPortfolioPredictors([b,a], 'facilityName').map(item => item.guid)).toEqual([a.guid,b.guid]);
   });
 });

@@ -20,6 +20,7 @@ import { MeterGroupWorkbenchGraphComponent } from './meter-group-workbench/graph
 import { MeterGroupWorkbenchYearlyDataComponent } from './meter-group-workbench/yearly-data/meter-group-workbench-yearly-data.component';
 import { MetersInventoryComponent } from './inventory/meters-inventory.component';
 import { MeterInventoryRowComponent } from './inventory/meter-inventory-row/meter-inventory-row.component';
+import { InventoryTableComponent } from '@app/v1/shared/inventory/inventory-table/inventory-table.component';
 import { CreateMeterDrawerComponent } from './create-meter-drawer/create-meter-drawer.component';
 import { PageIdentityComponent } from '@app/v1/shared/page-identity/page-identity.component';
 import { BrowseHeaderDirective } from '@app/v1/shared/navigation/browse-header/browse-header.directive';
@@ -76,6 +77,7 @@ import { MeterActionsService } from './meter-actions.service';
     CreateMeterDrawerComponent
   ],
   imports: [
+    InventoryTableComponent,
     CaptureSlideoutModule,
     MeterQualityModule,
     DataQualityDotPlotModule,

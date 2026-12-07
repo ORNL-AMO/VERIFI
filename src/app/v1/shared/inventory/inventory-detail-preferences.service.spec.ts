@@ -25,13 +25,17 @@ describe('portfolio detail preferences', () => {
     const restored = TestBed.runInInjectionContext(() => new InventoryDetailPreferencesService());
     expect(restored.read('a', 'analyses')).toBe('simple');
   });
-  it('restores table for meters without applying it to other inventories or accounts', () => {
-    const { service } = setup({ '["a","predictors"]': 'table' });
+  it('restores table only for the account and supported inventory that selected it', () => {
+    const { service } = setup({ '["a","facilities"]': 'table' });
     service.save('a', 'meters', 'table');
+    service.save('a', 'predictors', 'table');
     service.save('b', 'predictors', 'summary');
+    service.save('a', 'reports', 'table');
+    expect(service.read('a', 'reports')).toBe('simple');
     const reloaded = TestBed.runInInjectionContext(() => new InventoryDetailPreferencesService());
     expect(reloaded.read('a', 'meters')).toBe('table');
-    expect(reloaded.read('a', 'predictors')).toBe('simple');
+    expect(reloaded.read('a', 'predictors')).toBe('table');
+    expect(reloaded.read('a', 'facilities')).toBe('simple');
     expect(reloaded.read('b', 'meters')).toBe('simple');
     expect(reloaded.read('b', 'predictors')).toBe('summary');
   });

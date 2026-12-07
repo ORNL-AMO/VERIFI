@@ -1,0 +1,34 @@
+<div class="inventory-table-scroll" tabindex="0" role="region" [attr.aria-label]="label() + ' table'">
+  <ng-container [ngTemplateOutlet]="table" [ngTemplateOutletContext]="{ print: false }"/>
+</div>
+<div class="inventory-table-print">
+  <ng-container [ngTemplateOutlet]="table" [ngTemplateOutletContext]="{ print: true }"/>
+</div>
+
+<ng-template #table let-print="print">
+  @let activeSort = sort();
+  <table>
+    <caption class="visually-hidden">{{ label() }}</caption>
+    <thead>
+      <tr>
+        @if (!print && selecting()) { <th scope="col"><span class="visually-hidden">Selection</span></th> }
+        @for (column of visibleColumns(); track column.key) {
+          @let direction = activeSort?.column?.key === column.key ? activeSort?.direction : null;
+          <th scope="col" [attr.aria-sort]="print ? null : direction">
+            @if (print) {
+              {{ column.label }}
+            } @else {
+              <button type="button" class="inventory-table-sort" (click)="sortRequested.emit(column.key)">
+                <span>{{ column.label }}</span><span class="inventory-table-sort-indicator" aria-hidden="true">{{ direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕' }}</span>
+              </button>
+            }
+          </th>
+        }
+        @if (!print) { <th scope="col"><span class="visually-hidden">Actions</span></th> }
+      </tr>
+    </thead>
+    <tbody>
+      <ng-container [ngTemplateOutlet]="rows()" [ngTemplateOutletContext]="{ print }"/>
+    </tbody>
+  </table>
+</ng-template>

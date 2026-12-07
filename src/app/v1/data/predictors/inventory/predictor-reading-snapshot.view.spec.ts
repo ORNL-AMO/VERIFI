@@ -23,6 +23,7 @@ describe('account predictor reading snapshots',()=>{
     expect(view.readingCount).toBe(4);expect(view.rangeLabel).toBe('Jan 2026 – Jun 2026');
     expect(view.recentReadings.map(item=>item.guid)).toEqual(['a','z','r5']);
     expect(view.recentReadings.map(item=>item.valueLabel)).toEqual(['-2 tons','0 tons','3 tons']);
+    expect(view.firstReading).toEqual({ dateKey: '2026-01', dateLabel: 'Jan 2026' });
     expect(view.recentReadings[0]).toMatchObject({dateLabel:'Jun 2026',dateKey:'2026-06',tone:'neutral',icon:undefined});
     expect(view.readingsLink.route).toEqual(navigation.facilityPredictorRoute('facility','p1','readings'));
     expect(view.facts).toEqual([]);
@@ -63,15 +64,18 @@ describe('account predictor reading snapshots',()=>{
   it('isolates account/facility ownership and explains missing dates, amounts and units without fabricating values',()=>{
     const view=snapshot([row(0),row(13),row(1,NaN),row(2,0),row(3,4,{accountId:'other'}),row(4,5,{facilityId:'other'})],[],{unit:'',description:'Saved context'});
     expect(view.readingCount).toBe(4);expect(view.invalidDateCount).toBe(2);expect(view.rangeLabel).toBe('Jan 2026 – Feb 2026');
+    expect(view.firstReading?.dateKey).toBe('2026-01');
     expect(view.recentReadings.map(item=>item.valueLabel)).toEqual(['0','No value']);
     expect(view.facts).toEqual([{label:'Description',value:'Saved context'}]);
-    expect(snapshot([]).rangeLabel).toBe('No readings yet');expect(snapshot([row(13)]).rangeLabel).toBe('Reading dates unavailable');
+    expect(snapshot([])).toMatchObject({ rangeLabel: 'No readings yet', firstReading: undefined });
+    expect(snapshot([row(13)])).toMatchObject({ rangeLabel: 'Reading dates unavailable', firstReading: undefined });
   });
   it.each([
     ['HDD','days'],['CDD','days'],['relativeHumidity','%'],['dryBulbTemp','°F'],
     ['wetBulbTemp','°F'],['dewPointTemp','°F'],['precipitation','in']
   ] as const)('uses the implied %s weather unit when no unit is saved', (weatherDataType,unit)=>{
     const view=snapshot([row(1,0)],[],{predictorType:'Weather',weatherDataType,unit:' '});
+    expect(view.unit).toBe(unit);
     expect(view.recentReadings[0].valueLabel).toBe(`0 ${unit}`);
     expect(view.facts).toEqual([]);
   });

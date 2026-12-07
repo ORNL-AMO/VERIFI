@@ -6,8 +6,9 @@ import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { buildMeterInventory, filterMeterInventory, MeterInventoryStatusFilter } from './meter-inventory.view';
-import { isMeterSortPreset, METER_TABLE_COLUMNS, MeterBrowseSort, meterColumnSort, MeterTableColumnKey, orderMeterTable } from './meter-table-sort.view';
+import { isMeterSortPreset, METER_TABLE_COLUMNS, MeterBrowseSort, MeterTableColumnKey } from './meter-table-sort.view';
 import { InventoryViewState } from '@app/v1/shared/inventory/inventory-view-state';
+import { inventoryColumnSort, nextInventoryColumnSort, orderInventoryTable } from '@app/v1/shared/inventory/inventory-table/inventory-table-sort';
 import { INVENTORY_PAGE_SIZE_OPTIONS } from '@app/v1/shared/inventory/inventory.models';
 import { meterTiles, orderPortfolioMeters } from '@app/v1/data/inventory/data-inventory-tiles.view';
 import { InventoryHeaderActionsRegistry } from '@app/v1/data/inventory/inventory-header-actions.service';
@@ -37,7 +38,7 @@ export class MetersInventoryComponent {
   });
   readonly filters = rememberBrowseForm(this.browseKey, this.filtersForm);
   readonly tableColumns = METER_TABLE_COLUMNS;
-  readonly columnSort = computed(() => meterColumnSort(this.filters().sort));
+  readonly columnSort = computed(() => inventoryColumnSort(this.filters().sort, this.tableColumns));
   readonly browseReady = computed(() => this.workspace.canWrite() && !['idle', 'evaluating'].includes(this.status.state()) && this.inventory.ready());
   readonly navigationError = signal('');
   private readonly allMeters = computed(() => buildMeterInventory({
@@ -59,7 +60,7 @@ export class MetersInventoryComponent {
   readonly tiles = computed(() => {
     const sort = this.columnSort();
     const tiles = this.baseTiles();
-    return sort ? orderMeterTable(tiles, sort.column, sort.direction) : tiles;
+    return sort ? orderInventoryTable(tiles, sort) : tiles;
   });
   readonly pageSizes = INVENTORY_PAGE_SIZE_OPTIONS;
   readonly inventory = new InventoryViewState(this.browseKey, this.tiles, computed(() => this.meters().map(item => item.meter.guid)), computed(() => ({ ...this.filters(), facility: this.navigation.inventoryFacilityGuid() })), this.workspace.canWrite);
@@ -94,9 +95,7 @@ export class MetersInventoryComponent {
 
   clearFilters(): void { this.filtersForm.reset({ search: '', status: 'all', sort: 'attention' }); }
   sortColumn(key: MeterTableColumnKey): void {
-    const sort = this.columnSort();
-    const direction = sort?.column.key === key && sort.direction === 'ascending' ? 'descending' : 'ascending';
-    this.filtersForm.controls.sort.setValue(`${key}:${direction}`);
+    this.filtersForm.controls.sort.setValue(nextInventoryColumnSort(key, this.columnSort()));
   }
 
   async navigateRoute(route: readonly string[]): Promise<void> {

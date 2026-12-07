@@ -156,16 +156,16 @@
   border: 0 !important;
 }
 
-/* Let saved figures, Home, and the Meters table span printed pages. */
+/* Let saved figures, Home, and portfolio tables span printed pages. */
 @media print {
-  .v1-root:has(app-visualization-workbench, app-home-dashboard, .meter-table-print),
-  .v1-root:has(app-visualization-workbench, app-home-dashboard, .meter-table-print) :is(.v1-route-stage, app-workspace-shell, .v1-workspace, .v1-workspace__main) {
+  .v1-root:has(app-visualization-workbench, app-home-dashboard, .inventory-table-print),
+  .v1-root:has(app-visualization-workbench, app-home-dashboard, .inventory-table-print) :is(.v1-route-stage, app-workspace-shell, .v1-workspace, .v1-workspace__main) {
     display: block;
     height: auto;
     min-height: 0;
     overflow: visible;
   }
-  .v1-root:has(app-visualization-workbench, app-home-dashboard, .meter-table-print) :is(app-shell-header, app-primary-rail, app-section-nav, app-support-panel, .v1-workspace__notifications),
+  .v1-root:has(app-visualization-workbench, app-home-dashboard, .inventory-table-print) :is(app-shell-header, app-primary-rail, app-section-nav, app-support-panel, .v1-workspace__notifications),
   .v1-root:has(app-home-dashboard) app-panel-resize-handle { display: none; }
   .v1-root:has(app-home-dashboard),
   .v1-root:has(app-home-dashboard) .v1-workspace .v1-workspace__main {

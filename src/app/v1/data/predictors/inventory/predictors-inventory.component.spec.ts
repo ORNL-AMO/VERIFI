@@ -1,8 +1,12 @@
 import { InventoryHeaderActionsRegistry } from '@app/v1/data/inventory/inventory-header-actions.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { Router, provideRouter, withHashLocation } from '@angular/router';
+import { InventoryActionsComponent } from '@app/v1/data/inventory/inventory-actions/inventory-actions.component';
+import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { PredictorCommandHandler } from '@data/account-workspace/handlers/predictor-command-handler.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { inventoryNavigation, inventoryWorkspace, inventoryReading } from './predictor-inventory.testing';
@@ -58,5 +62,78 @@ describe('account Predictor inventory', () => {
     expect(navigate).toHaveBeenLastCalledWith(inventoryNavigation.facilityPredictorRoute('other', 'p1', 'settings'));
     fixture.destroy(); const returned = TestBed.createComponent(PredictorsInventoryComponent); returned.detectChanges();
     expect(returned.componentInstance.entries()).toHaveLength(5);
+  });
+
+  it('shows separate station rows, valid saved months and only permitted Predictor actions', () => {
+    const workspace = inventoryWorkspace(5);
+    workspace.predictors.update(items => items.map(item => {
+      if (item.guid === 'p3') return { ...item, predictorType: 'Weather', weatherDataType: 'CDD', weatherStationId: 'KORD', weatherStationName: 'Chicago', unit: '' };
+      if (item.guid === 'p4') return { ...item, predictorType: 'Math' };
+      if (item.guid === 'p5') return { ...item, weatherStationId: undefined, weatherStationName: undefined };
+      return item;
+    }));
+    workspace.predictorReadings.set([
+      inventoryReading('p1', { year: 2026, month: 1 }),
+      inventoryReading('p1', { guid: 'foreign', accountId: 'other', year: 2030, month: 1 }),
+      inventoryReading('p2', { year: 999, month: 5 }),
+      inventoryReading('p2', { guid: 'p2-later', year: 2026, month: 2 }),
+      inventoryReading('p3', { year: 1000, month: 1 }),
+      inventoryReading('p3', { guid: 'p3-later', year: 2026, month: 3 }),
+      inventoryReading('p5', { year: 2030, month: 13 })
+    ]);
+    TestBed.configureTestingModule({ imports: [DataModule], providers: [InventoryHeaderActionsRegistry, provideRouter([], withHashLocation()),
+      { provide: AccountWorkspaceStore, useValue: { ...workspace, facilities: signal([workspace.facility()!]), predictorData: workspace.predictorReadings, facilityAnalyses: signal([]) } },
+      { provide: AccountWorkspaceService, useValue: {} },
+      { provide: PredictorCommandHandler, useValue: {} },
+      { provide: WorkspaceStatusService, useValue: { items: signal([]), state: workspace.statusState } },
+      { provide: WorkspaceNavigationService, useValue: inventoryNavigation }
+    ] });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(PredictorsInventoryComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.inventory.detailControl.setValue('table');
+    fixture.detectChanges();
+    const table = (fixture.nativeElement as HTMLElement).querySelector('.inventory-table-scroll')!;
+    const row = (guid: string) => table.querySelector(`th a[data-browse-id="${guid}"]`)!.closest('tr')!;
+    const column = (name: string) => [...table.querySelectorAll<HTMLButtonElement>('thead button')].find(button => button.firstElementChild?.textContent === name)!;
+    const order = () => [...table.querySelectorAll('tbody th a')].map(link => link.getAttribute('data-browse-id'));
+
+    expect(row('p1').cells[4].textContent?.trim()).toBe('');
+    expect(row('p2').cells[4].textContent?.trim()).toBe('Chicago');
+    expect(row('p3').cells[4].textContent?.trim()).toBe('Chicago');
+    expect(row('p3').cells[3].textContent?.trim()).toBe('days');
+    expect(row('p4').textContent).toContain('No readings');
+    expect(row('p5').textContent).toContain('Dates unavailable');
+    expect(row('p5').cells[4].textContent).toContain('Station required');
+    const repair = row('p5').cells[4].querySelector('a')!;
+    expect(repair.getAttribute('href')).toContain('#/v1/workspace/facility/facility/data/predictors/weather/predictor:p5/setup');
+    repair.click();
+    expect(navigate).toHaveBeenLastCalledWith(inventoryNavigation.facilityWeatherPredictorRoute('facility', 'predictor:p5'));
+    const readings = row('p2').querySelector<HTMLAnchorElement>('a[aria-label*="open readings"]')!;
+    expect(readings.getAttribute('href')).toContain('station:KORD/readings');
+    expect([...row('p2').querySelectorAll('time')].map(time => time.dateTime)).toEqual(['0999-05', '2026-02']);
+
+    expect(row('p1').querySelectorAll('button')).toHaveLength(2);
+    expect(row('p2').querySelectorAll('button')).toHaveLength(1);
+    expect(row('p4').querySelectorAll('button')).toHaveLength(0);
+    const actions = fixture.debugElement.query(By.directive(InventoryActionsComponent)).injector.get(InventoryActionsComponent);
+    const remove = row('p2').querySelector<HTMLButtonElement>('button[aria-label^="Delete predictor"]')!;
+    expect(remove.disabled).toBe(false);
+    remove.click();
+    expect(actions.error()).toBe('');
+    expect(actions.pending()).toMatchObject({ request: { guid: 'p2', action: 'delete' }, facilityGuid: 'facility', readingCount: 2 });
+    actions.dismiss();
+    fixture.componentInstance.selection.toggleSelection(); fixture.detectChanges();
+    expect(row('p4').querySelector('input')?.disabled).toBe(true);
+    fixture.componentInstance.selection.clearSelection(); fixture.detectChanges();
+
+    column('First reading').click(); fixture.detectChanges();
+    expect(order().slice(0, 3)).toEqual(['p2', 'p3', 'p1']);
+    fixture.componentInstance.filtersForm.controls.sort.setValue('latestReading'); fixture.detectChanges();
+    expect(order().slice(0, 3)).toEqual(['p3', 'p2', 'p1']);
+    expect(column('Latest reading').closest('th')?.getAttribute('aria-sort')).toBe('descending');
+    column('Latest reading').click(); fixture.detectChanges();
+    expect(order().slice(0, 3)).toEqual(['p1', 'p2', 'p3']);
+    expect(order().slice(3).sort()).toEqual(['p4', 'p5']);
   });
 });

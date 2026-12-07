@@ -5,6 +5,10 @@ import { InventoryDisplayMode, isInventoryDisplayMode } from './inventory.models
 
 export const PORTFOLIO_DETAIL_STORAGE_KEY = 'v1PortfolioDetailLevels';
 
+function supportsTable(resource: InventoryBrowseKind): boolean {
+  return resource === 'meters' || resource === 'predictors';
+}
+
 /** Device-only display preference. Never stores inventory records or individual overrides. */
 @Injectable({ providedIn: 'root' })
 export class InventoryDetailPreferencesService {
@@ -18,13 +22,14 @@ export class InventoryDetailPreferencesService {
       const stored: unknown = this.injector.get(LocalStorageService).retrieve(PORTFOLIO_DETAIL_STORAGE_KEY);
       if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
         const candidate: unknown = (stored as Record<string, unknown>)[key];
-        if (isInventoryDisplayMode(candidate) && (candidate !== 'table' || resource === 'meters')) level = candidate;
+        if (isInventoryDisplayMode(candidate) && (candidate !== 'table' || supportsTable(resource))) level = candidate;
       }
     } catch { /* Unavailable browser storage must not block browsing. */ }
     this.levels.set(key, level);
     return level;
   }
   save(accountGuid: string, resource: InventoryBrowseKind, level: InventoryDisplayMode): void {
+    if (level === 'table' && !supportsTable(resource)) return;
     this.levels.set(JSON.stringify([accountGuid, resource]), level);
     try {
       const storage = this.injector.get(LocalStorageService);

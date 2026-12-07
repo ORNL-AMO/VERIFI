@@ -118,14 +118,14 @@ describe('uniform account inventories in Chromium', () => {
     const { fixture, root, open } = setup(26);
     const detail = page.getByRole('combobox', { name: 'Detail level', exact: true });
     const pageSize = page.getByRole('combobox', { name: 'Items per page', exact: true });
-    const rows = () => root.querySelectorAll('.meter-table-scroll tbody tr');
+    const rows = () => root.querySelectorAll('.inventory-table-scroll tbody tr');
     const cards = () => root.querySelectorAll('.portfolio-inventory > li');
     const pager = () => root.querySelector('.portfolio-pagination');
     try {
       await open('meters');
       await expect.element(pageSize).toBeVisible();
       await detail.selectOptions('table'); fixture.detectChanges();
-      const scroller = root.querySelector<HTMLElement>('.meter-table-scroll')!;
+      const scroller = root.querySelector<HTMLElement>('.inventory-table-scroll')!;
       expect(scroller.scrollWidth).toBe(scroller.clientWidth);
       expect(rows()[rows().length - 1].getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
 
@@ -161,12 +161,12 @@ describe('uniform account inventories in Chromium', () => {
     const { fixture, root, open, router } = setup(26);
     const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
     const detail = page.getByRole('combobox', { name: 'Detail level', exact: true });
-    const rows = () => [...root.querySelectorAll<HTMLTableRowElement>('.meter-table-scroll tbody tr')];
+    const rows = () => [...root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
     try {
       await open('meters');
       await detail.selectOptions('table'); fixture.detectChanges();
       expect(rows()).toHaveLength(24);
-      const scroller = root.querySelector<HTMLElement>('.meter-table-scroll')!;
+      const scroller = root.querySelector<HTMLElement>('.inventory-table-scroll')!;
       expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
       expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
 
@@ -187,8 +187,8 @@ describe('uniform account inventories in Chromium', () => {
       await page.getByRole('button', { name: 'Next', exact: true }).click(); fixture.detectChanges();
 
       await client.send('Emulation.setEmulatedMedia', { media: 'print' });
-      expect(getComputedStyle(root.querySelector('.meter-table-scroll')!).display).toBe('none');
-      const print = root.querySelector<HTMLElement>('.meter-table-print')!;
+      expect(getComputedStyle(root.querySelector('.inventory-table-scroll')!).display).toBe('none');
+      const print = root.querySelector<HTMLElement>('.inventory-table-print')!;
       expect(getComputedStyle(print).display).toBe('block');
       expect(print.querySelectorAll('tbody tr')).toHaveLength(26);
       expect(print.querySelector('button, input, a')).toBeNull();
@@ -220,7 +220,7 @@ describe('uniform account inventories in Chromium', () => {
       await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table');
       fixture.detectChanges();
       const content = root.querySelector<HTMLElement>('.v1-workspace__main')!;
-      const print = root.querySelector<HTMLElement>('.meter-table-print')!;
+      const print = root.querySelector<HTMLElement>('.inventory-table-print')!;
       expect(getComputedStyle(content).overflowY).toBe('auto');
       expect(getComputedStyle(print).display).toBe('none');
 
@@ -244,7 +244,7 @@ describe('uniform account inventories in Chromium', () => {
     const { fixture, root, open, router } = setup(26);
     const detail = page.getByRole('combobox', { name: 'Detail level', exact: true });
     const sort = page.getByRole('combobox', { name: 'Sort', exact: true });
-    const table = () => root.querySelector('.meter-table-scroll')!;
+    const table = () => root.querySelector('.inventory-table-scroll')!;
     const firstId = () => table().querySelector('tbody th a')?.getAttribute('data-browse-id');
     try {
       await open('meters');
@@ -259,7 +259,7 @@ describe('uniform account inventories in Chromium', () => {
       await userEvent.keyboard(' '); fixture.detectChanges();
       expect(firstId()).toBe('m25');
       expect(name.closest('th')?.getAttribute('aria-sort')).toBe('descending');
-      expect(root.querySelector('.meter-table-print tbody th')?.textContent?.trim()).toBe('Meter 025');
+      expect(root.querySelector('.inventory-table-print tbody th')?.textContent?.trim()).toBe('Meter 025');
       await expect.element(sort).toHaveValue('name:descending');
 
       await router.navigateByUrl('/v1/workspace/facility/f0/data/meters/m25/settings');
@@ -270,6 +270,66 @@ describe('uniform account inventories in Chromium', () => {
       expect(table().querySelector('[aria-sort]')).toBeNull();
     } finally {
       fixture.destroy();
+    }
+  });
+
+  it('sorts, pages, restores and prints filtered Predictor table rows with long station names', async () => {
+    await page.viewport(720, 800);
+    const { fixture, root, open, router, workspace } = setup(64, InventoryPrintHost);
+    const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
+    const detail = page.getByRole('combobox', { name: 'Detail level', exact: true });
+    const pageSize = page.getByRole('combobox', { name: 'Items per page', exact: true });
+    const rows = () => [...root.querySelectorAll<HTMLElement>('.inventory-table-scroll tbody tr')];
+    const links = () => rows().map(row => row.querySelector<HTMLAnchorElement>('th a')!);
+    const ids = () => links().map(link => link.dataset['browseId']);
+    try {
+      const station = 'NorthCampusIndustrialWeatherObservationStation';
+      workspace.predictors.update(items => items.map(item => item.predictorType === 'Weather' ? { ...item, weatherStationName: station } : item));
+      const matching = workspace.predictors().filter(item => item.predictorType === 'Weather').reverse();
+      await open('predictors');
+      await detail.selectOptions('table'); fixture.detectChanges();
+      await page.getByRole('combobox', { name: 'Type', exact: true }).selectOptions('weather'); fixture.detectChanges();
+      await pageSize.selectOptions(pageSize.getByRole('option', { name: '12', exact: true })); fixture.detectChanges();
+
+      const sort = page.getByRole('button', { name: 'Predictor', exact: true }).element() as HTMLButtonElement;
+      sort.focus(); await userEvent.keyboard('{Enter}'); fixture.detectChanges();
+      await userEvent.keyboard(' '); fixture.detectChanges();
+      expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+      expect(ids()).toEqual(matching.slice(0, 12).map(item => item.guid));
+
+      await page.getByRole('button', { name: 'Select predictors', exact: true }).click(); fixture.detectChanges();
+      rows()[0].querySelector('input')!.focus(); await userEvent.keyboard(' '); fixture.detectChanges();
+      await page.getByRole('button', { name: 'Next', exact: true }).click(); fixture.detectChanges();
+      const secondPage = matching.slice(12).map(item => item.guid);
+      expect(ids()).toEqual(secondPage);
+      await detail.selectOptions('summary'); fixture.detectChanges();
+      expect(root.querySelectorAll('.portfolio-inventory > li')).toHaveLength(secondPage.length);
+      await detail.selectOptions('table'); fixture.detectChanges();
+      expect(ids()).toEqual(secondPage);
+      await page.getByRole('button', { name: 'Previous', exact: true }).click(); fixture.detectChanges();
+      expect(rows()[0].querySelector('input')?.checked).toBe(true);
+      await page.getByRole('button', { name: 'Next', exact: true }).click(); fixture.detectChanges();
+
+      await client.send('Emulation.setEmulatedMedia', { media: 'print' });
+      const print = root.querySelector<HTMLElement>('.inventory-table-print')!;
+      const printedNames = [...print.querySelectorAll('tbody th')].map(cell => cell.textContent?.trim());
+      expect(printedNames).toEqual(matching.map(item => item.name));
+      expect(print.textContent).toContain(station);
+      expect(print.querySelector('a, button, input')).toBeNull();
+      expect(print.scrollWidth).toBeLessThanOrEqual(print.clientWidth + 1);
+      expect(getComputedStyle(root.querySelector('.v1-workspace__main')!).overflowY).toBe('visible');
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+
+      const destination = links()[0];
+      destination.focus(); await userEvent.keyboard('{Enter}'); await fixture.whenStable(); fixture.detectChanges();
+      expect(router.url).toBe(destination.getAttribute('href'));
+      await router.navigateByUrl('/portfolio/predictors'); fixture.detectChanges(); await fixture.whenStable();
+      expect(ids()).toEqual(secondPage);
+      await vi.waitFor(() => expect(document.activeElement).toBe(links()[0]));
+    } finally {
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+      fixture.destroy();
+      await page.viewport(1500, 1000);
     }
   });
 

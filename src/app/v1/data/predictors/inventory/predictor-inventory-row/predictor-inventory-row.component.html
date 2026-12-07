@@ -1,0 +1,76 @@
+@let predictor = tile();
+@let snapshot = predictor.predictorSnapshot;
+@let href = links();
+@let browseId = print() ? null : predictor.guid;
+@let missingDate = snapshot?.readingCount ? 'Dates unavailable' : 'No readings';
+@if (selecting()) {
+  <td><input type="checkbox" [formControl]="selectionControl" [attr.aria-label]="'Select ' + label()" [attr.data-browse-id]="browseId"></td>
+}
+<th scope="row">
+  <span class="inventory-table-icon">
+    <app-ui-icon [name]="predictor.icon"/>
+    @if (href) {
+      <a [href]="href.predictor" [attr.data-browse-id]="browseId" (click)="open($event, predictor.route)">{{ predictor.name }}</a>
+    } @else { {{ predictor.name }} }
+  </span>
+</th>
+@if (showOwnership()) {
+  <td>
+    @if (predictor.owner; as owner) {
+      <span class="inventory-table-icon">
+        <app-ui-icon name="facility"/>
+        @if (href) {
+          <a [href]="href.facility" [attr.data-browse-id]="browseId" [attr.aria-label]="'Filter by facility ' + owner.label" (click)="filterFacility($event, owner.facilityGuid)">{{ owner.label }}</a>
+        } @else { {{ owner.label }} }
+      </span>
+    }
+  </td>
+}
+<td>{{ snapshot?.typeLabel }}</td>
+<td>{{ snapshot?.unit || 'Not set' }}</td>
+<td>
+  @if (predictor.stationLink; as station) {
+    <span class="inventory-table-icon">
+      <app-ui-icon name="location"/>
+      <span>
+        @if (href) {
+          <a [href]="href.station" [attr.data-browse-id]="browseId" (click)="open($event, station.route)">{{ station.label }}</a>
+        } @else { {{ station.label }} }
+        @if (predictor.stationIssue; as issue) { <span> · {{ issue }}</span> }
+      </span>
+    </span>
+  }
+</td>
+<td>
+  <ng-template #firstReadingValue>
+    @if (snapshot?.firstReading; as first) {
+      <time [attr.datetime]="first.dateKey">{{ first.dateLabel }}</time>
+    } @else { {{ missingDate }} }
+  </ng-template>
+  @if (snapshot && href) {
+    <a [href]="href.readings" [attr.data-browse-id]="browseId"
+      [attr.aria-label]="(snapshot.firstReading?.dateLabel ?? missingDate) + ': open readings for ' + label()"
+      (click)="open($event, snapshot.readingsLink.route)"><ng-container [ngTemplateOutlet]="firstReadingValue"/></a>
+  } @else {
+    <ng-container [ngTemplateOutlet]="firstReadingValue"/>
+  }
+</td>
+<td>
+  @if (snapshot?.recentReadings?.[0]; as recent) {
+    <time [attr.datetime]="recent.dateKey">{{ recent.dateLabel }}</time>
+  } @else { {{ missingDate }} }
+</td>
+<td><span class="inventory-table-icon" [attr.data-tone]="predictor.status.tone"><app-ui-icon [name]="predictor.status.icon"/>{{ predictor.status.label }}</span></td>
+@if (!print()) {
+  <td>
+    <div class="inventory-table-actions">
+      @for (action of actions(); track action.id) {
+        <button type="button" class="v1-icon-btn" [class.v1-icon-btn--danger]="action.id === 'delete'" [disabled]="action.disabled"
+          [attr.data-browse-id]="browseId" [title]="action.disabledReason || action.label" [attr.aria-label]="action.label + ': ' + label()"
+          (click)="actionRequested.emit({ guid: predictor.guid, action: action.id })">
+          <app-ui-icon [name]="action.icon"/>
+        </button>
+      }
+    </div>
+  </td>
+}

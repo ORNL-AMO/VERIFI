@@ -1,5 +1,7 @@
 import { NgModule } from '@angular/core';
 import { PredictorsInventoryComponent } from './inventory/predictors-inventory.component';
+import { PredictorInventoryRowComponent } from './inventory/predictor-inventory-row/predictor-inventory-row.component';
+import { InventoryTableComponent } from '@app/v1/shared/inventory/inventory-table/inventory-table.component';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -25,7 +27,8 @@ import { CreatePredictorDrawerComponent } from './create-predictor-drawer/create
 
 @NgModule({
   declarations: [
-    PredictorsInventoryComponent
+    PredictorsInventoryComponent,
+    PredictorInventoryRowComponent
   ],
   imports: [
     CommonModule,
@@ -34,6 +37,7 @@ import { CreatePredictorDrawerComponent } from './create-predictor-drawer/create
     IconsModule,
     DataEmptyStateModule,
     InventoryGridComponent,
+    InventoryTableComponent,
     PageIdentityComponent,
     BrowseHeaderDirective,
     BrowsePositionDirective,

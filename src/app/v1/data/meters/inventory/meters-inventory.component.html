@@ -74,50 +74,21 @@
 <app-inventory-actions #cardActions resource="meters"/>
 
 <ng-template #tableView>
-  <div class="meter-table-scroll" tabindex="0" role="region" aria-label="Meters table">
-    <ng-container [ngTemplateOutlet]="meterTable" [ngTemplateOutletContext]="{ print: false }"/>
-  </div>
-  <div class="meter-table-print">
-    <ng-container [ngTemplateOutlet]="meterTable" [ngTemplateOutletContext]="{ print: true }"/>
-  </div>
+  <app-inventory-table label="Meters" [columns]="tableColumns" [sort]="columnSort()"
+    [showOwnership]="!navigation.isSingleSiteWorkspace()" [selecting]="selection.selecting()"
+    [rows]="tableRows" (sortRequested)="sortColumn($event)"/>
 </ng-template>
 
-<ng-template #meterTable let-print="print">
+<ng-template #tableRows let-print="print">
   @let showOwnership = !navigation.isSingleSiteWorkspace();
   @let selecting = !print && selection.selecting();
-  @let sort = columnSort();
-  <table class="meter-table">
-    <caption class="visually-hidden">Meters</caption>
-    <thead>
-      <tr>
-        @if (selecting) { <th scope="col"><span class="visually-hidden">Selection</span></th> }
-        @for (column of tableColumns; track column.key) {
-          @if (showOwnership || column.key !== 'facility') {
-            @let direction = sort?.column?.key === column.key ? sort?.direction : null;
-            <th scope="col" [attr.aria-sort]="print ? null : direction">
-              @if (print) {
-                {{ column.label }}
-              } @else {
-                <button type="button" class="meter-table__sort" (click)="sortColumn(column.key)">
-                  <span>{{ column.label }}</span><span class="meter-table__sort-indicator" aria-hidden="true">{{ direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕' }}</span>
-                </button>
-              }
-            </th>
-          }
-        }
-        @if (!print) { <th scope="col"><span class="visually-hidden">Actions</span></th> }
-      </tr>
-    </thead>
-    <tbody>
-      @for (tile of print ? tiles() : inventory.visibleTiles(); track tile.guid) {
-        <tr appMeterInventoryRow [tile]="tile" [print]="print" [showOwnership]="showOwnership"
-          [selecting]="selecting" [selected]="selecting && selection.selected().includes(tile.guid)"
-          [canSelect]="selection.canAct() && selection.selectable()[tile.guid]" [actions]="cardActions.actions()"
-          (selectionChanged)="selection.select($event)" (actionRequested)="cardActions.request($event)"
-          (navigationRequested)="navigateRoute($event)"
-          (facilityScopeRequested)="navigation.changeFacilityScope({ kind: 'facility', facilityGuid: $event })">
-        </tr>
-      }
-    </tbody>
-  </table>
+  @for (tile of print ? tiles() : inventory.visibleTiles(); track tile.guid) {
+    <tr appMeterInventoryRow [tile]="tile" [print]="print" [showOwnership]="showOwnership"
+      [selecting]="selecting" [selected]="selecting && selection.selected().includes(tile.guid)"
+      [canSelect]="selection.canAct() && selection.selectable()[tile.guid]" [actions]="cardActions.actions()"
+      (selectionChanged)="selection.select($event)" (actionRequested)="cardActions.request($event)"
+      (navigationRequested)="navigateRoute($event)"
+      (facilityScopeRequested)="navigation.changeFacilityScope({ kind: 'facility', facilityGuid: $event })">
+    </tr>
+  }
 </ng-template>

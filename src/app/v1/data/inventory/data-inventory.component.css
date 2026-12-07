@@ -80,6 +80,6 @@
 }
 
 @media print {
-  .v1-account-portfolio:has(.meter-table-print) .v1-account-portfolio__sticky { position: static; }
-  .v1-account-portfolio:has(.meter-table-print) .v1-account-portfolio__header-actions { display: none; }
+  .v1-account-portfolio:has(.inventory-table-print) .v1-account-portfolio__sticky { position: static; }
+  .v1-account-portfolio:has(.inventory-table-print) .v1-account-portfolio__header-actions { display: none; }
 }

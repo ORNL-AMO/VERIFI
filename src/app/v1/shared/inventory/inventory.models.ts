@@ -60,14 +60,18 @@ export interface InventoryReadingSnapshot {
   readonly rangeLabel: string;
   readonly invalidDateCount: number;
   readonly readingsLink: InventoryTileLink;
+  readonly firstReading?: Pick<InventoryRecentReading, 'dateKey' | 'dateLabel'>;
   readonly recentReadings: readonly InventoryRecentReading[];
   readonly facts: readonly InventoryTileFact[];
   readonly findings: readonly InventoryFindingPreview[];
   readonly remainingFindings: number;
 }
 export interface InventoryMeterSnapshot extends InventoryReadingSnapshot {
-  readonly firstReading?: Pick<InventoryRecentReading, 'dateKey' | 'dateLabel'>;
   readonly group: InventoryMeterSnapshotFact;
+}
+export interface InventoryPredictorSnapshot extends InventoryReadingSnapshot {
+  readonly typeLabel: string;
+  readonly unit: string;
 }
 export interface InventoryTile {
   readonly guid: string;
@@ -90,7 +94,7 @@ export interface InventoryTile {
   readonly status: { readonly tone: 'danger' | 'warning' | 'success' | 'neutral'; readonly icon: IconName; readonly label: string };
   readonly facilitySnapshot?: InventoryFacilitySnapshot;
   readonly meterSnapshot?: InventoryMeterSnapshot;
-  readonly predictorSnapshot?: InventoryReadingSnapshot;
+  readonly predictorSnapshot?: InventoryPredictorSnapshot;
   readonly energyUseSnapshot?: InventoryEnergyUseSnapshot;
   readonly energyUseGroupSnapshot?: InventoryEnergyUseGroupSnapshot;
 }

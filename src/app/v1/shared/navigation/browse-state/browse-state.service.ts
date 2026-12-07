@@ -3,6 +3,7 @@ import type { EnergyUseInventoryFilters } from '@app/v1/data/energy-uses/invento
 import { DestroyRef, Injectable, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { PredictorInventoryFilters } from '@app/v1/data/predictors/inventory/predictor-inventory.models';
+import type { PredictorBrowseSort } from '@app/v1/data/predictors/inventory/predictor-table-sort.view';
 import type { FacilitySort, FacilityStatusFilter } from '@app/v1/data/facilities/inventory/facility-inventory.view';
 import type { MeterInventoryStatusFilter } from '@app/v1/data/meters/inventory/meter-inventory.view';
 import type { MeterBrowseSort } from '@app/v1/data/meters/inventory/meter-table-sort.view';
@@ -14,7 +15,7 @@ export interface BrowseFilters {
   'energy-uses': EnergyUseInventoryFilters;
   reports: ReportInventoryFilters;
   analyses: { search: string; scope: 'all' | 'account' | 'facility'; category: 'all' | 'energy' | 'water'; status: 'all' | 'ready' | 'warning' | 'error' | 'active'; sort: 'account-first' | 'attention' | 'modified' | 'name' | 'baseline' };
-  predictors: PredictorInventoryFilters;
+  predictors: Omit<PredictorInventoryFilters, 'sort'> & { sort: PredictorBrowseSort };
   facilities: { search: string; status: FacilityStatusFilter; sort: FacilitySort };
   meters: { search: string; status: MeterInventoryStatusFilter; sort: MeterBrowseSort };
 }

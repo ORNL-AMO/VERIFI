@@ -41,7 +41,7 @@ export function buildPredictorInventory(cards: readonly PredictorCardView[], sta
   });
 }
 
-export function filterPredictorInventory(entries: readonly PredictorInventoryEntry[], filters: PredictorInventoryFilters): PredictorInventoryEntry[] {
+export function filterPredictorInventory(entries: readonly PredictorInventoryEntry[], filters: Pick<PredictorInventoryFilters, 'search' | 'type' | 'status'>): PredictorInventoryEntry[] {
   const query = filters.search.trim().toLowerCase();
   return entries.filter(entry => (!query || entry.searchText.includes(query))
     && (filters.type === 'all' || (filters.type === 'weather' ? !!entry.station : !entry.station))
