@@ -106,31 +106,7 @@ export function getNewIdbAccountReport(account: IdbAccount, facilities: Array<Id
             includeContribution: true,
             includeSavings: true,
         },
-        betterClimateReportSetup: {
-            emissionsDisplay: 'location',
-            initiativeNotes: [],
-            includePortfolioInformation: true,
-            includeAbsoluteEmissions: true,
-            includeGHGEmissionsReductions: true,
-            includePortfolioEnergyUse: true,
-            includeCalculationsForGraphs: false,
-            includeFacilitySummaries: true,
-            numberOfTopPerformers: 5,
-            skipIntermediateYears: false,
-            includeEmissionsInTables: true,
-            includePercentReductionsInTables: true,
-            includePercentContributionsInTables: true,
-            includeVehicleEnergyUse: true,
-            includeStationaryEnergyUse: true,
-            selectMeterData: false,
-            includedFacilityGroups: facilities.map(facility => {
-                return {
-                    facilityId: facility.guid,
-                    include: true,
-                    groups: getFacilityGroups(facility.guid, groups)
-                }
-            }),
-        },
+        betterClimateReportSetup: getEmissionsReportSetup(facilities, groups),
         analysisReportSetup: {
             analysisItemId: undefined,
             includeProblemsInformation: true,
@@ -197,4 +173,38 @@ export function getFacilityGroups(facilityId: string, groups: Array<IdbUtilityMe
         }
     });
     return facilityGroups;
+}
+
+/** Resolve saved Emissions settings without persisting defaults or discarding unknown fields. */
+export function resolveEmissionsReportSetup(settings?: Partial<BetterClimateReportSetup> | null): BetterClimateReportSetup {
+    return { ...getEmissionsReportSetup(), ...settings };
+}
+
+/** Defaults for a new report, optionally including its current facility groups. */
+export function getEmissionsReportSetup(facilities: IdbFacility[] = [], groups: IdbUtilityMeterGroup[] = []): BetterClimateReportSetup {
+    return {
+        emissionsDisplay: 'location',
+        initiativeNotes: [],
+        includePortfolioInformation: true,
+        includeAbsoluteEmissions: true,
+        includeGHGEmissionsReductions: true,
+        includePortfolioEnergyUse: true,
+        includeCalculationsForGraphs: false,
+        includeFacilitySummaries: true,
+        numberOfTopPerformers: 5,
+        skipIntermediateYears: false,
+        includeEmissionsInTables: true,
+        includePercentReductionsInTables: true,
+        includePercentContributionsInTables: true,
+        includeVehicleEnergyUse: true,
+        includeStationaryEnergyUse: true,
+        selectMeterData: false,
+        includedFacilityGroups: facilities.map(facility => {
+            return {
+                facilityId: facility.guid,
+                include: true,
+                groups: getFacilityGroups(facility.guid, groups)
+            }
+        }),
+    };
 }

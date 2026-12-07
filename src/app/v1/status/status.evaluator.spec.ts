@@ -8,6 +8,7 @@ import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { calendarizedMeter, facility, group, meter, monthlyData, reading, account } from '@app/v1/data/meters/facility-meters.testing';
 import { evaluateWorkspaceStatus, isOlderThanThreshold } from './status.evaluator';
 import { StatusRuleCode } from './status.models';
+import { getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
 
 describe('v1 workspace status evaluator', () => {
   it('applies inherited and overridden weather gap settings without suppressing source changes or confirmed missing data', () => {
@@ -30,6 +31,28 @@ describe('v1 workspace status evaluator', () => {
     expect(warns(overridden(17), gap)).toBe(true);
     expect(warns(overridden(18), gap)).toBe(false);
   });
+  it('derives Emissions selection readiness from current owned sources without altering saved references', () => {
+    const value = snapshot();
+    const report = { ...getNewIdbAccountReport(value.account, [...value.facilities], [...value.meterGroups]),
+      guid: 'emissions', reportType: 'betterClimate' as const, baselineYear: 2022, reportYear: 2022 };
+    report.betterClimateReportSetup.selectMeterData = true;
+    const selected = { ...value, accountReports: [report] };
+    const saved = structuredClone(report);
+    expect(entityCodes(evaluate(selected), report.guid)).not.toContain('report.data.incomplete');
+    expect(entityCodes(evaluate({ ...selected, meterGroups: [] }), report.guid)).toContain('report.data.incomplete');
+    expect(report).toEqual(saved);
+  });
+  it('defaults an Emissions report with omitted setup without changing the saved record', () => {
+    const value = snapshot();
+    const report = { ...getNewIdbAccountReport(value.account, [...value.facilities], [...value.meterGroups]),
+      guid: 'emissions', reportType: 'betterClimate' as const, baselineYear: 2022, reportYear: 2022 };
+    delete (report as Partial<IdbAccountReport>).betterClimateReportSetup;
+    const selected = { ...value, accountReports: [report] }, before = structuredClone(selected);
+    expect(entityCodes(evaluate(selected), report.guid)).not.toContain('report.data.incomplete');
+    expect(entityCodes(evaluate({ ...selected, meters: [] }), report.guid)).toContain('report.data.incomplete');
+    expect(selected).toEqual(before);
+  });
+
   it('derives Data Quality selection readiness from owned records rather than a stale saved missingSelection flag', () => {
     const report = { ...getNewIdbFacilityReport('facility-a', 'account-a', 'dataQuality', []), guid: 'quality-report' };
     report.dataQualityReportSettings = { ...report.dataQualityReportSettings,
