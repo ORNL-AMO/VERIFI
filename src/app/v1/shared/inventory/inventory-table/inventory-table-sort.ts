@@ -9,7 +9,7 @@ export interface InventoryTableHeader<Key extends string> {
 }
 
 export interface InventoryTableColumn<Key extends string> extends InventoryTableHeader<Key> {
-  readonly value: (tile: InventoryTile) => string | undefined;
+  readonly value: (tile: InventoryTile) => string | number | undefined;
 }
 
 export interface InventoryTableSort<Key extends string> {
@@ -33,7 +33,11 @@ export function orderInventoryTable<Key extends string>(tiles: readonly Inventor
   return [...tiles].sort((a, b) => {
     const first = column.value(a);
     const second = column.value(b);
-    if (!first || !second) return Number(!first) - Number(!second);
-    return first.localeCompare(second) * (direction === 'ascending' ? 1 : -1);
+    const firstMissing = first === undefined || first === '';
+    const secondMissing = second === undefined || second === '';
+    if (firstMissing || secondMissing) return Number(firstMissing) - Number(secondMissing);
+    const comparison = typeof first === 'number' && typeof second === 'number'
+      ? first - second : String(first).localeCompare(String(second));
+    return comparison * (direction === 'ascending' ? 1 : -1);
   });
 }

@@ -29,14 +29,17 @@ describe('portfolio detail preferences', () => {
     const { service } = setup({ '["a","facilities"]': 'table' });
     service.save('a', 'meters', 'table');
     service.save('a', 'predictors', 'table');
+    service.save('a', 'energy-uses', 'table');
     service.save('b', 'predictors', 'summary');
     service.save('a', 'reports', 'table');
     expect(service.read('a', 'reports')).toBe('simple');
     const reloaded = TestBed.runInInjectionContext(() => new InventoryDetailPreferencesService());
     expect(reloaded.read('a', 'meters')).toBe('table');
     expect(reloaded.read('a', 'predictors')).toBe('table');
+    expect(reloaded.read('a', 'energy-uses')).toBe('table');
     expect(reloaded.read('a', 'facilities')).toBe('simple');
     expect(reloaded.read('b', 'meters')).toBe('simple');
+    expect(reloaded.read('b', 'energy-uses')).toBe('simple');
     expect(reloaded.read('b', 'predictors')).toBe('summary');
   });
   it('keeps browsing and in-memory preferences working when storage throws', () => {
