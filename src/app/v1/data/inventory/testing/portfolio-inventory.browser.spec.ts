@@ -320,12 +320,23 @@ describe('uniform account inventories in Chromium', () => {
       expect(getComputedStyle(root.querySelector('.v1-workspace__main')!).overflowY).toBe('visible');
       await client.send('Emulation.setEmulatedMedia', { media: '' });
 
-      const destination = links()[0];
-      destination.focus(); await userEvent.keyboard('{Enter}'); await fixture.whenStable(); fixture.detectChanges();
+      await page.getByRole('button', { name: 'Select predictors', exact: true }).click(); fixture.detectChanges();
+      await page.viewport(390, 800);
+      const scroller = () => root.querySelector<HTMLElement>('.inventory-table-scroll')!;
+      const readingsLink = () => rows()[0].querySelector<HTMLAnchorElement>('a[data-browse-control="readings"]')!;
+      const destination = readingsLink();
+      destination.scrollIntoView({ block: 'nearest', inline: 'center' });
+      destination.focus({ preventScroll: true });
+      const scrollLeft = scroller().scrollLeft;
+      expect(scrollLeft).toBeGreaterThan(0);
+      await userEvent.keyboard('{Enter}'); await fixture.whenStable(); fixture.detectChanges();
       expect(router.url).toBe(destination.getAttribute('href'));
       await router.navigateByUrl('/portfolio/predictors'); fixture.detectChanges(); await fixture.whenStable();
       expect(ids()).toEqual(secondPage);
-      await vi.waitFor(() => expect(document.activeElement).toBe(links()[0]));
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(readingsLink());
+        expect(scroller().scrollLeft).toBe(scrollLeft);
+      });
     } finally {
       await client.send('Emulation.setEmulatedMedia', { media: '' });
       fixture.destroy();

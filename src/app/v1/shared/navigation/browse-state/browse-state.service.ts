@@ -21,7 +21,12 @@ export interface BrowseFilters {
 }
 export type BrowseKind = keyof BrowseFilters;
 export interface BrowseKey<K extends BrowseKind = BrowseKind> { readonly kind: K; readonly accountGuid: string; readonly facilityGuid?: string; readonly energyUseGroupGuid?: string; }
-export interface BrowsePosition { readonly scrollTop: number; readonly focusId?: string; }
+export interface BrowsePosition {
+  readonly scrollTop: number;
+  readonly scrollLeft?: number;
+  readonly focusId?: string;
+  readonly focusControl?: string;
+}
 export type InventoryBrowseKind = 'facilities' | 'meters' | 'predictors' | 'energy-uses' | 'analyses' | 'reports' | 'visualizations';
 
 /** UI-only journey state. Nothing is written to storage or domain records. */

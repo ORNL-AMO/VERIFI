@@ -34,7 +34,7 @@ The Home section lists independent owner sets from committed workspace signals, 
 
 ## Browse restoration and Recents
 
-[`BrowseStateService`](../src/app/v1/shared/navigation/browse-state/browse-state.service.ts) keys filters, page, detail, overrides, scroll, and focus by account, inventory kind, and optional facility GUID. Hydrate destination filters before restoring its page. Restore scroll and resource focus only after feature readiness and Angular rendering. Native browser anchoring handles ordinary card expansion; no card-grid measurements govern restoration.
+[`BrowseStateService`](../src/app/v1/shared/navigation/browse-state/browse-state.service.ts) keys filters, page, detail, overrides, scroll, and focus by account, inventory kind, and optional facility GUID. Hydrate destination filters before restoring its page. Restore scroll and resource focus only after feature readiness and Angular rendering. In a scrollable table, also restore its horizontal offset and the focused control when available. Native browser anchoring handles ordinary card expansion; no card-grid measurements govern restoration.
 
 Account breadcrumbs return to the matching unfiltered inventory; facility breadcrumbs return to its owner-filtered inventory. Meter Groups return to Meters. Browser history restores the exact source view; specialized report-to-analysis and inspection returns retain their explicit origins. Upload keeps initial `facilityGuid` separate from inventory `facility` and carries an independently validated `returnUrl`. Only Data inventories/workbenches qualify as captured returns; other origins use the existing fallback.
 
