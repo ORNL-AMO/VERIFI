@@ -9,8 +9,9 @@ import { DataQualityReportPreviewComponent } from './preview/data-quality-report
 import { DataQualityReportSetupComponent } from './setup/data-quality-report-setup.component';
 import { DataQualityAnnualTotalsComponent } from './annual-totals/data-quality-annual-totals.component';
 import { DataQualityDotPlotModule } from '@app/v1/shared/data-quality/data-quality-dot-plot/data-quality-dot-plot.module';
+import { WeatherSourceReviewComponent } from '@app/v1/data/predictors/shared/weather-source-review/weather-source-review.component';
 
 @NgModule({ declarations: [DataQualityReportPreviewComponent, DataQualityReportSetupComponent,
     DataQualityAnnualTotalsComponent],
-  imports: [ReactiveFormsModule, ReportsSharedModule, IconComponent, MeterQualityModule, PredictorQualityModule, DataQualityDotPlotModule, AnalysisDetailsSlideoutComponent] })
+  imports: [ReactiveFormsModule, ReportsSharedModule, IconComponent, MeterQualityModule, PredictorQualityModule, DataQualityDotPlotModule, AnalysisDetailsSlideoutComponent, WeatherSourceReviewComponent] })
 export class DataQualityReportModule {}

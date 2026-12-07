@@ -9,7 +9,9 @@ import { presentFinding } from '@app/v1/status/status.catalog';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
+import { HourlyWeatherDataService } from '@platform/weather/hourly-weather-data.service';
 import { CopyTableService } from '@shared/helper-services/copy-table.service';
+import { NEVER } from 'rxjs';
 import { vi } from 'vitest';
 import { PREDICTOR_QUALITY_CONTEXT } from '../../predictor-quality-context';
 import { PredictorWorkbenchQualityReportComponent } from './predictor-workbench-quality-report.component';
@@ -125,16 +127,19 @@ describe('PredictorWorkbenchQualityReportComponent', () => {
     }
   });
 
-  it('shows raw permitted negatives and ignored Weather source flags without active findings', () => {
+  it('shows the full monthly chart and lets readers drill into flagged weather even when warnings are ignored', () => {
+    const load = vi.fn(() => NEVER);
     const fixture = setup({
+      load,
       selectedPredictor: predictor({
         predictorType: 'Weather', weatherDataType: 'relativeHumidity', canBeNegative: true,
-        ignoreWeatherDataWarning: true, unit: undefined
+        ignoreWeatherDataWarning: true, unit: undefined, weatherStationId: 'station-a'
       }),
       statusFindings: [],
       readings: [
         reading({ month: 1, amount: -1, weatherDataWarning: true }),
-        reading({ guid: 'reading-b', month: 2, amount: 10, weatherDataChanged: true })
+        reading({ guid: 'reading-b', month: 2, amount: 10, weatherDataChanged: true }),
+        reading({ guid: 'reading-c', month: 3, amount: 20 })
       ]
     });
 
@@ -145,6 +150,37 @@ describe('PredictorWorkbenchQualityReportComponent', () => {
     expect(text).toContain("Negative values are permitted by this Predictor's settings");
     expect(text).toContain('currently ignored in workspace status');
     expect(text).toContain('(%)');
+    const root = fixture.nativeElement as HTMLElement;
+    const weatherReview = root.querySelector('section[aria-labelledby="predictor-quality-weather-heading"]')!;
+    expect(weatherReview.querySelector('.predictor-quality__chart')).not.toBeNull();
+    expect(root.querySelectorAll('.predictor-quality__chart')).toHaveLength(1);
+    expect(weatherReview.querySelector('select')).toBeNull();
+    const monthButtons = weatherReview.querySelectorAll<HTMLButtonElement>('[aria-label="Inspect hourly weather data"] button');
+    expect([...monthButtons].map(button => button.textContent?.trim())).toEqual(['Feb 2026', 'Jan 2026']);
+    expect(root.querySelector('app-weather-source-readings-slideout')).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+
+    const { series } = presentation(fixture).qualityChartOption() as { series: { name: string; data: unknown[] }[] };
+    const chart = fixture.debugElement.query(By.directive(EChartsChartDirective)).injector.get(EChartsChartDirective);
+    const monthlyValues = series.find(item => item.name === 'Predictor values')!.data;
+    expect(monthlyValues).toHaveLength(3);
+    chart.chartPointClicked.emit({ data: monthlyValues[2] });
+    fixture.detectChanges();
+    expect(load).not.toHaveBeenCalled();
+
+    const januaryMarker = series.find(item => item.name === 'Weather warnings')!.data[0];
+    chart.chartPointClicked.emit({ data: januaryMarker });
+    fixture.detectChanges();
+    expect(load).toHaveBeenNthCalledWith(1, {
+      stationId: 'station-a', range: { start: { year: 2026, month: 1 }, end: { year: 2026, month: 1 } }
+    });
+    expect(monthButtons[1].getAttribute('aria-pressed')).toBe('true');
+
+    monthButtons[0].click();
+    fixture.detectChanges();
+    expect(load).toHaveBeenNthCalledWith(2, {
+      stationId: 'station-a', range: { start: { year: 2026, month: 2 }, end: { year: 2026, month: 2 } }
+    });
   });
 
   it('renders a no-usable-values state for non-finite data', () => {
@@ -172,6 +208,7 @@ function setup(options: {
   selectedPredictor?: IdbPredictor;
   readings?: IdbPredictorData[];
   copyTable?: ReturnType<typeof vi.fn>;
+  load?: HourlyWeatherDataService['load'];
   expectedRangeEnabled?: boolean;
   statusState?: 'idle' | 'evaluating' | 'ready' | 'error';
   statusFindings?: StatusItem[];
@@ -214,6 +251,7 @@ function setup(options: {
         }
       },
       { provide: CopyTableService, useValue: { copyTable: options.copyTable ?? vi.fn() } },
+      { provide: HourlyWeatherDataService, useValue: { load: options.load ?? vi.fn(() => NEVER) } },
       {
         provide: WorkspaceStatusService,
         useValue: {

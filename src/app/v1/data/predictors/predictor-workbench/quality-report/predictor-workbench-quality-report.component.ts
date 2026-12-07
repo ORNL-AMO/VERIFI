@@ -5,12 +5,14 @@ import {
   buildPredictorDataQualityReport
 } from '@domain/calculations/data-quality/predictor-data-quality';
 import { PredictorQualityModule } from '@app/v1/shared/data-quality/predictor-quality.module';
+import { hasInspectableWeatherMarkers } from '@app/v1/shared/data-quality/predictor-quality-presentation/predictor-quality-presentation.view';
 import { DataQualityDotPlotModule } from '@app/v1/shared/data-quality/data-quality-dot-plot/data-quality-dot-plot.module';
 import { predictorDotPlotInput } from '@app/v1/shared/data-quality/data-quality-dot-plot/data-quality-dot-plot.view';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { StatusItem } from '@app/v1/status/status.models';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { PREDICTOR_QUALITY_CONTEXT } from '../../predictor-quality-context';
+import { WeatherSourceReviewComponent } from '../../shared/weather-source-review/weather-source-review.component';
 
 interface PredictorQualityFindingView {
   readonly id: string;
@@ -35,7 +37,7 @@ const QUALITY_FINDING_CODES = new Set([
   templateUrl: './predictor-workbench-quality-report.component.html',
   styleUrls: ['./predictor-workbench-quality-report.component.css'],
   standalone: true,
-  imports: [PredictorQualityModule, DataQualityDotPlotModule, IconComponent]
+  imports: [PredictorQualityModule, DataQualityDotPlotModule, IconComponent, WeatherSourceReviewComponent]
 })
 export class PredictorWorkbenchQualityReportComponent {
   private readonly focusMonitor = inject(FocusMonitor);
@@ -58,6 +60,10 @@ export class PredictorWorkbenchQualityReportComponent {
     return predictor
       ? buildPredictorDataQualityReport(this.readings(), predictor, this.context.weatherGapHours?.())
       : undefined;
+  });
+  readonly inspectWeather = computed(() => {
+    const report = this.report();
+    return !!report && hasInspectableWeatherMarkers(report);
   });
   readonly findings = computed<readonly PredictorQualityFindingView[]>(() => {
     const report = this.report();

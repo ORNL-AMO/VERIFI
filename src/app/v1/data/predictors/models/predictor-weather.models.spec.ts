@@ -52,6 +52,24 @@ describe('predictor weather models', () => {
     expect(preview.warningMonths).toEqual([{ year: 2026, month: 1 }, { year: 2026, month: 2 }]);
   });
 
+  it('keeps individual monthly amounts and missing-source evidence across a year boundary', () => {
+    const station = { ID: 'station-a', name: 'Station A' } as any;
+    const start = { year: 2023, month: 12 }, end = { year: 2024, month: 2 };
+    const source = [
+      { time: new Date(2023, 10, 30, 23), dry_bulb_temp: 50, precipitation: 8 },
+      { time: new Date(2023, 11, 31, 23), dry_bulb_temp: 50, precipitation: 2 },
+      { time: new Date(2024, 0, 1), dry_bulb_temp: 55, precipitation: 3 },
+      { time: new Date(2024, 0, 2), dry_bulb_temp: 55 },
+      { time: new Date(2024, 2, 1), dry_bulb_temp: 60, precipitation: 5 }
+    ];
+    const preview = buildWeatherStationSelectionPreview(
+      station, { start, end }, [{ weatherDataType: 'precipitation', name: 'Rain' }], source, null
+    );
+    expect(preview.series[0].points.map(point => [point.amount, point.weatherSourceEvidence?.missingSource]))
+      .toEqual([[2, false], [3, true], [0, true]]);
+    expect(preview.warningMonths).toEqual([{ year: 2024, month: 1 }, end]);
+  });
+
   it('calculates one month for every predictor and retains source-gap warnings', () => {
     const hdd = weatherPredictor();
     const humidity = {

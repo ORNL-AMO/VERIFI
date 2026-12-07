@@ -23,7 +23,7 @@ import { FocusMonitor } from '@angular/cdk/a11y';
 import { WeatherStation } from '@data/models/degreeDays';
 import { WeatherLocation } from '@platform/weather/weather-station-lookup.models';
 import { WeatherStationLookupService } from '@platform/weather/weather-station-lookup.service';
-import { WeatherMonth, WeatherMonthRange } from '@platform/weather/hourly-weather-data.models';
+import { HourlyWeatherReading, WeatherMonth, WeatherMonthRange } from '@platform/weather/hourly-weather-data.models';
 import {
   EChartsChartDirective,
   V1EChartsOption,
@@ -33,9 +33,10 @@ import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/workspace-slideout.component';
 import {
   WeatherPredictorDefinition,
-  WeatherStationSelectionPreview
+  WeatherStationSelectionPreview,
+  formatWeatherMonth
 } from '../../models';
-import { PredictorWeatherWorkflowService } from '../../predictor-weather-workflow.service';
+import { PredictorWeatherWorkflowService, WeatherStationSelectionResult } from '../../predictor-weather-workflow.service';
 import {
   WeatherSourceReadingPredictor,
   WeatherSourceReadingsSlideoutComponent
@@ -45,6 +46,8 @@ interface WeatherPreviewSourceInspection {
   readonly predictor: WeatherSourceReadingPredictor;
   readonly month: WeatherMonth;
   readonly monthLabel: string;
+  readonly hourlyReadings: readonly HourlyWeatherReading[];
+  readonly gapHours: number | null;
 }
 
 @Component({
@@ -75,6 +78,7 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
 
   @ViewChild('selectorToggle') private readonly selectorToggle?: ElementRef<HTMLButtonElement>;
   @ViewChild('previewChart') private readonly previewChart?: ElementRef<HTMLElement>;
+  @ViewChild('stationResults') private readonly stationResults?: ElementRef<HTMLElement>;
 
   @Input() selectedStationId: string | undefined;
   @Input() selectedStationName: string | undefined;
@@ -99,7 +103,8 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
   readonly currentStationUnavailable = signal(false);
   readonly selectorOpen = signal(false);
   readonly candidateStation = signal<WeatherStation | undefined>(undefined);
-  readonly stationPreview = signal<WeatherStationSelectionPreview | undefined>(undefined);
+  private readonly previewResult = signal<WeatherStationSelectionResult | undefined>(undefined);
+  readonly stationPreview = computed(() => this.previewResult()?.preview);
   readonly sourceInspection = signal<WeatherPreviewSourceInspection | undefined>(undefined);
   private readonly queryEnabledEffect = effect(() => {
     const disabled = this.disabledState() || this.searchingLocations() || this.searchingStations();
@@ -119,13 +124,10 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
     const preview = this.stationPreview();
     if (!preview) return [];
     return preview.warningMonths.map(month => {
-      const point = preview.series.flatMap(series => series.points)
-        .find(candidate => sameWeatherMonth(candidate.month, month));
       return {
         key: `${month.year}-${month.month}`,
         month,
-        label: point?.monthLabel ?? new Date(month.year, month.month - 1, 1)
-          .toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+        label: formatWeatherMonth(month)
       };
     });
   });
@@ -156,7 +158,7 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
       if (this.candidateStation()) {
         this.lookupToken++;
         this.workflow.reset();
-        this.stationPreview.set(undefined);
+        this.previewResult.set(undefined);
         this.sourceInspection.set(undefined);
         this.reviewedFingerprint = undefined;
       }
@@ -190,7 +192,7 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
     this.searchingLocations.set(false);
     this.searchingStations.set(false);
     this.candidateStation.set(undefined);
-    this.stationPreview.set(undefined);
+    this.previewResult.set(undefined);
     this.sourceInspection.set(undefined);
     this.reviewedFingerprint = undefined;
     this.selectorOpen.set(false);
@@ -207,7 +209,8 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
     this.stations.set([]);
     this.selectedLocation.set(undefined);
     this.candidateStation.set(undefined);
-    this.stationPreview.set(undefined);
+    this.previewResult.set(undefined);
+    this.sourceInspection.set(undefined);
     this.workflow.reset();
     try {
       const locations = await this.stationLookup.searchLocations(query);
@@ -230,7 +233,8 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
     this.error.set(undefined);
     this.stations.set([]);
     this.candidateStation.set(undefined);
-    this.stationPreview.set(undefined);
+    this.previewResult.set(undefined);
+    this.sourceInspection.set(undefined);
     this.workflow.reset();
     try {
       const stations = await this.stationLookup.findStations({
@@ -261,12 +265,14 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
     const fingerprint = this.currentPreviewFingerprint();
     this.error.set(undefined);
     this.candidateStation.set(station);
-    this.stationPreview.set(undefined);
+    this.previewResult.set(undefined);
+    this.sourceInspection.set(undefined);
+    this.reviewedFingerprint = undefined;
     try {
-      const preview = await this.workflow.previewStationSelection(station, range, this.previewDefinitions);
+      const result = await this.workflow.previewStationSelection(station, range, this.previewDefinitions);
       if (this.acceptLookup(token) && fingerprint === this.currentPreviewFingerprint()
-        && this.candidateStation()?.ID === station.ID && preview) {
-        this.stationPreview.set(preview);
+        && this.candidateStation()?.ID === station.ID && result) {
+        this.previewResult.set(result);
         this.reviewedFingerprint = fingerprint;
       }
     } catch {
@@ -280,13 +286,17 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
   }
 
   changeStation(): void {
-    if (this.workflow.busy()) return;
+    if (!this.candidateStation()) return;
     this.lookupToken++;
     this.workflow.reset();
     this.candidateStation.set(undefined);
-    this.stationPreview.set(undefined);
+    this.previewResult.set(undefined);
     this.sourceInspection.set(undefined);
+    this.reviewedFingerprint = undefined;
     this.error.set(undefined);
+    afterNextRender(() => {
+      if (!this.destroyed && this.stationResults) this.focusMonitor.focusVia(this.stationResults, 'program');
+    }, { injector: this.injector });
   }
 
   confirmStation(): void {
@@ -331,7 +341,7 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
     this.selectedLocation.set(undefined);
     this.stations.set([]);
     this.candidateStation.set(undefined);
-    this.stationPreview.set(undefined);
+    this.previewResult.set(undefined);
     this.sourceInspection.set(undefined);
     this.workflow.reset();
     this.error.set(undefined);
@@ -359,11 +369,14 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
   }
 
   private openSourceInspection(seriesIndex: number, dataIndex: number): void {
-    const preview = this.stationPreview();
+    const result = this.previewResult();
     const station = this.candidateStation();
-    const series = preview?.series[seriesIndex];
+    const series = result?.preview.series[seriesIndex];
     const point = series?.points[dataIndex];
-    if (!preview || !station || !series || !point?.warning) return;
+    if (!result || !station || !series || !point?.warning) return;
+    const { year, month } = point.month;
+    const start = new Date(year, month - 1, 1);
+    const end = new Date(year, month, 1);
     this.sourceInspection.set({
       predictor: {
         name: series.name,
@@ -372,7 +385,9 @@ export class WeatherStationSelectorComponent implements OnChanges, OnDestroy {
         weatherStationName: station.name
       },
       month: point.month,
-      monthLabel: point.monthLabel
+      monthLabel: point.monthLabel,
+      hourlyReadings: result.hourlyReadings.filter(reading => reading.time >= start && reading.time < end),
+      gapHours: result.gapHours
     });
   }
 }

@@ -70,7 +70,8 @@ describe('WeatherReadingMonthEditorComponent', () => {
     expect(input.disabled).toBe(true);
     expect(input.value).toBe('12.5');
     expect(root.querySelector('.input-group-text')?.textContent).toContain('days');
-    expect(root.textContent).toContain('gaps or missing weather source data');
+    expect(root.querySelector('.v1-alert--warning')?.textContent?.replace(/\s+/g, ' '))
+      .toContain('Some weather data needed to calculate HDD is missing.');
 
     override.click();
     fixture.detectChanges();
@@ -89,18 +90,129 @@ describe('WeatherReadingMonthEditorComponent', () => {
     });
   });
 
-  it('locks the month while editing and initializes every output value', () => {
+  it('locks the month and saved calculated values while allowing saved overrides to return to calculated values', () => {
     TestBed.configureTestingModule({ imports: [WeatherReadingMonthEditorComponent] });
     const fixture = TestBed.createComponent(WeatherReadingMonthEditorComponent);
     fixture.componentRef.setInput('mode', 'edit');
-    fixture.componentRef.setInput('columns', [column('hdd', 'HDD')] as any);
-    fixture.componentRef.setInput('row', {
-      year: 2026, month: 3, cells: [{ predictorGuid: 'hdd', reading: { amount: 12 } }]
-    } as any);
+    fixture.componentRef.setInput('columns', [column('hdd', 'HDD'), column('humidity', 'Humidity'), column('rain', 'Rain')]);
+    fixture.componentRef.setInput('row', monthRow({ hdd: 12, humidity: 45 }, ['humidity']));
+    const saved = vi.fn();
+    fixture.componentInstance.saved.subscribe(saved);
     fixture.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[type="month"]')?.disabled).toBe(true);
-    expect(fixture.componentInstance.values()['hdd']).toBe('12');
+    const root = fixture.nativeElement as HTMLElement;
+    const [heating, humidity] = root.querySelectorAll<HTMLInputElement>('input[type="number"]');
+    const restore = root.querySelector<HTMLButtonElement>('[aria-label="Use calculated value for Humidity"]')!;
+    expect(root.querySelector<HTMLInputElement>('input[type="month"]')?.disabled).toBe(true);
+    expect(heating.disabled).toBe(true);
+    expect(humidity.disabled).toBe(false);
+    expect(restore.disabled).toBe(true);
+
+    fixture.componentRef.setInput('calculatedValues', [
+      { predictorGuid: 'hdd', amount: 18, weatherDataWarning: false },
+      { predictorGuid: 'humidity', amount: 50, weatherDataWarning: true },
+      { predictorGuid: 'rain', amount: 0, weatherDataWarning: false }
+    ]);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.dirty()).toBe(false);
+    expect(fixture.componentInstance.values()).toEqual({ hdd: '12', humidity: '45', rain: '0' });
+    expect(root.querySelector(`#${restore.getAttribute('aria-describedby')}`)?.textContent)
+      .toMatch(/Saved: 45 days\s*Current calculation: 50 days/);
+    restore.click();
+    fixture.detectChanges();
+    expect(humidity.disabled).toBe(true);
+    expect(humidity.value).toBe('50');
+    expect(fixture.componentInstance.dirty()).toBe(true);
+    fixture.componentInstance.save();
+    expect(saved).toHaveBeenCalledWith(expect.objectContaining({ values: [
+      expect.objectContaining({ predictorGuid: 'hdd', amount: 12, calculated: undefined }),
+      expect.objectContaining({ predictorGuid: 'humidity', amount: 50, calculated: true, weatherDataWarning: true }),
+      expect.objectContaining({ predictorGuid: 'rain', amount: 0, calculated: true })
+    ] }));
+  });
+
+  it.each([
+    { name: 'a saved value when station data is unavailable', row: monthRow({ hdd: 12 }), calculatedValues: [], amount: '12' },
+    {
+      name: 'a current calculation when the predictor has no saved reading',
+      row: monthRow({ cdd: 5 }),
+      calculatedValues: [{ predictorGuid: 'hdd', amount: 14, weatherDataWarning: false }],
+      amount: '14'
+    }
+  ])('clears the draft after restoring $name', ({ row, calculatedValues, amount }) => {
+    const fixture = TestBed.configureTestingModule({ imports: [WeatherReadingMonthEditorComponent] })
+      .createComponent(WeatherReadingMonthEditorComponent);
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('columns', [column('hdd', 'Heating'), column('cdd', 'Cooling')]);
+    fixture.componentRef.setInput('row', row);
+    fixture.componentRef.setInput('calculatedValues', calculatedValues);
+    fixture.componentRef.setInput('calculationError', calculatedValues.length ? undefined : 'Station data is unavailable.');
+    fixture.detectChanges();
+    const editor = fixture.componentInstance;
+    const toggle = fixture.nativeElement.querySelector('[aria-label="Override calculated value for Heating"]') as HTMLButtonElement;
+
+    expect(editor.values()['hdd']).toBe(amount);
+    expect(editor.dirty()).toBe(false);
+    toggle.click();
+    editor.setValue('hdd', '17');
+    fixture.detectChanges();
+    expect(editor.dirty()).toBe(true);
+    expect(toggle.disabled).toBe(false);
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(editor.values()['hdd']).toBe(amount);
+    expect(editor.overriddenPredictorGuids().has('hdd')).toBe(false);
+    expect(editor.dirty()).toBe(false);
+  });
+
+  it('previews a changed calculation without replacing its saved value until chosen', () => {
+    const fixture = TestBed.configureTestingModule({ imports: [WeatherReadingMonthEditorComponent] })
+      .createComponent(WeatherReadingMonthEditorComponent);
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('columns', [column('hdd', 'Heating'), column('cdd', 'Cooling')]);
+    fixture.componentRef.setInput('row', monthRow({ hdd: 12, cdd: 5 }));
+    fixture.componentRef.setInput('calculatedMonth', '2026-03');
+    fixture.componentRef.setInput('calculatedValues', [
+      { predictorGuid: 'hdd', amount: 0, weatherDataWarning: true, weatherSourceEvidence: { missingSource: true, longestGapMinutes: 0 } },
+      { predictorGuid: 'cdd', amount: 5, weatherDataWarning: false }
+    ]);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const saved = vi.fn();
+    component.saved.subscribe(saved);
+    const root = fixture.nativeElement as HTMLElement;
+    const heating = root.querySelector<HTMLInputElement>('input[type="number"]')!;
+    const update = root.querySelector<HTMLButtonElement>('[aria-label="Use updated value for Heating"]')!;
+    expect(root.querySelector(`#${update.getAttribute('aria-describedby')}`)?.textContent)
+      .toMatch(/Saved: 12 days\s*Current calculation: 0 days/);
+    expect(root.querySelector('[aria-label="Use updated value for Cooling"]')).toBeNull();
+    expect(heating.value).toBe('12');
+    expect(component.dirty()).toBe(false);
+
+    update.click();
+    fixture.detectChanges();
+    expect(heating.value).toBe('0');
+    expect(component.dirty()).toBe(true);
+    expect(saved).not.toHaveBeenCalled();
+
+    root.querySelector<HTMLButtonElement>('[aria-label="Keep saved value for Heating"]')!.click();
+    fixture.detectChanges();
+    expect(component.dirty()).toBe(false);
+    component.save();
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ values: [
+      expect.objectContaining({ predictorGuid: 'hdd', amount: 12, calculated: undefined }),
+      expect.objectContaining({ predictorGuid: 'cdd', amount: 5, calculated: undefined })
+    ] }));
+
+    update.click();
+    fixture.detectChanges();
+    component.save();
+    expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ values: [
+      expect.objectContaining({ predictorGuid: 'hdd', amount: 0, calculated: true, weatherDataWarning: true,
+        weatherSourceEvidence: { missingSource: true, longestGapMinutes: 0 } }),
+      expect.objectContaining({ predictorGuid: 'cdd', amount: 5, calculated: undefined })
+    ] }));
   });
 
   it('warns about future months and allows manual overrides without requesting calculated data', () => {
@@ -121,7 +233,7 @@ describe('WeatherReadingMonthEditorComponent', () => {
     fixture.detectChanges();
 
     expect((fixture.nativeElement as HTMLElement).textContent)
-      .toContain('Sorry, we cannot predict the future. If you wish, you can try by using the override buttons.');
+      .toContain('Hourly weather data is not available for future months.');
     expect(requested).toHaveBeenCalledWith(undefined);
 
     const override = (fixture.nativeElement as HTMLElement)
@@ -149,6 +261,7 @@ describe('WeatherReadingMonthEditorComponent', () => {
     fixture.detectChanges();
     const component = fixture.componentInstance;
     const heating = component.form.controls.values.controls['hdd'];
+    component.toggleOverride('hdd');
     component.setValue('hdd', '15');
     fixture.componentRef.setInput('columns', [column('humidity', 'Humidity renamed'), column('hdd', 'Heating')] as any);
     fixture.componentRef.setInput('row', monthRow({ humidity: 55, hdd: 10 }));
@@ -208,6 +321,7 @@ describe('WeatherReadingMonthEditorComponent', () => {
     fixture.componentRef.setInput('row', monthRow({ hdd: 10 })); fixture.detectChanges();
     const component = fixture.componentInstance;
     const saved = vi.fn(); component.saved.subscribe(saved);
+    component.toggleOverride('hdd');
     component.setValue('hdd', '15');
     fixture.componentRef.setInput('row', monthRow({ hdd: 12 })); fixture.detectChanges();
     expect(component.conflicts()[0].label).toContain('Heating');
@@ -226,7 +340,7 @@ describe('WeatherReadingMonthEditorComponent', () => {
     fixture.componentRef.setInput('mode', 'edit');
     fixture.componentRef.setInput('columns', [column('hdd', 'Heating'), column('humidity', 'Humidity')] as any);
     fixture.componentRef.setInput('row', monthRow({ hdd: 10, humidity: 50 })); fixture.detectChanges();
-    const component = fixture.componentInstance; component.setValue('hdd', '15');
+    const component = fixture.componentInstance; component.toggleOverride('hdd'); component.setValue('hdd', '15');
     fixture.componentRef.setInput('row', monthRow({ hdd: 12, humidity: 55 })); fixture.detectChanges();
     expect(component.conflicts()).toHaveLength(1);
     fixture.componentRef.setInput('row', monthRow({ hdd: 12, humidity: 60 })); fixture.detectChanges();
@@ -242,6 +356,7 @@ describe('WeatherReadingMonthEditorComponent', () => {
     fixture.componentRef.setInput('columns', [column('hdd', 'Heating'), column('humidity', 'Humidity')] as any);
     fixture.componentRef.setInput('row', monthRow({ hdd: 10, humidity: 50 })); fixture.detectChanges();
     const component = fixture.componentInstance;
+    component.toggleOverride('hdd');
     component.setValue('hdd', '15');
     fixture.componentRef.setInput('columns', [column('humidity', 'Humidity')] as any);
     fixture.componentRef.setInput('row', monthRow({ humidity: 50 })); fixture.detectChanges();
@@ -259,7 +374,9 @@ function column(guid: string, name: string) {
   return { predictor: { guid, name }, typeLabel: name, unit: 'days' };
 }
 
-function monthRow(amounts: Record<string, number>) {
+function monthRow(amounts: Record<string, number>, overrides: readonly string[] = []) {
   return { key: '2026-03', year: 2026, month: 3, cells: Object.entries(amounts)
-    .map(([predictorGuid, amount]) => ({ predictorGuid, reading: { guid: `reading-${predictorGuid}`, amount } })) };
+    .map(([predictorGuid, amount]) => ({ predictorGuid, reading: {
+      guid: `reading-${predictorGuid}`, amount, weatherOverride: overrides.includes(predictorGuid)
+    } })) };
 }

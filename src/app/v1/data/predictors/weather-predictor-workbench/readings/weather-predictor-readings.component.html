@@ -153,8 +153,8 @@
                       <button
                         type="button"
                         class="weather-readings__source-warning"
-                        title="Incomplete source data"
-                        [attr.aria-label]="'View source-data gaps for ' + table.columns[$index].predictor.name + ' in ' + row.monthLabel"
+                        title="Missing weather data"
+                        [attr.aria-label]="'View missing weather data for ' + table.columns[$index].predictor.name + ' in ' + row.monthLabel"
                         (click)="openSourceReadings(row, cell.predictorGuid, $event)">
                         <app-ui-icon name="warning"></app-ui-icon>
                       </button>
@@ -274,6 +274,7 @@
     [columns]="matrix().columns"
     [existingMonthKeys]="existingMonthKeys()"
     [calculatedValues]="calculatedValues()"
+    [hourlyReadings]="hourlyReadings()"
     [calculatedMonth]="calculatedMonth()"
     [calculating]="calculating()"
     [calculationError]="calculationError()"

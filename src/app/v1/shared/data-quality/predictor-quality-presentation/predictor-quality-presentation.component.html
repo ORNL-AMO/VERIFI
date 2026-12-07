@@ -61,6 +61,7 @@
           #qualityChart
           class="predictor-quality__chart"
           [appV1ECharts]="chartOption"
+          (chartPointClicked)="inspectChartPoint($event)"
           role="img"
           [attr.aria-label]="'Reading quality chart for ' + predictor.name">
         </div>

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, computed, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, computed, inject, input, signal } from '@angular/core';
 import { IdbPredictor, WeatherDataType } from '@data/models/idbModels/predictor';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { isUsableWeatherSourceReading, weatherSourceParameter, weatherSourceValue } from '@domain/calculations/weather/weather-data-calculations';
@@ -49,7 +49,11 @@ export interface WeatherSourceReadingChart {
 export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDestroy {
   private readonly hourlyWeather = inject(HourlyWeatherDataService);
   private readonly workspace = inject(AccountWorkspaceStore);
-  private readonly gapHours = computed(() => effectiveWeatherGapHours(this.workspace.account(), this.workspace.selectedFacility()));
+  readonly sourceGapHours = input<number | null>();
+  private readonly gapHours = computed(() => {
+    const threshold = this.sourceGapHours();
+    return threshold === undefined ? effectiveWeatherGapHours(this.workspace.account(), this.workspace.selectedFacility()) : threshold;
+  });
   private readonly source = signal<{
     predictor: WeatherSourceReadingPredictor; month: WeatherMonth; readings: readonly HourlyWeatherReading[]
   } | undefined>(undefined);
@@ -60,6 +64,7 @@ export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDest
   @Input({ required: true }) month!: WeatherMonth;
   @Input({ required: true }) monthLabel = '';
   @Input() embedded = false;
+  @Input() hourlyReadings?: readonly HourlyWeatherReading[];
   @Output() readonly closed = new EventEmitter<void>();
 
   readonly loading = signal(false);
@@ -72,22 +77,29 @@ export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDest
     const chart = this.chart();
     return chart?.readingCount ? buildWeatherSourceReadingChartOption(chart) : undefined;
   });
+  readonly hasMissingData = computed(() => {
+    const chart = this.chart();
+    return !!chart && (chart.readingCount === 0 || chart.gaps.length > 0 || chart.missingValueCount > 0);
+  });
   readonly summary = computed(() => {
     const chart = this.chart();
     if (!chart) return '';
     if (chart.readingCount === 0) return 'No hourly source readings are available for this station and month.';
     const hours = this.gapHours();
-    const gapText = `${chart.gaps.length} ${chart.gaps.length === 1 ? 'gap' : 'gaps'} longer than ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
-    const missingText = chart.missingValueCount === 1
-      ? '1 missing source value'
-      : `${chart.missingValueCount} missing source values`;
+    if (this.hasMissingData()) {
+      const warning = 'Some weather data needed to calculate this predictor is missing.';
+      const gapCount = chart.gaps.length;
+      return hours !== null && gapCount > 0
+        ? `${warning} Found ${gapCount} ${gapCount === 1 ? 'gap' : 'gaps'} longer than ${hours} ${hours === 1 ? 'hour' : 'hours'}.`
+        : warning;
+    }
     return hours === null
-      ? `Gap warnings are off. Found ${missingText} in ${chart.readingCount} source readings.`
-      : `${gapText} and ${missingText} were found in ${chart.readingCount} source readings.`;
+      ? 'No missing weather data was detected by the enabled checks.'
+      : 'No missing weather data was detected.';
   });
 
-  ngOnChanges(): void {
-    void this.load();
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['predictor'] || changes['month'] || changes['hourlyReadings']) void this.load();
   }
 
   ngOnDestroy(): void {
@@ -103,6 +115,12 @@ export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDest
   private async load(): Promise<void> {
     const request = ++this.loadRequest;
     this.cancelLoad.next();
+    if (this.hourlyReadings) {
+      this.loading.set(false);
+      this.error.set(undefined);
+      this.source.set({ predictor: this.predictor, month: this.month, readings: this.hourlyReadings });
+      return;
+    }
     const stationId = this.predictor?.weatherStationId?.trim();
     if (!stationId || !this.month) {
       this.source.set(undefined);
@@ -113,10 +131,11 @@ export class WeatherSourceReadingsSlideoutComponent implements OnChanges, OnDest
     this.loading.set(true);
     this.error.set(undefined);
     this.source.set(undefined);
+    const month = { year: this.month.year, month: this.month.month };
     try {
       const readings = await firstValueFrom(this.hourlyWeather.load({
         stationId,
-        range: { start: this.month, end: this.month }
+        range: { start: month, end: month }
       }).pipe(takeUntil(this.cancelLoad)), { defaultValue: undefined });
       if (request !== this.loadRequest || !readings) return;
       this.source.set({ predictor: this.predictor, month: this.month, readings });
@@ -154,7 +173,7 @@ export function buildWeatherSourceReadingChart(
     sourceLabel: source.label,
     unit: source.unit,
     points,
-    gaps: gapHours === null || monthReadings.length === 0 ? [] : weatherSourceIntervals(calculationTimes, monthStart, monthEnd)
+    gaps: gapHours === null || calculationTimes.length === 0 ? [] : weatherSourceIntervals(calculationTimes, monthStart, monthEnd)
       .filter(interval => exceedsWeatherGap(interval.minutes, gapHours)),
     readingCount: monthReadings.length,
     missingValueCount: points.filter(point => point.value === null).length

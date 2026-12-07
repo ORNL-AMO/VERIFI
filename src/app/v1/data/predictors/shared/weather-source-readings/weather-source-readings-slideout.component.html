@@ -24,18 +24,18 @@
         <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" (click)="retry()">Try again</button>
       </div>
     } @else if (chart(); as sourceChart) {
-      @let hasSourceWarning = sourceChart.readingCount === 0 || sourceChart.gaps.length > 0 || sourceChart.missingValueCount > 0;
+      @let hasSourceWarning = hasMissingData();
       <div class="v1-alert" [class.v1-alert--warning]="hasSourceWarning" [class.v1-alert--info]="!hasSourceWarning" role="status">
         <app-ui-icon [name]="hasSourceWarning ? 'warning' : 'info'"></app-ui-icon>
         <span>{{ summary() }}</span>
       </div>
       @if (sourceChart.gaps.length > 0) {
-        <ul class="weather-source-readings__gap-list" aria-label="Source data gap details">
+        <ul class="weather-source-readings__gap-list" aria-label="Periods with missing weather data">
           @for (gap of sourceChart.gaps; track $index) {
             <li>
               <app-ui-icon name="gap"></app-ui-icon>
               <span>
-                There is a gap from <strong>{{ gap.start | date:'MMM d, y, h:mm a' }}</strong>
+                Missing data from <strong>{{ gap.start | date:'MMM d, y, h:mm a' }}</strong>
                 to <strong>{{ gap.end | date:'MMM d, y, h:mm a' }}</strong>.
               </span>
             </li>
