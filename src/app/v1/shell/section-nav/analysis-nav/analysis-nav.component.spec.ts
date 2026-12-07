@@ -176,6 +176,7 @@ describe('AnalysisNavComponent', () => {
       analysisNav('water-active', 'Official Water', 'water'),
       analysisNav('energy-active', 'Official Energy', 'energy'),
       analysisNav('energy-a', 'Alpha Energy', 'energy'),
+      { guid: 'imported-without-category', name: 'Imported analysis', groups: [] },
       analysisNav('water-a', 'Alpha Water', 'water')
     ]);
 

@@ -31,7 +31,8 @@ export function buildAnalysisNavGroups(
     analyses.find(item => item.category === 'water' && item.guid === selection.selectedWaterAnalysisId)
   ].filter((item): item is NonNullable<typeof item> => !!item);
   const activeGuids = new Set(active.map(item => item.guid));
-  const exploratory = analyses.filter(item => !activeGuids.has(item.guid))
+  const exploratory = analyses
+    .filter(item => (item.category === 'energy' || item.category === 'water') && !activeGuids.has(item.guid))
     .sort((first, second) => first.category.localeCompare(second.category)
       || first.label.localeCompare(second.label) || first.guid.localeCompare(second.guid));
   const groups: AnalysisNavGroup[] = [

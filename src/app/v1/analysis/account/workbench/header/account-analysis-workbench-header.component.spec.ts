@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
+import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { WorkbenchLayoutService } from '@app/v1/shared/workbench/workbench-layout.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { StatusItem } from '@app/v1/status/status.models';
@@ -122,6 +123,35 @@ describe('AccountAnalysisWorkbenchHeaderComponent', () => {
     expect(document.getElementById(tooltipId!)?.textContent)
       .toContain('open Used By and select Set Active for Reporting');
     reportingChip.blur();
+  });
+
+  it('keeps the exploratory guidance open while the pointer is over the tooltip', async () => {
+    vi.useFakeTimers();
+    try {
+      const { fixture, isActiveForReporting } = configureHeader();
+      isActiveForReporting.set(false);
+      fixture.detectChanges();
+      const reporting = fixture.debugElement.query(By.directive(NgbTooltip));
+      reporting.injector.get(NgbTooltip).animation = false;
+      const chip = reporting.nativeElement as HTMLElement;
+
+      chip.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      const tooltip = document.getElementById(chip.getAttribute('aria-describedby')!);
+      expect(tooltip?.textContent).toContain('Used By');
+
+      chip.dispatchEvent(new MouseEvent('mouseleave'));
+      await vi.advanceTimersByTimeAsync(100);
+      tooltip!.dispatchEvent(new MouseEvent('mouseenter'));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(tooltip?.isConnected).toBe(true);
+
+      tooltip!.dispatchEvent(new MouseEvent('mouseleave'));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(tooltip?.isConnected).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows Return to Report only for an available origin and waits for a successful save', async () => {

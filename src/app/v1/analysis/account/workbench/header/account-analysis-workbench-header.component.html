@@ -40,7 +40,7 @@
             [ngbTooltip]="activeForReporting
               ? 'This analysis is active for reporting.'
               : 'This analysis is exploratory. To make it active for reporting, open Used By and select Set Active for Reporting.'"
-            tabindex="0" placement="bottom" container="body">
+            tabindex="0" placement="bottom" container="body" [closeDelay]="350">
             <app-ui-icon [name]="activeForReporting ? 'target' : 'exploratoryAnalysis'"/>
             {{ activeForReporting ? 'Active' : 'Exploratory' }}
           </span>
