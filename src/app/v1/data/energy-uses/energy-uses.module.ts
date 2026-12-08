@@ -36,8 +36,10 @@ import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/wo
 import { ConfirmationDialogComponent } from '@app/v1/shared/a11y/confirmation-dialog.component';
 import { EditorConflictReviewComponent } from '@app/v1/data/editing/editor-conflict-review/editor-conflict-review.component';
 import { EnergyUsesInventoryComponent } from './inventory/energy-uses-inventory.component';
+import { EnergyUseInventoryRowComponent } from './inventory/energy-use-inventory-row/energy-use-inventory-row.component';
 import { ReactiveFormsModule } from '@angular/forms';
 import { InventoryGridComponent } from '@app/v1/shared/inventory/inventory-grid/inventory-grid.component';
+import { InventoryTableComponent } from '@app/v1/shared/inventory/inventory-table/inventory-table.component';
 import { BrowsePositionDirective } from '@app/v1/shared/navigation/browse-state/browse-position.directive';
 import { CommonModule } from '@angular/common';
 import { IconsModule } from '@app/v1/shared/icons/icons.module';
@@ -45,7 +47,7 @@ import { DataEmptyStateModule } from '@app/v1/shared/data-empty-state/data-empty
 
 @NgModule({
   declarations: [
-    TransferEnergyUseComponent, ExportEnergyUsesComponent, EnergyUsesInventoryComponent, EquipmentTableComponent, LifecycleActionsComponent, EnergyUseChartsComponent,
+    TransferEnergyUseComponent, ExportEnergyUsesComponent, EnergyUsesInventoryComponent, EnergyUseInventoryRowComponent, EquipmentTableComponent, LifecycleActionsComponent, EnergyUseChartsComponent,
     ResultsGraphsComponent, FootprintTableComponent, SummaryTableComponent, FacilityFootprintComponent, ResultsControlsComponent, SourceDetailsComponent,
     EnergyUseWorkbenchComponent, SetupGroupComponent, BalanceFactsComponent,
     AnnualDataFieldsComponent, AnnualYearFieldsComponent, AddYearDrawerComponent, SetupCalculatorComponent,
@@ -61,6 +63,7 @@ import { DataEmptyStateModule } from '@app/v1/shared/data-empty-state/data-empty
     DataWorkbenchResourceSwitcherComponent, DataWorkbenchFactsToggleComponent,
     ReactiveFormsModule,
     InventoryGridComponent,
+    InventoryTableComponent,
     BrowsePositionDirective,
     IconsModule,
     DataEmptyStateModule

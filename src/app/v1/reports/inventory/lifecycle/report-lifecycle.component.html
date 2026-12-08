@@ -1,7 +1,7 @@
 @let editor = lifecycle.editor();
 @if (editor) {
   @let step = lifecycle.step();
-  <app-workspace-slideout [title]="editor.entry ? 'Rename report' : 'Add report'" [saving]="lifecycle.saving()" [hasFooter]="true" [initialFocus]="editor.entry || step === 'name' ? '#report-name' : '#report-choice-heading'" (closed)="lifecycle.requestClose()">
+  <app-workspace-slideout [title]="editor.entry ? 'Rename report' : 'Add report'" [saving]="lifecycle.saving()" [hasFooter]="true" [initialFocus]="editor.entry || step === 'name' ? '#report-name' : '#report-choice-heading'" focusFallback="#reports-title" (closed)="lifecycle.requestClose()">
     @if (!editor.entry && lifecycle.selections().length) {
       <div class="report-selections creation-selections" aria-label="Report selections">
         @for (selection of lifecycle.selections(); track selection.id) {
@@ -68,12 +68,12 @@
 }
 <ng-template #deleteConfirmation>
   @if (lifecycle.deleteCandidate(); as candidate) {
-    <app-confirmation-dialog title="Delete report?" titleId="delete-report-title" cancelAriaLabel="Cancel report deletion" confirmLabel="Delete report" confirmClass="v1-btn--danger" confirmIcon="delete" [busy]="lifecycle.saving()" [disabled]="!lifecycle.canAct()" (confirmed)="lifecycle.confirmDelete()" (cancelled)="lifecycle.cancelConfirmation()">
+    <app-confirmation-dialog title="Delete report?" titleId="delete-report-title" cancelAriaLabel="Cancel report deletion" confirmLabel="Delete report" confirmClass="v1-btn--danger" confirmIcon="delete" focusFallback="#reports-title" [busy]="lifecycle.saving()" [disabled]="!lifecycle.canAct()" (confirmed)="lifecycle.confirmDelete()" (cancelled)="lifecycle.cancelConfirmation()">
       <p>Permanently delete <strong>{{ candidate.report.name || 'Untitled report' }}</strong>, a {{ candidate.scope }} report belonging to <strong>{{ candidate.ownerName }}</strong>? Its analyses and source data will remain available.</p>
       @if (lifecycle.error(); as message) { <div class="v1-alert v1-alert--danger" role="alert">{{ message }}</div> }
     </app-confirmation-dialog>
   }
 </ng-template>
-<ng-template #discardConfirmation>
-  <app-confirmation-dialog title="Discard report edits?" titleId="discard-report-title" cancelAriaLabel="Keep editing report" confirmLabel="Discard edits" (confirmed)="lifecycle.discardEditor()" (cancelled)="lifecycle.cancelConfirmation()"><p>Your unsaved report edits will be discarded.</p></app-confirmation-dialog>
+<ng-template #discardConfirmation let-focusFallback="focusFallback">
+  <app-confirmation-dialog title="Discard report edits?" titleId="discard-report-title" cancelAriaLabel="Keep editing report" confirmLabel="Discard edits" [focusFallback]="focusFallback" (confirmed)="lifecycle.discardEditor()" (cancelled)="lifecycle.cancelConfirmation()"><p>Your unsaved report edits will be discarded.</p></app-confirmation-dialog>
 </ng-template>

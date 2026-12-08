@@ -39,6 +39,7 @@ export const DEFAULT_REPORT_FILTERS: ReportInventoryFilters = { search: '', scop
 export const REPORT_STATUS_LABELS: Record<ReportConfigurationStatus, string> = {
   ready: 'Setup ready', warning: 'Setup needs review', error: 'Setup incomplete', checking: 'Checking setup', unavailable: 'Setup status unavailable'
 };
+const REPORT_STATUS_RANK: Record<ReportConfigurationStatus, number> = { error: 0, warning: 1, unavailable: 2, checking: 3, ready: 4 };
 
 export function buildReportInventory(snapshot: AccountWorkspaceSnapshot, findings: readonly StatusItem[], evaluation: StatusEvaluationState): ReportInventoryEntry[] {
   const account = snapshot.account;
@@ -90,6 +91,7 @@ function entryView(scope: ReportScope, report: IdbAccountReport | IdbFacilityRep
     searchText: [report.name, typeLabel, owner, ...facts.map(fact => fact.value), REPORT_STATUS_LABELS[status]].join(' ').toLocaleLowerCase(),
     snapshot: { scope, typeLabel, facts, scopeLabel, contentPending: !reportDefinition(scope, type)?.contentImplemented,
       modified: modified ? new Date(modified).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Date unavailable',
+      modifiedTimestamp: modified || undefined, setupStatusRank: REPORT_STATUS_RANK[status],
       findings: findings.filter(item => item.severity !== 'information').map(item => {
         const route = statusDestinationRoute(item.destination);
         return { id: item.id, title: item.title, description: item.description, severity: item.severity === 'error' ? 'error' as const : 'warning' as const,
@@ -99,12 +101,12 @@ function entryView(scope: ReportScope, report: IdbAccountReport | IdbFacilityRep
 }
 export function filterReportInventory(entries: readonly ReportInventoryEntry[], filters: ReportInventoryFilters): ReportInventoryEntry[] {
   const search = filters.search.trim().toLocaleLowerCase();
-  const rank: Record<ReportConfigurationStatus, number> = { error: 0, warning: 1, unavailable: 2, checking: 3, ready: 4 };
   return entries.filter(entry => (!search || entry.searchText.includes(search)) && (filters.scope === 'all' || entry.scope === filters.scope)
     && (filters.type === 'all' || entry.typeKey === filters.type) && (filters.status === 'all' || entry.status === filters.status))
     .sort((a, b) => {
-      const primary = filters.sort === 'account-first' ? Number(a.scope === 'facility') - Number(b.scope === 'facility') || rank[a.status] - rank[b.status]
-        : filters.sort === 'attention' ? rank[a.status] - rank[b.status] : filters.sort === 'modified' ? b.modified - a.modified : 0;
+      const attention = REPORT_STATUS_RANK[a.status] - REPORT_STATUS_RANK[b.status];
+      const primary = filters.sort === 'account-first' ? Number(a.scope === 'facility') - Number(b.scope === 'facility') || attention
+        : filters.sort === 'attention' ? attention : filters.sort === 'modified' ? b.modified - a.modified : 0;
       return primary || (a.report.name || '').localeCompare(b.report.name || '') || a.key.localeCompare(b.key);
     });
 }

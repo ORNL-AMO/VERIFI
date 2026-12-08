@@ -32,7 +32,11 @@ export class ReportLifecycleComponent implements OnDestroy {
       untracked(() => {
         this.hide();
         if (kind) {
-          this.portal = new TemplatePortal(kind === 'delete' ? this.deleteConfirmation : this.discardConfirmation, this.container);
+          this.portal = kind === 'delete'
+            ? new TemplatePortal(this.deleteConfirmation, this.container)
+            : new TemplatePortal(this.discardConfirmation, this.container, {
+              focusFallback: this.lifecycle.editor()?.entry ? '#reports-title' : '#reports-add'
+            });
           this.modal.show(this.portal);
         }
       });

@@ -2,6 +2,7 @@ import { analysisDependencyMessage } from '@app/v1/shared/analysis-results/analy
 import { Component, computed, inject } from '@angular/core';
 import { ReportAnalysisReturnService } from '@app/v1/reports/shared/analysis-inspection/report-analysis-return.service';
 import { Router } from '@angular/router';
+import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { DataWorkbenchFactsToggleComponent } from '@app/v1/shared/data-workbench/data-workbench-facts-toggle.component';
 import { DataWorkbenchResourceSwitcherComponent } from '@app/v1/shared/data-workbench/data-workbench-resource-switcher.component';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
@@ -19,7 +20,7 @@ import { AccountAnalysisResultsService, AccountAnalysisResultState } from '../re
 @Component({
   selector: 'app-account-analysis-workbench-header',
   standalone: true,
-  imports: [PageIdentityComponent, IconComponent, DataWorkbenchFactsToggleComponent, DataWorkbenchResourceSwitcherComponent, AnalysisStatusNotesComponent],
+  imports: [PageIdentityComponent, IconComponent, DataWorkbenchFactsToggleComponent, DataWorkbenchResourceSwitcherComponent, AnalysisStatusNotesComponent, NgbTooltip],
   templateUrl: './account-analysis-workbench-header.component.html',
   styleUrls: ['./account-analysis-workbench-header.component.css']
 })

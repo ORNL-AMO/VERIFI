@@ -1,6 +1,7 @@
 import { analysisDependencyMessage as facilityAnalysisDependencyMessage } from '@app/v1/shared/analysis-results/analysis-dependency-message';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { makeFinding, StatusItem } from '@app/v1/status/status.models';
 import { presentFinding } from '@app/v1/status/status.catalog';
@@ -72,6 +73,7 @@ describe('facility analysis workbench header', () => {
       destination: { kind: 'facility-analysis', facilityGuid: 'facility-a', analysisGuid: 'analysis-a', scope: 'group', groupGuid: 'group-a', tab: 'regression' }
     }]);
     const factsExpanded = signal(true);
+    const isActiveForReporting = signal(false);
     const singleSite = signal(false);
     const returnOrigin = signal({ accountGuid: 'account-a', accountAnalysisGuid: 'account-analysis-a', facilityGuid: 'facility-a' });
     const returnToAccountAnalysis = vi.fn();
@@ -90,7 +92,7 @@ describe('facility analysis workbench header', () => {
             facility: signal({ guid: 'facility-a', name: 'Facility A', fiscalYear: 'nonCalendarYear' }),
             analysis: signal(analysis), analyses: signal([analysis]),
             meterGroups: signal([{ guid: 'group-a', name: 'Electricity' }]),
-            hasBlockingErrors: signal(false), findings,
+            hasBlockingErrors: signal(false), findings, isActiveForReporting,
             workspace: { accountAnalyses: signal([]), selectedFacilityReports: signal([]) },
           }
         },
@@ -175,6 +177,14 @@ describe('facility analysis workbench header', () => {
     toggle.click();
     fixture.detectChanges();
 
+    const summaryChips = fixture.debugElement.queryAll(By.css('.v1-data-workbench-actions .v1-chip'));
+    expect(summaryChips.map(chip => chip.nativeElement.textContent.trim())).toEqual(['Exploratory', 'Energy', 'No Issues']);
+    expect(summaryChips.map(chip => chip.query(By.css('app-ui-icon')).componentInstance.name))
+      .toEqual(['exploratoryAnalysis', 'energy', 'success']);
+    isActiveForReporting.set(true);
+    fixture.detectChanges();
+    expect(summaryChips[0].nativeElement.textContent.trim()).toBe('Active');
+    expect(summaryChips[0].query(By.css('app-ui-icon')).componentInstance.name).toBe('target');
     expect(host.querySelector<HTMLElement>('#v1-analysis-workbench-facts')?.hidden).toBe(true);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     const statusNotes = host.querySelector('app-analysis-status-notes');

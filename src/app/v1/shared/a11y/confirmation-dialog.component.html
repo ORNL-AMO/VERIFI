@@ -17,6 +17,7 @@
     aria-modal="true"
     [attr.aria-labelledby]="titleId"
     appModalFocusTrap
+    [modalFocusFallback]="focusFallback"
     (escapePressed)="cancel()">
     <header class="v1-modal__header">
       <h2 [id]="titleId">{{ title }}</h2>

@@ -1,0 +1,74 @@
+@let meter = tile();
+@let snapshot = meter.meterSnapshot;
+@let href = links();
+@let browseId = print() ? null : meter.guid;
+@let missingDate = snapshot?.readingCount ? 'Dates unavailable' : 'No readings';
+@if (selecting()) {
+  <td><input type="checkbox" [formControl]="selectionControl" data-browse-control="selection" [attr.aria-label]="'Select ' + label()" [attr.data-browse-id]="browseId"></td>
+}
+<th scope="row">
+  <span class="inventory-table-icon">
+    <app-ui-icon name="meter"/>
+    @if (href) {
+      <a [href]="href.meter" [attr.data-browse-id]="browseId" data-browse-control="name" (click)="open($event, meter.route)">{{ meter.name }}</a>
+    } @else { {{ meter.name }} }
+  </span>
+</th>
+@if (showOwnership()) {
+  <td>
+    @if (meter.owner; as owner) {
+      <span class="inventory-table-icon">
+        <app-ui-icon name="facility"/>
+        @if (href) {
+          <a [href]="href.facility" [attr.data-browse-id]="browseId" data-browse-control="facility" [attr.aria-label]="'Filter by facility ' + owner.label" (click)="filterFacility($event, owner.facilityGuid)">{{ owner.label }}</a>
+        } @else { {{ owner.label }} }
+      </span>
+    }
+  </td>
+}
+<td><span class="inventory-table-icon"><app-ui-icon [name]="meter.icon"/>{{ meter.chip }}</span></td>
+<td>
+  @if (snapshot?.group; as group) {
+    <span class="inventory-table-icon">
+      <app-ui-icon name="meterGroupItem"/>
+      @if (group.route && href) {
+        <a [href]="href.group" [attr.data-browse-id]="browseId" data-browse-control="group" (click)="open($event, group.route)">{{ group.value }}</a>
+      } @else { {{ group.value }} }
+    </span>
+  }
+</td>
+<td>
+  <ng-template #firstReadingValue>
+    @if (snapshot?.firstReading; as first) {
+      <time [attr.datetime]="first.dateKey">{{ first.dateLabel }}</time>
+    } @else { {{ missingDate }} }
+  </ng-template>
+  @if (snapshot && href) {
+    <a [href]="href.readings" [attr.data-browse-id]="browseId" data-browse-control="readings"
+      [attr.aria-label]="(snapshot.firstReading?.dateLabel ?? missingDate) + ': open readings for ' + label()"
+      (click)="open($event, snapshot.readingsLink.route)"><ng-container [ngTemplateOutlet]="firstReadingValue"/></a>
+  } @else {
+    <ng-container [ngTemplateOutlet]="firstReadingValue"/>
+  }
+</td>
+<td>
+  @if (snapshot?.recentReadings?.[0]; as recent) {
+    <time [attr.datetime]="recent.dateKey">{{ recent.dateLabel }}</time>
+  } @else {
+    {{ missingDate }}
+  }
+</td>
+<td><span class="inventory-table-icon" [attr.data-tone]="meter.status.tone"><app-ui-icon [name]="meter.status.icon"/>{{ meter.status.label }}</span></td>
+@if (!print()) {
+  <td>
+    <div class="inventory-table-actions">
+      @for (action of actions(); track action.id) {
+        <button type="button" class="v1-icon-btn" [class.v1-icon-btn--danger]="action.id === 'delete'" [disabled]="action.disabled"
+          [attr.data-browse-id]="browseId" [attr.data-browse-control]="'action-' + action.id" [title]="action.disabledReason || action.label" [attr.aria-label]="action.label + ': ' + label()"
+          (click)="actionRequested.emit({ guid: meter.guid, action: action.id })">
+          <app-ui-icon [name]="action.icon"/>
+        </button>
+      }
+    </div>
+  </td>
+}

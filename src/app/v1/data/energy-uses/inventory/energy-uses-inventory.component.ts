@@ -9,12 +9,14 @@ import { FormControl, FormGroup } from '@angular/forms';
 import { Router } from '@angular/router';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { facilityEnergyUseGroupRoute, facilityEnergyUseRoute } from '@app/v1/routing/workspace-route';
-import { InventoryTile } from '@app/v1/shared/inventory/inventory.models';
+import { INVENTORY_PAGE_SIZE_OPTIONS, InventoryTile } from '@app/v1/shared/inventory/inventory.models';
+import { inventoryColumnSort, nextInventoryColumnSort, orderInventoryTable } from '@app/v1/shared/inventory/inventory-table/inventory-table-sort';
 import { InventoryViewState } from '@app/v1/shared/inventory/inventory-view-state';
 import { BrowseKey, rememberBrowseForm } from '@app/v1/shared/navigation/browse-state/browse-state.service';
 import { EnergyUsesWorkspaceService } from '../energy-uses-workspace.service';
 import { filterAndSortEnergyUseGroups, filterEnergyUseGroupItems } from './energy-use-group.models';
-import { ENERGY_USE_FILTER_DEFAULTS, EnergyUseInventoryFilters, EnergyUseInventorySort } from './energy-use-inventory.models';
+import { ENERGY_USE_FILTER_DEFAULTS, EnergyUseInventoryFilters } from './energy-use-inventory.models';
+import { ENERGY_USE_TABLE_COLUMNS, EnergyUseBrowseSort, EnergyUseTableColumnKey, isEnergyUseSortPreset } from './energy-use-table-sort.view';
 
 @Component({
   selector: 'app-energy-uses-inventory',
@@ -52,24 +54,36 @@ export class EnergyUsesInventoryComponent {
     search: new FormControl('', { nonNullable: true }),
     category: new FormControl('all', { nonNullable: true }),
     lifecycle: new FormControl<EnergyUseInventoryFilters['lifecycle']>('all', { nonNullable: true }),
-    sort: new FormControl<EnergyUseInventorySort>('name', { nonNullable: true })
+    sort: new FormControl<EnergyUseBrowseSort>('name', { nonNullable: true })
   });
   readonly browseKey = computed<BrowseKey<'energy-uses'> | undefined>(() => {
     const account = this.workspace.account();
     return account ? { kind: 'energy-uses', accountGuid: account.guid, facilityGuid: this.facilityGuid() } : undefined;
   });
   readonly filters = rememberBrowseForm(this.browseKey, this.filtersForm);
+  readonly pageSizes = INVENTORY_PAGE_SIZE_OPTIONS;
+  readonly tableColumns = ENERGY_USE_TABLE_COLUMNS;
+  readonly columnSort = computed(() => inventoryColumnSort(this.filters().sort, this.tableColumns));
+  private readonly presetFilters = computed<EnergyUseInventoryFilters>(() => {
+    const { sort, ...filters } = this.filters();
+    return { ...filters, sort: isEnergyUseSortPreset(sort) ? sort : ENERGY_USE_FILTER_DEFAULTS.sort };
+  });
   readonly entries = computed(() => this.workspace.entries().filter(entry => !this.facilityGuid() || entry.facility.guid === this.facilityGuid()));
   readonly categories = computed(() => [...new Set([...this.entries().map(entry => entry.category), ...(this.filters().category === 'all' ? [] : [this.filters().category])])].sort());
-  readonly chartEntries = computed(() => this.filteredGroups().flatMap(group => filterEnergyUseGroupItems(group, this.filters())));
-  readonly filteredGroups = computed(() => filterAndSortEnergyUseGroups(this.groups(), this.filters()));
-  readonly tiles = computed<readonly InventoryTile[]>(() => this.filteredGroups().map(group => ({
+  readonly chartEntries = computed(() => this.filteredGroups().flatMap(group => filterEnergyUseGroupItems(group, this.presetFilters())));
+  readonly filteredGroups = computed(() => filterAndSortEnergyUseGroups(this.groups(), this.presetFilters()));
+  private readonly baseTiles = computed<readonly InventoryTile[]>(() => this.filteredGroups().map(group => ({
     guid: group.id, name: group.name, icon: 'energyUseGroup',
     route: facilityEnergyUseGroupRoute(group.facility.guid, group.guid),
     owner: { facilityGuid: group.facility.guid, label: group.facility.name, ...this.navigation.facilityInventoryLink(group.facility.guid, 'energy-uses') },
     status: { tone: 'neutral', icon: 'info', label: '' },
     energyUseGroupSnapshot: group.snapshot
   })));
+  readonly tiles = computed(() => {
+    const tiles = this.baseTiles();
+    const sort = this.columnSort();
+    return sort ? orderInventoryTable(tiles, sort) : tiles;
+  });
   readonly total = computed(() => this.filteredGroups().length);
   readonly allIds = computed(() => this.groups().map(group => group.id));
   readonly inventory = new InventoryViewState(this.browseKey, this.tiles,
@@ -132,6 +146,9 @@ export class EnergyUsesInventoryComponent {
     } catch { if (!this.destroy.destroyed) this.navigationError.set('Energy use added. Open its settings from the inventory.'); }
   }
   clearFilters(): void { this.filtersForm.reset(ENERGY_USE_FILTER_DEFAULTS); }
+  sortColumn(key: EnergyUseTableColumnKey): void {
+    this.filtersForm.controls.sort.setValue(nextInventoryColumnSort(key, this.columnSort()));
+  }
   navigateRoute(route: readonly string[]): void {
     this.navigationError.set('');
     void this.router.navigate([...route]).then(opened => {

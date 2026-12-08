@@ -3,6 +3,7 @@ import type { StatusEvaluationState } from '@app/v1/status/status.models';
 import type { Params } from '@angular/router';
 
 export type InventoryDetailLevel = 'simple' | 'summary' | 'detailed';
+export type InventoryDisplayMode = InventoryDetailLevel | 'table';
 export interface InventoryTileFact { readonly label: string; readonly value: string; }
 export interface InventoryTileLink { readonly label: string; readonly route: readonly string[]; readonly queryParams?: Params; readonly facilityInventory?: FacilityInventoryDestination; }
 export interface InventoryFacilityLink extends InventoryTileLink {
@@ -13,14 +14,17 @@ export interface FacilityInventoryDestination {
   readonly facilityGuid: string;
   readonly resource: 'meters' | 'predictors' | 'energy-uses';
 }
-export interface InventoryResourceSummary {
+export interface InventoryFacilityResourceLink {
   readonly facilityGuid: string;
   readonly queryParams?: Params;
-  readonly kind: 'meters' | 'predictors';
+  readonly kind: FacilityInventoryDestination['resource'] | 'analysis' | 'reports';
   readonly label: string;
   readonly icon: IconName;
   readonly route: readonly string[];
   readonly total: number;
+}
+export interface InventoryResourceSummary extends InventoryFacilityResourceLink {
+  readonly kind: 'meters' | 'predictors';
   readonly errorCount: number;
   readonly warningCount: number;
   readonly validCount: number;
@@ -59,6 +63,7 @@ export interface InventoryReadingSnapshot {
   readonly rangeLabel: string;
   readonly invalidDateCount: number;
   readonly readingsLink: InventoryTileLink;
+  readonly firstReading?: Pick<InventoryRecentReading, 'dateKey' | 'dateLabel'>;
   readonly recentReadings: readonly InventoryRecentReading[];
   readonly facts: readonly InventoryTileFact[];
   readonly findings: readonly InventoryFindingPreview[];
@@ -66,6 +71,9 @@ export interface InventoryReadingSnapshot {
 }
 export interface InventoryMeterSnapshot extends InventoryReadingSnapshot {
   readonly group: InventoryMeterSnapshotFact;
+}
+export interface InventoryPredictorSnapshot extends InventoryReadingSnapshot {
+  readonly typeLabel: string;
 }
 export interface InventoryTile {
   readonly guid: string;
@@ -87,8 +95,9 @@ export interface InventoryTile {
   readonly stationIssue?: string;
   readonly status: { readonly tone: 'danger' | 'warning' | 'success' | 'neutral'; readonly icon: IconName; readonly label: string };
   readonly facilitySnapshot?: InventoryFacilitySnapshot;
+  readonly facilityPortfolioResources?: readonly InventoryFacilityResourceLink[];
   readonly meterSnapshot?: InventoryMeterSnapshot;
-  readonly predictorSnapshot?: InventoryReadingSnapshot;
+  readonly predictorSnapshot?: InventoryPredictorSnapshot;
   readonly energyUseSnapshot?: InventoryEnergyUseSnapshot;
   readonly energyUseGroupSnapshot?: InventoryEnergyUseGroupSnapshot;
 }
@@ -118,6 +127,8 @@ export interface InventoryAnalysisSnapshot {
   readonly scope: 'account' | 'facility';
   readonly active: boolean;
   readonly outcomes: readonly { readonly label: string; readonly value: string; readonly description: string; readonly unavailable: boolean }[];
+  readonly baselineYear?: number;
+  readonly modifiedTimestamp?: number;
   readonly facts: readonly InventoryTileFact[];
   readonly rosterTitle: string;
   readonly selectionProgress?: { readonly valid: number; readonly total: number; readonly evaluation: StatusEvaluationState };
@@ -130,8 +141,13 @@ export interface InventoryTileMenuAction { readonly id: 'readings' | 'quality' |
 export interface InventoryTileActionRequest { readonly guid: string; readonly action: InventoryTileMenuAction['id']; }
 export const INVENTORY_DETAIL_LEVELS: readonly InventoryDetailLevel[] = ['simple', 'summary', 'detailed'];
 export const INVENTORY_PAGE_SIZE = 24;
+export const INVENTORY_PAGE_SIZE_OPTIONS = [12, INVENTORY_PAGE_SIZE, 48] as const;
+export type InventoryPageSize = (typeof INVENTORY_PAGE_SIZE_OPTIONS)[number];
 export function isInventoryDetailLevel(value: unknown): value is InventoryDetailLevel {
   return value === 'simple' || value === 'summary' || value === 'detailed';
+}
+export function isInventoryDisplayMode(value: unknown): value is InventoryDisplayMode {
+  return value === 'table' || isInventoryDetailLevel(value);
 }
 
 export interface InventoryReportSnapshot {
@@ -142,11 +158,13 @@ export interface InventoryReportSnapshot {
   readonly contentPending?: boolean;
   readonly facts: readonly InventoryTileFact[];
   readonly modified: string;
+  readonly modifiedTimestamp?: number;
+  readonly setupStatusRank?: number;
   readonly scopeLabel: string;
   readonly findings: readonly (Pick<InventoryFindingPreview, 'id' | 'title' | 'description' | 'severity' | 'action'> & { readonly unavailableReason?: string })[];
 }
 
-export interface InventoryView { readonly page: number; readonly detail?: InventoryDetailLevel; readonly overrides: Readonly<Record<string, InventoryDetailLevel>>; }
+export interface InventoryView { readonly page: number; readonly detail?: InventoryDisplayMode; readonly pageSize?: InventoryPageSize; readonly overrides: Readonly<Record<string, InventoryDetailLevel>>; }
 
 export interface InventoryVisualizationSnapshot {
   readonly scope: 'account' | 'facility';
