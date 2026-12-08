@@ -27,15 +27,18 @@ export class SavingsResultsTableComponent {
   readonly missing = computed(() => this.table().view.rows.some(row => row.missing || row.cells.some(cell => cell.missing)));
   readonly shown = computed(() => {
     const table = this.table();
-    if (table.period === 'annual') return table.view;
-    const start = (this.activePage() - 1) * this.pageSize();
+    const allRows = table.view.rows, finalRow = allRows.at(-1);
+    const latest = table.period === 'annual' && finalRow?.latestMonth ? finalRow : undefined;
+    const sortable = latest ? allRows.slice(0, -1) : allRows;
     const { id, direction } = this.ordering(), sign = direction === 'ascending' ? 1 : -1;
     const column = table.view.headers.findIndex(header => header.id === id);
-    const ordered = column < 0 ? (sign === 1 ? table.view.rows : [...table.view.rows].reverse()) : [...table.view.rows].sort((a, b) => {
+    const ordered = column < 0 ? (sign === 1 ? sortable : [...sortable].reverse()) : [...sortable].sort((a, b) => {
       const first = a.cells[column].value, second = b.cells[column].value;
       if (first === null) return second === null ? 0 : 1;
       return second === null ? -1 : (first - second) * sign;
     });
+    if (table.period === 'annual') return { ...table.view, rows: latest ? [...ordered, latest] : ordered };
+    const start = (this.activePage() - 1) * this.pageSize();
     const rows = ordered.slice(start, start + this.pageSize());
     return { ...table.view, rows: id === 'period' && sign === 1 ? rows : rows.map(row => ({ ...row, fiscalYearEnd: false })) };
   });

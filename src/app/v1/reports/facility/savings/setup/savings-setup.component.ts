@@ -13,9 +13,8 @@ import { REPORT_ANALYSIS_ORIGIN_QUERY } from '@app/v1/reports/shared/analysis-in
 import { ReportAnalysisInspectionController } from '@app/v1/reports/shared/analysis-inspection/report-analysis-inspection-controller';
 import { savingsPredictorSelections } from '@app/v1/reports/shared/savings/savings-columns';
 import { FacilitySavingsReportService } from '../savings-report.service';
-import { SAVINGS_CONTENT } from '../savings-report-settings';
 import { facilitySavingsPredictors } from '../savings-predictors';
-import { matchingSavingsContentPreset, SAVINGS_CONTENT_PRESETS, SavingsContentPreset, savingsContentPresetChanges } from './savings-report-content';
+import { matchingSavingsContentPreset, SAVINGS_CONTENT, SAVINGS_CONTENT_PRESETS, SavingsContentPreset, savingsContentPresetChanges } from '../savings-report-content';
 
 @Component({ selector: 'app-savings-setup', standalone: false, templateUrl: './savings-setup.component.html', styleUrls: ['./savings-setup.component.css'],
   providers: [AnalysisInventoryResultsService] })
@@ -27,8 +26,8 @@ export class SavingsSetupComponent {
   private readonly outcomes = inject(AnalysisInventoryResultsService);
   private readonly router = inject(Router);
   readonly months = Months;
-  readonly content = SAVINGS_CONTENT;
-  readonly presets = SAVINGS_CONTENT_PRESETS;
+  get content() { return SAVINGS_CONTENT; }
+  get presets() { return SAVINGS_CONTENT_PRESETS; }
   readonly activePreset = computed(() => matchingSavingsContentPreset(this.editor.draft().settings)?.id ?? 'custom');
   readonly presetControl = new FormControl<SavingsContentPreset['id'] | 'custom'>('custom', { nonNullable: true });
   readonly defaults = getSavingsReportSettings().analysisTableColumns;
@@ -77,7 +76,7 @@ export class SavingsSetupComponent {
       else this.presetControl.disable({ emitEvent: false });
     });
     this.presetControl.valueChanges.pipe(takeUntilDestroyed()).subscribe(id => {
-      const preset = this.presets.find(option => option.id === id);
+      const preset = SAVINGS_CONTENT_PRESETS.find(option => option.id === id);
       if (preset && this.editor.canEdit()) this.editor.form.controls.settings.patchValue(savingsContentPresetChanges(preset));
     });
     effect(() => {
@@ -87,7 +86,7 @@ export class SavingsSetupComponent {
         if (enabled && control.disabled) control.enable({ emitEvent: false });
         if (!enabled && control.enabled) control.disable({ emitEvent: false });
       };
-      for (const group of this.content) {
+      for (const group of SAVINGS_CONTENT) {
         const groupEnabled = canEdit && draft[group.flag];
         for (const row of group.rows) {
           const rowEnabled = groupEnabled && (!row.parent || draft[row.parent]);

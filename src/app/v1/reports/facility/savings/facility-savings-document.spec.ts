@@ -1,6 +1,7 @@
 import { getNewAnalysisGroup } from '@data/models/idbModels/analysisItem';
 import { getNewIdbFacilityReport } from '@data/models/idbModels/facilityReport';
 import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
+import { calculateFacilitySavings } from '@domain/calculations/savings-report-calculations/facility-savings-calculation';
 import { facilitySavingsDocument } from './facility-savings-document';
 
 describe('Facility Savings annual predictor markers', () => {
@@ -36,5 +37,24 @@ describe('Facility Savings annual predictor markers', () => {
     }
     expect(groupTables.map(table => table.view.headers.filter(column => column.usedInAnalysis).map(column => column.label)))
       .toEqual([['Production', 'CDD'], ['Production', 'CDD'], ['HDD'], ['HDD']]);
+  });
+});
+
+describe('Facility Savings export date', () => {
+  it('uses the last calendar month in a complete fiscal year on the cover', () => {
+    const snapshot = analysisReportFixture();
+    const facility = { ...snapshot.facilities[0], fiscalYear: 'nonCalendarYear' as const,
+      fiscalYearMonth: 6, fiscalYearCalendarEnd: true };
+    const analysis = snapshot.facilityAnalyses[0];
+    const report = getNewIdbFacilityReport(facility.guid, snapshot.account.guid, 'savings', []);
+    const period = { endMonth: 11, endYear: 2023 };
+    Object.assign(report.savingsReportSettings, period);
+    const results = calculateFacilitySavings({ analysis, dependencies: [analysis], facility,
+      assessmentVersion: snapshot.account.assessmentReportVersion, meters: [...snapshot.meters], readings: [...snapshot.meterData],
+      predictors: [], predictorData: [], period });
+
+    expect(facilitySavingsDocument(report, facility, analysis, results, {}).subtitle).toContain('Through June 2023 (FY 2023)');
+    expect(facilitySavingsDocument(report, facility, analysis, { ...results, total: { annual: [], monthly: [] } }, {}).subtitle)
+      .toContain('Through June 2023 (FY 2023)');
   });
 });

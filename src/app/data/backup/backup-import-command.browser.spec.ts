@@ -10,6 +10,7 @@ import { WorkspaceBackupSnapshotBuilder } from './backup-snapshot-builder.servic
 import { dataQualityReport, dataQualityPredictorReadingsSnapshot } from '@app/v1/reports/facility/data-quality/testing/data-quality-report-test-fixtures';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
+import { getNewIdbFacilityReport } from '@data/models/idbModels/facilityReport';
 
 describe('BackupImportCommandService restore transactions in Chromium', () => {
   let harness: IndexedDbTestHarness;
@@ -75,6 +76,38 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
     expect(exported.predictorDataV2).toHaveLength(snapshot.predictorData.length);
     expect(exported.skippedPredictorReadingsByFacility).toBeUndefined();
     expect(snapshot.facilityReports).toEqual(original);
+  });
+
+  it.each(['Account', 'Facility'] as const)('keeps Savings predictor visibility linked after a %s restore as new', async scope => {
+    const snapshot = dataQualityPredictorReadingsSnapshot();
+    const facility = snapshot.facilities[0], analysis = snapshot.facilityAnalyses[0];
+    const report = getNewIdbFacilityReport(facility.guid, snapshot.account.guid, 'savings', []);
+    const predictor = analysis.groups[0].predictorVariables[0];
+    report.analysisItemId = analysis.guid;
+    report.savingsReportSettings.analysisTableColumns.predictors = [
+      { predictor, display: false, usedInAnalysis: true },
+      { predictor: { ...predictor, id: 'deleted-predictor' }, display: true, usedInAnalysis: false }
+    ];
+    const source = { ...snapshot, facilityReports: [report] };
+    const builder = new WorkspaceBackupSnapshotBuilder();
+    const raw = scope === 'Account' ? builder.buildAccountBackup(source) : builder.buildFacilityBackup(source, facility.guid);
+    const backup = new BackupPreparationService().prepare(JSON.parse(JSON.stringify(raw)));
+    if (scope === 'Account') await createService().importAccountBackupFile(backup, 0);
+    else {
+      await harness.seed({ accounts: [{ ...snapshot.account }] });
+      await createService().importFacilityBackupFile(backup, snapshot.account.guid, 0);
+    }
+    await harness.reopen();
+    const [restoredReport] = await harness.getAll<typeof report & Record<string, unknown>>('facilityReports');
+    const [restoredAnalysis] = await harness.getAll<IdbAnalysisItem & Record<string, unknown>>('analysisItems');
+    const restoredPredictor = (await harness.getAll('predictor')).find(item => item.name === predictor.name)!;
+    expect(restoredPredictor.guid).not.toBe(predictor.id);
+    expect(restoredReport.analysisItemId).toBe(restoredAnalysis.guid);
+    expect(restoredAnalysis.groups[0].predictorVariables[0].id).toBe(restoredPredictor.guid);
+    expect(restoredReport.savingsReportSettings.analysisTableColumns.predictors).toEqual([
+      { predictor: { ...predictor, id: restoredPredictor.guid }, display: false, usedInAnalysis: true },
+      { predictor: { ...predictor, id: 'deleted-predictor' }, display: true, usedInAnalysis: false }
+    ]);
   });
 
   it('rolls back account restore when a later store write fails', async () => {

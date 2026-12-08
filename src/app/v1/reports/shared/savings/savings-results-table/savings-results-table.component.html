@@ -15,7 +15,7 @@
     <p class="v1-alert v1-alert--warning">Some predictor data is missing. Review the source analysis and predictor entries.</p>
   }
   <app-analysis-results-table [view]="shown()" [period]="result.period" [caption]="scope() + ' ' + result.title" [unit]="unit()"
-    [category]="category()" [emphasizeNegative]="true" [sort]="result.period === 'monthly' ? ordering() : undefined" (sortRequested)="sortBy($event)"/>
+    [category]="category()" [emphasizeNegative]="true" [sort]="ordering()" (sortRequested)="sortBy($event)"/>
   @if (result.period === 'monthly' && result.view.rows.length > pageSize()) {
     <app-pagination [collectionSize]="result.view.rows.length" [pageSize]="pageSize()" [page]="activePage()" (pageChange)="page.set($event)"
       [ariaLabel]="scope() + ' monthly results pages'"/>

@@ -1,36 +1,7 @@
 import { FormControl, FormGroup } from '@angular/forms';
 import { AnalysisTableColumns } from '@data/models/analysis';
 import { getSavingsReportSettings, IdbFacilityReport, SavingsFacilityReportSettings } from '@data/models/idbModels/facilityReport';
-
-export type SavingsContentFlag = Exclude<keyof SavingsFacilityReportSettings, 'endMonth' | 'endYear' | 'analysisTableColumns'>;
-
-interface SavingsContentRow {
-  readonly key: SavingsContentFlag;
-  readonly label: string;
-  readonly kind: 'table' | 'charts' | 'section';
-  readonly table?: SavingsContentFlag;
-  readonly charts?: SavingsContentFlag;
-  readonly parent?: SavingsContentFlag;
-}
-
-export const SAVINGS_CONTENT: readonly {
-  heading: string;
-  flag: SavingsContentFlag;
-  rows: readonly SavingsContentRow[];
-}[] = [
-  { heading: 'Facility results', flag: 'facilityAnnualResults', rows: [
-    { key: 'facilityAnnualResultsTable', label: 'Annual results', kind: 'table' },
-    { key: 'facilityMonthlyResults', label: 'Monthly results', kind: 'section', table: 'facilityMonthlyResultsTable', charts: 'facilityMonthlyResultsGraphs' },
-    { key: 'facilityTrailingTwelveMonthsConsumption', label: 'Trailing 12-month consumption', kind: 'charts', parent: 'facilityMonthlyResults' },
-    { key: 'facilityTrailingTwelveMonthsSavings', label: 'Trailing 12-month savings', kind: 'charts', parent: 'facilityMonthlyResults' }
-  ] },
-  { heading: 'Group reports', flag: 'groupReports', rows: [
-    { key: 'groupAnnualResultsTable', label: 'Annual results', kind: 'table' },
-    { key: 'groupMonthlyResults', label: 'Monthly results', kind: 'section', table: 'groupMonthlyResultsTable', charts: 'groupMonthlyResultsGraphs' },
-    { key: 'groupTrailingTwelveMonthsConsumption', label: 'Trailing 12-month consumption', kind: 'charts', parent: 'groupMonthlyResults' },
-    { key: 'groupTrailingTwelveMonthsSavings', label: 'Trailing 12-month savings', kind: 'charts', parent: 'groupMonthlyResults' }
-  ] }
-];
+import { SAVINGS_CONTENT, SavingsContentFlag } from './savings-report-content';
 
 type SavingsSettingsDraft = Omit<SavingsFacilityReportSettings, 'endMonth' | 'endYear'> & { endMonth: number | null; endYear: number | null };
 export interface SavingsDraft { name: string; analysis: string | null; settings: SavingsSettingsDraft; }

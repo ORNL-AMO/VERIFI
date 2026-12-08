@@ -3,12 +3,15 @@ import { IdbFacilityReport } from '@data/models/idbModels/facilityReport';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { FacilitySavingsResult } from '@domain/calculations/savings-report-calculations/facility-savings-calculation';
 import { AnalysisDataChecks } from '@domain/reports/analysis-data-checks';
-import { Months } from '@shared/form-data/months';
+import { getMonthlyStartAndEndDate } from '@domain/calculations/shared-calculations/calculationsHelpers';
+import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
 import { SavingsDocument, SavingsSection, savingsSection } from '@app/v1/reports/shared/savings/savings-document';
 import { savingsPredictorSelections } from '@app/v1/reports/shared/savings/savings-columns';
 import { analysisGroupIssues } from '@app/v1/reports/shared/analysis-checks/analysis-checks.models';
 import { savingsDraft } from './savings-report-settings';
 import { facilitySavingsPredictors } from './savings-predictors';
+
+const monthAndYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
 
 export function facilitySavingsDocument(report: IdbFacilityReport, facility: IdbFacility, analysis: IdbAnalysisItem,
   results: FacilitySavingsResult, groupNames: Readonly<Record<string, string>>, checks: readonly AnalysisDataChecks[] = []): SavingsDocument {
@@ -16,8 +19,6 @@ export function facilitySavingsDocument(report: IdbFacilityReport, facility: Idb
   const category = analysis.analysisCategory === 'water' ? 'water' : 'energy';
   const unit = category === 'water' ? analysis.waterUnit : analysis.energyUnit;
   const basis = category === 'water' ? 'Water' : analysis.energyIsSource ? 'Source energy' : 'Site energy';
-  const month = Months.find(option => option.monthNumValue === settings.endMonth)?.name;
-  const period = [month, (facility.fiscalYear === 'nonCalendarYear' ? 'FY ' : '') + settings.endYear].filter(Boolean).join(' ');
   const columns = { ...settings.analysisTableColumns,
     predictors: savingsPredictorSelections(facilitySavingsPredictors(analysis), settings.analysisTableColumns) };
   const display = { category, unit, columns, calendar: facility, banking: analysis.hasBanking } as const;
@@ -54,6 +55,18 @@ export function facilitySavingsDocument(report: IdbFacilityReport, facility: Idb
     return moderate.length || minor.length ? [{ facility: facility.name, group: groupNames[group.group.idbGroupId] ?? 'Analysis group', moderate, minor }] : [];
   }));
   const previewSubtitle = [analysis.name, basis + ' (' + unit + ')'].join(' · ');
-  return { title: report.name, subtitle: [facility.name, previewSubtitle, 'Through ' + period].join(' · '),
+  const subtitle = [facility.name, previewSubtitle];
+  const { endMonth, endYear } = settings;
+  if (validSavingsEndMonth(endMonth) && validSavingsEndYear(endYear)) {
+    let cutoff = results.total.monthly.at(-1)?.date;
+    if (!cutoff && endMonth === 11) {
+      const { endDate } = getMonthlyStartAndEndDate(facility, analysis, undefined, endYear);
+      cutoff = new Date(endDate.getFullYear(), endDate.getMonth() - 1, 1);
+    }
+    cutoff ??= new Date(endYear, endMonth, 1);
+    const fiscalLabel = facility.fiscalYear === 'nonCalendarYear' ? ' (FY ' + endYear + ')' : '';
+    subtitle.push('Through ' + monthAndYear.format(cutoff) + fiscalLabel);
+  }
+  return { title: report.name, subtitle: subtitle.join(' · '),
     previewSubtitle, unit, category, sections, modelIssues };
 }

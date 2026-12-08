@@ -454,12 +454,14 @@ function evaluateReports(
         meters: snapshot.meters, predictors: snapshot.predictors }).valid
     } } : report;
     const errors = getFacilityReportErrors(evaluatedReport, [...facilityAnalysisErrors.values()]);
-    if (report.facilityReportType === 'analysis') {
+    if (report.facilityReportType === 'analysis' || report.facilityReportType === 'savings') {
       const linked = snapshot.facilityAnalyses.find(item => item.accountId === snapshot.account.guid
         && item.facilityId === facility.guid && item.guid === report.analysisItemId);
+      const reportYear = report.facilityReportType === 'savings'
+        ? report.savingsReportSettings?.endYear : report.analysisReportSettings?.reportYear;
       errors.analysisHasErrors ||= !linked;
       errors.baselineAfterReportYear = !!linked && validNumber(linked.baselineYear)
-        && validNumber(report.analysisReportSettings.reportYear) && report.analysisReportSettings.reportYear < linked.baselineYear;
+        && validNumber(reportYear) && reportYear < linked.baselineYear;
       errors.hasErrors ||= errors.analysisHasErrors || errors.baselineAfterReportYear;
     }
     const validType = ['analysis', 'overview', 'emissionFactors', 'savings', 'modeling', 'costSavings', 'dataQuality'].includes(report.facilityReportType);

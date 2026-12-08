@@ -82,11 +82,21 @@ describe('facility Savings through the v1 workbench', () => {
     expect(subtitle).not.toContain('Through');
     expect(document.querySelector('app-savings-figure')).not.toBeNull();
     expect(document.querySelector('app-savings-figure details')).toBeNull();
+    const chartData = document.querySelector('app-savings-figure .visually-hidden table')!;
+    expect(chartData.querySelector('caption')?.textContent).toContain('Monthly actual and calculated use data');
+    expect(chartData.querySelector('tbody th[scope="row"]')?.textContent).toBe('Jan 2022');
+    expect(chartData.querySelector('tbody td')?.textContent?.trim()).toMatch(/\.\d{4}$/);
     const annualTable = document.querySelector('table[aria-label="Facility results Annual results"]')!;
     expect(annualTable.querySelector('thead')?.textContent).toContain('Banked savings');
     expect(annualTable.querySelector('thead')?.textContent).toContain('Unbanked savings');
     const latestMonth = annualTable.querySelector('.v1-analysis-results__latest-month')!;
     expect(latestMonth.querySelector('.latest-month-marker')?.textContent?.trim()).toBe('*');
+    expect(annualTable.querySelector('tbody tr th')?.textContent?.trim()).toBe('2022');
+    annualTable.querySelector<HTMLButtonElement>('thead th[aria-sort="ascending"] button')!.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(annualTable.querySelector('thead th[aria-sort]')?.getAttribute('aria-sort')).toBe('descending');
+    expect(annualTable.querySelector('tbody tr th')?.textContent?.trim()).toBe('2023');
+    expect(annualTable.querySelector('tbody tr:last-child')).toBe(latestMonth);
     const bankedColumn = Array.from(annualTable.querySelectorAll('thead tr:last-child th'))
       .findIndex(header => header.textContent?.trim() === 'Banked savings');
     expect(latestMonth.children[bankedColumn]?.textContent?.trim()).toBe('—');
