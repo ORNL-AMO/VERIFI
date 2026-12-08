@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
+import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
 import { PredictorCommandHandler, WeatherReadingRefreshChanges } from '@data/account-workspace/handlers/predictor-command-handler.service';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { HourlyWeatherDataService } from '@platform/weather/hourly-weather-data.service';
@@ -80,6 +81,7 @@ describe('Portfolio weather readings update', () => {
       { predictor: expect.objectContaining({ guid: 'p1' }), add: [], update: [
         { previous: readings[0], reading: expect.objectContaining({ guid: readings[0].guid, month: 1, amount: 50 }) }
       ] },
+      { predictor: expect.objectContaining({ guid: 'p4' }), add: [], update: [] },
       { predictor: expect.objectContaining({ guid: 'p2' }), add: [expect.objectContaining({ predictorId: 'p2', facilityId: 'plant-b', year: 2025, month: 1, amount: 42 })], update: [] }
     ], 'account');
     expect(root.querySelector('table')).not.toBeNull();
@@ -133,6 +135,41 @@ describe('Portfolio weather readings update', () => {
     expect(recover).toHaveBeenCalledExactlyOnceWith('account');
     expect(refresh).toHaveBeenCalledOnce();
   });
+
+  it('rehydrates the reviewed account after a stale transaction so a new review uses current readings', async () => {
+    const { root, click, fixture, refresh, recover, readings, readingStore } = setup();
+    refresh.mockRejectedValueOnce(new WorkspaceWriteError('stale-workspace', 'Weather readings changed after review.'));
+    const changedReading = { ...readings[0], amount: 22 };
+    recover.mockImplementationOnce(async () => { readingStore.set([changedReading, ...readings.slice(1)]); });
+    click('Plant A');
+    click('Continue to stations');
+    click('Shared Airport');
+    click('Continue to dates');
+    setJanuary(root, fixture.detectChanges.bind(fixture));
+    click('Review updates');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.textContent).toContain('Confirm update');
+    });
+    click('Confirm update');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.textContent).toContain('Weather readings changed after review.');
+    });
+    expect(recover).toHaveBeenCalledExactlyOnceWith('account', true);
+
+    click('Review updates');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.textContent).toContain('Confirm update');
+    });
+    click('Confirm update');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.textContent).toContain('Weather readings updated.');
+    });
+    expect(refresh.mock.calls[1][0][0].update[0].previous).toEqual(changedReading);
+  });
 });
 
 function setup() {
@@ -148,17 +185,18 @@ function setup() {
     inventoryReading('p3', { facilityId: 'plant-b' }),
     inventoryReading('p4', { facilityId: 'plant-a', weatherOverride: true })
   ];
+  const readingStore = signal(readings);
   const facilities = [{ guid: 'plant-a', name: 'Plant A', accountId: 'account' }, { guid: 'plant-b', name: 'Plant B', accountId: 'account' }] as IdbFacility[];
   const refresh = vi.fn(async (_batch: readonly WeatherReadingRefreshChanges[], _account: string) => undefined);
   const load = vi.fn((_request: HourlyWeatherDataRequest) => of([hour]));
   const execute = vi.fn(async (_request: unknown, persist: () => Promise<boolean>) => ({ value: await persist() }));
-  const recover = vi.fn(async (_account: string) => undefined);
+  const recover = vi.fn(async (_account: string, _hydrateWhenCurrent?: boolean): Promise<void> => {});
   TestBed.configureTestingModule({
     imports: [PortfolioWeatherReadingsUpdateComponent],
     providers: [
       { provide: AccountWorkspaceStore, useValue: {
         account: signal({ guid: 'account' }), selectedFacility: signal(undefined), facilities: signal(facilities),
-        predictors: signal(predictors), predictorData: signal(readings), revision: signal(1), canWrite: signal(true), hasPending: signal(false)
+        predictors: signal(predictors), predictorData: readingStore, revision: signal(1), canWrite: signal(true), hasPending: signal(false)
       } },
       { provide: HourlyWeatherDataService, useValue: { load } },
       { provide: AccountWorkspaceService, useValue: {} },
@@ -175,7 +213,7 @@ function setup() {
     matches[index].click();
     fixture.detectChanges();
   };
-  return { fixture, root, refresh, execute, recover, load, click, readings };
+  return { fixture, root, refresh, execute, recover, load, click, readings, readingStore };
 }
 
 function setJanuary(root: HTMLElement, render: () => void): void {

@@ -45,4 +45,16 @@ describe('Portfolio weather readings transaction in Chromium', () => {
     await harness.reopen();
     expect(await harness.getAll('predictorData')).toEqual([...saved, historical]);
   });
+
+  it('rejects the entire refresh when a reviewed zero-change station gains a predictor', async () => {
+    const newPredictor = { ...getNewIdbPredictor(accountGuid, predictors[1].facilityId), id: 3,
+      predictorType: 'Weather', weatherStationId: predictors[1].weatherStationId, weatherDataType: 'HDD' };
+    await harness.seed({ predictor: [newPredictor] });
+    const batch = [refresh()[0], { predictor: predictors[1], add: [], update: [] }];
+
+    await expect(TestBed.inject(PredictorCommandHandler).refreshWeatherReadings(batch, accountGuid))
+      .rejects.toThrow('The weather station predictors changed');
+    await harness.reopen();
+    expect(await harness.getAll('predictorData')).toEqual([...saved, historical]);
+  });
 });

@@ -348,12 +348,21 @@ export class PredictorCommandHandler {
           throw new WorkspaceWriteError('stale-workspace', 'A facility is no longer available. Generate a new preview.');
         }
       }
+      const stationKey = (predictor: IdbPredictor) => JSON.stringify([predictor.facilityId, predictor.weatherStationId]);
+      const reviewedStations = new Set(batch.map(({ predictor }) => stationKey(predictor)));
+      const persistedPredictors = await transaction.getAllByIndex<IdbPredictor>('predictor', 'accountId', activeAccountGuid);
+      const reviewedMembers = persistedPredictors.filter(predictor => predictor.predictorType === 'Weather' && reviewedStations.has(stationKey(predictor)));
+      const persistedByGuid = new Map(reviewedMembers.map(predictor => [predictor.guid, predictor]));
+      if (reviewedMembers.length !== batch.length || persistedByGuid.size !== batch.length) {
+        throw new WorkspaceWriteError('stale-workspace', 'The weather station predictors changed. Generate a new preview.');
+      }
       for (const { predictor, add, update } of batch) {
         this.assertWeatherPredictor(predictor, activeAccountGuid, true);
-        const currentPredictor = await transaction.get<IdbPredictor>('predictor', predictor.id!);
+        const currentPredictor = persistedByGuid.get(predictor.guid);
         if (predictorDeletionSnapshot(currentPredictor) !== predictorDeletionSnapshot(predictor)) {
           throw new WorkspaceWriteError('stale-workspace', 'A weather predictor changed after review. Generate a new preview.');
         }
+        if (!add.length && !update.length) continue;
         const readings = await transaction.getAllByIndex<IdbPredictorData>('predictorData', 'predictorId', predictor.guid);
         const monthCounts = new Map<string, number>();
         for (const reading of readings) {

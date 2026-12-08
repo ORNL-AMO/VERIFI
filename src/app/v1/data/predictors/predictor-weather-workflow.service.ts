@@ -33,6 +33,7 @@ import {
 } from './models';
 import { WeatherPredictorActionsService } from './weather-predictor-actions.service';
 import { weatherStationSelectionPreviewSteps } from './models/weather-generation.models';
+import { weatherStationDefinitionNeedsReadings } from './models/weather-reconciliation.models';
 import type { PortfolioWeatherUpdatePreview, WeatherUpdateStation } from './models/weather-readings-update.models';
 import { validateWeatherMonthRange } from './models/weather-range.models';
 
@@ -136,16 +137,16 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
       this.fail('Select an account and facility before managing weather predictors.');
       return undefined;
     }
-    const currentIds = new Set(currentPredictors.map(predictor => predictor.guid));
+    const currentByGuid = new Map(currentPredictors.map(predictor => [predictor.guid, predictor]));
     const conflict = this.workspace.facilityPredictors().find(predictor =>
       predictor.predictorType === 'Weather'
       && predictor.weatherStationId === draft.station.ID
-      && !currentIds.has(predictor.guid));
+      && !currentByGuid.has(predictor.guid));
     if (conflict) {
       this.fail('That weather station already has a workbench. Open the existing station instead.');
       return undefined;
     }
-    if (draft.definitions.length === 0) {
+    if (!draft.definitions.some(definition => weatherStationDefinitionNeedsReadings(draft, definition, currentByGuid.get(definition.predictorGuid ?? '')))) {
       return this.withReviewedAnalyses(buildWeatherStationGroupPreview(
         draft,
         currentPredictors,

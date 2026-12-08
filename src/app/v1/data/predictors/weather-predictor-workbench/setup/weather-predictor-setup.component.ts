@@ -544,6 +544,7 @@ export class WeatherPredictorSetupComponent implements HasUnsavedChanges, OnDest
       sourceGroupKey: this.context.group()?.routeKey,
       station,
       range,
+      onlyRecalculateChangedDefinitions: true,
       definitions: this.definitions().map(({ draftId: _draftId, ...definition }) => definition)
     };
   }

@@ -517,13 +517,22 @@ export class PredictorWorkspaceActionsService {
         isNoop: changed => !changed
       }, async () => {
         const batch = this.validatePortfolioWeatherReadings(submitted);
-        if (!batch.length) return false;
+        const hasChanges = batch.some(changes => changes.add.length || changes.update.length);
         await this.predictorHandler.refreshWeatherReadings(batch, accountGuid);
-        persisted = true;
-        return true;
+        persisted = hasChanges;
+        return hasChanges;
       });
     } catch (error) {
-      if (!persisted) throw error;
+      if (!persisted) {
+        if (error instanceof WorkspaceWriteError && error.code === 'stale-workspace' && this.workspace.account()?.guid === accountGuid) {
+          try {
+            await this.commandBoundary.recoverCommittedPublication(accountGuid, true);
+          } catch (refreshError) {
+            throw new WorkspaceWriteError('stale-workspace', 'The weather update is out of date and the workspace could not refresh. Reopen the workspace before reviewing again.', refreshError);
+          }
+        }
+        throw error;
+      }
       try {
         await this.commandBoundary.recoverCommittedPublication(accountGuid);
       } catch (refreshError) {
@@ -574,7 +583,7 @@ export class PredictorWorkspaceActionsService {
       return stationPredictors.map(predictor => ({ predictor,
         add: add.filter(reading => reading.predictorId === predictor.guid),
         update: updates.filter(({ reading }) => reading.predictorId === predictor.guid)
-      })).filter(changes => changes.add.length || changes.update.length);
+      }));
     });
   }
 
