@@ -20,14 +20,9 @@ export class ReportInventoryRowComponent extends InventoryTableRow {
   });
   readonly findings = computed(() => {
     const findings = this.tile().reportSnapshot?.findings ?? [];
-    const error = findings.find(finding => finding.severity === 'error');
-    const warning = findings.find(finding => finding.severity === 'warning');
-    const visible = [error, warning].filter(finding => finding !== undefined);
-    return {
-      visible: visible.map(finding => ({
-        ...finding, href: !this.print() && finding.action ? this.href(finding.action.route, finding.action.queryParams) : undefined
-      })),
-      remaining: findings.length - visible.length
-    };
+    const print = this.print();
+    return findings.map(finding => ({
+      ...finding, href: !print && finding.action ? this.href(finding.action.route, finding.action.queryParams) : undefined
+    }));
   });
 }

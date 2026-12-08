@@ -105,13 +105,19 @@ describe('report inventory browser journeys and presentation', () => {
     const names = () => rows().map(row => row.querySelector('th')?.textContent?.trim());
     const actionTops = () => [...rows()[0].querySelectorAll('[data-browse-control^="action-"]')].map(button => button.getBoundingClientRect().top);
     const accountLink = () => table.getByRole('link', { name: 'Saved account report', exact: true }).element() as HTMLAnchorElement;
-    const reportEntity = { kind: 'facility-report' as const, guid: 'report-0', accountGuid: 'account-a', facilityGuid: reportFacility.guid, name: 'Report 00' };
-    const findings = [
-      presentFinding(makeFinding('report.configuration.invalid', 'error', 'configuration', reportEntity, { reasons: ['missingReportYear'] })),
-      presentFinding(makeFinding('report.analysis.warning', 'warning', 'quality', reportEntity))
-    ].map(finding => resolveReportStatusItem(finding, view.store.snapshot()));
-    const unavailableReason = 'The linked analysis is unavailable in this workspace.';
-    view.findingItems.set(findings);
+    const snapshot = view.store.snapshot()!;
+    view.store.publish({ ...snapshot, facilityReports: snapshot.facilityReports.map(report =>
+      report.guid === 'report-1' ? { ...report, facilityReportType: 'overview' } : report) });
+    const analysisReport = { kind: 'facility-report' as const, guid: 'report-0', accountGuid: 'account-a', facilityGuid: reportFacility.guid, name: 'Report 00' };
+    const overviewReport = { ...analysisReport, guid: 'report-1', name: 'Report 01' };
+    const resolve = (finding: ReturnType<typeof makeFinding>) => resolveReportStatusItem(presentFinding(finding), view.store.snapshot());
+    const analysisFindings = [
+      resolve(makeFinding('report.analysis.invalid', 'error', 'readiness', analysisReport)),
+      resolve(makeFinding('report.configuration.invalid', 'error', 'configuration', analysisReport, { reasons: ['missingReportYear'] }))
+    ];
+    const dateFinding = resolve(makeFinding('report.dates.invalid', 'error', 'configuration', overviewReport, { reasons: ['invalidDateRange'] }));
+    const unavailableReason = 'Report date settings are pending migration.';
+    view.findingItems.set([...analysisFindings, dateFinding]);
     try {
       await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
       await detail.selectOptions('table'); await settle(view.fixture);
@@ -122,9 +128,10 @@ describe('report inventory browser journeys and presentation', () => {
       expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
       expect(names()[0]).toBe('Report 00');
       expect(rows()[0].textContent).toContain('Setup incomplete');
-      for (const finding of findings) {
+      for (const finding of analysisFindings) {
         expect(rows()[0].textContent).toContain(finding.title);
         expect(rows()[0].textContent).toContain(finding.description);
+        await expect.element(table.getByRole('link', { name: new RegExp('^' + finding.actionLabel + ' for Report 00') })).toBeVisible();
       }
       await expect.element(table.getByText(unavailableReason, { exact: true })).toBeVisible();
       expect(actionTops()).toHaveLength(3);
@@ -152,7 +159,7 @@ describe('report inventory browser journeys and presentation', () => {
       expect(getComputedStyle(print).display).toBe('block');
       expect(print.querySelectorAll('tbody tr')).toHaveLength(15);
       expect(print.querySelector('tbody th')?.textContent?.trim()).toBe('Report 00');
-      expect(print.textContent).toContain(findings[0].description);
+      for (const finding of analysisFindings) expect(print.textContent).toContain(finding.description);
       expect(print.textContent).toContain(unavailableReason);
       expect(print.querySelector('a, input, button')).toBeNull();
       expect(print.scrollWidth).toBeLessThanOrEqual(print.clientWidth + 1);
