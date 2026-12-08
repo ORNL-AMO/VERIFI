@@ -104,8 +104,8 @@ const historyLegend = {
 } as const;
 
 /** Reserve space using the same text wrapping and fonts as the rendered legend. */
-export function energyUseComparisonLegendHeight(result: EnergyUseAnnualResult | undefined, width: number): number {
-  if (!result?.items.length) return 0;
+export function energyUseComparisonLegendLayout(result: EnergyUseAnnualResult | undefined, width: number) {
+  if (!result?.items.length) return { height: 0, labelHeight: 0 };
   const names = new Set(result.items.map(row => row.projection.item.name));
   const { itemWidth, itemHeight, itemGap, left, right, padding, textStyle } = historyLegend;
   const bounds = [...names].map(text => new echarts.graphic.Text({
@@ -115,13 +115,13 @@ export function energyUseComparisonLegendHeight(result: EnergyUseAnnualResult | 
   // ECharts places the text five pixels after the icon. Budget a gap per item.
   const columns = Math.max(1, Math.floor((width - left - right - 2 * padding) / (itemWidth + 5 + labelWidth + itemGap)));
   const rows = Math.ceil(bounds.length / columns);
-  // Short labels can pack differently. Reserve the tallest possible item for
-  // each row, plus room for the vertical overhang of centered multiline text.
-  const heights = bounds.map(rect => Math.max(itemHeight, rect.height)).sort((a, b) => b - a);
-  return Math.ceil(heights.slice(0, rows).reduce((sum, height) => sum + height + itemGap, 2 * padding + heights[0] / 2));
+  // ECharts centers labels beside the icon but advances rows from the previous
+  // row's height. Reserve a uniform label box so tall text cannot rise into it.
+  const labelHeight = bounds.reduce((height, rect) => Math.max(height, Math.ceil(rect.height)), itemHeight);
+  return { height: rows * (labelHeight + itemGap) + 2 * padding, labelHeight };
 }
 
-export function energyUseComparisonOption(results: readonly EnergyUseAnnualResult[], unit: string, history: boolean, legendHeight = energyUseComparisonLegendHeight(results[0], 600)): V1EChartsOption {
+export function energyUseComparisonOption(results: readonly EnergyUseAnnualResult[], unit: string, history: boolean, legendLayout?: ReturnType<typeof energyUseComparisonLegendLayout>): V1EChartsOption {
   if (!results.length) return { series: [] };
   if (!history) {
     const rows = [...results[0].items].sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1) || a.projection.item.guid.localeCompare(b.projection.item.guid));
@@ -137,8 +137,9 @@ export function energyUseComparisonOption(results: readonly EnergyUseAnnualResul
         itemStyle: { color: energyUseChartColor(row.projection.item.guid) },
         description: `${row.projection.item.name}\n${row.amount === null ? 'Unavailable' : number(row.amount) + ' ' + unit}\n${row.percent === null ? 'Share unavailable' : percent(row.percent) + '% of Group Usage'}${coverageNote(row)}` })) }] };
   }
-  return { animation: false, tooltip, grid: { left: 80, right: 24, top: 24, bottom: legendHeight + 60 },
-    legend: historyLegend,
+  const { height, labelHeight } = legendLayout ?? energyUseComparisonLegendLayout(results[0], 600);
+  return { animation: false, tooltip, grid: { left: 80, right: 24, top: 24, bottom: height + 60 },
+    legend: { ...historyLegend, textStyle: { ...historyLegend.textStyle, height: labelHeight } },
     xAxis: { type: 'category', name: 'Fiscal year', data: results.map(row => String(row.year)) }, yAxis: { type: 'value', name: unit, min: 0 },
     series: results[0].items.map(item => ({ type: 'bar', name: item.projection.item.name, id: item.projection.item.guid, stack: 'group',
       itemStyle: { color: energyUseChartColor(item.projection.item.guid) },

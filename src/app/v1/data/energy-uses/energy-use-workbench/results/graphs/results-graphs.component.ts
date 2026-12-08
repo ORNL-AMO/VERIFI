@@ -1,6 +1,6 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { EnergyUseResultsService } from '../energy-use-results.service';
-import { energyUseComparisonLegendHeight, energyUseComparisonOption, energyUseFlowOption } from '../energy-use-results-charts';
+import { energyUseComparisonLegendLayout, energyUseComparisonOption, energyUseFlowOption } from '../energy-use-results-charts';
 
 @Component({ selector: 'app-energy-use-results-graphs', standalone: false,
   templateUrl: './results-graphs.component.html', styleUrls: ['./results-graphs.component.css'] })
@@ -16,11 +16,11 @@ export class ResultsGraphsComponent {
   readonly option = computed(() => {
     const selected = this.snapshot();
     return this.footprint() && selected ? energyUseFlowOption(selected, this.results.unit())
-      : energyUseComparisonOption(this.history() ? this.results.annual() : selected ? [selected] : [], this.results.unit(), this.history(), this.legendHeight());
+      : energyUseComparisonOption(this.history() ? this.results.annual() : selected ? [selected] : [], this.results.unit(), this.history(), this.legendLayout());
   });
   readonly positive = computed(() => this.history() ? this.results.annual().some(row => row.total > 0) : (this.snapshot()?.total ?? 0) > 0);
-  readonly legendHeight = computed(() => energyUseComparisonLegendHeight(this.results.annual()[0], Math.max(this.width(), this.plotWidth())));
-  readonly plotHeight = computed(() => this.history() ? 420 + this.legendHeight() : Math.max(360, this.results.context.items().length * 32 + 100));
+  readonly legendLayout = computed(() => energyUseComparisonLegendLayout(this.results.annual()[0], Math.max(this.width(), this.plotWidth())));
+  readonly plotHeight = computed(() => this.history() ? 420 + this.legendLayout().height : Math.max(360, this.results.context.items().length * 32 + 100));
   readonly plotWidth = computed(() => this.history() ? Math.max(600, this.results.years().length * 70) : 620);
   readonly partial = computed(() => this.history() ? this.results.annual().some(row => row.partial) : this.snapshot()?.partial);
   readonly readyResults = computed(() => this.results.context.workspace.ready() && !!this.results.context.group()

@@ -289,7 +289,7 @@ describe('Energy Use group results in Chromium', () => {
     const snapshot = view.store.snapshot()!;
     view.store.publish({ ...snapshot, energyUseEquipment: snapshot.energyUseEquipment.map((item, index) => ({
       ...item,
-      name: index < 8 ? `${item.name}
+      name: index < 2 ? `Equipment ${index + 1} WWWWWWWWWWWW` : index < 8 ? `${item.name}
 WWW Wide words WWW
 Mixer
 Fan
@@ -299,6 +299,51 @@ Pump` : item.name
     })) });
     const before = JSON.stringify(view.store.snapshot());
     const media = cdp() as { send(command: string, parameters: Record<string, unknown>): Promise<void> };
+    const assertHistoryLegendLayout = async () => {
+      const plot = view.root.querySelector<HTMLElement>('.energy-use-results-graphs [role="img"]')!;
+      const chart = echarts.getInstanceByDom(plot)!;
+      interface Bounds { x: number; y: number; width: number; height: number; }
+      interface LegendNode {
+        x: number;
+        y: number;
+        getBoundingRect(): Bounds;
+        children(): LegendNode[];
+        childAt(index: number): LegendNode;
+      }
+      const native = chart as unknown as {
+        getModel(): { getComponent(type: string): { coordinateSystem?: { getRect(): { y: number; height: number } } } };
+        getViewOfComponentModel(model: unknown): { group: LegendNode };
+      };
+      // The results component and ECharts both react to the resized section.
+      await vi.waitFor(async () => {
+        await view.settle();
+        expect(chart.getWidth()).toBe(plot.clientWidth);
+        expect(chart.getHeight()).toBe(plot.clientHeight);
+        const legend = native.getViewOfComponentModel(native.getModel().getComponent('legend')).group;
+        const bounds = legend.getBoundingRect();
+        const grid = native.getModel().getComponent('grid').coordinateSystem!.getRect();
+        expect(bounds.height).toBeGreaterThan(40);
+        expect(bounds.x + legend.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + legend.x + bounds.width).toBeLessThanOrEqual(chart.getWidth() + 1);
+        expect(bounds.y + legend.y).toBeGreaterThan(grid.y + grid.height);
+        expect(bounds.y + legend.y + bounds.height).toBeLessThanOrEqual(chart.getHeight() + 1);
+
+        const labels = legend.childAt(0).children().map(item => {
+          const box = item.getBoundingRect();
+          return { left: item.x + box.x, top: item.y + box.y,
+            right: item.x + box.x + box.width, bottom: item.y + box.y + box.height };
+        });
+        expect(labels).toHaveLength(12);
+        for (const [index, first] of labels.entries()) {
+          for (const second of labels.slice(index + 1)) {
+            const horizontalOverlap = Math.min(first.right, second.right) - Math.max(first.left, second.left);
+            const verticalOverlap = Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top);
+            expect(Math.min(horizontalOverlap, verticalOverlap), 'legend items overlap').toBeLessThanOrEqual(1);
+          }
+        }
+      });
+      return chart;
+    };
     try {
       await page.viewport(1400, 1100); await view.router.navigateByUrl(`${groupUrl}/group-summary`); await view.settle();
       const table = view.root.querySelector<HTMLElement>('.energy-use-summary-table__scroller')!;
@@ -312,26 +357,7 @@ Pump` : item.name
       await page.getByRole('checkbox', { name: 'Show history', exact: true }).click(); await view.settle();
       for (const [width, theme] of [[1400, ''], [740, ''], [700, ''], [390, 'v1-theme-dark'], [390, 'v1-theme-dark v1-contrast-strong']] as const) {
         await page.viewport(width, 1100); view.root.className = `v1-root ${theme}`;
-        const plot = view.root.querySelector<HTMLElement>('.energy-use-results-graphs [role="img"], .facility-footprint [role="img"]')!;
-        const chart = echarts.getInstanceByDom(plot)!;
-        const native = chart as unknown as {
-          getModel(): { getComponent(type: string): { coordinateSystem?: { getRect(): { y: number; height: number } } } };
-          getViewOfComponentModel(model: unknown): { group: { x: number; y: number; getBoundingRect(): { x: number; y: number; width: number; height: number } } };
-        };
-        // The results component updates the legend space and ECharts resizes in separate observer callbacks.
-        await vi.waitFor(async () => {
-          await view.settle();
-          expect(chart.getWidth()).toBe(plot.clientWidth);
-          expect(chart.getHeight()).toBe(plot.clientHeight);
-          const legend = native.getViewOfComponentModel(native.getModel().getComponent('legend')).group;
-          const bounds = legend.getBoundingRect();
-          const grid = native.getModel().getComponent('grid').coordinateSystem!.getRect();
-          expect(bounds.height).toBeGreaterThan(40);
-          expect(bounds.x + legend.x).toBeGreaterThanOrEqual(0);
-          expect(bounds.x + legend.x + bounds.width).toBeLessThanOrEqual(chart.getWidth() + 1);
-          expect(bounds.y + legend.y).toBeGreaterThan(grid.y + grid.height);
-          expect(bounds.y + legend.y + bounds.height).toBeLessThanOrEqual(chart.getHeight() + 1);
-        });
+        const chart = await assertHistoryLegendLayout();
         const renderedText = chart.getZr().storage.getDisplayList().filter(element => element.type === 'tspan')
           .map(element => (element as unknown as { style: { text: string } }).style.text).join('').replace(/\s/g, '');
         for (const item of view.store.energyUseEquipment()) expect(renderedText).toContain(item.name.replace(/\s/g, ''));
@@ -349,6 +375,7 @@ Pump` : item.name
       expect(getComputedStyle(table).overflowX).toBe('visible');
       expect(getComputedStyle(table.querySelector<HTMLElement>('tbody th')!).position).toBe('static');
       expect(getComputedStyle(view.root.querySelector<HTMLElement>('.energy-use-results-graphs__scroller')!).overflowX).toBe('visible');
+      await assertHistoryLegendLayout();
       await view.router.navigateByUrl(`${groupUrl}/group-footprint`); await view.settle();
       const footprint = view.root.querySelector<HTMLElement>('.energy-use-footprint-table__scroller')!;
       expect(getComputedStyle(footprint).overflowX).toBe('visible');
