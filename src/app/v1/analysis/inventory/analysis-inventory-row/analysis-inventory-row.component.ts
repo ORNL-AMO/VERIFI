@@ -20,9 +20,12 @@ export class AnalysisInventoryRowComponent extends InventoryTableRow {
     return { analysis: this.href(route), owner: owner && this.href(owner.route, owner.queryParams) };
   });
   readonly findings = computed(() => {
-    const findings = this.tile().analysisSnapshot?.findings ?? [];
-    const visible = [findings.find(finding => finding.severity === 'error'), findings.find(finding => finding.severity === 'warning')]
-      .filter(finding => finding !== undefined);
-    return { visible, remaining: findings.length - visible.length };
+    const { analysisSnapshot, status } = this.tile();
+    const findings = analysisSnapshot?.findings ?? [];
+    const error = findings.find(finding => finding.severity === 'error');
+    const warning = findings.find(finding => finding.severity === 'warning');
+    const visible = [error, warning].filter(finding => finding !== undefined);
+    const statusExplained = (status.tone === 'danger' && !!error) || (status.tone === 'warning' && !!warning);
+    return { visible, remaining: findings.length - visible.length, showStatus: !!status.label && !statusExplained };
   });
 }

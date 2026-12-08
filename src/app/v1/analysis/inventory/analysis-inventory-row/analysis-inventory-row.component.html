@@ -41,17 +41,16 @@
     {{ reportingLabel() }}
   </span>
   @let notes = findings();
+  @if (notes.showStatus) {
+    <span class="inventory-table-icon analysis-table-note" [attr.data-tone]="analysis.status.tone">
+      <app-ui-icon [name]="analysis.status.icon"/>{{ analysis.status.label }}
+    </span>
+  }
   @for (finding of notes.visible; track finding.id) {
     <span class="inventory-table-icon analysis-table-note" [attr.data-tone]="finding.severity === 'error' ? 'danger' : 'warning'" [title]="finding.description">
       <app-ui-icon [name]="finding.severity === 'error' ? 'danger' : 'warning'"/>
       <span><span class="visually-hidden">{{ finding.severity === 'error' ? 'Error: ' : 'Warning: ' }}</span>{{ finding.title }}</span>
     </span>
-  } @empty {
-    @if (analysis.status.label) {
-      <span class="inventory-table-icon analysis-table-note" [attr.data-tone]="analysis.status.tone">
-        <app-ui-icon [name]="analysis.status.icon"/>{{ analysis.status.label }}
-      </span>
-    }
   }
   @if (notes.remaining) {
     <span class="analysis-table-secondary">{{ notes.remaining }} more {{ notes.remaining === 1 ? 'finding' : 'findings' }}</span>

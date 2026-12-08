@@ -145,7 +145,8 @@ describe('Unified account Analysis dashboard', () => {
       accountGuid: 'account-a', facilityGuid: facilityAnalysis.facility.guid
     }, { reasons: ['missingBaselineYear'] }));
     const warning = { ...error, id: 'test-warning', severity: 'warning' as const, title: 'Review meter readings' };
-    entries.set([accountAnalysis, { ...facilityAnalysis, card: { ...facilityAnalysis.card, status: 'error', findings: [error, warning] } }, noBaseline]);
+    const facilityWithFindings = { ...facilityAnalysis, card: { ...facilityAnalysis.card, status: 'error' as const, findings: [error, warning] } };
+    entries.set([accountAnalysis, facilityWithFindings, noBaseline]);
     host.inventory.detailControl.setValue('table');
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
@@ -183,6 +184,14 @@ describe('Unified account Analysis dashboard', () => {
     expect(host.effectiveSort.value).toBe('baselineYear:descending');
     host.sortColumn('status'); fixture.detectChanges();
     expect(names()).toEqual(['facility-a-energy', 'account-energy', 'no-baseline']);
+
+    // Missing account selections can elevate the overall status when the only saved finding is a warning.
+    if (accountAnalysis.scope !== 'account') throw new Error('Expected an account analysis');
+    entries.set([{ ...accountAnalysis, card: { ...accountAnalysis.card, status: 'error', findings: [warning] } }, facilityWithFindings, noBaseline]);
+    fixture.detectChanges();
+    const accountStatus = rows().find(row => row.querySelector('th')?.textContent?.trim() === 'account-energy')!.cells[4];
+    expect(accountStatus.querySelector('[data-tone="danger"]')?.textContent).toContain('Has errors');
+    expect(accountStatus.querySelector('[data-tone="warning"]')?.textContent).toContain('Review meter readings');
 
     host.sortColumn('category'); fixture.detectChanges();
     categories.set(['energy']); fixture.detectChanges();
