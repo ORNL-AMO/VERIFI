@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
 import { page, userEvent } from 'vitest/browser';
 import { weatherUpdateRangeForm } from '../../models/weather-readings-update.models';
 import { WeatherReadingsUpdateSlideoutComponent } from './weather-readings-update-slideout.component';
@@ -14,7 +15,7 @@ describe('Weather update selection cards in Chromium', () => {
       key: 'plant-airport', facilityGuid: 'plant', facilityName: 'Plant A', stationId: 'airport', stationName: 'Airport station'
     }] }]);
     const root = document.createElement('main');
-    root.className = 'v1-root';
+    root.className = 'v1-root v1-theme-dark v1-palette-blueprint';
     root.append(fixture.nativeElement);
     document.body.append(root);
     try {
@@ -23,6 +24,7 @@ describe('Weather update selection cards in Chromium', () => {
       const facility = panel.getByRole('button', { name: /Plant A/ });
       expectTopLeftCheckbox(facility.element());
       await expect.element(facility).toHaveAttribute('aria-pressed', 'true');
+      expectCheckmarkContrast(facility.element());
 
       await panel.getByRole('button', { name: 'Continue to stations' }).click();
       fixture.detectChanges();
@@ -34,6 +36,7 @@ describe('Weather update selection cards in Chromium', () => {
       fixture.detectChanges();
       await expect.element(station).toHaveAttribute('aria-pressed', 'true');
       expectTopLeftCheckbox(station.element());
+      expectCheckmarkContrast(station.element());
     } finally {
       fixture.destroy();
       root.remove();
@@ -41,6 +44,12 @@ describe('Weather update selection cards in Chromium', () => {
     }
   });
 });
+
+function expectCheckmarkContrast(card: Element): void {
+  const checkbox = card.querySelector<HTMLElement>('.weather-update-choice__checkbox')!;
+  const icon = checkbox.querySelector<HTMLElement>('app-ui-icon')!;
+  expect(textContrast(icon, checkbox)).toBeGreaterThanOrEqual(3);
+}
 
 function expectTopLeftCheckbox(card: Element): void {
   const bounds = card.getBoundingClientRect();

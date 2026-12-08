@@ -26,7 +26,7 @@
 .weather-update-choice[aria-pressed='true'] .weather-update-choice__checkbox {
   border-color: var(--v1-action);
   background: var(--v1-action);
-  color: #fff;
+  color: var(--v1-inverse-text);
 }
 .weather-update-stations legend { font-size: .9rem; font-weight: 800; }
 .weather-update-range-fields, .weather-update-summary {
