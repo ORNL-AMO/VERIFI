@@ -9,6 +9,25 @@ import { ReportsInventoryComponent } from './reports-inventory.component';
 import { INVENTORY_PAGE_SIZE } from '@app/v1/shared/inventory/inventory.models';
 
 describe('report browse state', () => {
+  it('sorts report timestamps chronologically and keeps unknown dates last in both directions', async () => {
+    const { store } = await setupReportInventory();
+    store.publish({ ...store.snapshot()!, accountReports: [], facilityReports: [
+      reportFixture({ guid: 'first', name: 'Alpha', modifiedDate: new Date(2024, 11, 20) }),
+      reportFixture({ guid: 'latest', name: 'Bravo', modifiedDate: new Date(2025, 0, 3) }),
+      reportFixture({ guid: 'unknown', name: 'Charlie', modifiedDate: new Date(NaN) })
+    ] });
+    const fixture = TestBed.createComponent(ReportsInventoryComponent); fixture.detectChanges();
+    fixture.componentInstance.inventory.detailControl.setValue('table'); fixture.detectChanges();
+    const table = fixture.nativeElement.querySelector('.inventory-table-scroll') as HTMLElement;
+    const sort = Array.from(table.querySelectorAll<HTMLButtonElement>('thead button')).find(button => button.textContent?.includes('Last modified'))!;
+    const names = () => Array.from(table.querySelectorAll('tbody th')).map(cell => cell.textContent?.trim());
+    sort.click(); fixture.detectChanges();
+    expect(names()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+    sort.click(); fixture.detectChanges();
+    expect(names()).toEqual(['Bravo', 'Alpha', 'Charlie']);
+    expect(table.querySelector('tbody tr:last-child')?.textContent).toContain('Date unavailable');
+  });
+
   it('excludes account reports under a facility and normalizes incompatible remembered controls', async () => {
     const { store, navigation } = await setupReportInventory();
     store.publish({ ...store.snapshot()!, facilities: [...store.facilities(), { ...reportFacility, guid: 'facility-b' }],
@@ -200,6 +219,12 @@ describe('single-facility combined reports', () => {
     expect(fixture.nativeElement.textContent).toContain('Facility format');
     expect([...fixture.nativeElement.querySelectorAll('.portfolio-tile__name')].map((link: HTMLAnchorElement) => link.getAttribute('aria-label'))).toEqual(expect.arrayContaining([expect.stringContaining('Account format'), expect.stringContaining('Facility format')]));
     expect(host.typeOptions().filter(item => item.label.startsWith('Modeling')).map(item => item.value).sort()).toEqual(['account:analysis', 'facility:modeling']);
+    host.inventory.detailControl.setValue('table'); fixture.detectChanges();
+    const table = fixture.nativeElement.querySelector('.inventory-table-scroll') as HTMLElement;
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(table.querySelector('thead')?.textContent).not.toContain('Owner');
+    expect(table.querySelector('tbody')?.textContent).toContain('Account format');
+    expect(table.querySelector('tbody')?.textContent).toContain('Facility format');
     expect(store.committedRevision()).toBeUndefined();
     store.publish({ ...store.snapshot()!, account: { ...store.account()!, isSingleFacilityCompany: false } }); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[formControlName="scope"]')).not.toBeNull();

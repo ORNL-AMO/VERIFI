@@ -6,7 +6,7 @@ import { By } from '@angular/platform-browser';
 import { Location } from '@angular/common';
 import { NavigationCancel, NavigationEnd, NavigationStart, Router, RouterOutlet, provideRouter } from '@angular/router';
 import { BehaviorSubject, filter, firstValueFrom, take } from 'rxjs';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { LocalStorageService } from 'ngx-webstorage';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
@@ -94,6 +94,83 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<voi
   fixture.detectChanges();
 }
 describe('report inventory browser journeys and presentation', () => {
+  it('sorts, selects, prints and restores the Reports table', async () => {
+    await page.viewport(1440, 850);
+    const view = setup(14);
+    const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
+    const table = page.getByRole('region', { name: 'Reports table', exact: true });
+    const detail = page.getByRole('combobox', { name: 'Detail level', exact: true });
+    const rows = () => [...view.root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
+    const names = () => rows().map(row => row.querySelector('th')?.textContent?.trim());
+    const actionTops = () => [...rows()[0].querySelectorAll('[data-browse-control^="action-"]')].map(button => button.getBoundingClientRect().top);
+    const accountLink = () => table.getByRole('link', { name: 'Saved account report', exact: true }).element() as HTMLAnchorElement;
+    const reportEntity = { kind: 'facility-report' as const, guid: 'report-0', accountGuid: 'account-a', facilityGuid: reportFacility.guid, name: 'Report 00' };
+    const findings = [
+      presentFinding(makeFinding('report.configuration.invalid', 'error', 'configuration', reportEntity, { reasons: ['missingReportYear'] })),
+      presentFinding(makeFinding('report.dates.invalid', 'warning', 'configuration', reportEntity))
+    ];
+    view.findingItems.set(findings);
+    try {
+      await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+      await detail.selectOptions('table'); await settle(view.fixture);
+      expect(names()[0]).toBe('Saved account report');
+      expect(rows()[0].textContent).toContain('2024');
+      const sort = table.getByRole('button', { name: 'Report', exact: true }).element() as HTMLButtonElement;
+      sort.focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+      expect(names()[0]).toBe('Report 00');
+      expect(rows()[0].textContent).toContain('Setup incomplete');
+      for (const finding of findings) expect(rows()[0].textContent).toContain(finding.title);
+      expect(actionTops()).toHaveLength(3);
+      expect(new Set(actionTops()).size).toBe(1);
+      await table.getByRole('button', { name: /^Delete report: Report 00/ }).click();
+      const dialog = page.getByRole('dialog', { name: 'Delete report?', exact: true });
+      await expect.element(dialog.getByText('Report 00', { exact: true })).toBeVisible();
+      await userEvent.keyboard('{Escape}');
+      await expect.element(dialog).not.toBeInTheDocument();
+
+      const size = page.getByRole('combobox', { name: 'Items per page', exact: true });
+      await size.selectOptions(size.getByRole('option', { name: '12', exact: true })); await settle(view.fixture);
+      expect(rows()).toHaveLength(12);
+      await page.getByRole('button', { name: 'Select reports', exact: true }).click();
+      await table.getByRole('checkbox', { name: /^Select Report 00/ }).click();
+      const pagination = page.getByRole('navigation', { name: 'Inventory pages' });
+      await pagination.getByRole('button', { name: 'Next', exact: true }).click();
+      await expect.element(page.getByRole('group', { name: 'Report selection actions' }).getByRole('status')).toHaveTextContent('1 selected');
+      expect(names()).toEqual(['Report 12', 'Report 13', 'Saved account report']);
+      await page.getByRole('button', { name: 'Cancel selection', exact: true }).click();
+
+      await page.viewport(720, 850);
+      await client.send('Emulation.setEmulatedMedia', { media: 'print' });
+      const print = view.root.querySelector<HTMLElement>('.inventory-table-print')!;
+      expect(getComputedStyle(print).display).toBe('block');
+      expect(print.querySelectorAll('tbody tr')).toHaveLength(15);
+      expect(print.querySelector('tbody th')?.textContent?.trim()).toBe('Report 00');
+      expect(print.querySelector('a, input, button')).toBeNull();
+      expect(print.scrollWidth).toBeLessThanOrEqual(print.clientWidth + 1);
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+
+      await page.viewport(390, 850);
+      expect(view.root.scrollWidth).toBeLessThanOrEqual(view.root.clientWidth + 1);
+      expect(new Set(actionTops()).size).toBe(1);
+      const destination = accountLink().getAttribute('href');
+      accountLink().focus(); await userEvent.keyboard('{Enter}');
+      await vi.waitFor(() => expect(view.router.url).toBe(destination));
+      TestBed.inject(Location).back();
+      await vi.waitFor(() => expect(view.router.url).toBe(dashboardUrl)); await settle(view.fixture);
+      expect(names()).toEqual(['Report 12', 'Report 13', 'Saved account report']);
+      await vi.waitFor(() => expect(document.activeElement).toBe(accountLink()));
+
+      await table.getByRole('link', { name: 'Filter by facility ' + reportFacility.name, exact: true }).first().click();
+      await vi.waitFor(() => expect(view.router.url).toBe(dashboardUrl + '?facility=' + reportFacility.guid));
+      await expect.element(table.getByRole('link', { name: 'Saved account report', exact: true })).not.toBeInTheDocument();
+    } finally {
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+      view.fixture.destroy();
+      await page.viewport(1280, 900);
+    }
+  });
+
   it('presents combined single-facility formats through a guarded workbench and browser Back', async () => {
     const view = setup(2);
     view.store.publish({ ...view.store.snapshot()!, account: { ...view.store.account()!, isSingleFacilityCompany: true } });

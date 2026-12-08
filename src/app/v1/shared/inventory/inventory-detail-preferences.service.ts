@@ -6,7 +6,7 @@ import { InventoryDisplayMode, isInventoryDisplayMode } from './inventory.models
 export const PORTFOLIO_DETAIL_STORAGE_KEY = 'v1PortfolioDetailLevels';
 
 function supportsTable(resource: InventoryBrowseKind): boolean {
-  return resource === 'facilities' || resource === 'meters' || resource === 'predictors' || resource === 'energy-uses' || resource === 'analyses';
+  return resource === 'facilities' || resource === 'meters' || resource === 'predictors' || resource === 'energy-uses' || resource === 'analyses' || resource === 'reports';
 }
 
 /** Device-only display preference. Never stores inventory records or individual overrides. */

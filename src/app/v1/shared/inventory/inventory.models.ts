@@ -158,6 +158,8 @@ export interface InventoryReportSnapshot {
   readonly contentPending?: boolean;
   readonly facts: readonly InventoryTileFact[];
   readonly modified: string;
+  readonly modifiedTimestamp?: number;
+  readonly setupStatusRank?: number;
   readonly scopeLabel: string;
   readonly findings: readonly (Pick<InventoryFindingPreview, 'id' | 'title' | 'description' | 'severity' | 'action'> & { readonly unavailableReason?: string })[];
 }

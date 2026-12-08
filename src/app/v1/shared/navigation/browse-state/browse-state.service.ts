@@ -1,4 +1,5 @@
 import type { ReportInventoryFilters } from '@app/v1/reports/inventory/report-inventory.models';
+import type { ReportBrowseSort } from '@app/v1/reports/inventory/report-table-sort.view';
 import type { EnergyUseInventoryFilters } from '@app/v1/data/energy-uses/inventory/energy-use-inventory.models';
 import type { EnergyUseBrowseSort } from '@app/v1/data/energy-uses/inventory/energy-use-table-sort.view';
 import { DestroyRef, Injectable, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -16,7 +17,7 @@ import type { VisualizationSourceKind } from '@domain/visualizations/visualizati
 export interface BrowseFilters {
   visualizations: { search: string; scope: 'all' | 'portfolio' | 'facility'; sourceKind: 'all' | VisualizationSourceKind; status: 'all' | 'setup-required' | 'repair-required' | 'unsupported' | 'configured'; sort: 'modified' | 'name' | 'attention' };
   'energy-uses': Omit<EnergyUseInventoryFilters, 'sort'> & { sort: EnergyUseBrowseSort };
-  reports: ReportInventoryFilters;
+  reports: Omit<ReportInventoryFilters, 'sort'> & { sort: ReportBrowseSort };
   analyses: { search: string; scope: 'all' | 'account' | 'facility'; category: 'all' | 'energy' | 'water'; status: 'all' | 'ready' | 'warning' | 'error' | 'active'; sort: AnalysisBrowseSort };
   predictors: Omit<PredictorInventoryFilters, 'sort'> & { sort: PredictorBrowseSort };
   facilities: { search: string; status: FacilityStatusFilter; sort: FacilityBrowseSort };
