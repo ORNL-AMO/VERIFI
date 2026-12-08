@@ -88,6 +88,81 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<voi
 }
 
 describe('account Analysis inventory browser journeys', () => {
+  it('sorts, compares, selects, prints, and restores the Analysis table', async () => {
+    await page.viewport(1440, 850);
+    const view = setup(26);
+    const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
+    const rows = () => [...view.root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
+    const names = () => rows().map(row => row.querySelector('th')?.textContent?.trim());
+    const rowLink = () => rows()[0].querySelector<HTMLAnchorElement>('th a')!;
+    const actionTops = () => [...rows()[0].querySelectorAll('.analysis-table-actions button')].map(button => button.getBoundingClientRect().top);
+    try {
+      await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+      await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table'); await settle(view.fixture);
+      const table = page.getByRole('region', { name: 'Analysis table', exact: true });
+      expect(names()[0]).toBe('account-energy');
+      expect(actionTops()).toHaveLength(4);
+      expect(new Set(actionTops()).size).toBe(1);
+      const sort = table.getByRole('button', { name: 'Analysis', exact: true }).element() as HTMLButtonElement;
+      sort.focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      await userEvent.keyboard(' '); await settle(view.fixture);
+      expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+      expect(names()[0]).toBe('water');
+      expect(actionTops()).toHaveLength(5);
+      expect(new Set(actionTops()).size).toBe(1);
+
+      const size = page.getByRole('combobox', { name: 'Items per page', exact: true });
+      await size.selectOptions(size.getByRole('option', { name: '12', exact: true })); await settle(view.fixture);
+      expect(rows()).toHaveLength(12);
+      expect(view.host().resultDemand()).toEqual([]);
+      await page.getByRole('button', { name: 'Select analyses', exact: true }).click(); await settle(view.fixture);
+      const firstCheckbox = rows()[0].querySelector<HTMLInputElement>('input')!;
+      firstCheckbox.focus(); await userEvent.keyboard(' '); await settle(view.fixture);
+      await page.getByRole('button', { name: 'Next', exact: true }).click(); await settle(view.fixture);
+      const pageTwo = names();
+      expect(view.host().selected()).toEqual(['account:water']);
+      await page.getByRole('button', { name: 'Cancel selection', exact: true }).click(); await settle(view.fixture);
+
+      const compare = rows()[0].querySelector<HTMLButtonElement>('[data-browse-control="action-compare"]')!;
+      compare.focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      const comparedKey = rowLink().dataset['browseId'];
+      expect(view.host().comparison.selection().first).toBe(comparedKey);
+      expect(view.host().resultDemand().map(entry => entry.key)).toEqual([comparedKey]);
+      await page.getByRole('button', { name: 'Close comparison', exact: true }).click(); await settle(view.fixture);
+      await vi.waitFor(() => {
+        view.fixture.detectChanges();
+        expect(document.activeElement).toBe(compare);
+      });
+      expect(view.host().resultDemand()).toEqual([]);
+
+      await page.viewport(720, 850);
+      await client.send('Emulation.setEmulatedMedia', { media: 'print' });
+      const print = view.root.querySelector<HTMLElement>('.inventory-table-print')!;
+      expect(getComputedStyle(print).display).toBe('block');
+      expect(print.querySelectorAll('tbody tr')).toHaveLength(28);
+      expect(print.querySelector('tbody th')?.textContent?.trim()).toBe('water');
+      expect(print.textContent).toContain('Exploratory');
+      expect(print.querySelector('a, input, button')).toBeNull();
+      expect(print.scrollWidth).toBeLessThanOrEqual(print.clientWidth + 1);
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+
+      await page.viewport(390, 850);
+      expect(view.root.scrollWidth).toBeLessThanOrEqual(view.root.clientWidth + 1);
+      expect(new Set(actionTops()).size).toBe(1);
+      const destination = rowLink().getAttribute('href');
+      rowLink().focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      expect(view.router.url).toBe(destination);
+      TestBed.inject(Location).back();
+      await vi.waitFor(() => expect(view.router.url).toBe(dashboardUrl)); await settle(view.fixture);
+      expect(names()).toEqual(pageTwo);
+      await vi.waitFor(() => expect(document.activeElement).toBe(rowLink()));
+    } finally {
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+      view.fixture.destroy();
+      await page.viewport(1200, 900);
+    }
+  });
+
   it('selects across pages and clears selection when filters or facility scope change', async () => {
     await page.viewport(1200, 900);
     const view = setup(26);

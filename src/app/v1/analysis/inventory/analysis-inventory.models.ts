@@ -1,6 +1,6 @@
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { InventoryAnalysisSnapshot, InventoryTile } from '@app/v1/shared/inventory/inventory.models';
-import { BrowseFilters } from '@app/v1/shared/navigation/browse-state/browse-state.service';
+import type { BrowseFilters } from '@app/v1/shared/navigation/browse-state/browse-state.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { analysisOutcomeDisplay, FacilityAnalysisOutcomeDisplay } from '@app/v1/shared/analysis-results/analysis-outcome-summary';
 import { FacilityAnalysisCard } from '@app/v1/analysis/facility/facility-analysis.models';
@@ -17,13 +17,14 @@ export type AnalysisInventoryResultEntry = AnalysisInventoryEntry & {
   readonly outcome: AccountAnalysisInventoryResultState;
   readonly outcomeDisplay: FacilityAnalysisOutcomeDisplay;
 };
+export type AnalysisInventorySort = 'account-first' | 'attention' | 'modified' | 'name' | 'baseline';
 
 export function analysisInventoryStatusLabel(status: AccountAnalysisCard['status'], evaluation: StatusEvaluationState): string {
   if (evaluation !== 'ready') return evaluation === 'error' ? 'Checks unavailable' : 'Checks pending';
   return status === 'ready' ? 'All data valid' : status === 'error' ? 'Has errors' : status === 'warning' ? 'Has warnings' : 'Checks pending';
 }
 
-export function filterAnalysisInventory(entries: readonly AnalysisInventoryEntry[], filters: BrowseFilters['analyses']): AnalysisInventoryEntry[] {
+export function filterAnalysisInventory(entries: readonly AnalysisInventoryEntry[], filters: Omit<BrowseFilters['analyses'], 'sort'> & { sort: AnalysisInventorySort }): AnalysisInventoryEntry[] {
   const search = filters.search.trim().toLocaleLowerCase();
   return entries.filter(entry =>
     (filters.scope === 'all' || filters.scope === entry.scope)
@@ -66,6 +67,8 @@ export function analysisInventoryTile(entry: AnalysisInventoryEntry, outcome: Ac
     analysisSnapshot: {
       scope: entry.scope, active: card.isActiveForReporting,
       outcomes: [display.annual, display.monthly].map(fact => ({ label: fact.label, value: fact.valueLabel, description: fact.metaLabel, unavailable: fact.unavailable || !outcome || outcome.state === 'loading' })),
+      baselineYear: analysis.baselineYear > 0 && Number.isFinite(analysis.baselineYear) ? analysis.baselineYear : undefined,
+      modifiedTimestamp: card.modifiedSortValue || undefined,
       facts: [{ label: 'Baseline', value: analysis.baselineYear ? String(analysis.baselineYear) : 'Not set' },
         ...(card.category === 'energy' ? [{ label: 'Energy basis', value: basis }] : [])],
       selectionProgress: entry.scope === 'account' ? { ...entry.card.selectionProgress, evaluation } : undefined,

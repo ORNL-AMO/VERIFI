@@ -18,7 +18,9 @@ import { analysisOutcomeDisplay } from '@app/v1/shared/analysis-results/analysis
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { InventoryGridComponent } from '@app/v1/shared/inventory/inventory-grid/inventory-grid.component';
-import { InventoryTileActionRequest, InventoryTileMenuAction } from '@app/v1/shared/inventory/inventory.models';
+import { InventoryTableComponent } from '@app/v1/shared/inventory/inventory-table/inventory-table.component';
+import { inventoryColumnSort, nextInventoryColumnSort, orderInventoryTable } from '@app/v1/shared/inventory/inventory-table/inventory-table-sort';
+import { INVENTORY_PAGE_SIZE_OPTIONS, InventoryTileActionRequest, InventoryTileMenuAction } from '@app/v1/shared/inventory/inventory.models';
 import { BrowseFilters, BrowseKey, rememberBrowseForm } from '@app/v1/shared/navigation/browse-state/browse-state.service';
 import { BrowsePositionDirective } from '@app/v1/shared/navigation/browse-state/browse-position.directive';
 import { BrowseHeaderDirective } from '@app/v1/shared/navigation/browse-header/browse-header.directive';
@@ -34,12 +36,14 @@ import { AccountAnalysisInventoryCard } from '../account/account-analysis.models
 import { AnalysisDraftSlideoutComponent, AnalysisDraftFacility, AnalysisDraftRequest } from './analysis-draft-slideout/analysis-draft-slideout.component';
 import { AccountAnalysisComparisonComponent } from '../account/comparison/account-analysis-comparison.component';
 import { AnalysisInventoryEntry, AnalysisInventoryResultEntry, analysisInventoryTile, filterAnalysisInventory } from '@app/v1/analysis/inventory/analysis-inventory.models';
+import { AnalysisInventoryRowComponent } from './analysis-inventory-row/analysis-inventory-row.component';
+import { ANALYSIS_TABLE_COLUMNS, AnalysisTableColumnKey, isAnalysisSortPreset } from './analysis-table-sort.view';
 
 @Component({
   selector: 'app-analysis-inventory', host: { class: 'v1-analysis-dashboard-host v1-inventory-dashboard-host' }, standalone: true,
   imports: [AnalysisComparisonSheetComponent, InventoryChartDockComponent, IconComponent, DataEmptyStateComponent, AccountAnalysisDetailsSlideoutComponent, ConfirmationDialogComponent, InventoryGridComponent,
     AnalysisDraftSlideoutComponent, AccountAnalysisComparisonComponent, AnalysisDetailsSlideoutComponent,
-    FacilityAnalysisComparisonComponent, ReactiveFormsModule, BrowsePositionDirective, BrowseHeaderDirective, PageIdentityComponent],
+    FacilityAnalysisComparisonComponent, ReactiveFormsModule, BrowsePositionDirective, BrowseHeaderDirective, PageIdentityComponent, InventoryTableComponent, AnalysisInventoryRowComponent],
   providers: [AnalysisInventoryResultsService],
   templateUrl: './analysis-inventory.component.html', styleUrls: ['./analysis-inventory.css']
 })
@@ -86,23 +90,34 @@ export class AnalysisInventoryComponent implements OnDestroy {
   ]));
   readonly showCategory = computed(() => this.scopedFacilityGuid()
     ? new Set(this.entries().map(entry => entry.card.category)).size > 1 : this.workspace.categories().length > 1);
+  readonly showOwnership = computed(() => !this.navigation.isSingleSiteWorkspace());
+  readonly tableColumns = computed(() => ANALYSIS_TABLE_COLUMNS.filter(column =>
+    (column.key !== 'category' || this.showCategory()) && (column.key !== 'facility' || this.showOwnership())));
+  readonly pageSizes = INVENTORY_PAGE_SIZE_OPTIONS;
   // A remembered category must never silently filter a dashboard with no category control.
   readonly filters = computed(() => {
     const filters = this.rememberedFilters();
-    return { ...filters, category: this.showCategory() ? filters.category : 'all' as const,
-      ...(this.scopedFacilityGuid() ? { scope: 'facility' as const, sort: filters.sort === 'account-first' ? 'attention' as const : filters.sort } : {}) };
+    const column = inventoryColumnSort(filters.sort, ANALYSIS_TABLE_COLUMNS)?.column;
+    const sort = column && !this.tableColumns().some(visible => visible.key === column.key) ? 'account-first' : filters.sort;
+    return { ...filters, category: this.showCategory() ? filters.category : 'all' as const, sort,
+      ...(this.scopedFacilityGuid() ? { scope: 'facility' as const, sort: sort === 'account-first' ? 'attention' as const : sort } : {}) };
   });
+  readonly columnSort = computed(() => inventoryColumnSort(this.filters().sort, ANALYSIS_TABLE_COLUMNS));
   readonly effectiveSort = new FormControl<BrowseFilters['analyses']['sort']>('account-first', { nonNullable: true });
   readonly entries = computed(() => {
     const guid = this.scopedFacilityGuid();
     return this.workspace.entries().filter(entry => !guid || (entry.scope === 'facility' && entry.facility.guid === guid));
   });
+  private readonly entriesByKey = computed(() => new Map(this.entries().map(entry => [entry.key, entry])));
   readonly comparisonOptions = computed<readonly AnalysisComparisonOption[]>(() => this.entries().map(entry => ({
     key: entry.key, scope: entry.scope, category: entry.card.category, facilityGuid: entry.scope === 'facility' ? entry.facility.guid : undefined,
     label: `${entry.card.analysis.name || 'Untitled analysis'} · ${entry.scope === 'account' ? 'Account analysis' : 'Facility analysis · ' + entry.ownerName}${this.showCategory() ? ' · ' + (entry.card.category === 'water' ? 'Water' : 'Energy') : ''}`
   })));
   readonly comparison = new AnalysisComparisonState(this.comparisonOptions, computed(() => this.browseKey() ? JSON.stringify([this.browseKey()!.accountGuid, this.scopedFacilityGuid()]) : undefined));
-  readonly filteredEntries = computed(() => filterAnalysisInventory(this.entries(), this.filters()));
+  readonly filteredEntries = computed(() => {
+    const filters = this.filters();
+    return filterAnalysisInventory(this.entries(), { ...filters, sort: isAnalysisSortPreset(filters.sort) ? filters.sort : 'name' });
+  });
   private readonly selectionFilterKey = computed(() => JSON.stringify(this.filters()));
   private readonly selectionKeys = signal<readonly string[]>([]);
   readonly selecting = signal(false);
@@ -113,9 +128,20 @@ export class AnalysisInventoryComponent implements OnDestroy {
   readonly bulkRefreshRequired = signal(false);
   readonly bulkBlocked = computed(() => this.bulkReview()?.analyses.some(analysis => !!analysis.blockedReason) ?? false);
   private readonly baseTiles = computed(() => this.filteredEntries().map(entry => analysisInventoryTile(entry, undefined, this.workspace.meterGroups(), this.navigation, this.workspace.account()?.guid ?? '', this.workspace.statusState(), this.showCategory())));
-  readonly inventory = new InventoryViewState(this.browseKey, this.baseTiles, computed(() => this.entries().map(entry => entry.key)), computed(() => ({ ...this.filters(), facility: this.scopedFacilityGuid() })), this.workspace.canWrite);
-  readonly visibleTiles = computed(() => this.inventory.visibleTiles().map(tile => this.tile(this.entries().find(entry => entry.key === tile.guid)!)));
-  readonly printTiles = computed(() => this.filteredEntries().map(entry => this.tile(entry)));
+  private readonly orderedTiles = computed(() => {
+    const tiles = this.baseTiles();
+    const sort = this.columnSort();
+    return sort ? orderInventoryTable(tiles, sort) : tiles;
+  });
+  readonly inventory = new InventoryViewState(this.browseKey, this.orderedTiles, computed(() => this.entries().map(entry => entry.key)), computed(() => ({ ...this.filters(), facility: this.scopedFacilityGuid() })), this.workspace.canWrite);
+  readonly visibleTiles = computed(() => {
+    const tiles = this.inventory.visibleTiles();
+    return this.inventory.detail() === 'table' ? tiles : tiles.map(tile => this.tile(this.entriesByKey().get(tile.guid)!));
+  });
+  readonly printTiles = computed(() => {
+    const tiles = this.orderedTiles();
+    return this.inventory.detail() === 'table' ? tiles : tiles.map(tile => this.tile(this.entriesByKey().get(tile.guid)!));
+  });
   readonly detailsGuid = signal<string | undefined>(undefined);
   readonly comparisonGuids = this.comparison.selectedKeys;
   private readonly activeKey = signal<string | undefined>(undefined);
@@ -124,8 +150,11 @@ export class AnalysisInventoryComponent implements OnDestroy {
   readonly deleteCandidate = computed(() => this.entries().find(entry => entry.key === this.deleteKey()));
   readonly resultDemand = computed(() => {
     const keys = new Set([...this.comparisonGuids(), this.detailsGuid()]);
-    const overrides = this.inventory.overrides();
-    this.inventory.visibleTiles().forEach(tile => { if ((overrides[tile.guid] ?? this.inventory.detail()) !== 'simple') keys.add(tile.guid); });
+    const detail = this.inventory.detail();
+    if (detail !== 'table') {
+      const overrides = this.inventory.overrides();
+      this.inventory.visibleTiles().forEach(tile => { if ((overrides[tile.guid] ?? detail) !== 'simple') keys.add(tile.guid); });
+    }
     return this.browseKey() ? this.entries().filter(entry => keys.has(entry.key)) : [];
   });
   readonly browseReady = computed(() => !!this.browseKey() && this.inventory.ready() && !['idle', 'evaluating'].includes(this.workspace.statusState())
@@ -229,6 +258,9 @@ export class AnalysisInventoryComponent implements OnDestroy {
     return analysisInventoryTile(entry, this.results.states()[entry.key], this.workspace.meterGroups(), this.navigation, this.workspace.account()?.guid ?? '', this.workspace.statusState(), this.showCategory());
   }
   clearFilters(): void { this.filtersForm.reset({ search: '', scope: 'all', category: 'all', status: 'all', sort: 'account-first' }); }
+  sortColumn(key: AnalysisTableColumnKey): void {
+    this.filtersForm.controls.sort.setValue(nextInventoryColumnSort(key, this.columnSort()));
+  }
   async navigateRoute(route: readonly string[], isCurrent = () => !this.destroyRef.destroyed): Promise<void> {
     try {
       const opened = await this.router.navigate([...route]);

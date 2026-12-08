@@ -7,6 +7,7 @@ import type { PredictorInventoryFilters } from '@app/v1/data/predictors/inventor
 import type { PredictorBrowseSort } from '@app/v1/data/predictors/inventory/predictor-table-sort.view';
 import type { FacilityStatusFilter } from '@app/v1/data/facilities/inventory/facility-inventory.view';
 import type { FacilityBrowseSort } from '@app/v1/data/facilities/inventory/facility-table-sort.view';
+import type { AnalysisBrowseSort } from '@app/v1/analysis/inventory/analysis-table-sort.view';
 import type { MeterInventoryStatusFilter } from '@app/v1/data/meters/inventory/meter-inventory.view';
 import type { MeterBrowseSort } from '@app/v1/data/meters/inventory/meter-table-sort.view';
 import { InventoryView } from '@app/v1/shared/inventory/inventory.models';
@@ -16,7 +17,7 @@ export interface BrowseFilters {
   visualizations: { search: string; scope: 'all' | 'portfolio' | 'facility'; sourceKind: 'all' | VisualizationSourceKind; status: 'all' | 'setup-required' | 'repair-required' | 'unsupported' | 'configured'; sort: 'modified' | 'name' | 'attention' };
   'energy-uses': Omit<EnergyUseInventoryFilters, 'sort'> & { sort: EnergyUseBrowseSort };
   reports: ReportInventoryFilters;
-  analyses: { search: string; scope: 'all' | 'account' | 'facility'; category: 'all' | 'energy' | 'water'; status: 'all' | 'ready' | 'warning' | 'error' | 'active'; sort: 'account-first' | 'attention' | 'modified' | 'name' | 'baseline' };
+  analyses: { search: string; scope: 'all' | 'account' | 'facility'; category: 'all' | 'energy' | 'water'; status: 'all' | 'ready' | 'warning' | 'error' | 'active'; sort: AnalysisBrowseSort };
   predictors: Omit<PredictorInventoryFilters, 'sort'> & { sort: PredictorBrowseSort };
   facilities: { search: string; status: FacilityStatusFilter; sort: FacilityBrowseSort };
   meters: { search: string; status: MeterInventoryStatusFilter; sort: MeterBrowseSort };

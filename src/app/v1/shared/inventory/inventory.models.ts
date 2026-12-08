@@ -127,6 +127,8 @@ export interface InventoryAnalysisSnapshot {
   readonly scope: 'account' | 'facility';
   readonly active: boolean;
   readonly outcomes: readonly { readonly label: string; readonly value: string; readonly description: string; readonly unavailable: boolean }[];
+  readonly baselineYear?: number;
+  readonly modifiedTimestamp?: number;
   readonly facts: readonly InventoryTileFact[];
   readonly rosterTitle: string;
   readonly selectionProgress?: { readonly valid: number; readonly total: number; readonly evaluation: StatusEvaluationState };

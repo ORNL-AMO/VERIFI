@@ -5,7 +5,7 @@ import { BrowseFilters } from '@app/v1/shared/navigation/browse-state/browse-sta
 import { makeFinding } from '@app/v1/status/status.models';
 import { presentFinding } from '@app/v1/status/status.catalog';
 
-const filters: BrowseFilters['analyses'] = { search: '', scope: 'all', category: 'all', status: 'all', sort: 'attention' };
+const filters = { search: '', scope: 'all', category: 'all', status: 'all', sort: 'attention' } satisfies BrowseFilters['analyses'];
 const navigation = {
   facilityInventoryLink: (guid: string) => ({ route: ['/account', 'analysis'], queryParams: { facility: guid } }),
   accountAnalysisWorkbenchRoute: (account: string, guid: string) => ['/account', account, guid],
