@@ -74,6 +74,6 @@
     </app-confirmation-dialog>
   }
 </ng-template>
-<ng-template #discardConfirmation>
-  <app-confirmation-dialog title="Discard report edits?" titleId="discard-report-title" cancelAriaLabel="Keep editing report" confirmLabel="Discard edits" focusFallback="#reports-title" (confirmed)="lifecycle.discardEditor()" (cancelled)="lifecycle.cancelConfirmation()"><p>Your unsaved report edits will be discarded.</p></app-confirmation-dialog>
+<ng-template #discardConfirmation let-focusFallback="focusFallback">
+  <app-confirmation-dialog title="Discard report edits?" titleId="discard-report-title" cancelAriaLabel="Keep editing report" confirmLabel="Discard edits" [focusFallback]="focusFallback" (confirmed)="lifecycle.discardEditor()" (cancelled)="lifecycle.cancelConfirmation()"><p>Your unsaved report edits will be discarded.</p></app-confirmation-dialog>
 </ng-template>

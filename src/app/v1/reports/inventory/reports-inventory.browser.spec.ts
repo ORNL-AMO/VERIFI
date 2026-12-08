@@ -502,7 +502,7 @@ describe('report inventory browser journeys and presentation', () => {
     await page.getByRole('button', { name: 'Cancel', exact: true }).click(); await settle(view.fixture);
     expect(page.getByRole('dialog', { name: 'Discard report edits?', exact: true }).element().textContent).toContain('Discard report edits?');
     await page.getByRole('button', { name: 'Discard edits', exact: true }).click(); await settle(view.fixture);
-    expect((document.activeElement as HTMLElement).textContent).toContain('Add report');
+    await expect.element(page.getByRole('button', { name: 'Add report', exact: true })).toHaveFocus();
     view.fixture.destroy(); await page.viewport(1280, 900);
   });
   it('confirms deletion from invalid Setup, returns to Reports, and preserves other reports and source analyses in IndexedDB', async () => {

@@ -11,7 +11,7 @@
       <header class="v1-section-header v1-page-header v1-inventory-page-header"><app-page-identity [breadcrumbs]="breadcrumbs()" (breadcrumbSelected)="navigation.changeFacilityScope({ kind: 'all' })" [title]="title" icon="reports" headingId="reports-title" breadcrumbLabel="Reports context"/>
         <div class="reports-inventory__header-actions">
           <button #selectionToggle type="button" class="v1-btn v1-btn--quiet" [disabled]="!canToggleSelection()" [attr.aria-pressed]="selecting()" [attr.aria-controls]="selecting() ? 'reports-selection-actions' : null" (click)="toggleSelection()"><app-ui-icon [name]="selecting() ? 'check' : 'square'" [size]="18"/>Select reports</button>
-          <button #addReport type="button" class="v1-btn v1-btn--action" [disabled]="!canAct()" (click)="openCreate()"><app-ui-icon name="add"/>Add report</button>
+          <button #addReport id="reports-add" type="button" class="v1-btn v1-btn--action" [disabled]="!canAct()" (click)="openCreate()"><app-ui-icon name="add"/>Add report</button>
         </div>
       </header>
       <form class="v1-data-browse-toolbar reports-inventory__toolbar" aria-label="Report filters" [formGroup]="filtersForm" (ngSubmit)="$event.preventDefault()">
