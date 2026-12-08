@@ -2,6 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { InventoryTableRow } from '@app/v1/shared/inventory/inventory-table/inventory-table-row';
+import { analysisReportingLabel } from '../analysis-inventory.models';
 
 @Component({
   selector: 'tr[appAnalysisInventoryRow]',
@@ -12,6 +13,7 @@ import { InventoryTableRow } from '@app/v1/shared/inventory/inventory-table/inve
 })
 export class AnalysisInventoryRowComponent extends InventoryTableRow {
   readonly showCategory = input.required<boolean>();
+  readonly reportingLabel = computed(() => analysisReportingLabel(this.tile().analysisSnapshot?.active ?? false));
   readonly links = computed(() => {
     if (this.print()) return undefined;
     const { route, owner } = this.tile();

@@ -38,7 +38,7 @@
 <td>
   <span class="inventory-table-icon analysis-table-reporting">
     <app-ui-icon [name]="snapshot?.active ? 'target' : 'exploratoryAnalysis'"/>
-    {{ snapshot?.active ? 'Active' : 'Exploratory' }}
+    {{ reportingLabel() }}
   </span>
   @let notes = findings();
   @for (finding of notes.visible; track finding.id) {

@@ -40,6 +40,12 @@ describe('analysis inventory projection', () => {
     expect(filterAnalysisInventory(entries, { ...filters, scope: 'facility', status: 'active' })).toHaveLength(1);
     expect(filterAnalysisInventory(entries, { ...filters, scope: 'account', category: 'water' })).toEqual([]);
   });
+  it('matches displayed reporting designations in both analysis scopes', () => {
+    const entries = [accountEntry(), accountEntry('portfolio-study'), facilityEntry(), facilityEntry('plant-study')];
+    const search = (term: string) => filterAnalysisInventory(entries, { ...filters, search: term }).map(entry => entry.key);
+    expect(search('  EXPLORATORY  ')).toEqual(['facility:plant-study', 'account:portfolio-study']);
+    expect(search('active reporting')).toEqual(['account:account-energy', 'facility:facility-a-energy']);
+  });
   it('uses explicit unavailable values and preserves real zero improvement', () => {
     const entry = accountEntry();
     expect(analysisInventoryTile(entry, undefined, [], navigation, 'account-a').analysisSnapshot?.outcomes[0].value).toBe('Results not loaded');

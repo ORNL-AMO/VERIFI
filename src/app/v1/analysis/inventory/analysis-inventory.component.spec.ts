@@ -170,6 +170,11 @@ describe('Unified account Analysis dashboard', () => {
     expect(iconAt(1, '.analysis-table-note[data-tone="warning"] app-ui-icon')).toBe('warning');
     expect(host.resultDemand()).toEqual([]);
 
+    const sort = root.querySelector<HTMLSelectElement>('select[aria-label="Analysis sort"]')!;
+    sort.value = 'baseline';
+    sort.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    expect(names()).toEqual(['facility-a-energy', 'account-energy', 'no-baseline']);
     host.sortColumn('baselineYear'); fixture.detectChanges();
     expect(names()).toEqual(['facility-a-energy', 'account-energy', 'no-baseline']);
     host.sortColumn('baselineYear'); fixture.detectChanges();
