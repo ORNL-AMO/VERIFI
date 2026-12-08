@@ -1,7 +1,7 @@
 @let result = table();
 <section [attr.aria-label]="scope() + ' ' + result.title">
   <div class="table-heading">
-    <h4>{{ result.title }}</h4>
+    <h4 class="savings-subheading">{{ result.title }}</h4>
     @if (result.period === 'monthly' && result.view.rows.length > sizes[0]) {
       <label>Rows per page
         <select class="v1-select" [formControl]="pageSizeControl" [attr.aria-label]="'Rows per page for ' + scope()">

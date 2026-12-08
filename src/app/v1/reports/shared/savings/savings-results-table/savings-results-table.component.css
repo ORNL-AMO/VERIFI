@@ -1,5 +1,6 @@
+@import '../savings-subheading.css';
+
 .table-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .75rem; margin-block-end: .65rem; }
-.table-heading h4 { margin: 0; font-size: 1rem; font-weight: 650; }
 .table-heading label { display: flex; align-items: center; gap: .5rem; }
 .table-heading select { width: auto; }
 .table-note { margin: .65rem 0 0; color: var(--v1-muted); }
