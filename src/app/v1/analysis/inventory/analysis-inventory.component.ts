@@ -329,7 +329,9 @@ export class AnalysisInventoryComponent implements OnDestroy {
     await this.runAction(async isCurrent => {
       if (entry.scope === 'account') await this.actions.setActiveAnalysis(entry.card.analysis.guid);
       else await this.facilityActions.setActiveAnalysis(entry.card.analysis.guid, entry.facility.guid);
-      if (isCurrent()) this.dismissActiveConfirmation();
+      if (!isCurrent()) return;
+      this.dismissActiveConfirmation();
+      this.restoreTableActionFocus(entry.key, isCurrent);
     });
   }
   requestDelete(entry: AnalysisInventoryEntry): void {
@@ -344,8 +346,10 @@ export class AnalysisInventoryComponent implements OnDestroy {
     await this.runAction(async isCurrent => {
       if (entry.scope === 'account') await this.actions.deleteAnalysis(entry.card.analysis.guid);
       else await this.facilityActions.deleteAnalysis(entry.card.analysis.guid, entry.facility.guid);
-      if (isCurrent()) { this.dismissDeleteConfirmation(); this.detailsGuid.set(undefined); }
-
+      if (!isCurrent()) return;
+      this.dismissDeleteConfirmation();
+      this.detailsGuid.set(undefined);
+      this.restoreTableActionFocus(entry.key, isCurrent);
     });
   }
   openComparison(entry?: AnalysisInventoryEntry): void {
@@ -443,6 +447,16 @@ export class AnalysisInventoryComponent implements OnDestroy {
       const target = preferDeleteButton && deleteButton && !deleteButton.disabled ? deleteButton :
         toggle && !toggle.disabled ? toggle : this.element.nativeElement.querySelector<HTMLElement>('#v1-account-analysis-title');
       target?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+  private restoreTableActionFocus(key: string, isCurrent: () => boolean): void {
+    if (this.inventory.detail() !== 'table') return;
+    afterNextRender(() => {
+      if (!isCurrent() || this.modalPortal.activePortal()) return;
+      const root = this.element.nativeElement;
+      const links = root.querySelectorAll<HTMLAnchorElement>('.inventory-table-scroll a[data-browse-control="name"]');
+      const rowLink = Array.from(links).find(link => link.dataset['browseId'] === key);
+      (rowLink ?? root.querySelector<HTMLElement>('#v1-account-analysis-title'))?.focus();
     }, { injector: this.injector });
   }
   private dismissActiveConfirmation(): void { this.activeKey.set(undefined); this.hideConfirmation('active'); }

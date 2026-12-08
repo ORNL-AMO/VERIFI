@@ -44,7 +44,10 @@ function setup(count = 35) {
   const account = signal(inventoryAccount), facilities = signal([inventoryFacility(), inventoryFacility('facility-b')]);
   const selectedFacility = signal(facilities()[0]);
   const facilityActions = { categoryAvailable: (category: string, guid: string) => guid === 'facility-b' ? category === 'water' : category === 'energy', createAnalysis: vi.fn() };
-  const accountActions = { categoryAvailable: () => true, createAnalysis: vi.fn(), copyAnalysis: vi.fn(), deleteAnalysis: vi.fn() };
+  const accountActions = {
+    categoryAvailable: () => true, createAnalysis: vi.fn(), copyAnalysis: vi.fn(), deleteAnalysis: vi.fn(),
+    activeEligibility: vi.fn(() => ({ allowed: true })), setActiveAnalysis: vi.fn()
+  };
   const blocker = signal('');
   const bulkDeletion = {
     review: vi.fn((accountGuid: string, targets: readonly AnalysisDeletionTarget[]): AnalysisDeletionPreview[] =>
@@ -88,6 +91,39 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<voi
 }
 
 describe('account Analysis inventory browser journeys', () => {
+  it('restores focus after a confirmed table action removes its opener', async () => {
+    const view = setup(3);
+    view.accountActions.setActiveAnalysis.mockImplementation(async (guid: string) => {
+      view.entries.update(entries => entries.map(entry => entry.scope === 'account' && entry.card.analysis.guid === guid
+        ? { ...entry, card: { ...entry.card, isActiveForReporting: true } } : entry));
+    });
+    view.accountActions.deleteAnalysis.mockImplementation(async (guid: string) => {
+      view.entries.update(entries => entries.filter(entry => entry.key !== `account:${guid}`));
+    });
+    const row = () => view.root.querySelector<HTMLTableRowElement>('tr:has(a[data-browse-id="account:water"][data-browse-control="name"])');
+    try {
+      await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+      await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table'); await settle(view.fixture);
+      row()!.querySelector<HTMLButtonElement>('[data-browse-control="action-active"]')!.focus();
+      await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      const activate = page.getByRole('dialog', { name: 'Set active for reporting?', exact: true });
+      await activate.getByRole('button', { name: 'Set active', exact: true }).click(); await settle(view.fixture);
+      expect(view.accountActions.setActiveAnalysis).toHaveBeenCalledWith('water');
+      expect(row()!.querySelector('[data-browse-control="action-active"]')).toBeNull();
+      await vi.waitFor(() => expect(document.activeElement).toBe(row()!.querySelector('th a')));
+
+      row()!.querySelector<HTMLButtonElement>('[data-browse-control="action-delete"]')!.focus();
+      await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      const deletion = page.getByRole('dialog', { name: 'Delete analysis?', exact: true });
+      await deletion.getByRole('button', { name: 'Delete analysis', exact: true }).click(); await settle(view.fixture);
+      expect(view.accountActions.deleteAnalysis).toHaveBeenCalledWith('water');
+      expect(row()).toBeNull();
+      await vi.waitFor(() => expect(document.activeElement).toBe(view.root.querySelector('#v1-account-analysis-title')));
+    } finally {
+      view.fixture.destroy();
+    }
+  });
+
   it('sorts, compares, selects, prints, and restores the Analysis table', async () => {
     await page.viewport(1440, 850);
     const view = setup(26);
