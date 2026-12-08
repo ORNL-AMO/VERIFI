@@ -115,10 +115,7 @@ export class MonthlyFacilityAnalysisClass {
 
         let allMonthlyAnalysisSummaryData: Array<Array<MonthlyAnalysisSummaryDataClass>> = [];
         this.groupMonthlySummariesClasses.forEach(groupSummaryClass => {
-            if (groupSummaryClass.bankedMonthlyAnalysisSummaryClass) {
-                allMonthlyAnalysisSummaryData.push(groupSummaryClass.bankedMonthlyAnalysisSummaryClass.monthlyAnalysisSummaryData);
-            }
-            allMonthlyAnalysisSummaryData.push(groupSummaryClass.monthlyAnalysisSummaryData)
+            allMonthlyAnalysisSummaryData.push(groupSummaryClass.getFacilityMonthlyData());
         })
         this.allFacilityAnalysisData = allMonthlyAnalysisSummaryData.flatMap(summary => { return summary });
     }

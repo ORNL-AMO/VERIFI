@@ -117,6 +117,15 @@ export class MonthlyAnalysisSummaryClass {
         }
     }
 
+    getFacilityMonthlyData(): Array<MonthlyAnalysisSummaryDataClass> {
+        const current = this.monthlyAnalysisSummaryData;
+        if (!this.bankedMonthlyAnalysisSummaryClass) return current;
+        const boundary = current[0]?.date ?? this.monthlyGroupAnalysisClass.endDate;
+        const banked = this.bankedMonthlyAnalysisSummaryClass.getFacilityMonthlyData()
+            .filter(row => new Date(row.date) < new Date(boundary));
+        return [...banked, ...current];
+    }
+
 
     getMonthlyAnalysisSummaryData(unbankedMonthlyAnalysisSummaryData: Array<MonthlyAnalysisSummaryData>, bankedMonthlyAnalysisSummaryData: Array<MonthlyAnalysisSummaryData>): Array<MonthlyAnalysisSummaryData> {
         if (bankedMonthlyAnalysisSummaryData && bankedMonthlyAnalysisSummaryData.length > 0) {

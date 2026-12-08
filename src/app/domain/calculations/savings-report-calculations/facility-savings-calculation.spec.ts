@@ -5,6 +5,25 @@ import { FacilitySavingsReport } from './facilitySavingsReport';
 import { calculateFacilitySavings, FacilitySavingsRequest } from './facility-savings-calculation';
 
 describe('facility Savings calculation', () => {
+  it.each([false, true])('matches facility consumption to its only group with nested banking=%s', nested => {
+    const snapshot = analysisReportFixture();
+    const facility = { ...snapshot.facilities[0], fiscalYear: nested ? 'calendarYear' as const : 'nonCalendarYear' as const,
+      fiscalYearMonth: 9, fiscalYearCalendarEnd: false };
+    const original = structuredClone(snapshot.facilityAnalyses[0]);
+    const middle = { ...structuredClone(original), guid: 'middle', hasBanking: true, bankedAnalysisItemId: original.guid };
+    Object.assign(middle.groups[0], { applyBanking: true, bankedAnalysisYear: 2023, newBaselineYear: 2024 });
+    const analysis = nested ? { ...structuredClone(middle), guid: 'current', bankedAnalysisItemId: middle.guid } : middle;
+    if (nested) Object.assign(analysis.groups[0], { bankedAnalysisYear: 2024, newBaselineYear: 2025 });
+    const result = calculateFacilitySavings({ analysis, dependencies: [analysis, middle, original], facility,
+      assessmentVersion: snapshot.account.assessmentReportVersion, meters: [...snapshot.meters], readings: [...snapshot.meterData],
+      predictors: [], predictorData: [], period: { endMonth: 11, endYear: 2024 } });
+    const values = (rows: typeof result.total.monthly) => rows.map(row => [row.date, row.energyUse]);
+    expect(values(result.total.monthly)).toEqual(values(result.groups[0].summary.monthly));
+    expect(result.total.annual.map(row => row.energyUse)).toEqual(result.groups[0].summary.annual.map(row => row.energyUse));
+    expect(result.total.annual.find(row => row.year === 2023)?.energyUse).toBeCloseTo(961.5);
+    if (nested) expect(result.total.annual[0].energyUse).toBeCloseTo(1203);
+  });
+
   it.each([
     ['energy', true, false, false, 11],
     ['energy', false, true, false, 8],
