@@ -35,6 +35,7 @@ export interface ChartSlide {
     labels: Array<string>;
     series: PptChartSeries[];
     yAxisUnit?: string;
+    categoryLabelInterval?: number;
     valAxisLabelFormatCode?: string;
     valAxisMinVal?: number;
     valAxisMaxVal?: number;

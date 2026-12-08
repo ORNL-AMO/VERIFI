@@ -1,0 +1,8 @@
+@import '../../document/report-document-surface.css';
+
+:host { display: block; min-width: 0; }
+.document-title p, .document-section h3 { overflow-wrap: anywhere; }
+.document-section { border: 0; display: grid; gap: 2.5rem; }
+.document-section h3 { font-size: 1.5rem; font-weight: 700; margin: 0; text-align: center; }
+.document-section > * { min-width: 0; }
+.document-section p { margin: 0; }

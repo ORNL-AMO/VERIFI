@@ -1,12 +1,11 @@
 import { CalanderizedMeter } from "@data/models/calanderization";
 import { IdbAnalysisItem } from "@data/models/idbModels/analysisItem";
 import { IdbFacility } from "@data/models/idbModels/facility";
-import { IdbFacilityReport, SavingsFacilityReportSettings } from "@data/models/idbModels/facilityReport";
 import { IdbPredictor } from "@data/models/idbModels/predictor";
 import { IdbPredictorData } from "@data/models/idbModels/predictorData";
 import { AnnualFacilityAnalysisSummaryClass } from "../analysis-calculations/annualFacilityAnalysisSummaryClass";
 import { AnalysisGroup, AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from "@data/models/analysis";
-import { getLatestMonthSummary, getSavingsReportAnnualAnalysisSummaries, getSavingsReportMonthlyAnalysisSummaryData } from "./sharedSavingsReport";
+import { getLatestMonthSummary, getSavingsReportAnnualAnalysisSummaries, getSavingsReportMonthlyAnalysisSummaryData, SavingsPeriod } from "./sharedSavingsReport";
 
 export class FacilitySavingsReport {
 
@@ -21,7 +20,7 @@ export class FacilitySavingsReport {
     latestMonthSummary: MonthlyAnalysisSummaryData;
 
     constructor(analysisItem: IdbAnalysisItem, facility: IdbFacility, calanderizedMeters: Array<CalanderizedMeter>, accountPredictorEntries: Array<IdbPredictorData>, accountPredictors: Array<IdbPredictor>,
-        report: IdbFacilityReport
+        report: { savingsReportSettings: SavingsPeriod }, accountAnalysisItems?: IdbAnalysisItem[]
     ) {
         let annualAnalysisSummaryClass: AnnualFacilityAnalysisSummaryClass = new AnnualFacilityAnalysisSummaryClass(
             analysisItem,
@@ -30,7 +29,7 @@ export class FacilitySavingsReport {
             accountPredictorEntries,
             false,
             accountPredictors,
-            undefined,
+            accountAnalysisItems,
             true,
             { reportYear: report.savingsReportSettings.endYear }
         );

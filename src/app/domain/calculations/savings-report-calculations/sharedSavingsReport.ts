@@ -1,5 +1,24 @@
 import { AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from "@data/models/analysis";
 
+export interface SavingsPeriod {
+    readonly endMonth: number;
+    readonly endYear: number;
+}
+
+export interface SavingsSummary {
+    readonly annual: readonly AnnualAnalysisSummary[];
+    readonly monthly: readonly MonthlyAnalysisSummaryData[];
+    readonly latestMonth?: MonthlyAnalysisSummaryData;
+}
+
+export function validSavingsEndMonth(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 11;
+}
+
+export function validSavingsEndYear(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 1800 && value <= 9999;
+}
+
 export function getSavingsReportAnnualAnalysisSummaries(annualAnalysisSummaryData: Array<AnnualAnalysisSummary>, endMonth: number, endYear: number): Array<AnnualAnalysisSummary> {
     if (endMonth != 11) {
         //savings report ends mid-year, remove partial year summary

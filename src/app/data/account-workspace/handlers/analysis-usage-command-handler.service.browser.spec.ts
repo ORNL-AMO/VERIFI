@@ -63,6 +63,26 @@ describe('Analysis Used By atomic writes in Chromium', () => {
     if (type === 'analysis') expect(report.analysisReportSettings.facilityGroupContributions).toBe(true);
   });
 
+  it('merges Savings edits with durable report settings and rejects an invalid update atomically', async () => {
+    const report = { ...getNewIdbFacilityReport(f.facility.guid, f.account.guid, 'savings', []), id: 50, guid: 'saved-savings', analysisItemId: f.analysis.guid };
+    report.savingsReportSettings.endMonth = 0;
+    report.savingsReportSettings.facilityTrailingTwelveMonthsSavings = false;
+    await harness.seed({ facilityReports: [report] });
+
+    await reports.updateFacilityReportSetup(f.facility.guid, report.guid, { savingsReportSettings: { endYear: 2024,
+      analysisTableColumns: { rollingSavings: true } } }, f.account.guid);
+    await reports.updateFacilityReportSetup(f.facility.guid, report.guid, { savingsReportSettings: { analysisTableColumns: { SEnPI: true } } }, f.account.guid);
+    await expect(reports.updateFacilityReportSetup(f.facility.guid, report.guid, { analysisItemId: null,
+      savingsReportSettings: { endMonth: 12 } }, f.account.guid)).rejects.toMatchObject({ code: 'validation-failed' });
+
+    await harness.reopen();
+    const saved = (await harness.getAll('facilityReports'))[0];
+    expect(saved).toMatchObject({ guid: report.guid, analysisItemId: f.analysis.guid, savingsReportSettings: {
+      endMonth: 0, endYear: 2024, facilityTrailingTwelveMonthsSavings: false,
+      analysisTableColumns: { rollingSavings: true, SEnPI: true, actualEnergy: true }
+    } });
+  });
+
   it.each(['betterPlants', 'performance', 'analysis', 'accountSavings'] as const)('creates a linked account %s report', async type => {
     const result = await handler.saveReport({ ...command(), source: { scope: 'account', accountGuid: f.account.guid, analysisGuid: f.accountAnalysis.guid },
       expectedSource: analysisUsageSourceKey(f.accountAnalysis), report: { scope: 'account', type } });

@@ -1,0 +1,6 @@
+@let figure = chart();
+<figure [attr.aria-labelledby]="figureId()">
+  <figcaption [id]="figureId()">{{ figure.title }}</figcaption>
+  <div class="savings-chart" [appV1ECharts]="option()" [deferUntilVisible]="true" role="img"
+    [attr.aria-labelledby]="figureId()"></div>
+</figure>

@@ -1,0 +1,9 @@
+import { Component, computed, input } from '@angular/core';
+import { SavingsChart, savingsChartOption } from '../savings-charts';
+
+@Component({ selector: 'app-savings-figure', standalone: false, templateUrl: './savings-figure.component.html', styleUrls: ['./savings-figure.component.css'] })
+export class SavingsFigureComponent {
+  readonly chart = input.required<SavingsChart>();
+  readonly figureId = input.required<string>();
+  readonly option = computed(() => savingsChartOption(this.chart()));
+}

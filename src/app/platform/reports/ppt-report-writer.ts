@@ -243,6 +243,7 @@ class PresentationRenderer {
       h: fullContent.h,
       showLegend: model.showLegend ?? true,
       legendPos: 'b',
+      ...(model.categoryLabelInterval > 1 ? { catAxisLabelFrequency: String(model.categoryLabelInterval) } : {}),
       showDataLabels: model.showDataLabels ?? false,
       valAxisLabelFormatCode: model.valAxisLabelFormatCode ?? (model.yAxisUnit ? `#,##0 ${model.yAxisUnit}` : '#,##0'),
       valAxisTitle: model.yAxisUnit ?? '',

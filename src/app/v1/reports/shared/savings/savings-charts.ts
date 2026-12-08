@@ -1,0 +1,155 @@
+import { MonthlyAnalysisSummaryData } from '@data/models/analysis';
+import { monthlySavingsChartView, monthlyUseChartRows } from '@app/v1/shared/analysis-results/chart/analysis-result-chart.view';
+import type { V1EChartsOption } from '@app/v1/shared/charts/echarts';
+import { finiteAnalysisResultValue } from '@app/v1/shared/analysis-results/columns/analysis-result-columns';
+import { ChartSlide, getPptAxisSpec } from '@shared/report-output/ppt-slide';
+
+interface SavingsSeries {
+  readonly name: string;
+  readonly color: string;
+  readonly values: readonly (number | null)[];
+}
+
+interface TargetBand extends SavingsSeries {
+  readonly lower: readonly (number | null)[];
+  readonly upper: readonly (number | null)[];
+}
+
+export interface SavingsChart {
+  readonly kind: 'chart';
+  readonly id: string;
+  readonly title: string;
+  readonly unit: string;
+  readonly labels: readonly string[];
+  readonly type: 'line' | 'bar';
+  readonly series: readonly SavingsSeries[];
+  readonly bands?: readonly TargetBand[];
+}
+
+const TARGETS = [
+  { percent: 5, consumption: 'fivePercentTarget', savings: 'fivePercentSavings' },
+  { percent: 10, consumption: 'tenPercentTarget', savings: 'tenPercentSavings' },
+  { percent: 15, consumption: 'fifteenPercentTarget', savings: 'fifteenPercentSavings' },
+  { percent: 20, consumption: 'twentyPercentTarget', savings: 'twentyPercentSavings' },
+  { percent: 25, consumption: 'twentyFivePercentTarget', savings: 'twentyFivePercentSavings' }
+] as const;
+
+function targetBandOpacityPercent(index: number): number {
+  return 13 + 10 * index;
+}
+
+export function monthlySavingsCharts(rows: readonly MonthlyAnalysisSummaryData[], category: 'energy' | 'water',
+  unit: string, banking: boolean): SavingsChart[] {
+  const subject = category === 'water' ? 'Water Consumption' : 'Energy Use';
+  const use = monthlyUseChartRows(rows);
+  const improvements = monthlySavingsChartView(rows, banking && rows.some(row => row.isBanked));
+  const labels = use.map(row => row.periodLabel);
+  return [
+    { kind: 'chart', id: 'monthly-use', title: 'Monthly actual and calculated use', type: 'line', labels, unit, series: [
+      { name: 'Actual ' + subject, color: 'var(--v1-muted)', values: use.map(row => row.values['actual']) },
+      { name: 'Calculated ' + subject, color: 'var(--v1-chart-series-4)', values: use.map(row => row.values['calculated']) }
+    ] },
+    { kind: 'chart', id: 'monthly-improvement', title: 'Monthly percent savings', type: 'bar', labels, unit: '%',
+      series: improvements.metrics.map(metric => ({ name: metric.label, color: metric.color,
+        values: improvements.rows.map(row => row.values[metric.id]) })) }
+  ];
+}
+
+export function rollingSavingsChart(rows: readonly MonthlyAnalysisSummaryData[], kind: 'rollingConsumption' | 'rollingSavings',
+  category: 'energy' | 'water', unit: string): SavingsChart | undefined {
+  const months = rows.slice(12);
+  if (!months.length) return undefined;
+  const consumption = kind === 'rollingConsumption';
+  const subject = category === 'water' ? 'water' : 'energy';
+  const title = 'Trailing 12-month ' + subject + (consumption ? ' consumption' : ' savings');
+  const values = (field: keyof MonthlyAnalysisSummaryData) => months.map(row => finiteAnalysisResultValue(row[field]));
+  const actual = values(consumption ? 'rollingActual' : 'rollingSavings');
+  const targets = (consumption ? [...TARGETS].reverse() : TARGETS).map(target => ({
+    name: target.percent + '% Target', values: values(consumption ? target.consumption : target.savings)
+  }));
+  const zero = months.map(() => 0);
+  const upper = rows.reduce((max, row) => Math.max(max, finiteAnalysisResultValue(row.thirtyPercentSavings) ?? 0,
+    (finiteAnalysisResultValue(row.rollingSavings) ?? 0) * 1.3), 0);
+  const bands = targets.map((target, index) => ({
+    ...target,
+    color: consumption ? 'var(--v1-chart-series-2)' : 'var(--v1-chart-series-3)',
+    lower: consumption ? targets[index - 1]?.values ?? zero : target.values,
+    upper: consumption ? target.values : targets[index + 1]?.values ?? months.map(() => upper)
+  }));
+  return { kind: 'chart', id: kind, title, unit, type: 'line',
+    labels: monthlyUseChartRows(months).map(row => row.periodLabel),
+    series: [{ name: title, color: 'var(--v1-chart-series-1)', values: actual }], bands };
+}
+
+export function savingsChartOption(chart: SavingsChart): V1EChartsOption {
+  const series: NonNullable<V1EChartsOption['series']> = [];
+  const hasBands = !!chart.bands?.length;
+  if (chart.bands?.length) {
+    // Stack the distance between the original target boundaries over an invisible offset.
+    series.push({ type: 'line', name: 'Target offset', stack: 'targets', stackStrategy: 'all',
+      data: [...chart.bands[0].lower], symbol: 'none', lineStyle: { opacity: 0 }, tooltip: { show: false }, silent: true });
+    chart.bands.forEach((band, index) => series.push({
+      type: 'line', stack: 'targets', stackStrategy: 'all', symbol: 'none', z: 1,
+      data: band.upper.map((value, month) => value == null || band.lower[month] == null ? null : value - band.lower[month]),
+      lineStyle: { width: 0 }, itemStyle: { color: band.color },
+      areaStyle: { color: band.color, opacity: targetBandOpacityPercent(index) / 100 },
+      tooltip: { show: false }, silent: true
+    }));
+    const lastMonth = chart.labels.length - 1;
+    const targetLabels = chart.bands.flatMap(band => {
+      const lower = band.lower[lastMonth], upper = band.upper[lastMonth];
+      return lower == null || upper == null ? [] : [{ name: band.name, value: [lastMonth, (lower + upper) / 2] }];
+    });
+    series.push({
+      type: 'scatter', data: targetLabels, symbolSize: 1, clip: false, silent: true, z: 4,
+      itemStyle: { color: 'transparent', opacity: 1 }, tooltip: { show: false },
+      label: { show: true, formatter: '{b}', position: 'right', distance: 8, color: 'var(--v1-text)', fontSize: 11 },
+      labelLayout: { moveOverlap: 'shiftY' }
+    });
+  }
+  for (const row of chart.series) {
+    const common = { name: row.name, data: [...row.values], itemStyle: { color: row.color }, z: 3 };
+    series.push(chart.type === 'bar' ? { ...common, type: 'bar', stack: 'savings' }
+      : { ...common, type: 'line', symbol: 'circle', symbolSize: 5, showSymbol: true, showAllSymbol: true,
+        connectNulls: false, lineStyle: { color: row.color, width: 2 } });
+  }
+  // The band series contain widths. Use the original targets for the axis tooltip.
+  chart.bands?.forEach((band, index) => {
+    series.push({
+      type: 'line', name: band.name, data: [...band.values], symbol: 'none', silent: true,
+      lineStyle: { color: 'transparent', opacity: 0 },
+      itemStyle: { color: `color-mix(in srgb, ${band.color} ${targetBandOpacityPercent(index)}%, transparent)` },
+      emphasis: { disabled: true }
+    });
+  });
+  return {
+    animation: false,
+    legend: hasBands ? { show: false } : { type: 'scroll', bottom: 1, data: chart.series.map(item => item.name) },
+    grid: { left: 14, right: hasBands ? 84 : 18, top: 42, bottom: hasBands ? 18 : 45, containLabel: true },
+    tooltip: {
+      trigger: 'axis',
+      renderMode: hasBands ? 'html' : 'auto',
+      valueFormatter: value => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(4) : '—'
+    },
+    xAxis: { type: 'category', data: [...chart.labels], boundaryGap: !hasBands, axisLabel: { hideOverlap: true } },
+    yAxis: { type: 'value', name: chart.unit, nameLocation: 'end', axisLabel: { hideOverlap: true } },
+    series
+  };
+}
+
+export function nativeSavingsChart(chart: SavingsChart, title: string): ChartSlide | undefined {
+  if (chart.bands?.length || !chart.series.every(series => series.values.every(value => typeof value === 'number' && Number.isFinite(value)))) {
+    return undefined;
+  }
+  const colors: Record<string, string> = {
+    'var(--v1-muted)': '5F6F68', 'var(--v1-chart-series-4)': 'B87816',
+    'var(--v1-chart-series-3)': '4156A6', 'var(--v1-success)': '1D8F5C', 'var(--v1-danger)': 'B73D38'
+  };
+  const series = chart.series.map(item => ({ name: item.name, data: [...item.values] as number[], color: colors[item.color] }));
+  const axis = getPptAxisSpec(series.flatMap(item => item.data), { isPercent: chart.unit === '%' });
+  return { type: 'chart', title, chartType: chart.type, labels: [...chart.labels], yAxisUnit: chart.unit, showLegend: true,
+    barGrouping: chart.type === 'bar' ? 'stacked' : undefined,
+    categoryLabelInterval: Math.ceil(chart.labels.length / 12),
+    valAxisMinVal: axis.min, valAxisMaxVal: axis.max, valAxisMajorUnit: axis.majorUnit,
+    valAxisLabelFormatCode: axis.labelFormat, series };
+}

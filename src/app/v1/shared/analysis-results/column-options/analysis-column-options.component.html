@@ -1,3 +1,4 @@
+@if (summary(); as text) { <p class="analysis-column-summary">{{ text }}</p> }
 <div class="analysis-result-columns" [class.analysis-result-columns--inline]="inline()">
   <div class="analysis-result-columns__quick-actions">
     <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [disabled]="!canEdit()" (click)="showAllRequested.emit()">Show All</button>

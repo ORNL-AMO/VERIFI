@@ -48,7 +48,7 @@ import {
   VisualMapComponentOption
 } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
-import { LegacyGridContainLabel } from 'echarts/features';
+import { LabelLayout, LegacyGridContainLabel } from 'echarts/features';
 
 echarts.use([
   AriaComponent,
@@ -74,6 +74,7 @@ echarts.use([
   TransformComponent,
   VisualMapComponent,
   CanvasRenderer,
+  LabelLayout,
   LegacyGridContainLabel
 ]);
 

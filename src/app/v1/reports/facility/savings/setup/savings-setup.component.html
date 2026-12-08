@@ -1,0 +1,119 @@
+@let settings = editor.form.controls.settings.controls;
+@let draft = editor.draft().settings;
+<section class="report-section report-setup" aria-label="Report setup">
+  <section class="report-setup-section" aria-labelledby="savings-information-heading">
+    <h2 id="savings-information-heading" class="setup-section-heading">Report information</h2>
+    <div class="report-setup-body report-setup-body--with-period">
+      <div class="report-setup-field report-setup-name">
+        <label for="report-workbench-name">Name <span class="report-setup-required" aria-hidden="true">*</span></label>
+        <input id="report-workbench-name" class="v1-input" [formControl]="editor.name" autocomplete="off" required
+          [attr.aria-invalid]="editor.name.invalid && editor.name.touched || null" [attr.aria-describedby]="editor.name.invalid && editor.name.touched ? 'savings-name-help' : null">
+        @if (editor.name.invalid && editor.name.touched) { <p id="savings-name-help" class="v1-field-error">Enter a nonblank report name.</p> }
+      </div>
+      <div class="savings-period">
+        <div class="report-setup-field">
+          <label for="savings-end-month">End month <span class="report-setup-required" aria-hidden="true">*</span></label>
+          <select id="savings-end-month" class="v1-select" [formControl]="settings.endMonth" [attr.aria-invalid]="unavailableMonth() || null"
+            [attr.aria-describedby]="unavailableMonth() ? 'savings-month-help' : null" required>
+            <option [ngValue]="null">Not selected</option>
+            @if (unavailableMonth()) { <option [ngValue]="draft.endMonth">Saved month unavailable</option> }
+            @for (month of months; track month.monthNumValue) { <option [ngValue]="month.monthNumValue">{{ month.name }}</option> }
+          </select>
+        </div>
+        <div class="report-setup-field">
+          <label for="savings-end-year">End year <span class="report-setup-required" aria-hidden="true">*</span></label>
+          <select id="savings-end-year" class="v1-select" [formControl]="settings.endYear" [attr.aria-invalid]="unavailableYear() || null"
+            [attr.aria-describedby]="unavailableYear() ? 'savings-year-help' : null" required>
+            <option [ngValue]="null">Not selected</option>
+            @if (unavailableYear()) { <option [ngValue]="draft.endYear">{{ draft.endYear }} — saved year unavailable</option> }
+            @for (year of editor.years(); track year) { <option [ngValue]="year">{{ context.facility()?.fiscalYear === 'nonCalendarYear' ? 'FY ' : '' }}{{ year }}</option> }
+          </select>
+        </div>
+        @if (unavailableMonth()) { <p id="savings-month-help" class="report-setup-help v1-field-error">Choose a valid end month.</p> }
+        @if (unavailableYear()) { <p id="savings-year-help" class="report-setup-help v1-field-error">Choose an available year at or after the analysis baseline.</p> }
+        @switch (editor.calendarizationState()) {
+          @case ('ready') {
+            @if (!editor.years().length) { <p class="report-setup-help" role="status">There are no reporting years available for this selection.</p> }
+          }
+          @case ('error') {
+            <p class="v1-field-error" role="alert">Reporting years could not be loaded.</p>
+            <button type="button" class="v1-btn v1-btn--secondary" (click)="report.retry()">Retry reporting years</button>
+          }
+          @default { <p class="report-setup-help" role="status">Finding reporting years…</p> }
+        }
+      </div>
+    </div>
+  </section>
+
+  <app-report-analysis-selection [cards]="cards()" [selectionControl]="editor.form.controls.analysis"
+    [selectedValue]="editor.draft().analysis" [resetKey]="context.key()" idPrefix="facility-savings"
+    [canEdit]="editor.canEdit()" [showTypeFilter]="showCategory()" [sectioned]="true" (inspected)="inspection.inspect($event)">
+    @if (unavailableSelection()) { <p class="v1-alert v1-alert--warning" role="status">The saved analysis is unavailable. Choose another analysis to continue.</p> }
+  </app-report-analysis-selection>
+
+  <section class="report-setup-section report-content" aria-labelledby="savings-content-heading">
+    <h2 id="savings-content-heading" class="setup-section-heading">Included content</h2>
+    <div class="report-setup-body">
+      <div class="content-presets" role="group" aria-label="Content presets">
+        @for (preset of presets; track preset.id) {
+          <button type="button" class="content-preset v1-segmented__btn" [attr.aria-pressed]="presetControl.value === preset.id"
+            [disabled]="presetControl.disabled" (click)="presetControl.setValue(preset.id)">{{ preset.label }}</button>
+        }
+        <button type="button" class="content-preset v1-segmented__btn" [attr.aria-pressed]="presetControl.value === 'custom'"
+          [disabled]="presetControl.disabled" (click)="presetControl.setValue('custom')">Custom</button>
+      </div>
+      <table class="content-matrix" aria-labelledby="savings-content-heading">
+        <colgroup><col><col class="content-format-column"><col class="content-format-column"></colgroup>
+        <thead><tr><th scope="col">Section</th><th scope="col" class="content-format">Tables</th><th scope="col" class="content-format">Charts</th></tr></thead>
+        @for (group of content; track group.flag) {
+          <tbody>
+            <tr class="content-scope"><th colspan="3" scope="rowgroup">
+              <label class="report-setup-option"><input type="checkbox" [formControl]="settings[group.flag]"><span>{{ group.heading }}</span></label>
+            </th></tr>
+            @for (row of group.rows; track row.key) {
+              @let tableKey = row.kind === 'table' ? row.key : row.table;
+              @let chartKey = row.kind === 'charts' ? row.key : row.charts;
+              <tr [attr.data-content-section]="row.key">
+                <th scope="row">
+                  @if (row.kind === 'section') {
+                    <label class="report-setup-option"><input type="checkbox" [formControl]="settings[row.key]"
+                      [attr.aria-label]="'Include ' + group.heading + ': ' + row.label"><span>{{ row.label }}</span></label>
+                  } @else { {{ row.label }} }
+                </th>
+                @if (tableKey) {
+                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="settings[tableKey]"
+                    [attr.aria-label]="group.heading + ': ' + row.label + ' table'"><span class="content-mobile-label">Tables</span></label></td>
+                } @else {
+                  <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">—</td>
+                }
+                @if (chartKey) {
+                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="settings[chartKey]"
+                    [attr.aria-label]="group.heading + ': ' + row.label + ' charts'"><span class="content-mobile-label">Charts</span></label></td>
+                } @else {
+                  <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">—</td>
+                }
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+    </div>
+  </section>
+  @if (hasTables()) {
+    @let analysis = editor.selectedAnalysis();
+    <section class="report-setup-section report-table-columns" aria-labelledby="savings-columns-heading">
+      <h2 id="savings-columns-heading" class="setup-section-heading">Table columns</h2>
+      <div class="report-setup-body">
+        <app-savings-column-options [columns]="settings.analysisTableColumns" [draft]="draft.analysisTableColumns" [defaults]="defaults"
+          [category]="analysis?.analysisCategory === 'water' ? 'water' : 'energy'"
+          [variables]="variables()" [canEdit]="editor.canEdit()"/>
+      </div>
+    </section>
+  }
+</section>
+@if (inspected(); as entry) {
+  <app-analysis-details-slideout [card]="entry.card" [evaluation]="inventories.statusState()" [meterGroups]="inventories.meterGroups()"
+    [outcomeDisplay]="entry.outcomeDisplay" [showCategory]="showCategory()" actionLabel="Select for report" actionIcon="check"
+    [actionDisabled]="!editor.canEdit() || inspection.opening()" secondaryActionLabel="Go To Analysis" [secondaryActionDisabled]="inspection.opening()"
+    (secondaryActionSelected)="inspection.goToAnalysis()" (closed)="inspection.close()" (opened)="inspection.select()"/>
+}

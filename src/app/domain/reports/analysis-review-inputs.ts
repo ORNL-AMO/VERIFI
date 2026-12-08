@@ -45,6 +45,10 @@ function fiscalContext(value: CheckedAnalysisReportInputs['account'] | CheckedAn
 }
 const METADATA = new Set(['name', 'createdDate', 'modifiedDate', 'checked', 'isAnalysisVisited', 'dataCheckedDate',
   'dataCheckReviews', 'displayEnergyUnit', 'displayEnergyIsSource', 'notes', 'visible', 'sidebarOpen']);
+export function analysisCalculationContent(value: unknown): string {
+  return JSON.stringify(canonical(value));
+}
+
 function canonical(value: unknown): unknown {
   if (value instanceof Date) return value.toISOString();
   // Only GUID collections are sorted above. Coefficients, predictors and adjustments retain their order.

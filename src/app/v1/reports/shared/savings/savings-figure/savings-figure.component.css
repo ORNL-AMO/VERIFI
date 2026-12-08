@@ -1,0 +1,3 @@
+figure { margin: 0; }
+figcaption { font-weight: 650; }
+.savings-chart { width: 100%; height: clamp(17rem, 33vw, 24rem); }

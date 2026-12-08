@@ -1,0 +1,51 @@
+import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
+import { getCalanderizedMeterData } from '@domain/calculations/calanderization/calanderizeMeters';
+import { getNeededUnits, getFiscalYear } from '@domain/calculations/shared-calculations/calanderizationFunctions';
+import { FacilitySavingsReport } from './facilitySavingsReport';
+import { calculateFacilitySavings, FacilitySavingsRequest } from './facility-savings-calculation';
+
+describe('facility Savings calculation', () => {
+  it.each([
+    ['energy', true, false, false, 11],
+    ['energy', false, true, false, 8],
+    ['energy', true, true, true, 11],
+    ['water', false, false, false, 0]
+  ] as const)('matches the legacy calculation for %s with source=%s, fiscal=%s, label at end=%s and month=%s',
+    (category, source, fiscal, labelAtEnd, endMonth) => {
+      const snapshot = analysisReportFixture(category);
+      const facility = { ...snapshot.facilities[0], fiscalYear: fiscal ? 'nonCalendarYear' as const : 'calendarYear' as const,
+        fiscalYearMonth: 6, fiscalYearCalendarEnd: labelAtEnd };
+      const analysis = { ...snapshot.facilityAnalyses[0], energyIsSource: source };
+      const meters = snapshot.meters.map(meter => ({ ...meter, siteToSource: 2 }));
+      const readings = [...snapshot.meterData];
+      const period = { endMonth, endYear: 2023 };
+      const assessmentVersion = snapshot.account.assessmentReportVersion;
+      const calendarized = getCalanderizedMeterData(meters, readings, facility, false,
+        { energyIsSource: source, neededUnits: getNeededUnits(analysis) }, [], [], [facility], assessmentVersion, []);
+      const legacy = new FacilitySavingsReport(analysis, facility, calendarized, [], [], { savingsReportSettings: period });
+      const ready = calculateFacilitySavings({ analysis, dependencies: [analysis], facility, assessmentVersion, meters, readings,
+        predictors: [], predictorData: [], period });
+      expect(ready.total.annual).toEqual(legacy.annualAnalysisSummaries);
+      expect(ready.total.monthly).toEqual(legacy.monthlyAnalysisSummaryData);
+      expect(ready.total.latestMonth).toEqual(ready.total.monthly.at(-1));
+      expect(ready.groups[0].summary.monthly).toEqual(legacy.groupSummaries[0].monthlyAnalysisSummaryData);
+      expect(ready.total.annual.some(row => row.year === 2023)).toBe(endMonth === 11);
+      expect(ready.total.monthly.every(row => endMonth === 11
+        ? getFiscalYear(row.date, facility) <= 2023 : row.date < new Date(2023, endMonth + 1))).toBe(true);
+    });
+
+  it('passes the linked banking analysis through to the existing group calculator', () => {
+    const snapshot = analysisReportFixture();
+    const original = snapshot.facilityAnalyses[0];
+    const prior = { ...structuredClone(original), guid: 'banked-source', baselineYear: 2022 };
+    const analysis = { ...structuredClone(original), baselineYear: 2023, hasBanking: true, bankedAnalysisItemId: prior.guid };
+    Object.assign(analysis.groups[0], { applyBanking: true, bankedAnalysisYear: 2022, newBaselineYear: 2023 });
+
+    const request: FacilitySavingsRequest = { analysis, dependencies: [analysis, prior], facility: snapshot.facilities[0],
+      assessmentVersion: snapshot.account.assessmentReportVersion, meters: [...snapshot.meters], readings: [...snapshot.meterData],
+      predictors: [], predictorData: [], period: { endMonth: 11, endYear: 2024 } };
+    const result = calculateFacilitySavings(request);
+    expect(result.groups[0].summary.monthly.some(row => row.isBanked)).toBe(true);
+    expect(result.groups[0].summary.latestMonth?.date).toEqual(new Date(2024, 11, 1));
+  });
+});

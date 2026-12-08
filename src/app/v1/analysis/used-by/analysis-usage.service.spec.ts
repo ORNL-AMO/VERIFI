@@ -75,7 +75,7 @@ describe('Analysis Used By action sessions', () => {
     const f = setup();
     await f.service.open('report');
     expect(f.service.step()).toBe('type');
-    expect(f.service.reportTypes().some(item => item.type === 'savings' && item.pending)).toBe(true);
+    expect(f.service.reportTypes().some(item => item.type === 'savings' && !item.pending)).toBe(true);
     expect(f.service.reportTypes().some(item => item.type === 'costSavings')).toBe(false);
     f.service.chooseType('facility:analysis');
     expect(f.service.step()).toBe('review');

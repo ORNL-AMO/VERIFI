@@ -78,8 +78,7 @@
     <section class="report-setup-section report-table-columns" aria-labelledby="report-table-columns-heading">
       <h2 id="report-table-columns-heading" class="setup-section-heading">Table columns</h2>
       <div class="report-setup-body">
-        <p class="report-setup-help column-summary">{{ columnSummary() }}</p>
-        <app-analysis-column-options [sections]="columnOptionSections()" [inline]="true" [sectionActions]="true" [canEdit]="editor.canEdit()" defaultsLabel="Reset columns"
+        <app-analysis-column-options [sections]="columnOptionSections()" [summary]="columnSummary()" [inline]="true" [sectionActions]="true" [canEdit]="editor.canEdit()" defaultsLabel="Reset columns"
           (showAllRequested)="setAllColumns(true)" (hideAllRequested)="setAllColumns(false)" (defaultsRequested)="resetColumns()"
           (sectionVisibilityRequested)="setColumnSection($event.id, $event.visible)"/>
       </div>

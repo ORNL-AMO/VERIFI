@@ -1,2 +1,10 @@
 @import './analysis-results-table.css';
 :host { display: block; min-width: 0; }
+.table-sort { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-align: inherit; cursor: pointer; }
+.table-sort:hover, .table-sort:focus-visible { text-decoration: underline; }
+[aria-sort] .table-sort::after { content: ''; display: inline-block; margin-inline-start: .35rem; border-inline: .22rem solid transparent; vertical-align: .15em; }
+[aria-sort='ascending'] .table-sort::after { border-bottom: .35rem solid currentColor; }
+[aria-sort='descending'] .table-sort::after { border-top: .35rem solid currentColor; }
+.v1-analysis-results__latest-month { background: color-mix(in srgb, var(--v1-warning) 20%, var(--v1-surface)); }
+.latest-month-marker { color: var(--v1-danger); font-weight: 700; }
+.leading-markers { margin: 0; margin-inline-end: .4rem; }

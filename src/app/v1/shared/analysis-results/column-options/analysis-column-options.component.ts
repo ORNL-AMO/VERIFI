@@ -23,6 +23,7 @@ export class AnalysisColumnOptionsComponent {
   readonly sections = input.required<readonly AnalysisColumnSection[]>();
   readonly canEdit = input(true);
   readonly inline = input(false);
+  readonly summary = input<string>();
   readonly sectionActions = input(false);
   readonly defaultsLabel = input('Use Defaults');
   readonly showAllRequested = output<void>();
