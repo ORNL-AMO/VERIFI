@@ -88,6 +88,8 @@ To-dos owns loading, evaluation progress, and unavailable-check detail. The side
 
 Workspace confirmations use `TemplatePortal`, `ModalPortalService`, and `ConfirmationDialogComponent` at the shell outlet because routed content creates an isolated stacking context. Features own pending actions, explanation, busy state, and commands; shared presentation owns backdrop, focus trap, Escape handling, responsive sizing, and theme tokens. Hide portals on confirmation, cancellation, and destruction. Do not add feature backdrop/dialog/z-index overrides.
 
+Slideouts at the shell outlet inherit the live navigation and support widths, so their edges follow the workspace content during resizing and panel collapse. At narrow breakpoints, they follow the workspace's undocked panel layout.
+
 CDK-backed focus containment keeps only the top modal active, retains a focusable container during busy states, and respects workflow close guards. Restore to a connected, visible, enabled opener or an explicit workflow fallback. Native Tab/Shift+Tab, nested modals, disabled/hidden controls, and teardown require browser checks; synthetic Tab events do not establish focus behavior.
 
 ### Additional chart and batch invariants

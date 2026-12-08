@@ -10,7 +10,7 @@ import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { WeatherStation } from '@data/models/degreeDays';
 import { HourlyWeatherDataService } from '@platform/weather/hourly-weather-data.service';
-import { HourlyWeatherReading, WeatherMonth, WeatherMonthRange } from '@platform/weather/hourly-weather-data.models';
+import { HourlyWeatherReading, WeatherMonth, WeatherMonthRange, weatherMonthValue } from '@platform/weather/hourly-weather-data.models';
 import { Subject, firstValueFrom, takeUntil, timer } from 'rxjs';
 import {
   PredictorWeatherWorkflowState,
@@ -33,6 +33,8 @@ import {
 } from './models';
 import { WeatherPredictorActionsService } from './weather-predictor-actions.service';
 import { weatherStationSelectionPreviewSteps } from './models/weather-generation.models';
+import type { PortfolioWeatherUpdatePreview, WeatherUpdateStation } from './models/weather-readings-update.models';
+import { validateWeatherMonthRange } from './models/weather-range.models';
 
 const STATION_PREVIEW_MONTHS_PER_BATCH = 6;
 
@@ -172,6 +174,68 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
     );
   }
 
+  async previewPortfolioReadings(targets: readonly WeatherUpdateStation[], range: WeatherMonthRange): Promise<PortfolioWeatherUpdatePreview | undefined> {
+    const account = this.workspace.account();
+    const revision = this.workspace.revision();
+    const rangeError = validateWeatherMonthRange(range);
+    if (!account || !targets.length || rangeError) {
+      this.fail(rangeError || 'Select at least one weather station in this account.');
+      return undefined;
+    }
+    const facilities = new Map(this.workspace.facilities().filter(facility => facility.accountId === account.guid)
+      .map(facility => [facility.guid, facility]));
+    const predictors = this.workspace.predictors().filter(predictor => predictor.accountId === account.guid && predictor.predictorType === 'Weather');
+    const readings = this.workspace.predictorData().filter(reading => reading.accountId === account.guid
+      && weatherMonthValue(reading) >= weatherMonthValue(range.start) && weatherMonthValue(reading) <= weatherMonthValue(range.end));
+    const targetsByStation = new Map<string, WeatherUpdateStation[]>();
+    for (const target of targets) {
+      if (!target.stationId.trim() || !facilities.has(target.facilityGuid)) {
+        this.fail('A selected weather station is no longer available. Review your station selection.');
+        return undefined;
+      }
+      const matches = targetsByStation.get(target.stationId) ?? [];
+      matches.push(target);
+      targetsByStation.set(target.stationId, matches);
+    }
+
+    const stations: PortfolioWeatherUpdatePreview['stations'][number][] = [];
+    for (const [stationId, matches] of targetsByStation) {
+      const preview = await this.loadPreview(stationId, range, `Loading hourly weather data for ${matches[0].stationName}…`,
+        async (hourly, waitForNextBatch) => {
+          const stationPreviews: PortfolioWeatherUpdatePreview['stations'][number][] = [];
+          for (const target of matches) {
+            const included = predictors.filter(predictor => predictor.facilityId === target.facilityGuid && predictor.weatherStationId === stationId);
+            if (!included.length) throw new Error(`${target.stationName} is no longer configured at ${target.facilityName}.`);
+            const gapHours = effectiveWeatherGapHours(account, facilities.get(target.facilityGuid));
+            const add: IdbPredictorData[] = [];
+            const update: IdbPredictorData[] = [];
+            const warningMonths = new Set<string>();
+            for (const predictor of included) {
+              if (!await waitForNextBatch()) return undefined;
+              const maintenance = buildWeatherMaintenancePreview(predictor,
+                readings.filter(reading => reading.facilityId === target.facilityGuid && reading.predictorId === predictor.guid),
+                { range, sourceCheck: 'all' }, hourly, revision, 'maintenance', predictor, gapHours);
+              add.push(...maintenance.add);
+              update.push(...maintenance.update);
+              for (const row of maintenance.rows) {
+                if (row.sourceWarning) warningMonths.add(row.key);
+              }
+            }
+            stationPreviews.push({ target, predictorGuids: included.map(predictor => predictor.guid), add, update, warningMonths: warningMonths.size });
+          }
+          return stationPreviews;
+        });
+      if (!preview) {
+        const error = this.state().error;
+        if (error) this.fail(`${matches[0].stationName}. ${error}`);
+        return undefined;
+      }
+      if (this.destroyed || this.workspace.account()?.guid !== account.guid || this.workspace.revision() !== revision) return undefined;
+      stations.push(...preview);
+    }
+    return { accountGuid: account.guid, workspaceRevision: revision, range, stations };
+  }
+
   async previewStationSelection(
     station: WeatherStation,
     range: WeatherMonthRange,
@@ -281,6 +345,10 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
 
   async commitStationGroup(preview: WeatherStationGroupPreview): Promise<void> {
     await this.commit('Saving weather station predictors…', () => this.actions.applyWeatherStationGroup(preview));
+  }
+
+  async commitPortfolioReadings(preview: PortfolioWeatherUpdatePreview): Promise<void> {
+    await this.commit('Saving weather readings…', () => this.actions.applyPortfolioWeatherReadings(preview));
   }
 
   async commitSettings(preview: WeatherMaintenancePreview): Promise<void> {

@@ -79,6 +79,12 @@ export interface WeatherStationMonthChanges extends PredictorDataBatchChanges {
   readonly month: number;
 }
 
+export interface WeatherReadingRefreshChanges {
+  readonly predictor: IdbPredictor;
+  readonly add: readonly IdbPredictorData[];
+  readonly update: readonly { readonly previous: IdbPredictorData; readonly reading: IdbPredictorData }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class PredictorCommandHandler {
   constructor(
@@ -331,6 +337,51 @@ export class PredictorCommandHandler {
       for (const entry of changes.delete) await transaction.deleteByKey('predictorData', entry.id);
       for (const entry of changes.update) await transaction.put('predictorData', { ...entry });
       for (const entry of changes.add) await transaction.add('predictorData', { ...entry });
+    });
+  }
+
+  async refreshWeatherReadings(batch: readonly WeatherReadingRefreshChanges[], activeAccountGuid: string): Promise<void> {
+    await this.transactions.runTransaction(['facilities', 'predictor', 'predictorData'], 'readwrite', async transaction => {
+      for (const facilityGuid of new Set(batch.map(({ predictor }) => predictor.facilityId))) {
+        const owners = await transaction.getAllByIndex<IdbFacility>('facilities', 'guid', facilityGuid);
+        if (owners.length !== 1 || owners[0].accountId !== activeAccountGuid) {
+          throw new WorkspaceWriteError('stale-workspace', 'A facility is no longer available. Generate a new preview.');
+        }
+      }
+      for (const { predictor, add, update } of batch) {
+        this.assertWeatherPredictor(predictor, activeAccountGuid, true);
+        const currentPredictor = await transaction.get<IdbPredictor>('predictor', predictor.id!);
+        if (predictorDeletionSnapshot(currentPredictor) !== predictorDeletionSnapshot(predictor)) {
+          throw new WorkspaceWriteError('stale-workspace', 'A weather predictor changed after review. Generate a new preview.');
+        }
+        const readings = await transaction.getAllByIndex<IdbPredictorData>('predictorData', 'predictorId', predictor.guid);
+        const monthCounts = new Map<string, number>();
+        for (const reading of readings) {
+          const month = `${reading.year}-${reading.month}`;
+          monthCounts.set(month, (monthCounts.get(month) ?? 0) + 1);
+        }
+        const byId = new Map(readings.map(reading => [reading.id, reading]));
+        for (const { previous, reading } of update) {
+          this.assertPredictorData(reading, predictor.guid, activeAccountGuid);
+          this.assertRecordFacility(reading.facilityId, predictor.facilityId, 'Predictor data');
+          if (previous.weatherOverride || reading.id === undefined || reading.id !== previous.id || reading.guid !== previous.guid
+            || monthCounts.get(`${reading.year}-${reading.month}`) !== 1
+            || predictorDeletionSnapshot(byId.get(reading.id)) !== predictorDeletionSnapshot(previous)) {
+            throw new WorkspaceWriteError('stale-workspace', 'Weather readings changed after review. Generate a new preview.');
+          }
+          await transaction.put('predictorData', { ...reading });
+        }
+        for (const reading of add) {
+          this.assertPredictorData(reading, predictor.guid, activeAccountGuid);
+          this.assertRecordFacility(reading.facilityId, predictor.facilityId, 'Predictor data');
+          const month = `${reading.year}-${reading.month}`;
+          if (reading.id !== undefined || monthCounts.has(month)) {
+            throw new WorkspaceWriteError('stale-workspace', 'A weather reading was added after review. Generate a new preview.');
+          }
+          monthCounts.set(month, 1);
+          await transaction.add('predictorData', { ...reading });
+        }
+      }
     });
   }
 

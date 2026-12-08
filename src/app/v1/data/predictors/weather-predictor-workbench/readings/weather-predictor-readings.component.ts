@@ -17,22 +17,20 @@ import {
   viewChild
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, PristineChangeEvent, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, PristineChangeEvent, ReactiveFormsModule } from '@angular/forms';
 import { distinctUntilChanged, filter, map } from 'rxjs';
 import { PaginationComponent } from '@app/v1/shared/pagination/pagination.component';
 import { HasUnsavedChanges } from '@app/v1/shared/navigation/unsaved-changes.guard';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { ConflictChoices, DraftConflict, draftEqual, reconcileFields } from '@app/v1/data/editing/draft-reconciliation';
 import { registerDataDraft } from '@app/v1/data/editing/register-data-draft';
-import { EditorConflictReviewComponent } from '@app/v1/data/editing/editor-conflict-review/editor-conflict-review.component';
 import { ConfirmationDialogComponent } from '@app/v1/shared/a11y/confirmation-dialog.component';
-import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/workspace-slideout.component';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { CopyTableService } from '@shared/helper-services/copy-table.service';
 import { DEFAULT_TIME_PERIOD_PAGE_SIZE, TIME_PERIOD_PAGE_SIZE_OPTIONS } from '@shared/table-pagination';
 import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { WeatherStation } from '@data/models/degreeDays';
-import { HourlyWeatherReading, WeatherMonth, WeatherMonthRange } from '@platform/weather/hourly-weather-data.models';
+import { HourlyWeatherReading, WeatherMonth } from '@platform/weather/hourly-weather-data.models';
 import { FacilityPredictorsWorkspaceService } from '../../facility-predictors-workspace.service';
 import {
   WeatherStationMonthCalculationValue,
@@ -55,6 +53,8 @@ import { WeatherReadingMonthEditorComponent } from './weather-reading-month-edit
 import { WeatherSourceReadingsSlideoutComponent } from '../../shared/weather-source-readings/weather-source-readings-slideout.component';
 import { effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 import { WeatherPredictorWorkbenchContextService } from '../weather-predictor-workbench-context.service';
+import { WeatherReadingsUpdateSlideoutComponent } from '../../shared/weather-readings-update-slideout/weather-readings-update-slideout.component';
+import { toWeatherMonthInput as toMonthInput, weatherRangeFromInputs, weatherUpdateRangeForm, weatherUpdateStationLabel } from '../../models/weather-readings-update.models';
 import { weatherCalculationFingerprint, weatherEditIdentity } from '../weather-edit.models';
 
 type EditorReplacement = { kind: 'close' | 'add' | 'range' } | { kind: 'edit' | 'delete'; row: WeatherStationReadingRow };
@@ -65,10 +65,10 @@ type EditorReplacement = { kind: 'close' | 'add' | 'range' } | { kind: 'edit' | 
   styleUrls: ['./weather-predictor-readings.component.css'],
   standalone: true,
   imports: [
-    ReactiveFormsModule, EditorConflictReviewComponent, ConfirmationDialogComponent,
+    ReactiveFormsModule, ConfirmationDialogComponent,
     PaginationComponent,
     IconComponent,
-    WorkspaceSlideoutComponent,
+    WeatherReadingsUpdateSlideoutComponent,
     WeatherReadingDeleteConfirmationModalComponent,
     WeatherReadingMonthEditorComponent,
     WeatherSourceReadingsSlideoutComponent
@@ -110,10 +110,7 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
   readonly pageSize = computed(() => this.viewSnapshot().pageSize);
   readonly rowFilter = computed(() => this.viewSnapshot().rowFilter);
   readonly copyingTable = signal(false);
-  readonly rangeForm = new FormGroup({
-    startMonth: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    endMonth: new FormControl('', { nonNullable: true, validators: [Validators.required] })
-  });
+  readonly rangeForm = weatherUpdateRangeForm();
   private readonly rangeSnapshot = signal(this.rangeForm.getRawValue());
   private readonly rangeFormDirty = toSignal(this.rangeForm.events.pipe(
     filter((event): event is PristineChangeEvent => event instanceof PristineChangeEvent),
@@ -124,14 +121,38 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
   readonly rangeDirty = computed(() => this.rangeFormDirty() || this.rangeConflicts().length > 0);
   readonly rangeConflicts = signal<readonly DraftConflict[]>([]);
   readonly editIdentity = computed(() => weatherEditIdentity(this.workspace.account()?.guid, this.workspace.facility()?.guid, this.context.groupKey()));
+  readonly rangeUpdateOpen = signal(false);
+  readonly rangeStationLabel = computed(() => {
+    const group = this.context.group();
+    return weatherUpdateStationLabel(group?.stationName, group?.stationId, group?.predictors[0]?.name);
+  });
   readonly rangePreview = signal<WeatherStationGroupPreview | undefined>(undefined);
+  readonly rangeSummary = computed(() => {
+    const preview = this.rangePreview();
+    return preview ? {
+      added: preview.addReadings.length,
+      updated: preview.updateReadings.length,
+      removed: preview.deleteReadings.length,
+      warningMonths: preview.warningMonths.length
+    } : undefined;
+  });
   readonly rangeUpdateCompleted = signal(false);
   readonly updatingRange = signal(false);
+  readonly rangeProgress = computed(() => this.weatherWorkflow.state().message);
   readonly rangeError = signal<string | undefined>(undefined);
-  readonly selectedRange = computed(() => rangeFromInputs(this.startMonth(), this.endMonth()));
+  readonly rangeLabel = computed(() => {
+    const previewRange = this.rangePreview()?.range;
+    return previewRange ? `${toMonthInput(previewRange.start)} through ${toMonthInput(previewRange.end)}`
+      : `${this.startMonth()} through ${this.endMonth()}`;
+  });
+  readonly selectedRange = computed(() => weatherRangeFromInputs(this.startMonth(), this.endMonth()));
+  readonly rangeValidationError = computed(() => {
+    const range = this.selectedRange();
+    return range ? validateWeatherMonthRange(range) : 'Enter a valid start and end month.';
+  });
   readonly futureMonthCount = computed(() => {
     const range = this.selectedRange();
-    return range ? weatherFutureMonthCount(range) : 0;
+    return range && !this.rangeValidationError() ? weatherFutureMonthCount(range) : 0;
   });
   readonly filteredRows = computed(() => this.rowFilter() === 'attention'
     ? this.matrix().rows.filter(row => row.hasAttention)
@@ -164,15 +185,10 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
   readonly canAct = computed(() => this.workspace.canWrite()
     && !!this.editIdentity() && !!this.context.group()
     && !this.workspace.hasPending() && !this.saving() && !this.updatingRange());
-  readonly canUpdateRange = computed(() => {
-    const group = this.context.group();
-    const range = this.selectedRange();
-    return !!group?.stationId
-      && !!range
-      && !validateWeatherMonthRange(range)
-      && this.rangeConflicts().length === 0
-      && this.canAct();
-  });
+  readonly canOpenRangeUpdate = computed(() => !!this.context.group()?.stationId && this.canAct());
+  readonly canEditRange = computed(() => this.canAct() && !this.calculating() && this.rangeConflicts().length === 0);
+  readonly canUpdateRange = computed(() => this.rangeUpdateOpen() && this.canOpenRangeUpdate()
+    && !this.rangeValidationError() && this.rangeConflicts().length === 0);
   private calculationRequest = 0;
   private rangeRequest = 0;
   private editorSequence = 0;
@@ -220,13 +236,13 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
         this.resetCalculation();
         if (this.editor()) this.calculationError.set('Weather setup changed. Recalculate this month or enter manual overrides.');
       }
-      if (revision !== this.lastRevision && !this.rangeCommitting) this.invalidateRangeReview();
+      if (revision !== this.lastRevision) this.invalidateStaleRangeReview();
       this.lastRevision = revision;
       this.lastCalculationFingerprint = fingerprint;
     });
   });
   private readonly rangeEnabledEffect = effect(() => {
-    const enabled = this.canAct() && !this.calculating() && this.rangeConflicts().length === 0;
+    const enabled = this.canEditRange();
     untracked(() => enabled ? this.rangeForm.enable({ emitEvent: false }) : this.rangeForm.disable({ emitEvent: false }));
   });
   private readonly monthEditor = viewChild(WeatherReadingMonthEditorComponent);
@@ -273,17 +289,20 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
   }
 
   setEndMonth(value: string): void {
-    if (!this.canAct()) return;
+    if (!this.canEditRange()) return;
     this.rangeForm.controls.endMonth.setValue(value);
   }
 
-  async reviewRangeUpdate(event?: Event): Promise<void> {
+  openRangeUpdate(): void {
+    if (!this.canOpenRangeUpdate() || this.rangeUpdateOpen() || this.deferEditorReplacement({ kind: 'range' })) return;
+    if (this.editor()) this.closeEditor(true, false);
+    this.rangeUpdateOpen.set(true);
+  }
+
+  async reviewRangeUpdate(): Promise<void> {
     const group = this.context.group();
     const range = this.selectedRange();
     if (!group?.stationId || !range || !this.canUpdateRange()) return;
-    if (this.deferEditorReplacement({ kind: 'range' })) return;
-    this.closeEditor(true);
-    this.captureFocus(event);
     this.rangeError.set(undefined);
     this.rangeUpdateCompleted.set(false);
     this.updatingRange.set(true);
@@ -306,8 +325,11 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
           production: !!predictor.production
         }))
       }, group.predictors, this.context.readings());
-      if (!this.acceptRangeRequest(request, identity) || revision !== this.workspace.revision()
-        || !draftEqual(submitted, this.rangeForm.getRawValue())) return;
+      if (!this.acceptRangeRequest(request, identity) || !draftEqual(submitted, this.rangeForm.getRawValue())) return;
+      if (revision !== this.workspace.revision()) {
+        this.invalidateStaleRangeReview();
+        return;
+      }
       if (preview) this.rangePreview.set(preview);
       else this.rangeError.set(this.weatherWorkflow.state().error || 'The reading update could not be prepared.');
     } catch (error) {
@@ -319,9 +341,10 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
 
   async confirmRangeUpdate(): Promise<void> {
     const preview = this.rangePreview();
-    if (!preview || this.updatingRange()) return;
-    if (preview.workspaceRevision !== this.workspace.revision() || this.rangeConflicts().length || !this.context.group()) {
-      this.invalidateRangeReview(); this.rangeError.set('Saved weather data changed. Review the reading update again.'); return;
+    if (!preview || this.rangeUpdateCompleted() || !this.canOpenRangeUpdate()) return;
+    if (preview.workspaceRevision !== this.workspace.revision() || this.rangeConflicts().length) {
+      this.invalidateStaleRangeReview();
+      return;
     }
     const identity = this.editIdentity();
     const submitted = this.rangeForm.getRawValue();
@@ -346,12 +369,15 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
   }
 
   closeRangeUpdate(): void {
-    if (this.updatingRange()) return;
-    this.rangePreview.set(undefined);
-    this.rangeUpdateCompleted.set(false);
+    if (!this.rangeUpdateOpen() || this.updatingRange()) return;
+    this.resetRangeUpdate();
+  }
+
+  editRange(): void {
+    if (this.updatingRange() || this.rangeUpdateCompleted()) return;
+    this.invalidateRangeReview();
     this.rangeError.set(undefined);
     this.weatherWorkflow.reset();
-    this.restoreFocus();
   }
 
   openAdd(event?: Event): void {
@@ -491,22 +517,30 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
     }, 200);
   }
 
-  private closeEditor(force = false): void {
+  private closeEditor(force = false, restoreFocus = true): void {
     if (!force && this.saving()) return;
     this.resetCalculation();
     this.editor.set(undefined);
     this.actionError.set(undefined);
-    this.restoreFocus();
+    if (restoreFocus) this.restoreFocus();
+    else this.returnFocus = undefined;
   }
   private discardChanges(): void {
     this.closeEditor(true);
+    this.resetRangeUpdate();
+    if (this.pendingReplacement()) { this.pendingReplacement.set(undefined); this.modalPortal.hide(); }
+  }
+  private resetRangeUpdate(): void {
+    this.rangeUpdateOpen.set(false);
     this.invalidateRangeReview();
     this.rangeError.set(undefined);
     this.rangeConflictInput = undefined;
     this.rangeConflicts.set([]);
     const range = weatherRangeForReadings(this.context.readings()) ?? this.workspace.defaultWeatherRange();
-    this.patchRange({ startMonth: range ? toMonthInput(range.start) : '', endMonth: range ? toMonthInput(range.end) : '' }, true);
-    if (this.pendingReplacement()) { this.pendingReplacement.set(undefined); this.modalPortal.hide(); }
+    const saved = { startMonth: range ? toMonthInput(range.start) : '', endMonth: range ? toMonthInput(range.end) : '' };
+    this.rangeBaseline = saved;
+    this.patchRange(saved, true);
+    this.weatherWorkflow.reset();
   }
   private markRangeChanged(): void {
     this.invalidateRangeReview();
@@ -556,11 +590,15 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
     if (this.saving()) return;
     const action = this.pendingReplacement();
     this.cancelEditorReplacement();
+    if (action?.kind === 'range') {
+      this.closeEditor(true, false);
+      this.openRangeUpdate();
+      return;
+    }
     this.closeEditor(true);
     if (action?.kind === 'add') this.openAdd();
     else if (action?.kind === 'edit') this.openEdit(action.row);
     else if (action?.kind === 'delete') this.requestDelete(action.row);
-    else if (action?.kind === 'range') void this.reviewRangeUpdate();
   }
 
   cancelEditorReplacement(): void { this.pendingReplacement.set(undefined); this.modalPortal.hide(); }
@@ -589,7 +627,7 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
     this.rangeConflictInput = merged.conflicts.length ? { base: merged.baseline ?? saved, local: merged.value, saved } : undefined;
     this.rangeConflicts.set(merged.conflicts);
     this.patchRange(merged.value, draftEqual(merged.value, saved));
-    if (!this.rangeCommitting) this.invalidateRangeReview();
+    this.invalidateStaleRangeReview();
   }
 
   private patchRange(value: { startMonth: string; endMonth: string }, pristine: boolean): void {
@@ -607,6 +645,12 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
     }
   }
 
+  private invalidateStaleRangeReview(): void {
+    if (this.rangeCommitting || this.rangeUpdateCompleted() || (!this.rangePreview() && !this.updatingRange())) return;
+    this.invalidateRangeReview();
+    this.rangeError.set('Saved weather data changed. Review the reading update again.');
+  }
+
   private acceptRangeRequest(request: number, identity: string | undefined): boolean {
     return !this.destroyed && request === this.rangeRequest && identity === this.editIdentity();
   }
@@ -616,19 +660,4 @@ export class WeatherPredictorReadingsComponent implements HasUnsavedChanges, OnD
       && this.editor()?.sessionKey === session
       && fingerprint === weatherCalculationFingerprint(this.context.predictors());
   }
-}
-
-function rangeFromInputs(start: string, end: string): WeatherMonthRange | undefined {
-  const startMonth = parseMonthInput(start);
-  const endMonth = parseMonthInput(end);
-  return startMonth && endMonth ? { start: startMonth, end: endMonth } : undefined;
-}
-
-function parseMonthInput(value: string): WeatherMonth | undefined {
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
-  return match ? { year: Number(match[1]), month: Number(match[2]) } : undefined;
-}
-
-function toMonthInput(month: WeatherMonth): string {
-  return `${month.year}-${String(month.month).padStart(2, '0')}`;
 }

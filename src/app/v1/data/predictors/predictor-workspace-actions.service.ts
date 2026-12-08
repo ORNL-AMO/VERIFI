@@ -12,6 +12,7 @@ import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-comm
 import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
 import { getNewIdbPredictor, IdbPredictor, isStandardPredictor } from '@data/models/idbModels/predictor';
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
+import { isValidWeatherMonth, weatherMonthValue } from '@platform/weather/hourly-weather-data.models';
 import { getGUID } from '@shared/sharedHelperFunctions';
 import { EditorConflictError, reconcileFields } from '@app/v1/data/editing/draft-reconciliation';
 import { applyStandardPredictorSettings, normalizeStandardPredictorSettings, reconcileStandardPredictorSettings,
@@ -29,6 +30,8 @@ import {
   isDegreeDayType,
   weatherStationRouteKey
 } from './models';
+import type { PortfolioWeatherUpdatePreview } from './models/weather-readings-update.models';
+import { validateWeatherMonthRange } from './models/weather-range.models';
 
 @Injectable()
 export class PredictorWorkspaceActionsService {
@@ -501,6 +504,78 @@ export class PredictorWorkspaceActionsService {
         }, account.guid);
       }
     );
+  }
+
+  async applyPortfolioWeatherReadings(preview: PortfolioWeatherUpdatePreview): Promise<void> {
+    const submitted = structuredClone(preview);
+    const accountGuid = submitted.accountGuid;
+    let persisted = false;
+    try {
+      await this.commandBoundary.execute({
+        entityKind: 'predictorData', changeKind: 'bulk', label: 'Updating weather readings',
+        notification: { suppressSuccessToast: true }, publication: { mode: 'reload' },
+        isNoop: changed => !changed
+      }, async () => {
+        const batch = this.validatePortfolioWeatherReadings(submitted);
+        if (!batch.length) return false;
+        await this.predictorHandler.refreshWeatherReadings(batch, accountGuid);
+        persisted = true;
+        return true;
+      });
+    } catch (error) {
+      if (!persisted) throw error;
+      try {
+        await this.commandBoundary.recoverCommittedPublication(accountGuid);
+      } catch (refreshError) {
+        throw new WorkspaceWriteError('persistence-failed', 'Weather readings were saved, but the dashboard could not refresh.', refreshError, true);
+      }
+    }
+  }
+
+  private validatePortfolioWeatherReadings(preview: PortfolioWeatherUpdatePreview) {
+    const { accountGuid, range } = preview;
+    this.requireCurrentRevision(preview.workspaceRevision);
+    if (this.workspace.account()?.guid !== accountGuid || !this.workspace.canWrite() || !preview.stations.length || validateWeatherMonthRange(range)) {
+      throw new WorkspaceWriteError('stale-workspace', 'This weather update is no longer available. Generate a new preview.');
+    }
+    const facilities = new Set(this.workspace.facilities().filter(facility => facility.accountId === accountGuid).map(facility => facility.guid));
+    const predictors = this.workspace.predictors().filter(predictor => predictor.accountId === accountGuid && predictor.predictorType === 'Weather');
+    const savedReadings = new Map(this.workspace.predictorData().map(reading => [reading.guid, reading]));
+    const seenPredictors = new Set<string>();
+    const seenReadings = new Set<string>();
+    const start = weatherMonthValue(range.start);
+    const end = weatherMonthValue(range.end);
+    return preview.stations.flatMap(({ target, predictorGuids, add, update }) => {
+      const stationPredictors = predictors.filter(predictor => predictor.facilityId === target.facilityGuid && predictor.weatherStationId === target.stationId);
+      const ids = new Set(stationPredictors.map(predictor => predictor.guid));
+      if (!facilities.has(target.facilityGuid) || !target.stationId.trim() || !ids.size || ids.size !== new Set(predictorGuids).size
+        || predictorGuids.length !== ids.size || predictorGuids.some(guid => !ids.has(guid) || seenPredictors.has(guid))) {
+        throw new WorkspaceWriteError('stale-workspace', 'The weather station predictors changed. Generate a new preview.');
+      }
+      predictorGuids.forEach(guid => seenPredictors.add(guid));
+      for (const reading of [...add, ...update]) {
+        if (!ids.has(reading.predictorId) || reading.accountId !== accountGuid || reading.facilityId !== target.facilityGuid
+          || !isValidWeatherMonth(reading) || weatherMonthValue(reading) < start || weatherMonthValue(reading) > end || seenReadings.has(reading.guid)) {
+          throw new WorkspaceWriteError('validation-failed', 'A weather reading is outside the reviewed stations or dates.');
+        }
+        seenReadings.add(reading.guid);
+      }
+      if (add.some(reading => reading.id !== undefined || savedReadings.has(reading.guid))) {
+        throw new WorkspaceWriteError('stale-workspace', 'A weather reading was added after review. Generate a new preview.');
+      }
+      const updates = update.map(reading => {
+        const previous = savedReadings.get(reading.guid);
+        if (!previous || previous.id === undefined || previous.id !== reading.id || previous.predictorId !== reading.predictorId || previous.accountId !== accountGuid
+          || previous.facilityId !== target.facilityGuid || previous.year !== reading.year || previous.month !== reading.month || previous.weatherOverride) {
+          throw new WorkspaceWriteError('stale-workspace', 'A weather reading changed after review. Generate a new preview.');
+        }
+        return { previous, reading };
+      });
+      return stationPredictors.map(predictor => ({ predictor,
+        add: add.filter(reading => reading.predictorId === predictor.guid),
+        update: updates.filter(({ reading }) => reading.predictorId === predictor.guid)
+      })).filter(changes => changes.add.length || changes.update.length);
+    });
   }
 
   private assertWeatherCommandScope(accountGuid: string, facilityGuid: string, revision: number): void {

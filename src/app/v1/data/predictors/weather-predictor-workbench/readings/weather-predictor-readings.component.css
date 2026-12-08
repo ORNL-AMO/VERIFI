@@ -78,7 +78,7 @@
 }
 
 .weather-readings__controls,
-.weather-readings__range-actions {
+.weather-readings__table-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -88,9 +88,8 @@
   gap: var(--v1-space-3);
 }
 
-.weather-readings__range-actions {
+.weather-readings__table-actions {
   gap: var(--v1-space-2);
-  align-items: end;
   justify-content: flex-end;
 }
 
@@ -116,33 +115,6 @@
 
 .weather-readings__control:last-child .v1-select {
   min-width: 10rem;
-}
-
-.weather-readings__range-control {
-  display: grid;
-  gap: .2rem;
-  min-width: 9.6rem;
-}
-
-.weather-readings__range-control span {
-  color: var(--v1-muted);
-  font-size: .75rem;
-  font-weight: 800;
-}
-
-.weather-readings__range-control input {
-  width: 100%;
-  min-height: var(--v1-control-height);
-  padding: .45rem .65rem;
-  border: 1px solid var(--v1-control-border);
-  border-radius: var(--v1-radius-sm);
-  background: var(--v1-control-surface);
-  color: var(--v1-text);
-}
-
-.weather-readings__future-warning {
-  margin: -1px 0 0;
-  border-radius: 0;
 }
 
 .weather-readings__scroller {
@@ -266,57 +238,10 @@ thead th small {
   display: block;
 }
 
-.weather-readings__range-review {
-  display: grid;
-  gap: var(--v1-space-3);
-}
-
-.weather-readings__range-review > p {
-  margin: 0;
-}
-
-.weather-readings__range-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--v1-space-2);
-  margin: 0;
-}
-
-.weather-readings__range-summary div {
-  padding: var(--v1-space-3);
-  border: 1px solid var(--v1-border);
-  background: var(--v1-surface-subtle);
-}
-
-.weather-readings__range-summary dt {
-  color: var(--v1-muted);
-  font-size: .75rem;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.weather-readings__range-summary dd {
-  margin: .2rem 0 0;
-  font-size: 1.25rem;
-  font-weight: 800;
-}
-
-.weather-readings__range-review footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: .55rem;
-  padding-top: var(--v1-space-3);
-  border-top: 1px solid var(--v1-border);
-}
-
 @media (max-width: 68rem) {
   .weather-readings__action-row {
     align-items: stretch;
     flex-wrap: wrap;
-  }
-
-  .weather-readings__range-actions {
-    flex: 1 1 100%;
   }
 }
 
@@ -332,22 +257,17 @@ thead th small {
 
   .weather-readings__action-row,
   .weather-readings__controls,
-  .weather-readings__range-actions,
-  .weather-readings__range-actions .v1-btn {
+  .weather-readings__table-actions,
+  .weather-readings__table-actions .v1-btn {
     width: 100%;
   }
 
-  .weather-readings__control,
-  .weather-readings__range-control {
+  .weather-readings__control {
     flex: 1 1 12rem;
   }
 
   .weather-readings__control .v1-select {
     flex: 1 1 auto;
     min-width: 0;
-  }
-
-  .weather-readings__range-summary {
-    grid-template-columns: 1fr;
   }
 }

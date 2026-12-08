@@ -73,22 +73,24 @@ describe('WeatherPredictorSetupComponent', () => {
     expect(workflow.commitStationGroup).not.toHaveBeenCalled();
   });
 
-  it('restores pristine submission readiness after silent permission disable and enable', () => {
+  it('restores pristine form editing after silent permission disable and enable', () => {
     const fixture = createFixture({ creating: false, group: savedWeatherSetupGroup(['CDD']) });
     const component = fixture.componentInstance;
     const canWrite = TestBed.inject(FacilityPredictorsWorkspaceService).canWrite as WritableSignal<boolean>;
     const changed = vi.fn(); component.form.valueChanges.subscribe(changed);
     canWrite.set(false); fixture.detectChanges();
     expect(component.form.disabled).toBe(true); expect(component.canSubmit()).toBe(false);
-    canWrite.set(true); component.canSubmit(); fixture.detectChanges();
-    expect(component.form.valid).toBe(true); expect(component.canSubmit()).toBe(true);
+    canWrite.set(true); fixture.detectChanges();
+    expect(component.form.valid).toBe(true); expect(component.canEdit()).toBe(true);
     expect(component.dirty()).toBe(false); expect(changed).not.toHaveBeenCalled();
   });
 
   it('keeps the saved-station fallback range valid when no stored dates or meter defaults exist', () => {
     const fixture = createFixture({ creating: false, group: savedWeatherSetupGroup(['CDD']), defaultRange: undefined });
     expect(fixture.componentInstance.stationPreviewRange()).toEqual(weatherLastTwoYearsRange());
-    expect(fixture.componentInstance.form.valid).toBe(true); expect(fixture.componentInstance.canSubmit()).toBe(true);
+    const component = fixture.componentInstance;
+    component.setDefinitionName(component.definitions()[0].draftId, 'Space heating');
+    expect(component.form.valid).toBe(true); expect(component.canSubmit()).toBe(true);
   });
 
   it('prepares a save summary with repeated weather variants', async () => {
@@ -105,7 +107,7 @@ describe('WeatherPredictorSetupComponent', () => {
     expect(component.definitions()).toHaveLength(1);
     component.addDefinition('HDD');
     component.selectStation({ ID: 'station-a', name: 'Station A' } as any);
-    await component.saveAndUpdateReadings();
+    await component.reviewSetupChanges();
 
     expect(previewStationGroup).toHaveBeenCalledWith(expect.objectContaining({
       station: expect.objectContaining({ ID: 'station-a' }),
@@ -129,7 +131,7 @@ describe('WeatherPredictorSetupComponent', () => {
     component.removeDefinition(component.definitions()[0].draftId);
 
     expect(component.canSubmit()).toBe(true);
-    await component.saveAndUpdateReadings();
+    await component.reviewSetupChanges();
     expect(previewStationGroup).toHaveBeenCalledWith(
       expect.objectContaining({ definitions: [] }), group.predictors, []
     );
@@ -147,22 +149,22 @@ describe('WeatherPredictorSetupComponent', () => {
     const component = fixture.componentInstance;
     component.selectStation({ ID: 'station-a', name: 'Station A' } as any);
 
-    await component.saveAndUpdateReadings();
-    await component.confirmSaveAndUpdateReadings();
+    await component.reviewSetupChanges();
+    await component.confirmSetupChanges();
 
     expect(commitStationGroup).toHaveBeenCalledWith(preview);
     expect(component.saveCompleted()).toBe(true);
     expect(component.dirty()).toBe(false);
   });
 
-  it('uses the simplified setup labels and top save action', () => {
+  it('offers to create weather predictors in new setup', () => {
     const fixture = createFixture();
     const text = fixture.nativeElement.textContent;
     const saveButton = fixture.nativeElement.querySelector('.weather-setup__top-actions button');
     const stationSelector = fixture.nativeElement.querySelector('app-weather-station-selector');
     const dateRange = fixture.nativeElement.querySelector('.weather-setup__range');
 
-    expect(saveButton?.textContent).toContain('Save and Update Readings');
+    expect(saveButton?.textContent).toContain('Create weather predictors');
     expect(stationSelector.compareDocumentPosition(dateRange) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(text).toContain('Predictors');
     expect(text).not.toContain('Calculated values');
@@ -208,7 +210,7 @@ describe('WeatherPredictorSetupComponent', () => {
     expect(fixture.componentInstance.canEdit()).toBe(false);
     expect(fixture.componentInstance.canSubmit()).toBe(false);
     expect((fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLButtonElement>('.weather-setup__top-actions button')?.disabled).toBe(true);
+      .querySelector('.weather-setup__top-actions button')).toBeNull();
   });
 
   it('uses the last two years when a station is chosen before dates are entered', () => {
@@ -247,7 +249,7 @@ describe('WeatherPredictorSetupComponent', () => {
     expect(savedFixture.nativeElement.textContent).not.toContain('End month');
   });
 
-  it('allows an unchanged saved setup to check for reading updates', async () => {
+  it('offers to save setup changes only after editing an existing station', async () => {
     const group = {
       routeKey: 'station:station-a', stationId: 'station-a', stationName: 'Station A',
       predictors: [{
@@ -264,14 +266,19 @@ describe('WeatherPredictorSetupComponent', () => {
     const previewStationGroup = vi.fn(async () => preview);
     const fixture = createFixture({ group, creating: false, previewStationGroup });
     const component = fixture.componentInstance;
-    const saveButton = (fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLButtonElement>('.weather-setup__top-actions button')!;
+    const root = fixture.nativeElement as HTMLElement;
 
-    expect(component.dirty()).toBe(false);
-    expect(component.canSubmit()).toBe(true);
+    expect(root.querySelector('.weather-setup__top-actions button')).toBeNull();
+    await component.reviewSetupChanges();
+    expect(previewStationGroup).not.toHaveBeenCalled();
+
+    component.setDefinitionName(component.definitions()[0].draftId, 'Space heating');
+    fixture.detectChanges();
+    const saveButton = root.querySelector<HTMLButtonElement>('.weather-setup__top-actions button')!;
+    expect(saveButton.textContent).toContain('Save setup changes');
     expect(saveButton.disabled).toBe(false);
-
-    await component.saveAndUpdateReadings();
+    saveButton.click();
+    await fixture.whenStable();
 
     expect(previewStationGroup).toHaveBeenCalledWith(
       expect.objectContaining({ sourceGroupKey: group.routeKey }), group.predictors, []
@@ -292,7 +299,7 @@ describe('WeatherPredictorSetupComponent', () => {
     expect(root.querySelector<HTMLButtonElement>('.weather-setup__top-actions button')?.disabled).toBe(false);
     expect(root.textContent).toContain("We can't predict the future");
     expect(root.textContent).toContain('future months will be saved as 0');
-    expect(root.textContent).toContain('Use Save and Update Readings later');
+    expect(root.textContent).toContain('Use Update Weather Readings on the Readings tab');
   });
 
   it('deletes an existing station group through the reviewed atomic workflow', async () => {
@@ -418,7 +425,7 @@ describe('WeatherPredictorSetupComponent', () => {
     expect(fixture.nativeElement.querySelector('input[type="number"]')).toBeNull();
     expect(component.canSubmit()).toBe(true);
     expect(previewStationGroup).not.toHaveBeenCalled();
-    await component.saveAndUpdateReadings();
+    await component.reviewSetupChanges();
     expect(previewStationGroup).toHaveBeenCalledWith(expect.objectContaining({
       definitions: [expect.objectContaining({ predictorGuid: 'weather-0', production: true, weatherDataType: 'relativeHumidity' })]
     }), expect.any(Array), []);
@@ -495,7 +502,8 @@ describe('WeatherPredictorSetupComponent', () => {
     component.removeDefinition(retained.draftId);
     fixture.detectChanges();
     expect(component.removedPredictors()).toHaveLength(0);
-    expect(component.canSubmit()).toBe(true);
+    expect(component.form.valid).toBe(true);
+    expect(component.canSubmit()).toBe(false);
   });
 
   it('advances independent saved row fields across repeated publications while retaining the original conflict', () => {
@@ -538,7 +546,7 @@ describe('WeatherPredictorSetupComponent', () => {
       previewStationGroup: vi.fn(() => new Promise(value => { resolve = value; })) });
     const component = fixture.componentInstance;
     component.setDefinitionName(component.definitions()[0].draftId, 'My cooling history');
-    const preparing = component.saveAndUpdateReadings();
+    const preparing = component.reviewSetupChanges();
     revisionSignal.set(2); fixture.detectChanges();
     resolve({ workspaceRevision: 1 });
     await preparing;
@@ -563,7 +571,7 @@ describe('WeatherPredictorSetupComponent', () => {
         groupSignal.set({ ...group, predictors: [...group.predictors, added] }); revisionSignal.set(2); fixture.detectChanges();
       }) });
     const component = fixture.componentInstance; component.addDefinition('relativeHumidity');
-    await component.saveAndUpdateReadings(); await component.confirmSaveAndUpdateReadings(); fixture.detectChanges();
+    await component.reviewSetupChanges(); await component.confirmSetupChanges(); fixture.detectChanges();
     expect(component.definitions()).toHaveLength(2);
     expect(component.definitions().map(definition => definition.predictorGuid)).toEqual(['weather-0', 'saved-humidity']);
     expect(component.dirty()).toBe(false); expect(component.saveCompleted()).toBe(true); expect(component.preview()).toBe(preview);
@@ -584,7 +592,7 @@ describe('WeatherPredictorSetupComponent', () => {
         groupSignal.set(undefined); revisionSignal.set(2); fixture.detectChanges();
       }) });
     const component = fixture.componentInstance; component.removeDefinition(component.definitions()[0].draftId);
-    await component.saveAndUpdateReadings(); await component.confirmSaveAndUpdateReadings(); fixture.detectChanges();
+    await component.reviewSetupChanges(); await component.confirmSetupChanges(); fixture.detectChanges();
     expect(component.saveCompleted()).toBe(true); expect(component.preview()).toBe(preview); expect(component.dirty()).toBe(false);
     component.closeSaveProcess();
     expect(TestBed.inject(Router).navigate).toHaveBeenCalled();
@@ -595,7 +603,9 @@ describe('WeatherPredictorSetupComponent', () => {
     const facilitySignal = signal<any>({ guid: 'facility-a' });
     const fixture = createFixture({ creating: false, group: savedWeatherSetupGroup(['CDD']), facilitySignal,
       previewStationGroup: vi.fn(() => new Promise(resolve => { complete = resolve; })) });
-    const component = fixture.componentInstance; const pending = component.saveAndUpdateReadings();
+    const component = fixture.componentInstance;
+    component.setDefinitionName(component.definitions()[0].draftId, 'Edited cooling');
+    const pending = component.reviewSetupChanges();
     expect(component.committing()).toBe(true);
     facilitySignal.set({ guid: 'facility-b' }); fixture.detectChanges();
     expect(component.committing()).toBe(false); expect(component.canEdit()).toBe(true);

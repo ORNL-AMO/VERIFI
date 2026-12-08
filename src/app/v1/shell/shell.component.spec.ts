@@ -1,11 +1,8 @@
 import { OverlayModule } from '@angular/cdk/overlay';
 import { ReactiveFormsModule } from '@angular/forms';
-import { ShellHeaderTestModule } from './header/shell-header.testing';
-import { CommonModule } from '@angular/common';
-import { ComponentPortal, PortalModule } from '@angular/cdk/portal';
-import { Component, NgModule } from '@angular/core';
+import { ComponentPortal } from '@angular/cdk/portal';
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { RouterModule } from '@angular/router';
 import { vi } from 'vitest';
 import { AppearanceService } from '@app/v1/appearance/appearance.service';
@@ -15,15 +12,10 @@ import { ShellHeaderComponent } from './header/shell-header.component';
 import { ShellComponent } from './shell.component';
 import { WorkspaceNavigationService } from './workspace-navigation.service';
 import { ModalPortalService } from './modal-portal.service';
+import { ShellTestModule } from './shell.testing';
 
 @Component({ standalone: true, template: '<button>Chart control</button>' })
 class OverlayContent {}
-
-@NgModule({
-  imports: [ShellHeaderTestModule, OverlayModule, ReactiveFormsModule, CommonModule, IconComponent, NoopAnimationsModule, PortalModule, RouterModule.forRoot([])],
-  declarations: [ShellComponent]
-})
-class ShellTestModule { }
 
 describe('ShellComponent', () => {
   let fixture: ComponentFixture<ShellComponent>;
@@ -42,7 +34,7 @@ describe('ShellComponent', () => {
       }))
     };
     TestBed.configureTestingModule({
-      imports: [ShellTestModule],
+      imports: [ShellTestModule, OverlayModule, ReactiveFormsModule, IconComponent, RouterModule.forRoot([])],
       providers: [
         { provide: ManualBackupDownloadService, useValue: {} },
         { provide: AppearanceService, useValue: appearance },

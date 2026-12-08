@@ -255,6 +255,21 @@ describe('DataInventoryComponent', () => {
       { queryParams: { weatherType: ['CDD', 'precipitation'], selectStation: true } });
   });
 
+  it('opens weather updates from Predictors and clears the drawer when the dashboard changes scope', () => {
+    activePortfolioTab.set('predictors');
+    fixture.detectChanges();
+    const update = buttonByText('Update Weather Readings');
+    expect(update.classList.contains('v1-btn--action')).toBe(true);
+    update.click();
+    expect(modalPortal.show).toHaveBeenCalledOnce();
+    expect(fixture.componentInstance.isWeatherReadingsUpdateOpen()).toBe(true);
+
+    activePortfolioTab.set('meters');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isWeatherReadingsUpdateOpen()).toBe(false);
+    expect(modalPortal.hide).toHaveBeenCalledOnce();
+  });
+
   it('rejects stale or foreign weather setup handoffs and reports navigation errors', async () => {
     activePortfolioTab.set('predictors'); fixture.detectChanges();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(false);
