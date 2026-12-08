@@ -1,11 +1,11 @@
-import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { EnergyUseResultsService } from '../energy-use-results.service';
 import { energyUseComparisonLegendHeight, energyUseComparisonOption, energyUseFlowOption } from '../energy-use-results-charts';
 
 @Component({ selector: 'app-energy-use-results-graphs', standalone: false,
   templateUrl: './results-graphs.component.html', styleUrls: ['./results-graphs.component.css'] })
 export class ResultsGraphsComponent {
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly section = viewChild.required<ElementRef<HTMLElement>>('graphSection');
   private readonly destroy = inject(DestroyRef);
   private readonly width = signal(600);
   readonly results = inject(EnergyUseResultsService);
@@ -28,11 +28,9 @@ export class ResultsGraphsComponent {
 
   constructor() {
     afterNextRender(() => {
-      const updateWidth = () => this.width.set(this.host.nativeElement.clientWidth - 24);
-      updateWidth();
       if (typeof ResizeObserver === 'undefined') return;
-      const observer = new ResizeObserver(updateWidth);
-      observer.observe(this.host.nativeElement);
+      const observer = new ResizeObserver(([entry]) => this.width.set(Math.floor(entry.contentRect.width)));
+      observer.observe(this.section().nativeElement);
       this.destroy.onDestroy(() => observer.disconnect());
     });
   }

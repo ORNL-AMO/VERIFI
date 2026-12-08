@@ -1,4 +1,4 @@
-import { V1EChartsOption } from '@app/v1/shared/charts/echarts-chart.directive';
+import { echarts, type V1EChartsOption } from '@app/v1/shared/charts/echarts';
 import { EnergyUseAnnualResult, energyUseChartColor, energyUseSourceBreakdown } from '../../models/energy-use-results.models';
 import { FacilityEnergyUseResult } from '../../models/facility-energy-use-results.models';
 import { FacilityEnergyUseBalance } from '../../models/facility-energy-use-balance.models';
@@ -94,17 +94,31 @@ function energyUseSankeyOption(links: readonly EnergyUseFlowLink[], targets: rea
       description: `${link.source.slice(7)} → ${targets.find(item => item.id === link.target)?.label}\n${number(link.value)} ${unit}\nFY ${year}${partial ? '\nPartial coverage · known values only' : ''}` })) }] };
 }
 
-/** Reserve space for the plain legend's wrapped rows, including multiline names. */
+const historyLegend = {
+  type: 'plain', bottom: 0, left: 24, right: 24, padding: 5,
+  itemWidth: 25, itemHeight: 14, itemGap: 12,
+  textStyle: {
+    color: 'var(--v1-text)', fontFamily: 'Arial, Helvetica, sans-serif', fontSize: 12,
+    width: 180, overflow: 'break', lineHeight: 16
+  }
+} as const;
+
+/** Reserve space using the same text wrapping and fonts as the rendered legend. */
 export function energyUseComparisonLegendHeight(result: EnergyUseAnnualResult | undefined, width: number): number {
   if (!result?.items.length) return 0;
-  const columns = Math.max(1, Math.floor((width - 48) / 224));
-  let height = 0;
-  for (let index = 0; index < result.items.length; index += columns) {
-    const lines = Math.max(...result.items.slice(index, index + columns).map(row =>
-      Math.max(1, Math.ceil(row.projection.item.name.length * 7 / 180))));
-    height += lines * 16 + 12;
-  }
-  return height + 12;
+  const names = new Set(result.items.map(row => row.projection.item.name));
+  const { itemWidth, itemHeight, itemGap, left, right, padding, textStyle } = historyLegend;
+  const bounds = [...names].map(text => new echarts.graphic.Text({
+    style: { ...textStyle, text, align: 'left', verticalAlign: 'middle' }
+  }).getBoundingRect());
+  const labelWidth = bounds.reduce<number>((largest, rect) => Math.max(largest, Math.ceil(rect.width)), textStyle.width);
+  // ECharts places the text five pixels after the icon. Budget a gap per item.
+  const columns = Math.max(1, Math.floor((width - left - right - 2 * padding) / (itemWidth + 5 + labelWidth + itemGap)));
+  const rows = Math.ceil(bounds.length / columns);
+  // Short labels can pack differently. Reserve the tallest possible item for
+  // each row, plus room for the vertical overhang of centered multiline text.
+  const heights = bounds.map(rect => Math.max(itemHeight, rect.height)).sort((a, b) => b - a);
+  return Math.ceil(heights.slice(0, rows).reduce((sum, height) => sum + height + itemGap, 2 * padding + heights[0] / 2));
 }
 
 export function energyUseComparisonOption(results: readonly EnergyUseAnnualResult[], unit: string, history: boolean, legendHeight = energyUseComparisonLegendHeight(results[0], 600)): V1EChartsOption {
@@ -124,8 +138,7 @@ export function energyUseComparisonOption(results: readonly EnergyUseAnnualResul
         description: `${row.projection.item.name}\n${row.amount === null ? 'Unavailable' : number(row.amount) + ' ' + unit}\n${row.percent === null ? 'Share unavailable' : percent(row.percent) + '% of Group Usage'}${coverageNote(row)}` })) }] };
   }
   return { animation: false, tooltip, grid: { left: 80, right: 24, top: 24, bottom: legendHeight + 60 },
-    legend: { type: 'plain', bottom: 0, left: 24, right: 24, itemGap: 12,
-      textStyle: { color: 'var(--v1-text)', fontSize: 12, width: 180, overflow: 'break', lineHeight: 16 } },
+    legend: historyLegend,
     xAxis: { type: 'category', name: 'Fiscal year', data: results.map(row => String(row.year)) }, yAxis: { type: 'value', name: unit, min: 0 },
     series: results[0].items.map(item => ({ type: 'bar', name: item.projection.item.name, id: item.projection.item.guid, stack: 'group',
       itemStyle: { color: energyUseChartColor(item.projection.item.guid) },

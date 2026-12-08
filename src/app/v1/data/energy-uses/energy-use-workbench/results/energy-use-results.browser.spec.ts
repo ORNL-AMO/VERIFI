@@ -286,6 +286,17 @@ describe('Energy Use group results in Chromium', () => {
 
   it('keeps summary names on one line, avoids unnecessary table scroll and wraps every solid-color history legend label', async () => {
     const view = setup(12);
+    const snapshot = view.store.snapshot()!;
+    view.store.publish({ ...snapshot, energyUseEquipment: snapshot.energyUseEquipment.map((item, index) => ({
+      ...item,
+      name: index < 8 ? `${item.name}
+WWW Wide words WWW
+Mixer
+Fan
+Belt
+Line
+Pump` : item.name
+    })) });
     const before = JSON.stringify(view.store.snapshot());
     const media = cdp() as { send(command: string, parameters: Record<string, unknown>): Promise<void> };
     try {
@@ -299,22 +310,28 @@ describe('Energy Use group results in Chromium', () => {
       }
       expect(view.root.querySelector('.energy-use-results-graphs select')).toBeNull();
       await page.getByRole('checkbox', { name: 'Show history', exact: true }).click(); await view.settle();
-      for (const [width, theme] of [[1400, ''], [700, ''], [390, 'v1-theme-dark'], [390, 'v1-theme-dark v1-contrast-strong']] as const) {
-        await page.viewport(width, 1100); view.root.className = `v1-root ${theme}`; await view.settle();
+      for (const [width, theme] of [[1400, ''], [740, ''], [700, ''], [390, 'v1-theme-dark'], [390, 'v1-theme-dark v1-contrast-strong']] as const) {
+        await page.viewport(width, 1100); view.root.className = `v1-root ${theme}`;
         const plot = view.root.querySelector<HTMLElement>('.energy-use-results-graphs [role="img"], .facility-footprint [role="img"]')!;
         const chart = echarts.getInstanceByDom(plot)!;
         const native = chart as unknown as {
           getModel(): { getComponent(type: string): { coordinateSystem?: { getRect(): { y: number; height: number } } } };
           getViewOfComponentModel(model: unknown): { group: { x: number; y: number; getBoundingRect(): { x: number; y: number; width: number; height: number } } };
         };
-        const legend = native.getViewOfComponentModel(native.getModel().getComponent('legend')).group;
-        const bounds = legend.getBoundingRect();
-        const grid = native.getModel().getComponent('grid').coordinateSystem!.getRect();
-        expect(bounds.height).toBeGreaterThan(40);
-        expect(bounds.x + legend.x).toBeGreaterThanOrEqual(0);
-        expect(bounds.x + legend.x + bounds.width).toBeLessThanOrEqual(chart.getWidth() + 1);
-        expect(bounds.y + legend.y).toBeGreaterThan(grid.y + grid.height);
-        expect(bounds.y + legend.y + bounds.height).toBeLessThanOrEqual(chart.getHeight() + 1);
+        // The results component updates the legend space and ECharts resizes in separate observer callbacks.
+        await vi.waitFor(async () => {
+          await view.settle();
+          expect(chart.getWidth()).toBe(plot.clientWidth);
+          expect(chart.getHeight()).toBe(plot.clientHeight);
+          const legend = native.getViewOfComponentModel(native.getModel().getComponent('legend')).group;
+          const bounds = legend.getBoundingRect();
+          const grid = native.getModel().getComponent('grid').coordinateSystem!.getRect();
+          expect(bounds.height).toBeGreaterThan(40);
+          expect(bounds.x + legend.x).toBeGreaterThanOrEqual(0);
+          expect(bounds.x + legend.x + bounds.width).toBeLessThanOrEqual(chart.getWidth() + 1);
+          expect(bounds.y + legend.y).toBeGreaterThan(grid.y + grid.height);
+          expect(bounds.y + legend.y + bounds.height).toBeLessThanOrEqual(chart.getHeight() + 1);
+        });
         const renderedText = chart.getZr().storage.getDisplayList().filter(element => element.type === 'tspan')
           .map(element => (element as unknown as { style: { text: string } }).style.text).join('').replace(/\s/g, '');
         for (const item of view.store.energyUseEquipment()) expect(renderedText).toContain(item.name.replace(/\s/g, ''));
