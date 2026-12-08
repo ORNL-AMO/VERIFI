@@ -2,6 +2,6 @@
   [facilities]="facilities()" [initialFacilityGuid]="initialFacilityGuid()"
   [rangeForm]="rangeForm" [rangeLabel]="rangeLabel()" [validationError]="validationError()" [futureMonths]="futureMonths()"
   [canAct]="canAct()" [canEditDates]="canAct()" [canReview]="canReview()"
-  [busy]="busy()" [progress]="progress()" [error]="error()" [summary]="summary()" [completed]="completed()"
+  [busy]="busy()" [allowCloseWhileBusy]="!summary()" [progress]="progress()" [error]="error()" [summary]="summary()" [completed]="completed()"
   focusFallback=".portfolio-weather-update-button" (reviewRequested)="review($event)"
   (editRequested)="edit()" (confirmed)="confirm()" (closed)="closed.emit()"/>

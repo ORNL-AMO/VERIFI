@@ -2,6 +2,8 @@
   display: block;
 }
 
+.weather-readings__update-button { color: var(--v1-inverse-text); }
+
 .weather-readings {
   display: grid;
   gap: 0;

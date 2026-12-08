@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
 import { page, userEvent } from 'vitest/browser';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { FacilityPredictorsWorkspaceService } from '../../facility-predictors-workspace.service';
@@ -33,12 +34,13 @@ describe('Update Weather Readings slideout in Chromium', () => {
     });
     const fixture = TestBed.createComponent(WeatherPredictorReadingsComponent);
     const root = document.createElement('main');
-    root.className = 'v1-root';
+    root.className = 'v1-root v1-theme-dark v1-palette-blueprint';
     root.append(fixture.nativeElement);
     document.body.append(root);
     try {
       fixture.detectChanges();
       const opener = page.getByRole('button', { name: 'Update Weather Readings' });
+      expect(textContrast(opener.element() as HTMLButtonElement)).toBeGreaterThanOrEqual(4.5);
       (opener.element() as HTMLButtonElement).focus();
       await userEvent.keyboard('{Enter}');
       fixture.detectChanges();

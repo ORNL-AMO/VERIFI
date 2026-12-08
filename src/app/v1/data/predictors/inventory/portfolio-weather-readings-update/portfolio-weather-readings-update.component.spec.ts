@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
@@ -106,6 +106,27 @@ describe('Portfolio weather readings update', () => {
     });
     expect(root.textContent).toContain('Choose a date range');
     expect(root.textContent).not.toContain('Confirm update');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('can dismiss a preview while hourly data is still loading and cancels the request on teardown', () => {
+    const { root, click, fixture, load, execute } = setup();
+    const cancelRequest = vi.fn();
+    const closed = vi.fn();
+    load.mockReturnValue(new Observable(() => cancelRequest));
+    fixture.componentInstance.closed.subscribe(closed);
+    click('Plant A');
+    click('Continue to stations');
+    click('Shared Airport');
+    click('Continue to dates');
+    setJanuary(root, fixture.detectChanges.bind(fixture));
+    click('Review updates');
+    expect(load).toHaveBeenCalledOnce();
+
+    click('Cancel');
+    expect(closed).toHaveBeenCalledOnce();
+    fixture.destroy();
+    expect(cancelRequest).toHaveBeenCalledOnce();
     expect(execute).not.toHaveBeenCalled();
   });
 

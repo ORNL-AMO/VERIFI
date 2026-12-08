@@ -4,7 +4,7 @@
 @let chosenStations = selectedStations();
 @let counts = summary();
 @let rangeError = validationError();
-<app-workspace-slideout title="Update Weather Readings" [saving]="busy()" [hasFooter]="true"
+<app-workspace-slideout title="Update Weather Readings" [saving]="closeBlocked()" [hasFooter]="true"
   [initialFocus]="currentStep === 'dates' ? '#weather-update-start-month' : '#weather-update-step'"
   [focusFallback]="focusFallback()" (closed)="closed.emit()">
   @if (locked || currentStep !== 'facilities') {
@@ -142,7 +142,7 @@
     @if (completed()) {
       <button type="button" class="v1-btn v1-btn--action" (click)="closed.emit()">Done</button>
     } @else {
-      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="busy()" (click)="closed.emit()">Cancel</button>
+      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="closeBlocked()" (click)="closed.emit()">Cancel</button>
       @switch (currentStep) {
         @case ('facilities') {
           <button type="button" class="v1-btn v1-btn--action" [disabled]="!canAct() || !chosenFacilities.length" (click)="goTo('stations')">Continue to stations</button>

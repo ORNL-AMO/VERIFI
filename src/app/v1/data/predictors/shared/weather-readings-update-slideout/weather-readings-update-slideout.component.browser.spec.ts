@@ -37,6 +37,11 @@ describe('Weather update selection cards in Chromium', () => {
       await expect.element(station).toHaveAttribute('aria-pressed', 'true');
       expectTopLeftCheckbox(station.element());
       expectCheckmarkContrast(station.element());
+
+      fixture.componentRef.setInput('summary', { added: 1, updated: 0, removed: 0, warningMonths: 0 });
+      fixture.detectChanges();
+      const confirm = panel.getByRole('button', { name: 'Confirm update' }).element() as HTMLButtonElement;
+      expect(textContrast(confirm)).toBeGreaterThanOrEqual(4.5);
     } finally {
       fixture.destroy();
       root.remove();

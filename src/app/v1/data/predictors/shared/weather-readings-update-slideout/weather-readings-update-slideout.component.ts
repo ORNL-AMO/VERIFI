@@ -31,6 +31,8 @@ export class WeatherReadingsUpdateSlideoutComponent {
   readonly canEditDates = input(false);
   readonly canReview = input(false);
   readonly busy = input(false);
+  readonly allowCloseWhileBusy = input(false);
+  readonly closeBlocked = computed(() => this.busy() && !this.allowCloseWhileBusy());
   readonly progress = input('');
   readonly error = input<string>();
   readonly summary = input<WeatherUpdateSummary>();

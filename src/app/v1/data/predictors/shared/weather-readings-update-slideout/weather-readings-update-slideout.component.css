@@ -1,6 +1,7 @@
 .weather-update-content { display: grid; gap: var(--v1-space-3); }
 .weather-update-content h3, .weather-update-content p { margin: 0; }
 .weather-update-content h3 { font-size: 1.05rem; }
+.creation-draft-actions .v1-btn--action { color: var(--v1-inverse-text); }
 .weather-update-selection-heading {
   display: flex;
   flex-wrap: wrap;
