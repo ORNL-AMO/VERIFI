@@ -44,7 +44,10 @@ function setup(count = 35) {
   const account = signal(inventoryAccount), facilities = signal([inventoryFacility(), inventoryFacility('facility-b')]);
   const selectedFacility = signal(facilities()[0]);
   const facilityActions = { categoryAvailable: (category: string, guid: string) => guid === 'facility-b' ? category === 'water' : category === 'energy', createAnalysis: vi.fn() };
-  const accountActions = { categoryAvailable: () => true, createAnalysis: vi.fn(), copyAnalysis: vi.fn(), deleteAnalysis: vi.fn() };
+  const accountActions = {
+    categoryAvailable: () => true, createAnalysis: vi.fn(), copyAnalysis: vi.fn(), deleteAnalysis: vi.fn(),
+    activeEligibility: vi.fn(() => ({ allowed: true })), setActiveAnalysis: vi.fn()
+  };
   const blocker = signal('');
   const bulkDeletion = {
     review: vi.fn((accountGuid: string, targets: readonly AnalysisDeletionTarget[]): AnalysisDeletionPreview[] =>
@@ -88,6 +91,114 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<voi
 }
 
 describe('account Analysis inventory browser journeys', () => {
+  it('restores focus after a confirmed table action removes its opener', async () => {
+    const view = setup(3);
+    view.accountActions.setActiveAnalysis.mockImplementation(async (guid: string) => {
+      view.entries.update(entries => entries.map(entry => entry.scope === 'account' && entry.card.analysis.guid === guid
+        ? { ...entry, card: { ...entry.card, isActiveForReporting: true } } : entry));
+    });
+    view.accountActions.deleteAnalysis.mockImplementation(async (guid: string) => {
+      view.entries.update(entries => entries.filter(entry => entry.key !== `account:${guid}`));
+    });
+    const row = () => view.root.querySelector<HTMLTableRowElement>('tr:has(a[data-browse-id="account:water"][data-browse-control="name"])');
+    try {
+      await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+      await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table'); await settle(view.fixture);
+      row()!.querySelector<HTMLButtonElement>('[data-browse-control="action-active"]')!.focus();
+      await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      const activate = page.getByRole('dialog', { name: 'Set active for reporting?', exact: true });
+      await activate.getByRole('button', { name: 'Set active', exact: true }).click(); await settle(view.fixture);
+      expect(view.accountActions.setActiveAnalysis).toHaveBeenCalledWith('water');
+      expect(row()!.querySelector('[data-browse-control="action-active"]')).toBeNull();
+      await vi.waitFor(() => expect(document.activeElement).toBe(row()!.querySelector('th a')));
+
+      row()!.querySelector<HTMLButtonElement>('[data-browse-control="action-delete"]')!.focus();
+      await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      const deletion = page.getByRole('dialog', { name: 'Delete analysis?', exact: true });
+      await deletion.getByRole('button', { name: 'Delete analysis', exact: true }).click(); await settle(view.fixture);
+      expect(view.accountActions.deleteAnalysis).toHaveBeenCalledWith('water');
+      expect(row()).toBeNull();
+      await vi.waitFor(() => expect(document.activeElement).toBe(view.root.querySelector('#v1-account-analysis-title')));
+    } finally {
+      view.fixture.destroy();
+    }
+  });
+
+  it('sorts, compares, selects, prints, and restores the Analysis table', async () => {
+    await page.viewport(1440, 850);
+    const view = setup(26);
+    const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
+    const rows = () => [...view.root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
+    const names = () => rows().map(row => row.querySelector('th')?.textContent?.trim());
+    const rowLink = () => rows()[0].querySelector<HTMLAnchorElement>('th a')!;
+    const actionTops = () => [...rows()[0].querySelectorAll('.analysis-table-actions button')].map(button => button.getBoundingClientRect().top);
+    try {
+      await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+      await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table'); await settle(view.fixture);
+      const table = page.getByRole('region', { name: 'Analysis table', exact: true });
+      expect(names()[0]).toBe('account-energy');
+      expect(actionTops()).toHaveLength(4);
+      expect(new Set(actionTops()).size).toBe(1);
+      const sort = table.getByRole('button', { name: 'Analysis', exact: true }).element() as HTMLButtonElement;
+      sort.focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      await userEvent.keyboard(' '); await settle(view.fixture);
+      expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+      expect(names()[0]).toBe('water');
+      expect(actionTops()).toHaveLength(5);
+      expect(new Set(actionTops()).size).toBe(1);
+
+      const size = page.getByRole('combobox', { name: 'Items per page', exact: true });
+      await size.selectOptions(size.getByRole('option', { name: '12', exact: true })); await settle(view.fixture);
+      expect(rows()).toHaveLength(12);
+      expect(view.host().resultDemand()).toEqual([]);
+      await page.getByRole('button', { name: 'Select analyses', exact: true }).click(); await settle(view.fixture);
+      const firstCheckbox = rows()[0].querySelector<HTMLInputElement>('input')!;
+      firstCheckbox.focus(); await userEvent.keyboard(' '); await settle(view.fixture);
+      await page.getByRole('button', { name: 'Next', exact: true }).click(); await settle(view.fixture);
+      const pageTwo = names();
+      expect(view.host().selected()).toEqual(['account:water']);
+      await page.getByRole('button', { name: 'Cancel selection', exact: true }).click(); await settle(view.fixture);
+
+      const compare = rows()[0].querySelector<HTMLButtonElement>('[data-browse-control="action-compare"]')!;
+      compare.focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      const comparedKey = rowLink().dataset['browseId'];
+      expect(view.host().comparison.selection().first).toBe(comparedKey);
+      expect(view.host().resultDemand().map(entry => entry.key)).toEqual([comparedKey]);
+      await page.getByRole('button', { name: 'Close comparison', exact: true }).click(); await settle(view.fixture);
+      await vi.waitFor(() => {
+        view.fixture.detectChanges();
+        expect(document.activeElement).toBe(compare);
+      });
+      expect(view.host().resultDemand()).toEqual([]);
+
+      await page.viewport(720, 850);
+      await client.send('Emulation.setEmulatedMedia', { media: 'print' });
+      const print = view.root.querySelector<HTMLElement>('.inventory-table-print')!;
+      expect(getComputedStyle(print).display).toBe('block');
+      expect(print.querySelectorAll('tbody tr')).toHaveLength(28);
+      expect(print.querySelector('tbody th')?.textContent?.trim()).toBe('water');
+      expect(print.textContent).toContain('Exploratory');
+      expect(print.querySelector('a, input, button')).toBeNull();
+      expect(print.scrollWidth).toBeLessThanOrEqual(print.clientWidth + 1);
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+
+      await page.viewport(390, 850);
+      expect(view.root.scrollWidth).toBeLessThanOrEqual(view.root.clientWidth + 1);
+      expect(new Set(actionTops()).size).toBe(1);
+      const destination = rowLink().getAttribute('href');
+      rowLink().focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      expect(view.router.url).toBe(destination);
+      TestBed.inject(Location).back();
+      await vi.waitFor(() => expect(view.router.url).toBe(dashboardUrl)); await settle(view.fixture);
+      expect(names()).toEqual(pageTwo);
+      await vi.waitFor(() => expect(document.activeElement).toBe(rowLink()));
+    } finally {
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+      view.fixture.destroy();
+      await page.viewport(1200, 900);
+    }
+  });
+
   it('selects across pages and clears selection when filters or facility scope change', async () => {
     await page.viewport(1200, 900);
     const view = setup(26);

@@ -1,0 +1,76 @@
+@let report = tile();
+@let snapshot = report.reportSnapshot;
+@let href = links();
+@let browseId = print() ? null : report.guid;
+@if (selecting()) {
+  <td><input type="checkbox" [formControl]="selectionControl" [attr.aria-label]="'Select ' + reportLabel()"
+    [attr.data-browse-id]="browseId" data-browse-control="selection"></td>
+}
+<th scope="row">
+  <span class="inventory-table-icon">
+    <app-ui-icon [name]="report.icon"/>
+    @if (href) {
+      <a [href]="href.report" [attr.aria-label]="snapshot?.formatLabel ? reportLabel() : null"
+        [attr.data-browse-id]="browseId" data-browse-control="name"
+        (click)="open($event, report.route)">{{ report.name }}</a>
+    } @else { {{ report.name }} }
+  </span>
+</th>
+@if (showOwnership()) {
+  <td>
+    <span class="inventory-table-icon">
+      @if (report.owner; as owner) {
+        <app-ui-icon name="facility"/>
+        @if (href) {
+          <a [href]="href.owner" [attr.aria-label]="'Filter by facility ' + owner.label"
+            [attr.data-browse-id]="browseId" data-browse-control="facility"
+            (click)="filterFacility($event, owner.facilityGuid)">{{ owner.label }}</a>
+        } @else { {{ owner.label }} }
+      } @else { <app-ui-icon name="account"/>Account }
+    </span>
+  </td>
+}
+<td>
+  {{ snapshot?.typeLabel }}
+  @if (snapshot?.formatLabel; as format) { <span class="report-table-secondary">{{ format }}</span> }
+  @if (reportingPeriod(); as period) { <span class="report-table-secondary"><span class="visually-hidden">Reporting period: </span>{{ period }}</span> }
+  @if (snapshot?.contentPending) { <span class="report-table-secondary">Report content pending</span> }
+</td>
+<td>
+  <span class="inventory-table-icon" [attr.data-tone]="report.status.tone">
+    <app-ui-icon [name]="report.status.icon" [spin]="report.status.icon === 'loading'"/>{{ report.status.label }}
+  </span>
+  @for (finding of findings(); track finding.id) {
+    <div class="inventory-table-icon report-table-note" [attr.data-tone]="finding.severity === 'error' ? 'danger' : 'warning'">
+      <app-ui-icon [name]="finding.severity === 'error' ? 'danger' : 'warning'"/>
+      <span>
+        <span class="visually-hidden">{{ finding.severity === 'error' ? 'Error: ' : 'Warning: ' }}</span>{{ finding.title }}
+        @if (finding.action; as action) {
+          @if (finding.href) {
+            <a [href]="finding.href" [attr.aria-label]="action.label + ' for ' + reportLabel()"
+              [attr.data-browse-id]="browseId" [attr.data-browse-control]="'finding-' + finding.id"
+              (click)="open($event, action.route)">{{ action.label }}</a>
+          }
+        }
+        <span class="report-table-secondary">{{ finding.description }}</span>
+        @if (finding.unavailableReason; as reason) { <span class="report-table-secondary">{{ reason }}</span> }
+      </span>
+    </div>
+  }
+</td>
+<td>{{ snapshot?.modified }}</td>
+@if (!print()) {
+  <td>
+    <div class="inventory-table-actions report-table-actions">
+      @for (action of actions(); track action.id) {
+        <button type="button" class="v1-icon-btn" [class.v1-icon-btn--danger]="action.id === 'delete'"
+          [attr.aria-disabled]="action.disabled || null" [attr.tabindex]="action.disabled ? -1 : null"
+          [title]="action.disabledReason || action.label" [attr.aria-label]="action.label + ': ' + reportLabel()"
+          [attr.data-browse-id]="browseId" [attr.data-browse-control]="'action-' + action.id"
+          (click)="!action.disabled && actionRequested.emit({ guid: report.guid, action: action.id })">
+          <app-ui-icon [name]="action.icon"/>
+        </button>
+      }
+    </div>
+  </td>
+}

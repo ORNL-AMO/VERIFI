@@ -1,4 +1,5 @@
 import { IdbFacility } from '@data/models/idbModels/facility';
+import { predictorDataQualityUnit } from '@domain/calculations/data-quality/predictor-data-quality';
 import { StatusEvaluationState } from '@app/v1/status/status.models';
 import type { IconName } from '@app/v1/shared/icons/icon-registry';
 import { PredictorCardView, WeatherStationGroupView } from '../models';
@@ -15,6 +16,7 @@ export interface PredictorInventoryEntry {
   readonly station?: WeatherStationGroupView;
   readonly status: PredictorStatusView;
   readonly chip: string;
+  readonly unit: string;
   readonly searchText: string;
   readonly attentionRank: number;
 }
@@ -35,13 +37,14 @@ export function buildPredictorInventory(cards: readonly PredictorCardView[], sta
     const status = predictorStatusPresentation(tone, state);
     const chip = station ? [card.weatherTypeLabel, card.baseTemperatureLabel].filter(Boolean).join(' · ')
       : card.predictor.production ? 'Production' : card.typeLabel;
-    return { guid: card.predictor.guid, card, facility, station, status, chip,
-      searchText: [facility.name, card.searchText, station?.stationName, station?.stationId, station?.needsStationRepair ? 'Station required' : '', station?.hasConflictingStationNames ? 'Station names differ' : '', status.label, chip].join(' ').toLowerCase(),
+    const unit = predictorDataQualityUnit(card.predictor);
+    return { guid: card.predictor.guid, card, facility, station, status, chip, unit,
+      searchText: [facility.name, card.searchText, unit, station?.stationName, station?.stationId, station?.needsStationRepair ? 'Station required' : '', station?.hasConflictingStationNames ? 'Station names differ' : '', status.label, chip].join(' ').toLowerCase(),
       attentionRank: status.tone === 'danger' ? 0 : !card.readingCount ? 1 : status.tone === 'warning' ? 2 : status.tone === 'neutral' ? 3 : 4 };
   });
 }
 
-export function filterPredictorInventory(entries: readonly PredictorInventoryEntry[], filters: PredictorInventoryFilters): PredictorInventoryEntry[] {
+export function filterPredictorInventory(entries: readonly PredictorInventoryEntry[], filters: Pick<PredictorInventoryFilters, 'search' | 'type' | 'status'>): PredictorInventoryEntry[] {
   const query = filters.search.trim().toLowerCase();
   return entries.filter(entry => (!query || entry.searchText.includes(query))
     && (filters.type === 'all' || (filters.type === 'weather' ? !!entry.station : !entry.station))

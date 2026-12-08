@@ -1,0 +1,73 @@
+@let analysis = tile();
+@let snapshot = analysis.analysisSnapshot;
+@let href = links();
+@let browseId = print() ? null : analysis.guid;
+@if (selecting()) {
+  <td><input type="checkbox" [formControl]="selectionControl" [attr.aria-label]="'Select ' + label()"
+    [attr.data-browse-id]="browseId" data-browse-control="selection"></td>
+}
+<th scope="row">
+  <span class="inventory-table-icon">
+    <app-ui-icon [name]="analysis.icon"/>
+    @if (href) {
+      <a [href]="href.analysis" [attr.data-browse-id]="browseId" data-browse-control="name"
+        (click)="open($event, analysis.route)">{{ analysis.name }}</a>
+    } @else { {{ analysis.name }} }
+  </span>
+</th>
+@if (showOwnership()) {
+  <td>
+    <span class="inventory-table-icon">
+      @if (analysis.owner; as owner) {
+        <app-ui-icon name="facility"/>
+        @if (href) {
+          <a [href]="href.owner" [attr.aria-label]="'Filter by facility ' + owner.label"
+            [attr.data-browse-id]="browseId" data-browse-control="facility"
+            (click)="filterFacility($event, owner.facilityGuid)">{{ owner.label }}</a>
+        } @else { {{ owner.label }} }
+      } @else { <app-ui-icon name="account"/>Account }
+    </span>
+  </td>
+}
+@if (showCategory()) {
+  <td><span class="inventory-table-icon">
+    @if (analysis.chipIcon; as icon) { <app-ui-icon [name]="icon"/> }{{ analysis.chip }}
+  </span></td>
+}
+<td>{{ snapshot?.baselineYear ?? 'Not set' }}</td>
+<td>
+  <span class="inventory-table-icon analysis-table-reporting">
+    <app-ui-icon [name]="snapshot?.active ? 'target' : 'exploratoryAnalysis'"/>
+    {{ reportingLabel() }}
+  </span>
+  @let notes = findings();
+  @if (notes.showStatus) {
+    <span class="inventory-table-icon analysis-table-note" [attr.data-tone]="analysis.status.tone">
+      <app-ui-icon [name]="analysis.status.icon"/>{{ analysis.status.label }}
+    </span>
+  }
+  @for (finding of notes.visible; track finding.id) {
+    <span class="inventory-table-icon analysis-table-note" [attr.data-tone]="finding.severity === 'error' ? 'danger' : 'warning'" [title]="finding.description">
+      <app-ui-icon [name]="finding.severity === 'error' ? 'danger' : 'warning'"/>
+      <span><span class="visually-hidden">{{ finding.severity === 'error' ? 'Error: ' : 'Warning: ' }}</span>{{ finding.title }}</span>
+    </span>
+  }
+  @if (notes.remaining) {
+    <span class="analysis-table-secondary">{{ notes.remaining }} more {{ notes.remaining === 1 ? 'finding' : 'findings' }}</span>
+  }
+</td>
+<td>{{ snapshot?.modified ?? 'Unknown' }}</td>
+@if (!print()) {
+  <td>
+    <div class="inventory-table-actions analysis-table-actions">
+      @for (action of actions(); track action.id) {
+        <button type="button" class="v1-icon-btn" [class.v1-icon-btn--danger]="action.id === 'delete'"
+          [disabled]="action.disabled" [title]="action.disabledReason || action.label" [attr.aria-label]="action.label + ': ' + label()"
+          [attr.data-browse-id]="browseId" [attr.data-browse-control]="'action-' + action.id"
+          (click)="actionRequested.emit({ guid: analysis.guid, action: action.id })">
+          <app-ui-icon [name]="action.icon"/>
+        </button>
+      }
+    </div>
+  </td>
+}

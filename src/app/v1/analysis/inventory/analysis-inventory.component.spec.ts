@@ -7,6 +7,8 @@ import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
+import { makeFinding } from '@app/v1/status/status.models';
+import { presentFinding } from '@app/v1/status/status.catalog';
 import { FacilityAnalysisActionsService } from '@app/v1/analysis/facility/facility-analysis-actions.service';
 import { AccountAnalysisActionsService } from '../account/account-analysis-actions.service';
 import { AnalysisBulkDeletionService } from '../deletion/analysis-bulk-deletion.service';
@@ -127,6 +129,75 @@ describe('Unified account Analysis dashboard', () => {
       ['Exploratory Analysis', 'exploratoryAnalysis'],
       ['Exploratory Analysis', 'exploratoryAnalysis']
     ]);
+  });
+
+  it('renders owner icons, reporting designations and findings while sorting saved table fields', () => {
+    const host = fixture.componentInstance;
+    const accountAnalysis = accountEntry();
+    const facilityAnalysis = facilityEntry();
+    const noBaseline = facilityEntry('no-baseline');
+    accountAnalysis.card.analysis.baselineYear = 2025;
+    facilityAnalysis.card.analysis.baselineYear = 1998;
+    noBaseline.card.analysis.baselineYear = 0;
+    if (facilityAnalysis.scope !== 'facility') throw new Error('Expected a facility analysis');
+    const error = presentFinding(makeFinding('analysis.configuration.invalid', 'error', 'configuration', {
+      kind: 'facility-analysis', guid: facilityAnalysis.card.analysis.guid, name: facilityAnalysis.card.analysis.name,
+      accountGuid: 'account-a', facilityGuid: facilityAnalysis.facility.guid
+    }, { reasons: ['missingBaselineYear'] }));
+    const warning = { ...error, id: 'test-warning', severity: 'warning' as const, title: 'Review meter readings' };
+    const facilityWithFindings = { ...facilityAnalysis, card: { ...facilityAnalysis.card, status: 'error' as const, findings: [error, warning] } };
+    entries.set([accountAnalysis, facilityWithFindings, noBaseline]);
+    host.inventory.detailControl.setValue('table');
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const rows = () => [...root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
+    const names = () => rows().map(row => row.querySelector('th')?.textContent?.trim());
+    const print = () => [...root.querySelectorAll('.inventory-table-print tbody th')].map(cell => cell.textContent?.trim());
+    const headers = () => [...root.querySelectorAll('.inventory-table-scroll thead button span:first-child')].map(label => label.textContent?.trim());
+    expect(headers()).toEqual(['Analysis', 'Owner', 'Category', 'Baseline year', 'Status', 'Last modified']);
+    expect(rows()[0].cells[1].textContent?.trim()).toBe('Account');
+    const rowIcons = fixture.debugElement.queryAll(By.css('.inventory-table-scroll tbody tr'));
+    const iconAt = (row: number, selector: string) => rowIcons[row].query(By.css(selector)).injector.get(IconComponent).name;
+    expect(iconAt(0, 'td:first-of-type app-ui-icon')).toBe('account');
+    expect(iconAt(1, 'td:first-of-type app-ui-icon')).toBe('facility');
+    expect(rows()[0].cells[3].textContent?.trim()).toBe('2025');
+    expect(rows()[0].cells[4].textContent?.trim()).toBe('Active');
+    expect(iconAt(0, '.analysis-table-reporting app-ui-icon')).toBe('target');
+    expect(rows()[2].cells[4].textContent?.trim()).toBe('Exploratory');
+    expect(iconAt(2, '.analysis-table-reporting app-ui-icon')).toBe('exploratoryAnalysis');
+    expect(rows()[1].cells[4].textContent).toContain(error.title);
+    expect(rows()[1].cells[4].textContent).toContain('Review meter readings');
+    expect(iconAt(1, '.analysis-table-note[data-tone="danger"] app-ui-icon')).toBe('danger');
+    expect(iconAt(1, '.analysis-table-note[data-tone="warning"] app-ui-icon')).toBe('warning');
+    expect(host.resultDemand()).toEqual([]);
+
+    const sort = root.querySelector<HTMLSelectElement>('select[aria-label="Analysis sort"]')!;
+    sort.value = 'baseline';
+    sort.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    expect(names()).toEqual(['facility-a-energy', 'account-energy', 'no-baseline']);
+    host.sortColumn('baselineYear'); fixture.detectChanges();
+    expect(names()).toEqual(['facility-a-energy', 'account-energy', 'no-baseline']);
+    host.sortColumn('baselineYear'); fixture.detectChanges();
+    expect(names()).toEqual(['account-energy', 'facility-a-energy', 'no-baseline']);
+    expect(print()).toEqual(names());
+    expect(host.effectiveSort.value).toBe('baselineYear:descending');
+    host.sortColumn('status'); fixture.detectChanges();
+    expect(names()).toEqual(['facility-a-energy', 'account-energy', 'no-baseline']);
+
+    // Missing account selections can elevate the overall status when the only saved finding is a warning.
+    if (accountAnalysis.scope !== 'account') throw new Error('Expected an account analysis');
+    entries.set([{ ...accountAnalysis, card: { ...accountAnalysis.card, status: 'error', findings: [warning] } }, facilityWithFindings, noBaseline]);
+    fixture.detectChanges();
+    const accountStatus = rows().find(row => row.querySelector('th')?.textContent?.trim() === 'account-energy')!.cells[4];
+    expect(accountStatus.querySelector('[data-tone="danger"]')?.textContent).toContain('Has errors');
+    expect(accountStatus.querySelector('[data-tone="warning"]')?.textContent).toContain('Review meter readings');
+
+    host.sortColumn('category'); fixture.detectChanges();
+    categories.set(['energy']); fixture.detectChanges();
+    expect(host.effectiveSort.value).toBe('account-first');
+    expect(root.querySelector('.inventory-table-scroll button')?.textContent).toContain('Analysis');
+    expect(headers()).not.toContain('Category');
   });
 
   it('loads only expanded cards and clears overrides when the global level changes', () => {

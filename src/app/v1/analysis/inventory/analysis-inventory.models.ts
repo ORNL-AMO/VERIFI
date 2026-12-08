@@ -1,6 +1,6 @@
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { InventoryAnalysisSnapshot, InventoryTile } from '@app/v1/shared/inventory/inventory.models';
-import { BrowseFilters } from '@app/v1/shared/navigation/browse-state/browse-state.service';
+import type { BrowseFilters } from '@app/v1/shared/navigation/browse-state/browse-state.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { analysisOutcomeDisplay, FacilityAnalysisOutcomeDisplay } from '@app/v1/shared/analysis-results/analysis-outcome-summary';
 import { FacilityAnalysisCard } from '@app/v1/analysis/facility/facility-analysis.models';
@@ -17,24 +17,33 @@ export type AnalysisInventoryResultEntry = AnalysisInventoryEntry & {
   readonly outcome: AccountAnalysisInventoryResultState;
   readonly outcomeDisplay: FacilityAnalysisOutcomeDisplay;
 };
+export type AnalysisInventorySort = 'account-first' | 'attention' | 'modified' | 'name' | 'baseline';
 
 export function analysisInventoryStatusLabel(status: AccountAnalysisCard['status'], evaluation: StatusEvaluationState): string {
   if (evaluation !== 'ready') return evaluation === 'error' ? 'Checks unavailable' : 'Checks pending';
   return status === 'ready' ? 'All data valid' : status === 'error' ? 'Has errors' : status === 'warning' ? 'Has warnings' : 'Checks pending';
 }
 
-export function filterAnalysisInventory(entries: readonly AnalysisInventoryEntry[], filters: BrowseFilters['analyses']): AnalysisInventoryEntry[] {
+export function analysisReportingLabel(active: boolean): string {
+  return active ? 'Active' : 'Exploratory';
+}
+
+function savedBaselineYear(year: number): number | undefined {
+  return Number.isFinite(year) && year > 0 ? year : undefined;
+}
+
+export function filterAnalysisInventory(entries: readonly AnalysisInventoryEntry[], filters: Omit<BrowseFilters['analyses'], 'sort'> & { sort: AnalysisInventorySort }): AnalysisInventoryEntry[] {
   const search = filters.search.trim().toLocaleLowerCase();
   return entries.filter(entry =>
     (filters.scope === 'all' || filters.scope === entry.scope)
     && (filters.category === 'all' || filters.category === entry.card.category)
     && (filters.status === 'all' || (filters.status === 'active' ? entry.card.isActiveForReporting : entry.card.status === filters.status))
-    && (!search || `${entry.ownerName} ${entry.scope} analysis ${entry.card.statusLabel} ${entry.card.searchText}`.toLocaleLowerCase().includes(search))
+    && (!search || `${entry.ownerName} ${entry.scope} analysis ${analysisReportingLabel(entry.card.isActiveForReporting)} ${entry.card.statusLabel} ${entry.card.searchText}`.toLocaleLowerCase().includes(search))
   ).sort((a, b) => {
     const first = a.card, second = b.card;
     const scope = filters.sort === 'account-first' ? Number(a.scope === 'facility') - Number(b.scope === 'facility') : 0;
     const primary = filters.sort === 'modified' ? second.modifiedSortValue - first.modifiedSortValue
-      : filters.sort === 'baseline' ? (first.analysis.baselineYear ?? Infinity) - (second.analysis.baselineYear ?? Infinity)
+      : filters.sort === 'baseline' ? (savedBaselineYear(first.analysis.baselineYear) ?? Infinity) - (savedBaselineYear(second.analysis.baselineYear) ?? Infinity)
       : filters.sort === 'attention' || filters.sort === 'account-first' ? first.attentionRank - second.attentionRank || Number(second.isActiveForReporting) - Number(first.isActiveForReporting) : 0;
     return scope || primary || first.analysis.name.localeCompare(second.analysis.name) || a.ownerName.localeCompare(b.ownerName) || a.key.localeCompare(b.key);
   });
@@ -46,6 +55,7 @@ export function analysisInventoryTile(entry: AnalysisInventoryEntry, outcome: Ac
   const analysis = card.analysis;
   const display = analysisOutcomeDisplay(outcome ?? { state: 'loading', message: 'Results not loaded' }, card.category);
   const statusLabel = evaluation === 'ready' && card.status === 'ready' ? '' : analysisInventoryStatusLabel(card.status, evaluation);
+  const baselineYear = savedBaselineYear(analysis.baselineYear);
   const unchecked = evaluation !== 'ready' || card.status === 'evaluating';
   const basis = card.category === 'water' ? 'Water' : analysis.energyIsSource ? 'Source energy' : 'Site energy';
   const roster: InventoryAnalysisSnapshot['roster'] = entry.scope === 'account'
@@ -66,7 +76,9 @@ export function analysisInventoryTile(entry: AnalysisInventoryEntry, outcome: Ac
     analysisSnapshot: {
       scope: entry.scope, active: card.isActiveForReporting,
       outcomes: [display.annual, display.monthly].map(fact => ({ label: fact.label, value: fact.valueLabel, description: fact.metaLabel, unavailable: fact.unavailable || !outcome || outcome.state === 'loading' })),
-      facts: [{ label: 'Baseline', value: analysis.baselineYear ? String(analysis.baselineYear) : 'Not set' },
+      baselineYear,
+      modifiedTimestamp: card.modifiedSortValue || undefined,
+      facts: [{ label: 'Baseline', value: baselineYear?.toString() ?? 'Not set' },
         ...(card.category === 'energy' ? [{ label: 'Energy basis', value: basis }] : [])],
       selectionProgress: entry.scope === 'account' ? { ...entry.card.selectionProgress, evaluation } : undefined,
       rosterTitle: 'Group Details', roster,

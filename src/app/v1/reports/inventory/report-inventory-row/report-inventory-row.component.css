@@ -1,0 +1,7 @@
+:host td { overflow-wrap: anywhere; }
+.report-table-secondary { display: block; color: var(--v1-muted); }
+.report-table-note, .report-table-secondary { margin-block-start: .2rem; }
+.report-table-note { align-items: flex-start; }
+.report-table-note a { margin-inline-start: .35rem; }
+.report-table-actions { width: max-content; }
+.report-table-actions [aria-disabled="true"] { cursor: not-allowed; opacity: var(--v1-disabled-opacity); }

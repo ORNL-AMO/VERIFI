@@ -10,12 +10,14 @@ import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
-import { InventoryTileActionRequest, InventoryTileMenuAction } from '@app/v1/shared/inventory/inventory.models';
+import { INVENTORY_PAGE_SIZE_OPTIONS, InventoryTileActionRequest, InventoryTileMenuAction } from '@app/v1/shared/inventory/inventory.models';
+import { inventoryColumnSort, nextInventoryColumnSort, orderInventoryTable } from '@app/v1/shared/inventory/inventory-table/inventory-table-sort';
 import { BrowseKey, rememberBrowseForm } from '@app/v1/shared/navigation/browse-state/browse-state.service';
 import { InventoryViewState } from '@app/v1/shared/inventory/inventory-view-state';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { ReportLifecycleService } from './lifecycle/report-lifecycle.service';
 import { DEFAULT_REPORT_FILTERS, ReportInventoryFilters, buildReportInventory, filterReportInventory, reportInventoryTile } from './report-inventory.models';
+import { REPORT_TABLE_COLUMNS, ReportBrowseSort, ReportTableColumnKey, isReportSortPreset } from './report-table-sort.view';
 import { reportTypeChoices } from '@app/v1/reports/catalog/report-catalog';
 
 interface ReportDeletionReview {
@@ -51,25 +53,39 @@ export class ReportsInventoryComponent {
     scope: new FormControl<ReportInventoryFilters['scope']>('all', { nonNullable: true }),
     type: new FormControl('all', { nonNullable: true }),
     status: new FormControl<ReportInventoryFilters['status']>('all', { nonNullable: true }),
-    sort: new FormControl<ReportInventoryFilters['sort']>('account-first', { nonNullable: true })
+    sort: new FormControl<ReportBrowseSort>('account-first', { nonNullable: true })
   });
   private readonly rememberedFilters = rememberBrowseForm(this.browseKey, this.filtersForm);
   readonly scopedFacilityGuid = computed(() => this.navigation.inventoryFacilityGuid());
   readonly singleFacility = this.navigation.isSingleSiteWorkspace;
   readonly facilityOnly = computed(() => !!this.scopedFacilityGuid());
-  readonly effectiveSort = new FormControl<ReportInventoryFilters['sort']>('account-first', { nonNullable: true });
+  readonly effectiveSort = new FormControl<ReportBrowseSort>('account-first', { nonNullable: true });
+  readonly tableColumns = REPORT_TABLE_COLUMNS;
+  readonly pageSizes = INVENTORY_PAGE_SIZE_OPTIONS;
   readonly filters = computed(() => {
     const filters = this.rememberedFilters();
-    return { ...filters, ...(this.singleFacility() ? { scope: 'all' as const, sort: filters.sort === 'account-first' ? 'attention' as const : filters.sort }
-        : this.facilityOnly() ? { scope: 'facility' as const, sort: filters.sort === 'account-first' ? 'attention' as const : filters.sort } : {}) };
+    const single = this.singleFacility();
+    const facilityOnly = this.facilityOnly();
+    const column = inventoryColumnSort(filters.sort, this.tableColumns)?.column.key;
+    const sort = ((single || facilityOnly) && filters.sort === 'account-first') || (single && column === 'facility') ? 'attention' : filters.sort;
+    return { ...filters, sort, scope: single ? 'all' as const : facilityOnly ? 'facility' as const : filters.scope };
   });
+  readonly columnSort = computed(() => inventoryColumnSort(this.filters().sort, this.tableColumns));
   readonly entries = computed(() => {
     const snapshot = this.workspace.snapshot();
     const entries = snapshot && this.browseKey() ? buildReportInventory(snapshot, this.status.items(), this.status.state()) : [];
     return this.facilityOnly() ? entries.filter(entry => entry.scope === 'facility' && entry.facilityGuid === this.scopedFacilityGuid()) : entries;
   });
-  readonly filteredEntries = computed(() => filterReportInventory(this.entries(), this.filters()));
-  readonly tiles = computed(() => this.filteredEntries().map(entry => reportInventoryTile(entry, this.navigation, this.singleFacility())));
+  readonly filteredEntries = computed(() => {
+    const filters = this.filters();
+    return filterReportInventory(this.entries(), { ...filters, sort: isReportSortPreset(filters.sort) ? filters.sort : 'name' });
+  });
+  readonly tiles = computed(() => {
+    const single = this.singleFacility();
+    const tiles = this.filteredEntries().map(entry => reportInventoryTile(entry, this.navigation, single));
+    const sort = this.columnSort();
+    return sort ? orderInventoryTable(tiles, sort) : tiles;
+  });
   private readonly setupSettled = computed(() => this.status.state() === 'ready' || this.status.state() === 'error');
   private readonly inventoryReady = computed(() => this.workspace.canWrite() && this.setupSettled());
   readonly inventory = new InventoryViewState(this.browseKey, this.tiles, computed(() => this.entries().map(entry => entry.key)), computed(() => ({ ...this.filters(), facility: this.scopedFacilityGuid() })), this.inventoryReady);
@@ -134,6 +150,9 @@ export class ReportsInventoryComponent {
     });
   }
   clearFilters(): void { this.filtersForm.reset({ ...DEFAULT_REPORT_FILTERS, sort: this.facilityOnly() || this.singleFacility() ? 'attention' : 'account-first' }); }
+  sortColumn(key: ReportTableColumnKey): void {
+    this.filtersForm.controls.sort.setValue(nextInventoryColumnSort(key, this.columnSort()));
+  }
   openCreate(): void { if (this.canAct()) this.lifecycle.openCreate(this.scopedFacilityGuid()); }
   requestAction(request: InventoryTileActionRequest): void {
     if (!this.canAct()) return;

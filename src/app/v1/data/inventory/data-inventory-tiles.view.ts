@@ -30,8 +30,8 @@ export function orderPortfolioMeters(items: readonly MeterInventoryView[], sort:
   return [...items].sort((a, b) => (sort === 'attention' ? a.attentionRank - b.attentionRank : sort === 'latestReading' ? b.latestReading - a.latestReading : a.facility.name.localeCompare(b.facility.name))
     || a.meter.name.localeCompare(b.meter.name) || a.facility.name.localeCompare(b.facility.name) || a.facility.guid.localeCompare(b.facility.guid) || a.meter.guid.localeCompare(b.meter.guid));
 }
-export function orderPortfolioPredictors(items: readonly PredictorInventoryEntry[], sort: string): PredictorInventoryEntry[] {
-  return [...items].sort((a, b) => (sort === 'attention' ? a.attentionRank - b.attentionRank : sort === 'latestReading'
-    ? (a.card.latestReadingSortValue === b.card.latestReadingSortValue ? 0 : a.card.latestReadingSortValue > b.card.latestReadingSortValue ? -1 : 1) : a.facility.name.localeCompare(b.facility.name))
+export function orderPortfolioPredictors(items: readonly PredictorInventoryEntry[], sort: 'attention' | 'facilityName' | 'name'): PredictorInventoryEntry[] {
+  return [...items].sort((a, b) => (sort === 'attention' ? a.attentionRank - b.attentionRank
+    : sort === 'facilityName' ? a.facility.name.localeCompare(b.facility.name) : 0)
     || a.card.predictor.name.localeCompare(b.card.predictor.name) || a.facility.name.localeCompare(b.facility.name) || a.facility.guid.localeCompare(b.facility.guid) || a.guid.localeCompare(b.guid));
 }
