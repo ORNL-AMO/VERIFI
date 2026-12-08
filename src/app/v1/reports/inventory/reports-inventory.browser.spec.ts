@@ -111,6 +111,7 @@ describe('report inventory browser journeys and presentation', () => {
       await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
       await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table');
       const table = page.getByRole('region', { name: 'Reports table', exact: true });
+      const heading = page.getByRole('heading', { name: 'Reports', exact: true });
       const rename = table.getByRole('button', { name: 'Rename report: Saved account report', exact: true });
       (rename.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
       const editor = page.getByRole('dialog', { name: 'Rename report', exact: true });
@@ -118,6 +119,16 @@ describe('report inventory browser journeys and presentation', () => {
       await userEvent.keyboard('{Escape}');
       await expect.element(editor).not.toBeInTheDocument();
       await expect.element(rename).toHaveFocus();
+
+      (rename.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
+      await editor.getByRole('textbox', { name: 'Report name', exact: true }).fill('Discard this name');
+      await userEvent.keyboard('{Escape}');
+      const discard = page.getByRole('dialog', { name: 'Discard report edits?', exact: true });
+      await discard.getByRole('button', { name: 'Discard edits', exact: true }).click();
+      await expect.element(discard).not.toBeInTheDocument();
+      await expect.element(editor).not.toBeInTheDocument();
+      await vi.waitFor(() => expect([rename.element(), heading.element()]).toContain(document.activeElement));
+      expect(view.accountActions.updateName).not.toHaveBeenCalled();
 
       const copy = table.getByRole('button', { name: 'Copy report: Saved account report', exact: true });
       (copy.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
@@ -133,7 +144,7 @@ describe('report inventory browser journeys and presentation', () => {
       (rename.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
       await editor.getByRole('textbox', { name: 'Report name', exact: true }).fill('Updated report');
       await editor.getByRole('button', { name: 'Save name', exact: true }).click();
-      await expect.element(page.getByRole('heading', { name: 'Reports', exact: true })).toHaveFocus();
+      await expect.element(heading).toHaveFocus();
       await expect.element(table).not.toBeInTheDocument();
       await search.fill('');
 
@@ -145,7 +156,7 @@ describe('report inventory browser journeys and presentation', () => {
       expect(view.accountActions.delete).toHaveBeenCalledWith('account-report');
       await expect.element(dialog).not.toBeInTheDocument();
       await expect.element(table.getByRole('link', { name: 'Updated report', exact: true })).not.toBeInTheDocument();
-      await expect.element(page.getByRole('heading', { name: 'Reports', exact: true })).toHaveFocus();
+      await expect.element(heading).toHaveFocus();
     } finally { view.fixture.destroy(); }
   });
 
