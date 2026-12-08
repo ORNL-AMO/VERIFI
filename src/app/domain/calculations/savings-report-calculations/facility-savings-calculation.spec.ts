@@ -48,4 +48,28 @@ describe('facility Savings calculation', () => {
     expect(result.groups[0].summary.monthly.some(row => row.isBanked)).toBe(true);
     expect(result.groups[0].summary.latestMonth?.date).toEqual(new Date(2024, 11, 1));
   });
+
+  it.each([
+    [2022, 11, 12, 12, 2022],
+    [2023, 5, 18, 18, 2022],
+    [2023, 11, 24, 24, 2023],
+    [2024, 11, 36, 24, 2024]
+  ])('clips Savings through year %i and month %i to %i rows, with %i banked rows',
+    (endYear, endMonth, expectedMonths, expectedBankedMonths, lastAnnualYear) => {
+      const snapshot = analysisReportFixture();
+      const original = snapshot.facilityAnalyses[0];
+      const prior = { ...structuredClone(original), guid: 'banked-source' };
+      const analysis = { ...structuredClone(original), hasBanking: true, bankedAnalysisItemId: prior.guid };
+      Object.assign(analysis.groups[0], { applyBanking: true, bankedAnalysisYear: 2023, newBaselineYear: 2024 });
+
+      const result = calculateFacilitySavings({ analysis, dependencies: [analysis, prior], facility: snapshot.facilities[0],
+        assessmentVersion: snapshot.account.assessmentReportVersion, meters: [...snapshot.meters], readings: [...snapshot.meterData],
+        predictors: [], predictorData: [], period: { endMonth, endYear } });
+      const group = result.groups[0].summary;
+      expect(result.total.monthly).toHaveLength(expectedMonths);
+      expect(group.monthly.map(row => [row.date, row.energyUse])).toEqual(result.total.monthly.map(row => [row.date, row.energyUse]));
+      expect(group.monthly.filter(row => row.isBanked)).toHaveLength(expectedBankedMonths);
+      expect(group.latestMonth?.date).toEqual(new Date(endYear, endMonth, 1));
+      expect(group.annual.at(-1)?.year).toBe(lastAnnualYear);
+    });
 });

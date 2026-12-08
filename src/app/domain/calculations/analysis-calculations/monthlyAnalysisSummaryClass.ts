@@ -120,6 +120,10 @@ export class MonthlyAnalysisSummaryClass {
 
     getMonthlyAnalysisSummaryData(unbankedMonthlyAnalysisSummaryData: Array<MonthlyAnalysisSummaryData>, bankedMonthlyAnalysisSummaryData: Array<MonthlyAnalysisSummaryData>): Array<MonthlyAnalysisSummaryData> {
         if (bankedMonthlyAnalysisSummaryData && bankedMonthlyAnalysisSummaryData.length > 0) {
+            if (unbankedMonthlyAnalysisSummaryData.length === 0) {
+                const endDate = this.monthlyGroupAnalysisClass.endDate;
+                return bankedMonthlyAnalysisSummaryData.filter(row => new Date(row.date) < endDate);
+            }
             let startUnbankedDate: Date = new Date(unbankedMonthlyAnalysisSummaryData[0].date);
             let startBankedDate: Date = new Date(bankedMonthlyAnalysisSummaryData[0].date);
             let combinedData: Array<MonthlyAnalysisSummaryData> = new Array();
