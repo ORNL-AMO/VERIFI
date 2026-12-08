@@ -3,6 +3,7 @@ import { getNewIdbFacilityReport } from '@data/models/idbModels/facilityReport';
 import { analysisReportFixture, regressionAnalysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
 import { calculateFacilitySavings } from '@domain/calculations/savings-report-calculations/facility-savings-calculation';
 import { savingsPredictorSelections } from '@app/v1/reports/shared/savings/savings-columns';
+import { savingsPdf, savingsPowerPoint } from '@app/v1/reports/shared/savings/savings-report-output';
 import { facilitySavingsDocument } from './facility-savings-document';
 import { facilitySavingsPredictors } from './savings-predictors';
 
@@ -78,6 +79,28 @@ describe('Facility Savings annual predictor markers', () => {
 });
 
 describe('Facility Savings export date', () => {
+  it.each([2022, 2023])('shows the June %i rollup cutoff on annual-only PDF and PowerPoint covers', endYear => {
+    const snapshot = analysisReportFixture();
+    const facility = snapshot.facilities[0], analysis = snapshot.facilityAnalyses[0];
+    const report = getNewIdbFacilityReport(facility.guid, snapshot.account.guid, 'savings', []);
+    const period = { endMonth: 5, endYear };
+    Object.assign(report.savingsReportSettings, period, { facilityMonthlyResults: false, groupReports: false });
+    const results = calculateFacilitySavings({ analysis, dependencies: [analysis], facility,
+      assessmentVersion: snapshot.account.assessmentReportVersion, meters: [...snapshot.meters], readings: [...snapshot.meterData],
+      predictors: [], predictorData: [], period });
+    const document = facilitySavingsDocument(report, facility, analysis, results, {});
+    const [table] = document.sections[0].entries;
+    expect(document.sections[0].entries).toHaveLength(1);
+    expect(table.kind === 'table' && table.view.rows.at(-1)).toMatchObject({ label: 'Jun ' + endYear, latestMonth: true });
+    const capture = () => async () => '';
+    const subtitles = [savingsPdf(document, capture).metadata.subtitle, savingsPowerPoint(document, capture).metadata.subtitle];
+    for (const subtitle of subtitles) {
+      expect(subtitle).toContain('Monthly through June ' + endYear);
+      if (endYear === 2023) expect(subtitle).toContain('Annual through December 2022');
+      else expect(subtitle).not.toContain('Annual through');
+    }
+  });
+
   it('uses the last calendar month in a complete fiscal year on the cover', () => {
     const snapshot = analysisReportFixture();
     const facility = { ...snapshot.facilities[0], fiscalYear: 'nonCalendarYear' as const,

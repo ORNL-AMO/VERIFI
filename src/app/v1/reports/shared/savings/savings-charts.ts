@@ -47,7 +47,7 @@ export function monthlySavingsCharts(rows: readonly MonthlyAnalysisSummaryData[]
   return [
     { kind: 'chart', id: 'monthly-use', title: 'Monthly actual and calculated use', type: 'line', labels, unit, series: [
       { name: 'Actual ' + subject, color: 'var(--v1-muted)', values: use.map(row => row.values['actual']) },
-      { name: 'Calculated ' + subject, color: 'var(--v1-chart-series-4)', values: use.map(row => row.values['calculated']) }
+      { name: 'Calculated ' + subject, color: 'var(--v1-chart-series-4)', values: rows.map(row => finiteAnalysisResultValue(row.adjusted)) }
     ] },
     { kind: 'chart', id: 'monthly-improvement', title: 'Monthly percent savings', type: 'bar', labels, unit: '%',
       series: improvements.metrics.map(metric => ({ name: metric.label, color: metric.color,

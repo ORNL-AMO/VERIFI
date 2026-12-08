@@ -64,7 +64,8 @@ export function facilitySavingsDocument(report: IdbFacilityReport, facility: Idb
     subtitle.push('Annual through ' + monthAndYear.format(cutoff) + fiscalLabel(annual.year));
   }
   const monthly = results.total.monthly.at(-1);
-  if (monthly && entries.some(entry => entry.kind === 'chart' || entry.kind === 'table' && entry.period === 'monthly')) {
+  if (monthly && entries.some(entry => entry.kind === 'chart'
+    || entry.kind === 'table' && (entry.period === 'monthly' || entry.view.rows.some(row => row.latestMonth)))) {
     subtitle.push('Monthly through ' + monthAndYear.format(monthly.date) + fiscalLabel(monthly.fiscalYear));
   }
   return { title: report.name, subtitle: subtitle.join(' · '),

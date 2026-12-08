@@ -1,4 +1,19 @@
-import { SavingsChart, savingsChartOption } from './savings-charts';
+import type { MonthlyAnalysisSummaryData } from '@data/models/analysis';
+import { monthlySavingsCharts, nativeSavingsChart, SavingsChart, savingsChartOption } from './savings-charts';
+
+describe('Savings monthly charts', () => {
+  it('plots and exports calculated use during banking transitions and keeps genuine gaps', () => {
+    const transition = { date: new Date(2023, 0, 1), energyUse: 75, adjusted: 80.125,
+      isBanked: true, isIntermediateBanked: true } as MonthlyAnalysisSummaryData;
+    const [chart] = monthlySavingsCharts([transition], 'energy', 'MMBtu', true);
+    expect(chart.series.map(series => series.values)).toEqual([[75], [80.125]]);
+    expect(nativeSavingsChart(chart, chart.title)?.series[1].data).toEqual([80.125]);
+
+    const [withGap] = monthlySavingsCharts([{ ...transition, adjusted: NaN }], 'energy', 'MMBtu', true);
+    expect(withGap.series[1].values).toEqual([null]);
+    expect(nativeSavingsChart(withGap, withGap.title)).toBeUndefined();
+  });
+});
 
 describe('Savings chart labels', () => {
   it('labels trailing target bands at the final month and exposes the original values in the tooltip', () => {
