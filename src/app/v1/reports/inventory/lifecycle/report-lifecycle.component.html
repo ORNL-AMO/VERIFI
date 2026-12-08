@@ -1,7 +1,7 @@
 @let editor = lifecycle.editor();
 @if (editor) {
   @let step = lifecycle.step();
-  <app-workspace-slideout [title]="editor.entry ? 'Rename report' : 'Add report'" [saving]="lifecycle.saving()" [hasFooter]="true" [initialFocus]="editor.entry || step === 'name' ? '#report-name' : '#report-choice-heading'" (closed)="lifecycle.requestClose()">
+  <app-workspace-slideout [title]="editor.entry ? 'Rename report' : 'Add report'" [saving]="lifecycle.saving()" [hasFooter]="true" [initialFocus]="editor.entry || step === 'name' ? '#report-name' : '#report-choice-heading'" focusFallback="#reports-title" (closed)="lifecycle.requestClose()">
     @if (!editor.entry && lifecycle.selections().length) {
       <div class="report-selections creation-selections" aria-label="Report selections">
         @for (selection of lifecycle.selections(); track selection.id) {

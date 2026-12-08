@@ -11,7 +11,7 @@ import { LocalStorageService } from 'ngx-webstorage';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
-import { getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
+import { getNewIdbAccountReport, type IdbAccountReport } from '@data/models/idbModels/accountReport';
 import { getNewIdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { getNewIdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
@@ -53,9 +53,9 @@ class ReportsBrowserHost { readonly modal = inject(ModalPortalService); }
 class StatusAnalysisTarget { readonly reportReturn = inject(ReportAnalysisReturnService); }
 function setup(count = 30, realStatus = false, existingStore?: AccountWorkspaceStore, providers: Provider[] = []) {
   const store = existingStore ?? new AccountWorkspaceStore();
-  const report = { ...getNewIdbAccountReport(reportAccount, [reportFacility], []), guid: 'account-report', id: 4, name: 'Saved account report', reportType: 'analysis' as const, reportYear: 2024 };
+  const report: IdbAccountReport = { ...getNewIdbAccountReport(reportAccount, [reportFacility], []), guid: 'account-report', id: 4, name: 'Saved account report', reportType: 'analysis', reportYear: 2024 };
   if (!existingStore) store.publish({ ...reportSnapshot(Array.from({ length: count }, (_, i) => reportFixture({ guid: `report-${i}`, id: i + 10, name: `Report ${String(i).padStart(2, '0')}` }))), accountReports: [report] }, { facility: reportFacility });
-  const accountActions = { updateName: vi.fn(async () => report), create: vi.fn(), copy: vi.fn(), delete: vi.fn(),
+  const accountActions = { updateName: vi.fn(async (_guid: string, _name: string) => report), create: vi.fn(), copy: vi.fn(), delete: vi.fn(),
     updateSetup: vi.fn(async (guid: string, changes: AccountReportSetupChanges) => {
       const latest = store.accountReports().find(item => item.guid === guid)!;
       const key = accountReportAnalysisSetupKey(latest.reportType);
@@ -97,6 +97,11 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<voi
 describe('report inventory browser journeys and presentation', () => {
   it('preserves keyboard focus after report table actions end in the dashboard', async () => {
     const view = setup(1);
+    view.accountActions.updateName.mockImplementation(async (guid, name) => {
+      const report = { ...view.store.accountReports().find(item => item.guid === guid)!, name };
+      view.store.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [report] }] });
+      return report;
+    });
     let rejectCopy: (reason: Error) => void;
     view.accountActions.copy.mockImplementation(() => new Promise((_, reject) => { rejectCopy = reject; }));
     view.accountActions.delete.mockImplementation(async () => {
@@ -123,14 +128,23 @@ describe('report inventory browser journeys and presentation', () => {
       await expect.element(page.getByRole('alert')).toHaveTextContent('The copy could not be saved.');
       await expect.element(copy).toHaveFocus();
 
-      const remove = table.getByRole('button', { name: 'Delete report: Saved account report', exact: true }).element() as HTMLButtonElement;
+      const search = page.getByRole('searchbox', { name: 'Find report, owner, type, analysis, or period', exact: true });
+      await search.fill('Saved account report');
+      (rename.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
+      await editor.getByRole('textbox', { name: 'Report name', exact: true }).fill('Updated report');
+      await editor.getByRole('button', { name: 'Save name', exact: true }).click();
+      await expect.element(page.getByRole('heading', { name: 'Reports', exact: true })).toHaveFocus();
+      await expect.element(table).not.toBeInTheDocument();
+      await search.fill('');
+
+      const remove = table.getByRole('button', { name: 'Delete report: Updated report', exact: true }).element() as HTMLButtonElement;
       remove.focus(); await userEvent.keyboard('{Enter}');
       const dialog = page.getByRole('dialog', { name: 'Delete report?', exact: true });
       const confirm = dialog.getByRole('button', { name: 'Delete report', exact: true }).element() as HTMLButtonElement;
       confirm.focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
       expect(view.accountActions.delete).toHaveBeenCalledWith('account-report');
       await expect.element(dialog).not.toBeInTheDocument();
-      await expect.element(table.getByRole('link', { name: 'Saved account report', exact: true })).not.toBeInTheDocument();
+      await expect.element(table.getByRole('link', { name: 'Updated report', exact: true })).not.toBeInTheDocument();
       await expect.element(page.getByRole('heading', { name: 'Reports', exact: true })).toHaveFocus();
     } finally { view.fixture.destroy(); }
   });
