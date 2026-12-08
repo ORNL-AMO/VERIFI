@@ -686,6 +686,11 @@ export class BackupImportCommandService {
           });
         });
       });
+    }
+    for (const facilityAnalysisItem of backupFile.facilityAnalysisItems) {
+      if (facilityAnalysisItem.hasBanking) {
+        facilityAnalysisItem.bankedAnalysisItemId = this.getNewId(facilityAnalysisItem.bankedAnalysisItemId, facilityAnalysisGUIDs);
+      }
       await this.addRecord(transaction, 'analysisItems', facilityAnalysisItem);
     }
 

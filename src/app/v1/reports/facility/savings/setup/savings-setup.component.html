@@ -1,5 +1,6 @@
 @let settings = editor.form.controls.settings.controls;
 @let draft = editor.draft().settings;
+@let beforeBaseline = editor.periodBeforeBaseline() && !unavailableYear();
 <section class="report-section report-setup" aria-label="Report setup">
   <section class="report-setup-section" aria-labelledby="savings-information-heading">
     <h2 id="savings-information-heading" class="setup-section-heading">Report information</h2>
@@ -13,8 +14,8 @@
       <div class="savings-period">
         <div class="report-setup-field">
           <label for="savings-end-month">End month <span class="report-setup-required" aria-hidden="true">*</span></label>
-          <select id="savings-end-month" class="v1-select" [formControl]="settings.endMonth" [attr.aria-invalid]="unavailableMonth() || null"
-            [attr.aria-describedby]="unavailableMonth() ? 'savings-month-help' : null" required>
+          <select id="savings-end-month" class="v1-select" [formControl]="settings.endMonth" [attr.aria-invalid]="unavailableMonth() || beforeBaseline || null"
+            [attr.aria-describedby]="unavailableMonth() || beforeBaseline ? 'savings-month-help' : null" required>
             <option [ngValue]="null">Not selected</option>
             @if (unavailableMonth()) { <option [ngValue]="draft.endMonth">Saved month unavailable</option> }
             @for (month of months; track month.monthNumValue) { <option [ngValue]="month.monthNumValue">{{ month.name }}</option> }
@@ -30,6 +31,7 @@
           </select>
         </div>
         @if (unavailableMonth()) { <p id="savings-month-help" class="report-setup-help v1-field-error">Choose a valid end month.</p> }
+        @else if (beforeBaseline) { <p id="savings-month-help" class="report-setup-help v1-field-error">Choose a month on or after the analysis baseline starts.</p> }
         @if (unavailableYear()) { <p id="savings-year-help" class="report-setup-help v1-field-error">Choose an available year at or after the analysis baseline.</p> }
         @switch (editor.calendarizationState()) {
           @case ('ready') {

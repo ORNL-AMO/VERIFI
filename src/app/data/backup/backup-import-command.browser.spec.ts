@@ -78,7 +78,7 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
     expect(snapshot.facilityReports).toEqual(original);
   });
 
-  it.each(['Account', 'Facility'] as const)('keeps Savings predictor visibility linked after a %s restore as new', async scope => {
+  it.each(['Account', 'Facility'] as const)('keeps Savings banking and predictor choices linked after a %s restore as new', async scope => {
     const snapshot = dataQualityPredictorReadingsSnapshot();
     const facility = snapshot.facilities[0], analysis = snapshot.facilityAnalyses[0];
     const report = getNewIdbFacilityReport(facility.guid, snapshot.account.guid, 'savings', []);
@@ -88,7 +88,10 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
       { predictor, display: false, usedInAnalysis: true },
       { predictor: { ...predictor, id: 'deleted-predictor' }, display: true, usedInAnalysis: false }
     ];
-    const source = { ...snapshot, facilityReports: [report] };
+    const banked = { ...structuredClone(analysis), id: 99, guid: 'banked-analysis', name: 'Banked analysis' };
+    analysis.hasBanking = true;
+    analysis.bankedAnalysisItemId = banked.guid;
+    const source = { ...snapshot, facilityReports: [report], facilityAnalyses: [analysis, banked] };
     const builder = new WorkspaceBackupSnapshotBuilder();
     const raw = scope === 'Account' ? builder.buildAccountBackup(source) : builder.buildFacilityBackup(source, facility.guid);
     const backup = new BackupPreparationService().prepare(JSON.parse(JSON.stringify(raw)));
@@ -99,10 +102,13 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
     }
     await harness.reopen();
     const [restoredReport] = await harness.getAll<typeof report & Record<string, unknown>>('facilityReports');
-    const [restoredAnalysis] = await harness.getAll<IdbAnalysisItem & Record<string, unknown>>('analysisItems');
+    const analyses = await harness.getAll<IdbAnalysisItem & Record<string, unknown>>('analysisItems');
+    const restoredAnalysis = analyses.find(item => item.guid === restoredReport.analysisItemId)!;
+    const restoredBanked = analyses.find(item => item.name === banked.name)!;
     const restoredPredictor = (await harness.getAll('predictor')).find(item => item.name === predictor.name)!;
     expect(restoredPredictor.guid).not.toBe(predictor.id);
-    expect(restoredReport.analysisItemId).toBe(restoredAnalysis.guid);
+    expect(restoredBanked.guid).not.toBe(banked.guid);
+    expect(restoredAnalysis.bankedAnalysisItemId).toBe(restoredBanked.guid);
     expect(restoredAnalysis.groups[0].predictorVariables[0].id).toBe(restoredPredictor.guid);
     expect(restoredReport.savingsReportSettings.analysisTableColumns.predictors).toEqual([
       { predictor: { ...predictor, id: restoredPredictor.guid }, display: false, usedInAnalysis: true },

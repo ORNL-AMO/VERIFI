@@ -10,7 +10,7 @@ import { AnalysisGroup } from '@data/models/analysis';
 import { getCalanderizedMeterData } from '@domain/calculations/calanderization/calanderizeMeters';
 import { getNeededUnits } from '@domain/calculations/shared-calculations/calanderizationFunctions';
 import { FacilitySavingsReport } from './facilitySavingsReport';
-import { SavingsPeriod, SavingsSummary, validSavingsEndMonth, validSavingsEndYear } from './sharedSavingsReport';
+import { SavingsPeriod, SavingsSummary, savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from './sharedSavingsReport';
 
 export interface FacilitySavingsRequest {
   readonly analysis: IdbAnalysisItem;
@@ -32,7 +32,7 @@ export interface FacilitySavingsResult {
 export function calculateFacilitySavings(request: FacilitySavingsRequest): FacilitySavingsResult {
   const { analysis, facility, meters, readings, assessmentVersion, predictorData, predictors, dependencies, period } = request;
   if (!validSavingsEndMonth(period.endMonth) || !validSavingsEndYear(period.endYear)
-    || !validSavingsEndYear(analysis.baselineYear) || period.endYear < analysis.baselineYear) {
+    || !validSavingsEndYear(analysis.baselineYear) || savingsPeriodEndsBeforeBaseline(facility, analysis, period)) {
     throw new Error('Choose an available savings reporting period at or after the analysis baseline.');
   }
   const calendarized: CalanderizedMeter[] = getCalanderizedMeterData(meters, readings, facility, false,

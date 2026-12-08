@@ -42,11 +42,14 @@ describe('Facility Savings annual predictor markers', () => {
       .toEqual([['Production', 'CDD'], ['Production', 'CDD'], ['HDD'], ['HDD']]);
   });
 
-  it('preserves saved column visibility after a group switches to Absolute Consumption', () => {
+  it.each(['absoluteEnergyConsumption', 'skipAnalysis'] as const)('preserves saved column visibility after switching a group to %s', method => {
     const snapshot = regressionAnalysisReportFixture();
     const facility = snapshot.facilities[0], analysis = snapshot.facilityAnalyses[0];
     const group = analysis.groups[0];
-    group.analysisType = 'absoluteEnergyConsumption';
+    group.analysisType = method;
+    const activeGroup = { ...getNewAnalysisGroup('active-group', []), analysisType: 'absoluteEnergyConsumption' as const };
+    analysis.groups.push(activeGroup);
+    const activeMeter = { ...snapshot.meters[0], guid: 'active-meter', groupId: activeGroup.idbGroupId };
     const report = getNewIdbFacilityReport(facility.guid, snapshot.account.guid, 'savings', []);
     const period = { endMonth: 11, endYear: 2023 };
     Object.assign(report.savingsReportSettings, period);
@@ -58,11 +61,13 @@ describe('Facility Savings annual predictor markers', () => {
     const choices = savingsPredictorSelections(facilitySavingsPredictors(analysis), columns);
     expect(choices.map(({ display, usedInAnalysis }) => [display, usedInAnalysis])).toEqual([[true, false], [false, false]]);
     const results = calculateFacilitySavings(structuredClone({ analysis, dependencies: [analysis], facility,
-      assessmentVersion: snapshot.account.assessmentReportVersion, meters: [...snapshot.meters], readings: [...snapshot.meterData],
+      assessmentVersion: snapshot.account.assessmentReportVersion, meters: [...snapshot.meters, activeMeter],
+      readings: [...snapshot.meterData, ...snapshot.meterData.map(reading => ({ ...reading, meterId: activeMeter.guid }))],
       predictors: [...snapshot.predictors], predictorData: [...snapshot.predictorData], period }));
     const document = facilitySavingsDocument(report, facility, analysis, results, {});
     const tables = document.sections.flatMap(section => section.entries.filter(entry => entry.kind === 'table'));
-    expect(tables.map(table => table.period)).toEqual(['annual', 'monthly', 'annual', 'monthly']);
+    expect(tables.map(table => table.period)).toEqual(method === 'skipAnalysis'
+      ? ['annual', 'monthly', 'annual', 'monthly'] : ['annual', 'monthly', 'annual', 'monthly', 'annual', 'monthly']);
     for (const table of tables) {
       expect(table.view.headers.filter(column => column.section === 'predictors')).toMatchObject([
         { id: group.predictorVariables[0].id, usedInAnalysis: false }
@@ -85,8 +90,29 @@ describe('Facility Savings export date', () => {
       assessmentVersion: snapshot.account.assessmentReportVersion, meters: [...snapshot.meters], readings: [...snapshot.meterData],
       predictors: [], predictorData: [], period });
 
-    expect(facilitySavingsDocument(report, facility, analysis, results, {}).subtitle).toContain('Through June 2023 (FY 2023)');
-    expect(facilitySavingsDocument(report, facility, analysis, { ...results, total: { annual: [], monthly: [] } }, {}).subtitle)
-      .toContain('Through June 2023 (FY 2023)');
+    const { subtitle } = facilitySavingsDocument(report, facility, analysis, results, {});
+    expect(subtitle).toContain('Annual through June 2023 (FY 2023)');
+    expect(subtitle).toContain('Monthly through June 2023 (FY 2023)');
+  });
+
+  it('labels different legacy annual and monthly cutoffs and rejects dates before the fiscal baseline', () => {
+    const snapshot = analysisReportFixture();
+    const facility = { ...snapshot.facilities[0], fiscalYear: 'nonCalendarYear' as const,
+      fiscalYearMonth: 9, fiscalYearCalendarEnd: false };
+    const analysis = snapshot.facilityAnalyses[0];
+    const report = getNewIdbFacilityReport(facility.guid, snapshot.account.guid, 'savings', []);
+    const period = { endMonth: 5, endYear: 2024 };
+    Object.assign(report.savingsReportSettings, period);
+    const input = { analysis, dependencies: [analysis], facility,
+      assessmentVersion: snapshot.account.assessmentReportVersion, meters: [...snapshot.meters], readings: [...snapshot.meterData],
+      predictors: [], predictorData: [], period };
+    const results = calculateFacilitySavings(input);
+    expect(results.total.annual.at(-1)?.energyUse).toBeCloseTo(12 * 80.125);
+    const { subtitle } = facilitySavingsDocument(report, facility, analysis, results, {});
+    expect(subtitle).toContain('Annual through September 2024 (FY 2023)');
+    expect(subtitle).toContain('Monthly through June 2024 (FY 2023)');
+    expect(() => calculateFacilitySavings({ ...input, period: { endMonth: 5, endYear: analysis.baselineYear } }))
+      .toThrow('at or after the analysis baseline');
+    expect(calculateFacilitySavings({ ...input, period: { endMonth: 9, endYear: analysis.baselineYear } }).total.monthly).toHaveLength(1);
   });
 });

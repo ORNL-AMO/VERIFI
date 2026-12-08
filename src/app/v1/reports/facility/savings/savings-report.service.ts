@@ -2,7 +2,7 @@ import { Injectable, Injector, computed, inject } from '@angular/core';
 import { AnalysisReviewCommandHandler } from '@data/account-workspace/handlers/analysis-review-command-handler.service';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
 import { FacilitySavingsResult, FacilitySavingsRequest } from '@domain/calculations/savings-report-calculations/facility-savings-calculation';
-import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
+import { savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
 import { assertAnalysisReportYears, buildFacilityAnalysisReportInputs, FacilityAnalysisReportInputs } from '@domain/reports/analysis-report-inputs';
 import { analysisCalculationContent } from '@domain/reports/analysis-review-inputs';
 import { AnalysisDataChecks } from '@domain/reports/analysis-data-checks';
@@ -81,6 +81,9 @@ export class FacilitySavingsReportService {
       const { endMonth, endYear } = report.savingsReportSettings ?? {};
       if (!report.name?.trim() || !validSavingsEndMonth(endMonth) || !validSavingsEndYear(endYear) || !this.editor.years().includes(endYear)) {
         throw new Error('Choose an available end month and year and enter a name in Setup.');
+      }
+      if (savingsPeriodEndsBeforeBaseline(inputs.facilities[0], inputs.analysis, { endMonth, endYear })) {
+        throw new Error('Choose a reporting period that ends on or after the analysis baseline starts.');
       }
       const years = [endYear];
       assertAnalysisReportYears(inputs, years);

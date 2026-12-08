@@ -2,7 +2,7 @@ import { DestroyRef, Injectable, computed, inject } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FacilityReportSetupChanges } from '@data/account-workspace/facility-report-setup.models';
-import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
+import { savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
 import { getAllYearsWithData } from '@domain/calculations/shared-calculations/calculationsHelpers';
 import { ReportAutosaveController } from '@app/v1/reports/shared/editing/report-autosave-controller';
 import { ReportEditor } from '@app/v1/reports/shared/workbench/report-runtime.models';
@@ -75,10 +75,14 @@ export class SavingsReportEditor implements ReportEditor {
     const baseline = this.selectedAnalysis()?.baselineYear;
     return this.historyYears().filter(year => !Number.isInteger(baseline) || year >= baseline);
   });
+  readonly periodBeforeBaseline = computed(() => {
+    const facility = this.context.facility(), analysis = this.selectedAnalysis();
+    return !!facility && !!analysis && savingsPeriodEndsBeforeBaseline(facility, analysis, this.draft().settings);
+  });
   readonly setupValid = computed(() => {
     const draft = this.draft(), analysis = this.selectedAnalysis();
     return !!draft.name.trim() && !['invalid', 'error'].includes(this.state()) && !!analysis && Number.isInteger(analysis.baselineYear)
-      && validSavingsEndMonth(draft.settings.endMonth) && this.years().includes(draft.settings.endYear);
+      && validSavingsEndMonth(draft.settings.endMonth) && this.years().includes(draft.settings.endYear) && !this.periodBeforeBaseline();
   });
 
   retryCalendarization(): void { this.calendarization.retry(); }

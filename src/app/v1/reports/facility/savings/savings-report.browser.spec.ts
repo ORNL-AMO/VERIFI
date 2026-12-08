@@ -27,12 +27,15 @@ class SavingsPresentationPortalHost {
 describe('facility Savings through the v1 workbench', () => {
   afterEach(async () => { await page.viewport(1280, 720); });
 
-  async function setup(category: 'energy' | 'water' = 'energy') {
-    const { snapshot, facility, analysis, meters } = facilityAnalysisReportFixture(analysisReportFixture(category));
+  async function setup(category: 'energy' | 'water' = 'energy', fiscal = false) {
+    const source = analysisReportFixture(category);
+    if (fiscal) Object.assign(source.facilities[0], { fiscalYear: 'nonCalendarYear', fiscalYearMonth: 9, fiscalYearCalendarEnd: false });
+    const { snapshot, facility, analysis, meters } = facilityAnalysisReportFixture(source);
     const report = { ...getNewIdbFacilityReport(facility.guid, snapshot.account.guid, 'savings', []),
       id: 40, guid: 'savings', name: 'Plant savings', analysisItemId: analysis.guid };
     report.savingsReportSettings.endMonth = 11;
     report.savingsReportSettings.endYear = 2023;
+    if (fiscal) Object.assign(report.savingsReportSettings, { endMonth: 5, endYear: analysis.baselineYear });
     report.savingsReportSettings.facilityTrailingTwelveMonthsSavings = false;
     report.savingsReportSettings.analysisTableColumns.bankedSavings = true;
     report.savingsReportSettings.analysisTableColumns.savingsUnbanked = true;
@@ -52,6 +55,20 @@ describe('facility Savings through the v1 workbench', () => {
     ], { ...snapshot, facilityReports: [report, second] });
     return { ...view, report, execute, review, writeReview };
   }
+
+  it('blocks a saved period before the fiscal baseline and allows the first baseline month', async () => {
+    const view = await setup('energy', true);
+    const workbench = await view.open('savings');
+    const report = workbench.workbench.session()!.injector.get(FacilitySavingsReportService);
+    const month = page.getByLabelText('End month');
+    await expect.element(month).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(page.getByText('Choose a month on or after the analysis baseline starts.')).toBeVisible();
+    expect(report.editor.setupValid()).toBe(false);
+    expect(view.execute).not.toHaveBeenCalled();
+    const option = Array.from((month.element() as HTMLSelectElement).options).find(item => item.text === 'October')!;
+    await month.selectOptions(option.value);
+    expect(report.editor.setupValid()).toBe(true);
+  });
 
   it('reopens saved choices without writing, completes clean checks, and pages the rendered monthly history', async () => {
     await page.viewport(480, 820);

@@ -4,7 +4,6 @@ import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { FacilitySavingsResult } from '@domain/calculations/savings-report-calculations/facility-savings-calculation';
 import { AnalysisDataChecks } from '@domain/reports/analysis-data-checks';
 import { getMonthlyStartAndEndDate } from '@domain/calculations/shared-calculations/calculationsHelpers';
-import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
 import { SavingsDocument, SavingsSection, savingsSection } from '@app/v1/reports/shared/savings/savings-document';
 import { savingsPredictorSelections } from '@app/v1/reports/shared/savings/savings-columns';
 import { analysisGroupIssues } from '@app/v1/reports/shared/analysis-checks/analysis-checks.models';
@@ -56,16 +55,17 @@ export function facilitySavingsDocument(report: IdbFacilityReport, facility: Idb
   }));
   const previewSubtitle = [analysis.name, basis + ' (' + unit + ')'].join(' · ');
   const subtitle = [facility.name, previewSubtitle];
-  const { endMonth, endYear } = settings;
-  if (validSavingsEndMonth(endMonth) && validSavingsEndYear(endYear)) {
-    let cutoff = results.total.monthly.at(-1)?.date;
-    if (!cutoff && endMonth === 11) {
-      const { endDate } = getMonthlyStartAndEndDate(facility, analysis, undefined, endYear);
-      cutoff = new Date(endDate.getFullYear(), endDate.getMonth() - 1, 1);
-    }
-    cutoff ??= new Date(endYear, endMonth, 1);
-    const fiscalLabel = facility.fiscalYear === 'nonCalendarYear' ? ' (FY ' + endYear + ')' : '';
-    subtitle.push('Through ' + monthAndYear.format(cutoff) + fiscalLabel);
+  const entries = sections.flatMap(section => section.entries);
+  const fiscalLabel = (year: number) => facility.fiscalYear === 'nonCalendarYear' ? ' (FY ' + year + ')' : '';
+  const annual = results.total.annual.at(-1);
+  if (annual && entries.some(entry => entry.kind === 'table' && entry.period === 'annual')) {
+    const { endDate } = getMonthlyStartAndEndDate(facility, analysis, undefined, annual.year);
+    const cutoff = new Date(endDate.getFullYear(), endDate.getMonth() - 1, 1);
+    subtitle.push('Annual through ' + monthAndYear.format(cutoff) + fiscalLabel(annual.year));
+  }
+  const monthly = results.total.monthly.at(-1);
+  if (monthly && entries.some(entry => entry.kind === 'chart' || entry.kind === 'table' && entry.period === 'monthly')) {
+    subtitle.push('Monthly through ' + monthAndYear.format(monthly.date) + fiscalLabel(monthly.fiscalYear));
   }
   return { title: report.name, subtitle: subtitle.join(' · '),
     previewSubtitle, unit, category, sections, modelIssues };

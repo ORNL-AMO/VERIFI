@@ -2,11 +2,10 @@ import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { getSelectedRegressionModel } from '@shared/shared-analysis/calculations/regression-model-recovery';
 
 export function facilitySavingsPredictors(analysis: IdbAnalysisItem | undefined) {
-  const included = (analysis?.groups ?? []).filter(group => !['skip', 'skipAnalysis'].includes(group.analysisType));
-  const variables = included.flatMap(group => {
+  const variables = (analysis?.groups ?? []).flatMap(group => {
     const configured = group.predictorVariables ?? [];
-    const predictors = group.analysisType === 'absoluteEnergyConsumption'
-      ? configured.map(variable => ({ ...variable, productionInAnalysis: false })) : configured;
+    const usesPredictors = !['absoluteEnergyConsumption', 'skip', 'skipAnalysis'].includes(group.analysisType);
+    const predictors = usesPredictors ? configured : configured.map(variable => ({ ...variable, productionInAnalysis: false }));
     const modelOptions = getSelectedRegressionModel(group)?.predictorVariables ?? [];
     return [...predictors, ...modelOptions.map(variable => ({ ...variable, productionInAnalysis: false }))];
   });
