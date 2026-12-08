@@ -245,7 +245,7 @@ Facility scope supplies the total and group sections. The shared savings present
 
 The Savings preview shows the linked analysis and usage basis beneath the report name, with centered section headings. PDF and PowerPoint subtitles also include the facility and reporting period. Monthly Savings tables show a separate Period column with the calendar or fiscal year. Trailing 12-month charts label target bands at the right edge of the plot.
 
-Group Savings tables show the predictors selected in Report Setup and mark the predictors used by the group in both annual and monthly headers. The model-period star precedes the year or month in annual and monthly tables.
+Group Savings tables show the predictors selected in Report Setup and mark the predictors used by the group in both annual and monthly headers. Predictors retained after a switch to Absolute Consumption remain available as columns without counting as used. The model-period star precedes the year or month in annual and monthly tables.
 
 The Savings PDF gives each facility and group heading its own page. Its outline lists one bookmark for each included results period and each chart under that heading. Annual and monthly results each show the full date range in Consumption, Production Variables, then Incremental Improvement blocks. Each included block and chart starts on a new page.
 

@@ -46,7 +46,7 @@ export function facilitySavingsDocument(report: IdbFacilityReport, facility: Idb
       const result = byGroup.get(group.idbGroupId);
       if (!result) continue;
       const section = savingsSection('group-' + group.idbGroupId, groupNames[group.idbGroupId] ?? 'Analysis group',
-        result.summary, options, { ...display, group });
+        result.summary, options, { ...display, group: result.group });
       if (section) sections.push(section);
     }
   }
