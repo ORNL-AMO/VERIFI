@@ -24,6 +24,7 @@ export class ConfirmationDialogComponent {
   @Input() busy = false;
   @Input() disabled = false;
   @Input() confirmDisabled = false;
+  @Input() focusFallback?: string;
   @Output() readonly confirmed = new EventEmitter<void>();
   @Output() readonly cancelled = new EventEmitter<void>();
 

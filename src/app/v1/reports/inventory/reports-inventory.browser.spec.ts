@@ -95,6 +95,27 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<voi
   fixture.detectChanges();
 }
 describe('report inventory browser journeys and presentation', () => {
+  it('returns keyboard focus to Reports after deleting a table row', async () => {
+    const view = setup(1);
+    view.accountActions.delete.mockImplementation(async () => {
+      view.store.publishCommittedPatch({ collections: [{ collection: 'accountReports', deleteIds: [4] }] });
+    });
+    try {
+      await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+      await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table');
+      const table = page.getByRole('region', { name: 'Reports table', exact: true });
+      const remove = table.getByRole('button', { name: 'Delete report: Saved account report', exact: true }).element() as HTMLButtonElement;
+      remove.focus(); await userEvent.keyboard('{Enter}');
+      const dialog = page.getByRole('dialog', { name: 'Delete report?', exact: true });
+      const confirm = dialog.getByRole('button', { name: 'Delete report', exact: true }).element() as HTMLButtonElement;
+      confirm.focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      expect(view.accountActions.delete).toHaveBeenCalledWith('account-report');
+      await expect.element(dialog).not.toBeInTheDocument();
+      await expect.element(table.getByRole('link', { name: 'Saved account report', exact: true })).not.toBeInTheDocument();
+      await expect.element(page.getByRole('heading', { name: 'Reports', exact: true })).toHaveFocus();
+    } finally { view.fixture.destroy(); }
+  });
+
   it('sorts, selects, prints and restores the Reports table', async () => {
     await page.viewport(1440, 850);
     const view = setup(14);
