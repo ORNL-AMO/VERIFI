@@ -95,8 +95,10 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<voi
   fixture.detectChanges();
 }
 describe('report inventory browser journeys and presentation', () => {
-  it('returns keyboard focus to Reports after deleting a table row', async () => {
+  it('preserves keyboard focus after report table actions end in the dashboard', async () => {
     const view = setup(1);
+    let rejectCopy: (reason: Error) => void;
+    view.accountActions.copy.mockImplementation(() => new Promise((_, reject) => { rejectCopy = reject; }));
     view.accountActions.delete.mockImplementation(async () => {
       view.store.publishCommittedPatch({ collections: [{ collection: 'accountReports', deleteIds: [4] }] });
     });
@@ -104,6 +106,23 @@ describe('report inventory browser journeys and presentation', () => {
       await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
       await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table');
       const table = page.getByRole('region', { name: 'Reports table', exact: true });
+      const rename = table.getByRole('button', { name: 'Rename report: Saved account report', exact: true });
+      (rename.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
+      const editor = page.getByRole('dialog', { name: 'Rename report', exact: true });
+      await expect.element(editor.getByRole('textbox', { name: 'Report name', exact: true })).toHaveFocus();
+      await userEvent.keyboard('{Escape}');
+      await expect.element(editor).not.toBeInTheDocument();
+      await expect.element(rename).toHaveFocus();
+
+      const copy = table.getByRole('button', { name: 'Copy report: Saved account report', exact: true });
+      (copy.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
+      await expect.element(copy).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.keyboard('{Enter}');
+      expect(view.accountActions.copy).toHaveBeenCalledExactlyOnceWith('account-report');
+      rejectCopy!(new Error('The copy could not be saved.'));
+      await expect.element(page.getByRole('alert')).toHaveTextContent('The copy could not be saved.');
+      await expect.element(copy).toHaveFocus();
+
       const remove = table.getByRole('button', { name: 'Delete report: Saved account report', exact: true }).element() as HTMLButtonElement;
       remove.focus(); await userEvent.keyboard('{Enter}');
       const dialog = page.getByRole('dialog', { name: 'Delete report?', exact: true });

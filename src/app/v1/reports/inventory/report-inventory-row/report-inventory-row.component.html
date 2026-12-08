@@ -64,9 +64,10 @@
     <div class="inventory-table-actions report-table-actions">
       @for (action of actions(); track action.id) {
         <button type="button" class="v1-icon-btn" [class.v1-icon-btn--danger]="action.id === 'delete'"
-          [disabled]="action.disabled" [title]="action.disabledReason || action.label" [attr.aria-label]="action.label + ': ' + reportLabel()"
+          [attr.aria-disabled]="action.disabled || null" [attr.tabindex]="action.disabled ? -1 : null"
+          [title]="action.disabledReason || action.label" [attr.aria-label]="action.label + ': ' + reportLabel()"
           [attr.data-browse-id]="browseId" [attr.data-browse-control]="'action-' + action.id"
-          (click)="actionRequested.emit({ guid: report.guid, action: action.id })">
+          (click)="!action.disabled && actionRequested.emit({ guid: report.guid, action: action.id })">
           <app-ui-icon [name]="action.icon"/>
         </button>
       }

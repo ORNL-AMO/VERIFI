@@ -4,3 +4,4 @@
 .report-table-note { align-items: flex-start; }
 .report-table-note a { margin-inline-start: .35rem; }
 .report-table-actions { width: max-content; }
+.report-table-actions [aria-disabled="true"] { cursor: not-allowed; opacity: var(--v1-disabled-opacity); }
