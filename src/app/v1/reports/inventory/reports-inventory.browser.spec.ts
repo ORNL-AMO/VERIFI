@@ -41,6 +41,7 @@ import { dbConfig } from '@data/indexedDB/_dbConfig';
 import { singleFacilityAnalysisPairGuard } from '@app/v1/analysis/single-facility-analysis-pair.guard';
 import { SingleFacilityAnalysisPairService } from '@app/v1/analysis/single-facility-analysis-pair.service';
 import { presentFinding } from '@app/v1/status/status.catalog';
+import { resolveReportStatusItem } from '@app/v1/status/report-status-destination';
 import { makeFinding, StatusItem } from '@app/v1/status/status.models';
 import { getNewAnalysisGroup } from '@data/models/idbModels/analysisItem';
 import { ReportAnalysisReturnService } from '../shared/analysis-inspection/report-analysis-return.service';
@@ -107,8 +108,9 @@ describe('report inventory browser journeys and presentation', () => {
     const reportEntity = { kind: 'facility-report' as const, guid: 'report-0', accountGuid: 'account-a', facilityGuid: reportFacility.guid, name: 'Report 00' };
     const findings = [
       presentFinding(makeFinding('report.configuration.invalid', 'error', 'configuration', reportEntity, { reasons: ['missingReportYear'] })),
-      presentFinding(makeFinding('report.dates.invalid', 'warning', 'configuration', reportEntity))
-    ];
+      presentFinding(makeFinding('report.analysis.warning', 'warning', 'quality', reportEntity))
+    ].map(finding => resolveReportStatusItem(finding, view.store.snapshot()));
+    const unavailableReason = 'The linked analysis is unavailable in this workspace.';
     view.findingItems.set(findings);
     try {
       await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
@@ -120,7 +122,11 @@ describe('report inventory browser journeys and presentation', () => {
       expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
       expect(names()[0]).toBe('Report 00');
       expect(rows()[0].textContent).toContain('Setup incomplete');
-      for (const finding of findings) expect(rows()[0].textContent).toContain(finding.title);
+      for (const finding of findings) {
+        expect(rows()[0].textContent).toContain(finding.title);
+        expect(rows()[0].textContent).toContain(finding.description);
+      }
+      await expect.element(table.getByText(unavailableReason, { exact: true })).toBeVisible();
       expect(actionTops()).toHaveLength(3);
       expect(new Set(actionTops()).size).toBe(1);
       await table.getByRole('button', { name: /^Delete report: Report 00/ }).click();
@@ -146,6 +152,8 @@ describe('report inventory browser journeys and presentation', () => {
       expect(getComputedStyle(print).display).toBe('block');
       expect(print.querySelectorAll('tbody tr')).toHaveLength(15);
       expect(print.querySelector('tbody th')?.textContent?.trim()).toBe('Report 00');
+      expect(print.textContent).toContain(findings[0].description);
+      expect(print.textContent).toContain(unavailableReason);
       expect(print.querySelector('a, input, button')).toBeNull();
       expect(print.scrollWidth).toBeLessThanOrEqual(print.clientWidth + 1);
       await client.send('Emulation.setEmulatedMedia', { media: '' });

@@ -42,7 +42,7 @@
   </span>
   @let notes = findings();
   @for (finding of notes.visible; track finding.id) {
-    <div class="inventory-table-icon report-table-note" [attr.data-tone]="finding.severity === 'error' ? 'danger' : 'warning'" [title]="finding.description">
+    <div class="inventory-table-icon report-table-note" [attr.data-tone]="finding.severity === 'error' ? 'danger' : 'warning'">
       <app-ui-icon [name]="finding.severity === 'error' ? 'danger' : 'warning'"/>
       <span>
         <span class="visually-hidden">{{ finding.severity === 'error' ? 'Error: ' : 'Warning: ' }}</span>{{ finding.title }}
@@ -53,6 +53,8 @@
               (click)="open($event, action.route)">{{ action.label }}</a>
           }
         }
+        <span class="report-table-secondary">{{ finding.description }}</span>
+        @if (finding.unavailableReason; as reason) { <span class="report-table-secondary">{{ reason }}</span> }
       </span>
     </div>
   }
