@@ -12,7 +12,10 @@
             </span>
             <span class="todo-label">
               <span class="visually-hidden">{{ item.severity === 'error' ? 'Error' : 'Warning' }}. </span>
-              <span class="todo-title">{{ item.title }}</span><span class="todo-entity"> · {{ row.context }}</span>
+              <span class="todo-title">{{ item.title }}</span>
+              @if (row.context) {
+                <span class="todo-entity"> · {{ row.context }}</span>
+              }
             </span>
             <app-ui-icon class="todo-chevron" name="chevronRight" [size]="14"/>
           </ng-template>

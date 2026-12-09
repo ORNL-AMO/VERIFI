@@ -1,6 +1,7 @@
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { Component, computed, inject, linkedSignal } from '@angular/core';
 import type { StatusItem } from '@app/v1/status/status.models';
+import { todoContext } from '@app/v1/status/status-labels';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { HomeContext } from '../../context/home-context.service';
 import { HomePrintState } from '../../display/home-print-state.service';
@@ -39,14 +40,11 @@ export class HomeActionsComponent {
   readonly rows = computed(() => {
     const { start, end } = this.range();
     const items = this.printing.active() ? this.items() : this.items().slice(start - 1, end);
-    const facilities = this.home.owner()?.kind === 'account'
+    const singleFacility = this.navigation.isSingleSiteWorkspace();
+    const facilities = this.home.owner()?.kind === 'account' && !singleFacility
       ? new Map(this.home.workspace.facilities().map(facility => [facility.guid, facility.name]))
       : undefined;
-    return items.map(item => {
-      const { kind, name, facilityGuid } = item.entity;
-      const facility = facilityGuid && kind !== 'facility' ? facilities?.get(facilityGuid) : undefined;
-      return { item, context: facility ? `${name}, ${facility}` : name, href: this.status.destinationHref(item) };
-    });
+    return items.map(item => ({ item, context: todoContext(item, singleFacility, facilities), href: this.status.destinationHref(item) }));
   });
 
   changePage(direction: -1 | 1): void {

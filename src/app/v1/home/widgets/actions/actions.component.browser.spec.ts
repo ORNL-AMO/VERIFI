@@ -26,7 +26,7 @@ describe('Home actions', () => {
       destination: { kind: 'meter-tab', facilityGuid: 'f', meterGuid: `m${index}`, tab: 'readings' }
     } as StatusItem));
     TestBed.configureTestingModule({ imports: [HomeModule], providers: [
-      { provide: WorkspaceNavigationService, useValue: { openTodos: vi.fn() } },
+      { provide: WorkspaceNavigationService, useValue: { openTodos: vi.fn(), isSingleSiteWorkspace: () => false } },
       { provide: HomeContext, useValue: { owner: signal({ kind: 'facility', guid: 'f' }), workspace: { account: () => ({ guid: 'a' }) } } },
       { provide: WorkspaceStatusService, useValue: { state: signal('ready'), evaluation: () => ({ accountGuid: 'a' }),
         accountTodos: () => items, navigateTo: vi.fn(), destinationHref: () => '/meter/readings' } }

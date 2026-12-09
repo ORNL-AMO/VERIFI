@@ -8,13 +8,15 @@ import { ManualBackupDownloadService } from '@app/v1/shared/backup/manual-backup
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { PORTFOLIO_PALETTES, textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
 import { StatusEvaluationMessageComponent } from '@app/v1/shared/status/status-evaluation-message/status-evaluation-message.component';
-import { StatusFindingActionComponent } from '@app/v1/shared/status/status-finding-action/status-finding-action.component';
+import { presentFinding } from '@app/v1/status/status.catalog';
+import { makeFinding } from '@app/v1/status/status.models';
 import { setupSectionNavTest } from '../../section-nav/section-nav-test.helpers';
 import { SectionNavModule } from '../../section-nav/section-nav.module';
 import { WorkspaceShellBrowserTestModule } from '../../workspace-shell/workspace-shell.testing';
 import { SUPPORT_PANEL_TABS } from '../../support-panel/workspace-support-panel.view';
 import { WorkspaceNavigationService } from '../../workspace-navigation.service';
 import { ShellHeaderTestModule } from '../shell-header.testing';
+import { SupportPanelComponent } from '../../support-panel/support-panel.component';
 
 @Component({
   standalone: false,
@@ -30,11 +32,103 @@ class CheckFeedbackHost {
 
 @NgModule({
   declarations: [CheckFeedbackHost],
-  imports: [CommonModule, ShellHeaderTestModule, SectionNavModule, IconComponent, StatusEvaluationMessageComponent, StatusFindingActionComponent, WorkspaceShellBrowserTestModule]
+  imports: [CommonModule, ShellHeaderTestModule, SectionNavModule, IconComponent, StatusEvaluationMessageComponent, WorkspaceShellBrowserTestModule]
 })
 class CheckFeedbackTestModule {}
 
 describe('workspace data-check feedback in Chromium', () => {
+  it('keeps To-do rows aligned and readable in the narrow overlay and supports keyboard navigation, discard, and Undo', async () => {
+    const entity = { kind: 'meter' as const, guid: 'meter-a', name: 'BoilerMeter'.repeat(10), accountGuid: 'a', facilityGuid: 'f' };
+    const warning = presentFinding(makeFinding('meter.currency.stale', 'warning', 'currency', entity, { latestPeriod: '2026-01' }));
+    const error = { ...presentFinding(makeFinding('facility.meters.missing', 'error', 'readiness', {
+      ...entity, kind: 'facility', guid: 'f', name: 'North Plant'
+    })), unavailableReason: 'This facility is unavailable.' };
+    const discarded = signal(false);
+    const navigateTo = vi.fn().mockResolvedValue(false);
+    const hideSupportPanel = vi.fn();
+    TestBed.configureTestingModule({ imports: [WorkspaceShellBrowserTestModule], providers: [
+      { provide: WorkspaceNavigationService, useValue: {
+        activePanelTab: () => 'todos', panelTabs: () => SUPPORT_PANEL_TABS, contextMode: () => 'account',
+        isSingleSiteWorkspace: () => true, isSupportPanelOpen: () => true,
+        supportPanelRequested: () => true, todosFocusRequested: () => false,
+        hideSupportPanel,
+        panelContent: () => ({ help: [], todos: discarded() ? [error] : [error, warning],
+          discardedWarnings: discarded() ? [warning] : [], results: [], details: [] })
+      } },
+      { provide: WorkspaceStatusService, useValue: {
+        state: () => 'ready', canManageWarnings: () => true, warningActionError: () => undefined,
+        destinationHref: (item: typeof warning) => item === warning ? '/v1/readings' : undefined, navigateTo,
+        discardWarning: async () => { discarded.set(true); return true; },
+        restoreWarning: async () => { discarded.set(false); return true; }
+      } }
+    ] });
+    await page.viewport(280, 800);
+    const fixture = TestBed.createComponent(SupportPanelComponent);
+    const root = fixture.nativeElement as HTMLElement;
+    root.className = 'v1-root';
+    root.style.cssText = 'position: fixed; inset: 0; width: 100%;';
+    const settle = async () => { fixture.detectChanges(); await fixture.whenStable(); };
+    try {
+      await settle();
+      const panel = root.querySelector('.v1-panel__content')!;
+      const surface = root.querySelector<HTMLElement>('.v1-panel')!;
+      expect(root.getBoundingClientRect().width).toBeLessThanOrEqual(280);
+      const rows = root.querySelectorAll('.todo-item');
+      expect(rows[0].querySelector('.todo-context')).toBeNull();
+      expect(rows[1].querySelector('.todo-context')?.textContent).toBe(entity.name);
+      const centerY = (element: Element) => {
+        const { top, height } = element.getBoundingClientRect();
+        return top + height / 2;
+      };
+      for (const row of rows) {
+        const labelCenter = centerY(row.querySelector('.todo-label')!);
+        const icons = row.querySelectorAll('.todo-icon svg, .todo-chevron svg, .todo-discard svg');
+        expect(icons).toHaveLength(row === rows[0] ? 2 : 3);
+        for (const icon of icons) {
+          expect(Math.abs(centerY(icon) - labelCenter), icon.closest('app-ui-icon')?.className).toBeLessThanOrEqual(1);
+        }
+      }
+      for (const theme of ['v1-root', 'v1-root v1-theme-dark']) {
+        root.classList.add(...theme.split(' '));
+        expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+        for (const selector of ['.todo-title', '.todo-context']) {
+          expect(textContrast(root.querySelector<HTMLElement>(selector)!, surface)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+
+      const details = root.querySelector<HTMLDetailsElement>('.todo-details')!;
+      const summary = details.querySelector('summary')!;
+      expect(details.open).toBe(false);
+      summary.focus();
+      await userEvent.keyboard('{Enter}');
+      expect(details.open).toBe(true);
+      await expect.element(page.getByText('This facility is unavailable.')).toBeVisible();
+
+      await userEvent.tab();
+      expect(document.activeElement).toBe(root.querySelector('.todo-item a'));
+      await userEvent.keyboard('{Enter}');
+      expect(navigateTo).toHaveBeenCalledExactlyOnceWith(warning);
+      expect(hideSupportPanel).not.toHaveBeenCalled();
+      await userEvent.tab();
+      expect(document.activeElement).toBe(root.querySelector('.todo-discard'));
+      await userEvent.keyboard('{Enter}'); await settle();
+      const undo = root.querySelector('button[aria-label^="Undo discard:"]')!;
+      expect(document.activeElement).toBe(undo);
+      expect(root.querySelector<HTMLDetailsElement>('.todo-discarded')?.open).toBe(false);
+      await userEvent.keyboard('{Enter}'); await settle();
+      expect(root.querySelector('.todo-discarded')).toBeNull();
+      expect(root.querySelector('.todo-item a')).not.toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('[aria-labelledby="v1-todo-heading"]'));
+
+      navigateTo.mockResolvedValue(true);
+      root.querySelector<HTMLAnchorElement>('.todo-item a')!.focus();
+      await userEvent.keyboard('{Enter}'); await settle();
+      expect(hideSupportPanel).toHaveBeenCalledOnce();
+    } finally {
+      fixture.destroy(); await page.viewport(1100, 850);
+    }
+  });
+
   it('keeps navigation and the panel toggle still without reserving an empty status slot, with accessible feedback and focused To-dos', async () => {
     const state = setupSectionNavTest();
     const backups = { available: signal(true), preparing: signal(false), reminder: signal({ tone: 'recommended', label: 'Backup recommended', detail: '' }) };
@@ -143,7 +237,7 @@ describe('workspace data-check feedback in Chromium', () => {
       expect(root.querySelector('app-workspace-check-indicator [role=status]')!.textContent).toBe('');
       await change('error');
       expect(root.querySelector('app-support-panel [role=alert]')!.textContent).toContain('Data checks are unavailable.');
-      expect(root.querySelector('app-support-panel')!.textContent).not.toContain('No data issues need attention.');
+      expect(root.querySelector('app-support-panel')!.textContent).not.toContain('No to-dos');
       toggle().click(); await settle(); expect(open()).toBe(false);
       root.querySelector('.check-indicator__target')!.dispatchEvent(new MouseEvent('mouseenter')); await settle(); expect(tooltip().hidden).toBe(false);
       indicator()!.focus(); await userEvent.keyboard(' '); await settle();
@@ -152,7 +246,7 @@ describe('workspace data-check feedback in Chromium', () => {
       const todoRegion = document.activeElement;
       await change('ready'); expect(indicator()).toBeNull();
       expect(document.activeElement).toBe(todoRegion);
-      expect(root.querySelector('app-support-panel')!.textContent).toContain('No data issues need attention.');
+      expect(root.querySelector('app-support-panel')!.textContent).toContain('No to-dos');
     } finally {
       await client.send('Emulation.setEmulatedMedia', { media: '', features: [] });
       fixture.destroy(); await page.viewport(1100, 850);

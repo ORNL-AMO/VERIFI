@@ -12,6 +12,7 @@ import {
 } from '@app/v1/appearance/appearance.service';
 import type { IconName } from '@app/v1/shared/icons/icon-registry';
 import { WorkspaceNavigationService } from '../workspace-navigation.service';
+import { SUPPORT_PANEL_OVERLAY_QUERY } from '../support-panel/workspace-support-panel.view';
 
 import { FacilityPickerComponent } from './facility-picker/facility-picker.component';
 
@@ -44,8 +45,8 @@ export class ShellHeaderComponent {
   readonly navigation = inject(WorkspaceNavigationService);
   private readonly breakpoints = inject(BreakpointObserver);
   private readonly narrowSupportPanel = toSignal(
-    this.breakpoints.observe('(max-width: 1160px)').pipe(map(state => state.matches)),
-    { initialValue: this.breakpoints.isMatched('(max-width: 1160px)') }
+    this.breakpoints.observe(SUPPORT_PANEL_OVERLAY_QUERY).pipe(map(state => state.matches)),
+    { initialValue: this.breakpoints.isMatched(SUPPORT_PANEL_OVERLAY_QUERY) }
   );
   readonly supportPanelVisible = computed(() => this.navigation.isSupportPanelOpen()
     && (!this.narrowSupportPanel() || this.navigation.supportPanelRequested()));

@@ -385,6 +385,24 @@ describe('v1 workspace status evaluator', () => {
     expect(groupFinding?.evidence.reasons).toContain('bankingSourceGroupUnavailable');
   });
 
+  it('uses readable analysis group labels while keeping finding IDs stable', () => {
+    const groupGuid = 'a19k703xy';
+    const analysis = facilityAnalysis('analysis-a', [analysisGroup({ idbGroupId: groupGuid })], { name: 'Boiler performance' });
+    const meterGroup = group({ guid: groupGuid, name: 'Steam' });
+    const input = snapshot({ facilityAnalyses: [analysis], meterGroups: [meterGroup] });
+    const finding = (value: AccountWorkspaceSnapshot) => evaluate(value).findings.find(
+      item => item.entity.kind === 'analysis-group' && item.code === 'analysis-group.setup.invalid'
+    )!;
+
+    const named = finding(input);
+    expect(named.entity.name).toBe('Boiler performance · Steam');
+    for (const meterGroups of [[], [{ ...meterGroup, name: groupGuid }], [{ ...meterGroup, facilityId: 'other-facility' }]]) {
+      const fallback = finding({ ...input, meterGroups });
+      expect(fallback.entity.name).toBe('Boiler performance · Meter group 1');
+      expect(fallback.id).toBe(named.id);
+    }
+  });
+
   it('propagates an invalid banking dependency without duplicating the consumer finding', () => {
     const current = facilityAnalysis('current', [analysisGroup()], {
       hasBanking: true, bankedAnalysisItemId: 'source'

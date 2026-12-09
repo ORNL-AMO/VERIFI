@@ -5,6 +5,7 @@ import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-worksp
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
+import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
 import { account, facility } from '@app/v1/data/meters/facility-meters.testing';
 import { WorkspaceCalendarizationBaseResult } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
@@ -129,7 +130,7 @@ describe('WorkspaceStatusService', () => {
 
     expect(service.items().map(item => item.id)).toContain(warning!.id);
     expect(snapshot().account.statusWarningDismissals).toBeUndefined();
-    expect(service.warningActionError()).toBe('save failed');
+    expect(service.warningActionError()).toBe('Couldn’t discard the warning. Try again.');
 
     snapshot.update(current => ({
       ...current,
@@ -141,7 +142,75 @@ describe('WorkspaceStatusService', () => {
       ...current,
       account: account({ guid: 'account-a', name: 'New Account' })
     }));
-    expect(service.warningActionError()).toBe('save failed');
+    expect(service.warningActionError()).toBe('Couldn’t discard the warning. Try again.');
+  });
+
+  it('rejects stale, duplicate and cross-account warning actions', async () => {
+    const snapshot = signal(workspaceSnapshot());
+    const service = setup(snapshot, signal(1), new BehaviorSubject(result('ready')));
+    const original = makeFinding('meter.currency.stale', 'warning', 'currency', {
+      kind: 'meter', guid: 'meter-a', name: 'Steam', accountGuid: 'account-a', facilityGuid: 'facility-a'
+    }, { latestPeriod: '2026-01' });
+    const evaluation = signal({ accountGuid: 'account-a', revision: 1, evaluatedAt: '', findings: [original] });
+    vi.spyOn(service, 'evaluation').mockImplementation(evaluation);
+    const warning = service.items()[0];
+    const update = TestBed.inject(AccountCommandHandler).update;
+
+    const pending = service.discardWarning(warning);
+    await expect(service.discardWarning(warning)).resolves.toBe(false);
+    await expect(pending).resolves.toBe(true);
+    await expect(service.discardWarning(warning)).resolves.toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(service.accountTodos()).toHaveLength(0);
+
+    evaluation.set({ ...evaluation(), findings: [{ ...original, evidence: { latestPeriod: '2026-02' } }] });
+    expect(service.accountTodos()).toHaveLength(1);
+    await expect(service.restoreWarning(warning)).resolves.toBe(false);
+    await expect(service.discardWarning(warning)).resolves.toBe(false);
+    const wrongAccount = { ...service.items()[0], entity: { ...warning.entity, accountGuid: 'another-account' } };
+    await expect(service.discardWarning(wrongAccount)).resolves.toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('merges the current account inside the command and rechecks the warning before saving', async () => {
+    const snapshot = signal(workspaceSnapshot({ account: account({ name: 'New Account' }) }));
+    const command = vi.fn(async (_request: unknown, persist: () => Promise<AccountWorkspaceSnapshot['account'] | undefined>) => {
+      snapshot.update(value => ({ ...value, account: { ...value.account, displayEmissions: false } }));
+      const value = await persist();
+      if (value) snapshot.update(current => ({ ...current, account: value }));
+      return { value, change: {} };
+    });
+    const service = setup(snapshot, signal(1), new BehaviorSubject(result('ready')), undefined, command);
+    const warning = service.items().find(item => item.code === 'account.configuration.default-name')!;
+    await expect(service.discardWarning(warning)).resolves.toBe(true);
+    expect(snapshot().account.displayEmissions).toBe(false);
+
+    command.mockImplementationOnce(async (_request, persist) => {
+      snapshot.update(value => ({ ...value, account: { ...value.account, name: 'Renamed account' } }));
+      return { value: await persist(), change: {} };
+    });
+    await expect(service.restoreWarning(service.discardedItems()[0])).resolves.toBe(false);
+    expect(TestBed.inject(AccountCommandHandler).update).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers publication of a saved discard without writing it again', async () => {
+    const snapshot = signal(workspaceSnapshot({ account: account({ name: 'New Account' }) }));
+    let saved: AccountWorkspaceSnapshot['account'] | undefined;
+    const command = vi.fn(async (_request: unknown, persist: () => Promise<AccountWorkspaceSnapshot['account']>) => {
+      saved = await persist();
+      throw new WorkspaceWriteError('persistence-failed', 'Publication failed', undefined, true);
+    });
+    const service = setup(snapshot, signal(1), new BehaviorSubject(result('ready')), undefined, command);
+    const recover = vi.mocked(TestBed.inject(WorkspaceCommandBoundary).recoverCommittedPublication);
+    recover.mockImplementation(async () => {
+      snapshot.update(value => ({ ...value, account: saved! }));
+    });
+    const warning = service.items().find(item => item.code === 'account.configuration.default-name')!;
+
+    await expect(service.discardWarning(warning)).resolves.toBe(true);
+    expect(recover).toHaveBeenCalledExactlyOnceWith('account-a');
+    expect(TestBed.inject(AccountCommandHandler).update).toHaveBeenCalledTimes(1);
+    expect(service.discardedItems().map(item => item.id)).toContain(warning.id);
   });
 
   it('does not let a late account action clear a newer account action', async () => {
@@ -241,6 +310,7 @@ function setup(
     update: vi.fn(async (updatedAccount: AccountWorkspaceSnapshot['account']) => updatedAccount)
   };
   const commandBoundary = {
+    recoverCommittedPublication: vi.fn(),
     execute: commandExecute ?? vi.fn(async (_request: unknown, persist: () => Promise<AccountWorkspaceSnapshot['account']>) => {
       if (commandError) throw commandError;
       const value = await persist();
