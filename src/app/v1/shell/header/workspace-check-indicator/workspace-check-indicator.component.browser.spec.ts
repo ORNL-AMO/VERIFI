@@ -42,7 +42,10 @@ describe('workspace data-check feedback in Chromium', () => {
     const warning = presentFinding(makeFinding('meter.currency.stale', 'warning', 'currency', entity, { latestPeriod: '2026-01' }));
     const error = { ...presentFinding(makeFinding('facility.meters.missing', 'error', 'readiness', {
       ...entity, kind: 'facility', guid: 'f', name: 'North Plant'
-    })), unavailableReason: 'This facility is unavailable.' };
+    })), destination: { kind: 'unavailable' as const }, unavailableReason: 'This facility is unavailable.' };
+    const reportWarning = presentFinding(makeFinding('report.analysis.warning', 'warning', 'quality', {
+      ...entity, kind: 'facility-report', guid: 'report-a', name: 'Annual facility report '.repeat(4)
+    }));
     const discarded = signal(false);
     const navigateTo = vi.fn().mockResolvedValue(false);
     const hideSupportPanel = vi.fn();
@@ -52,7 +55,7 @@ describe('workspace data-check feedback in Chromium', () => {
         isSingleSiteWorkspace: () => true, isSupportPanelOpen: () => true,
         supportPanelRequested: () => true, todosFocusRequested: () => false,
         hideSupportPanel,
-        panelContent: () => ({ help: [], todos: discarded() ? [error] : [error, warning],
+        panelContent: () => ({ help: [], todos: discarded() ? [error, reportWarning] : [error, warning, reportWarning],
           discardedWarnings: discarded() ? [warning] : [], results: [], details: [] })
       } },
       { provide: WorkspaceStatusService, useValue: {
@@ -67,6 +70,10 @@ describe('workspace data-check feedback in Chromium', () => {
     const root = fixture.nativeElement as HTMLElement;
     root.className = 'v1-root';
     root.style.cssText = 'position: fixed; inset: 0; width: 100%;';
+    const workspaceContent = document.createElement('section');
+    workspaceContent.tabIndex = -1;
+    root.before(workspaceContent);
+    fixture.componentInstance.focusDestination.subscribe(() => workspaceContent.focus());
     const settle = async () => { fixture.detectChanges(); await fixture.whenStable(); };
     try {
       await settle();
@@ -80,14 +87,19 @@ describe('workspace data-check feedback in Chromium', () => {
         const { top, height } = element.getBoundingClientRect();
         return top + height / 2;
       };
-      for (const row of rows) {
+      const checkAlignment = (row: Element, iconCount: number) => {
         const labelCenter = centerY(row.querySelector('.todo-label')!);
         const icons = row.querySelectorAll('.todo-icon svg, .todo-chevron svg, .todo-discard svg');
-        expect(icons).toHaveLength(row === rows[0] ? 2 : 3);
+        expect(icons).toHaveLength(iconCount);
         for (const icon of icons) {
           expect(Math.abs(centerY(icon) - labelCenter), icon.closest('app-ui-icon')?.className).toBeLessThanOrEqual(1);
         }
-      }
+      };
+      rows.forEach((row, index) => checkAlignment(row, index === 0 ? 2 : 3));
+      const reportDisclosure = rows[2].querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+      reportDisclosure.click(); await settle();
+      expect(rows[2].querySelector('.todo-description')).not.toBeNull();
+      checkAlignment(rows[2], 3);
       for (const theme of ['v1-root', 'v1-root v1-theme-dark']) {
         root.classList.add(...theme.split(' '));
         expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
@@ -96,12 +108,11 @@ describe('workspace data-check feedback in Chromium', () => {
         }
       }
 
-      const details = root.querySelector<HTMLDetailsElement>('.todo-details')!;
-      const summary = details.querySelector('summary')!;
-      expect(details.open).toBe(false);
-      summary.focus();
-      await userEvent.keyboard('{Enter}');
-      expect(details.open).toBe(true);
+      const disclosure = rows[0].querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+      expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+      disclosure.focus();
+      await userEvent.keyboard('{Enter}'); await settle();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('true');
       await expect.element(page.getByText('This facility is unavailable.')).toBeVisible();
 
       await userEvent.tab();
@@ -124,8 +135,9 @@ describe('workspace data-check feedback in Chromium', () => {
       root.querySelector<HTMLAnchorElement>('.todo-item a')!.focus();
       await userEvent.keyboard('{Enter}'); await settle();
       expect(hideSupportPanel).toHaveBeenCalledOnce();
+      expect(document.activeElement).toBe(workspaceContent);
     } finally {
-      fixture.destroy(); await page.viewport(1100, 850);
+      fixture.destroy(); workspaceContent.remove(); await page.viewport(1100, 850);
     }
   });
 

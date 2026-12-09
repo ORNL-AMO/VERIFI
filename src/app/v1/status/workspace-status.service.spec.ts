@@ -17,6 +17,39 @@ import { accountReportSnapshot } from '@app/v1/reports/account/testing/account-r
 import { reportFixture } from '@app/v1/reports/facility/testing/report-test-fixtures';
 
 describe('WorkspaceStatusService', () => {
+  it('keeps report-to-analysis navigation in the router so the guard receives the report origin', async () => {
+    const snapshot = signal<AccountWorkspaceSnapshot>(accountReportSnapshot(true));
+    const service = setup(snapshot, signal(1), new BehaviorSubject(result('ready')));
+    const router = TestBed.inject(Router);
+    const finding = makeFinding('report.analysis.warning', 'warning', 'quality', {
+      kind: 'account-report', guid: 'account-report', name: 'Annual report', accountGuid: 'account-a'
+    });
+    vi.spyOn(service, 'evaluation').mockReturnValue({ accountGuid: 'account-a', revision: 1, evaluatedAt: '', findings: [finding] });
+    const item = service.accountTodos()[0];
+
+    expect(item.destination.kind).toBe('facility-analysis');
+    expect(service.destinationHref(item)).toBeUndefined();
+    await expect(service.navigateTo(item)).resolves.toBe(true);
+    expect(router.navigate).toHaveBeenCalledWith(
+      ['/v1', 'workspace', 'facility', 'facility-a', 'analysis', 'workbench', snapshot().facilityAnalyses[0].guid, 'setup'],
+      { state: { reportStatusSource: finding.entity } }
+    );
+  });
+
+  it('treats an ignored same-URL To-do as opened and leaves a cancelled destination unopened', async () => {
+    const service = setup(signal(workspaceSnapshot()), signal(1), new BehaviorSubject(result('ready')));
+    const router = TestBed.inject(Router);
+    const item = presentFinding(makeFinding('meter.data.missing', 'error', 'completeness', {
+      kind: 'meter', guid: 'meter-a', name: 'Steam', accountGuid: 'account-a', facilityGuid: 'facility-a'
+    }));
+    const destination = '/v1/workspace/facility/facility-a/data/meters/meter-a/readings';
+    vi.mocked(router.navigate).mockResolvedValue(false);
+    Object.assign(router, { url: destination, createUrlTree: vi.fn(), serializeUrl: vi.fn(() => destination) });
+    await expect(service.navigateTo(item)).resolves.toBe(true);
+    Object.assign(router, { url: '/v1/workspace/facility/facility-a/data/meters/meter-a/settings' });
+    await expect(service.navigateTo(item)).resolves.toBe(false);
+  });
+
   it('shares report actions between items, Todos and entity findings, and rechecks stale actions before navigation', () => {
     const data = accountReportSnapshot(); data.accountReports[0].name = '';
     data.facilityReports = [reportFixture({ name: '' })];
@@ -333,7 +366,7 @@ function setup(
         provide: WorkspaceCalendarizationService,
         useValue: { calendarizeBase, currentInputFingerprint: signal('fingerprint-a') }
       },
-      { provide: Router, useValue: { navigate: vi.fn() } },
+      { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
       { provide: AccountCommandHandler, useValue: accountHandler },
       { provide: WorkspaceCommandBoundary, useValue: commandBoundary }
     ]

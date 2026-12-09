@@ -61,6 +61,7 @@
             <ul class="todo-list" role="list" aria-label="Active to-dos">
               @for (row of rows; track row.item.id) {
                 @let item = row.item;
+                @let expanded = expandedTodo() === item.id;
                 <li class="todo-item" [attr.data-severity]="item.severity">
                   <ng-template #label>
                     <span class="todo-icon">
@@ -74,30 +75,37 @@
                       }
                     </span>
                   </ng-template>
-                  @if (row.href) {
-                    <a class="todo-row" [href]="row.href" (click)="openAction($event, item)">
-                      <ng-container [ngTemplateOutlet]="label"/>
-                      <app-ui-icon class="todo-chevron" name="chevronRight" [size]="16"/>
-                    </a>
-                  } @else {
-                    <details class="todo-details">
-                      <summary class="todo-row">
+                  <div class="todo-item-row">
+                    @if (row.href) {
+                      <a #destinationLink class="todo-row" [href]="row.href" (click)="openAction($event, item, destinationLink)">
+                        <ng-container [ngTemplateOutlet]="label"/>
+                        <app-ui-icon class="todo-chevron" name="chevronRight" [size]="16"/>
+                      </a>
+                    } @else if (item.destination.kind !== 'unavailable') {
+                      <button #destinationButton type="button" class="todo-row" (click)="openDestination(item, destinationButton)">
+                        <ng-container [ngTemplateOutlet]="label"/>
+                        <app-ui-icon class="todo-chevron" name="chevronRight" [size]="16"/>
+                      </button>
+                    } @else {
+                      <button type="button" class="todo-row" [attr.aria-expanded]="expanded" (click)="toggleDetails(item.id)">
                         <ng-container [ngTemplateOutlet]="label"/>
                         <app-ui-icon class="todo-chevron" name="chevronDown" [size]="16"/>
-                      </summary>
-                      <div class="todo-description">
-                        <p>{{ item.description }}</p>
-                        <p>{{ item.unavailableReason || 'Fix workflow not yet available in v1.' }}</p>
-                      </div>
-                    </details>
-                  }
-                  @if (item.severity === 'warning') {
-                    <button #discardButton type="button" class="todo-control todo-discard" title="Discard warning"
-                      [attr.aria-disabled]="!canManage"
-                      [attr.aria-label]="'Discard warning: ' + item.title + (row.context ? ' for ' + row.context : '')"
-                      (click)="discardWarning(item, discardButton)">
-                      <app-ui-icon name="close" [size]="16"/>
-                    </button>
+                      </button>
+                    }
+                    @if (item.severity === 'warning') {
+                      <button #discardButton type="button" class="todo-control todo-discard" title="Discard warning"
+                        [attr.aria-disabled]="!canManage"
+                        [attr.aria-label]="'Discard warning: ' + item.title + (row.context ? ' for ' + row.context : '')"
+                        (click)="discardWarning(item, discardButton)">
+                        <app-ui-icon name="close" [size]="16"/>
+                      </button>
+                    }
+                  </div>
+                  @if (item.destination.kind === 'unavailable' && expanded) {
+                    <div class="todo-description">
+                      <p>{{ item.description }}</p>
+                      <p>{{ item.unavailableReason || 'Fix workflow not yet available in v1.' }}</p>
+                    </div>
                   }
                 </li>
               }

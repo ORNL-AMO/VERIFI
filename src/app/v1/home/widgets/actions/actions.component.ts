@@ -55,6 +55,10 @@ export class HomeActionsComponent {
   openAction(event: MouseEvent, item: StatusItem): void {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    this.status.navigateTo(item);
+    this.openDestination(item);
+  }
+
+  openDestination(item: StatusItem): void {
+    void this.status.navigateTo(item);
   }
 }

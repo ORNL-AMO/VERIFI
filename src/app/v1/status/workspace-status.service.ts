@@ -153,20 +153,23 @@ export class WorkspaceStatusService {
   }
 
   destinationHref(item: StatusItem): string | undefined {
+    // Report inspection needs router state to avoid the ordinary Analysis entry repair.
+    if (reportStatusNavigationState(item)) return undefined;
     const { route, queryParams } = this.destinationLink(item.destination);
     if (route) return this.location.prepareExternalUrl(this.router.serializeUrl(this.router.createUrlTree([...route], { queryParams })));
     return undefined;
   }
 
-  navigateTo(item: StatusItem): Promise<boolean> {
+  async navigateTo(item: StatusItem): Promise<boolean> {
     // A rendered action can outlive the report, its owner, or an availability preference.
     if (isReportStatusItem(item)) item = resolveReportStatusItem(item, this.workspace.isReady() ? this.workspace.snapshot() : undefined);
     const { route, queryParams } = this.destinationLink(item.destination);
     const state = reportStatusNavigationState(item);
-    if (!route) return Promise.resolve(false);
-    return state || queryParams
+    if (!route) return false;
+    const navigated = await (state || queryParams
       ? this.router.navigate([...route], { ...(state ? { state } : {}), ...(queryParams ? { queryParams } : {}) })
-      : this.router.navigate([...route]);
+      : this.router.navigate([...route]));
+    return navigated || this.router.url === this.router.serializeUrl(this.router.createUrlTree([...route], { queryParams }));
   }
 
   private destinationLink(destination: StatusDestination) {

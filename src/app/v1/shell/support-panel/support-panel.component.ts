@@ -1,6 +1,6 @@
 import { FocusMonitor } from '@angular/cdk/a11y';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { Component, DestroyRef, ElementRef, Injector, ViewChild, afterNextRender, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, ViewChild, afterNextRender, computed, effect, inject, output, signal } from '@angular/core';
 import { WorkspaceNavigationService } from '../workspace-navigation.service';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { StatusItem } from '@app/v1/status/status.models';
@@ -23,6 +23,8 @@ export class SupportPanelComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly lastDiscard = signal<StatusItem | undefined>(undefined);
+  readonly focusDestination = output<void>();
+  readonly expandedTodo = signal<string | undefined>(undefined);
 
   @ViewChild('todoRegion', { read: ElementRef }) private readonly todoRegion?: ElementRef<HTMLElement>;
   @ViewChild('undoButton', { read: ElementRef }) private readonly undoButton?: ElementRef<HTMLButtonElement>;
@@ -53,13 +55,24 @@ export class SupportPanelComponent {
     });
   }
 
-  async openAction(event: MouseEvent, item: StatusItem): Promise<void> {
+  openAction(event: MouseEvent, item: StatusItem, link: HTMLAnchorElement): void {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    const navigated = await this.status.navigateTo(item);
-    if (navigated && !this.destroyRef.destroyed && this.breakpoints.isMatched(SUPPORT_PANEL_OVERLAY_QUERY)) {
+    void this.openDestination(item, link);
+  }
+
+  async openDestination(item: StatusItem, action: HTMLElement): Promise<void> {
+    const document = action.ownerDocument;
+    const hadFocus = document.activeElement === action;
+    const opened = await this.status.navigateTo(item);
+    if (opened && !this.destroyRef.destroyed && this.breakpoints.isMatched(SUPPORT_PANEL_OVERLAY_QUERY)) {
       this.navigation.hideSupportPanel();
+      if (hadFocus && (document.activeElement === action || document.activeElement === document.body)) this.focusDestination.emit();
     }
+  }
+
+  toggleDetails(id: string): void {
+    this.expandedTodo.update(expanded => expanded === id ? undefined : id);
   }
 
   async discardWarning(item: StatusItem, button: HTMLButtonElement): Promise<void> {
@@ -67,6 +80,7 @@ export class SupportPanelComponent {
     const hadFocus = button === button.ownerDocument.activeElement;
     if (await this.status.discardWarning(item) && !this.destroyRef.destroyed) {
       this.lastDiscard.set(item);
+      if (this.expandedTodo() === item.id) this.expandedTodo.set(undefined);
       if (hadFocus) this.focusAfterWarningAction(button, true);
     }
   }

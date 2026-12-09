@@ -23,6 +23,10 @@
             <a class="todo-row" [href]="row.href" (click)="openAction($event, item)">
               <ng-container [ngTemplateOutlet]="content"/>
             </a>
+          } @else if (item.destination.kind !== 'unavailable') {
+            <button type="button" class="todo-row" (click)="openDestination(item)">
+              <ng-container [ngTemplateOutlet]="content"/>
+            </button>
           } @else {
             <button type="button" class="todo-row" (click)="navigation.openTodos()">
               <ng-container [ngTemplateOutlet]="content"/>

@@ -11,6 +11,18 @@ import { StatusRuleCode } from './status.models';
 import { getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
 
 describe('v1 workspace status evaluator', () => {
+  it('keeps status available and uses numeric names saved by spreadsheet imports', () => {
+    const result = evaluate(snapshot({
+      facilities: [facility({ name: 1001 as unknown as string })],
+      meters: [meter({ name: 204 as unknown as string })],
+      meterData: [],
+      predictors: []
+    }));
+
+    expect(result.findings.find(finding => finding.code === 'facility.predictors.missing')?.entity.name).toBe('1001');
+    expect(result.findings.find(finding => finding.code === 'meter.data.missing')?.entity.name).toBe('204');
+  });
+
   it('applies inherited and overridden weather gap settings without suppressing source changes or confirmed missing data', () => {
     const baseline = snapshot({ predictors: [predictor({ predictorType: 'Weather', weatherDataType: 'HDD' })] });
     const gap = predictorData({ weatherDataWarning: true, weatherSourceEvidence: { longestGapMinutes: 1080, missingSource: false } });

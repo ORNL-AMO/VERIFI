@@ -29,7 +29,7 @@ describe('Home actions', () => {
       { provide: WorkspaceNavigationService, useValue: { openTodos, isSingleSiteWorkspace } },
       { provide: HomeContext, useValue: { owner, workspace: { account: () => ({ guid: 'a' }), facilities } } },
       { provide: WorkspaceStatusService, useValue: { state, evaluation, accountTodos: activeItems, navigateTo,
-        destinationHref: (item: StatusItem) => item.destination.kind === 'unavailable' ? undefined : '/meter/readings' } }
+        destinationHref: (item: StatusItem) => item === items[1] || item.destination.kind === 'unavailable' ? undefined : '/meter/readings' } }
     ] });
     const fixture = TestBed.createComponent(HomeActionsComponent);
     const root = fixture.nativeElement as HTMLElement;
@@ -52,6 +52,9 @@ describe('Home actions', () => {
     link.click();
     expect(navigateTo).toHaveBeenCalledWith(items[7]);
     rows()[1].querySelector('button')!.click();
+    expect(openTodos).toHaveBeenCalledOnce();
+    rows()[2].querySelector('button')!.click();
+    expect(navigateTo).toHaveBeenLastCalledWith(items[1]);
     expect(openTodos).toHaveBeenCalledOnce();
 
     root.querySelector<HTMLButtonElement>('[aria-label="Next to-do page"]')!.click();

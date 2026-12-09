@@ -177,11 +177,17 @@ describe('WorkspaceShellComponent', () => {
     }));
     const unavailable = { ...presentFinding(makeFinding('report.configuration.invalid', 'error', 'configuration', entity)),
       unavailableReason: 'This report is unavailable.' };
-    status.destinationHref.mockImplementation((item: StatusItem) => item === unavailable ? undefined : '/v1/settings');
+    const reportInspection: StatusItem = {
+      ...presentFinding(makeFinding('report.analysis.warning', 'warning', 'quality', {
+        ...entity, kind: 'facility-report', guid: 'report-a', name: 'Annual report', facilityGuid: 'facility-a'
+      })),
+      destination: { kind: 'facility-analysis', facilityGuid: 'facility-a', analysisGuid: 'analysis-a', scope: 'analysis', tab: 'setup' }
+    };
+    status.destinationHref.mockImplementation((item: StatusItem) => item === unavailable || item === reportInspection ? undefined : '/v1/settings');
     navigation.activePanelTab.mockReturnValue('todos');
     navigation.panelContent.mockReturnValue({
       help: [],
-      todos: [unavailable, activeWarning],
+      todos: [unavailable, activeWarning, reportInspection],
       discardedWarnings: [discardedWarning],
       results: [],
       details: []
@@ -192,8 +198,12 @@ describe('WorkspaceShellComponent', () => {
 
     const panel = fixture.nativeElement.querySelector('app-support-panel') as HTMLElement;
     const rows = panel.querySelectorAll('.todo-item');
-    expect(rows[0].querySelector('a, button')).toBeNull();
-    expect(rows[0].querySelector('details')?.open).toBe(false);
+    expect(rows[0].querySelector('a, .todo-discard')).toBeNull();
+    const disclosure = rows[0].querySelector('button')!;
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    expect(rows[0].textContent).not.toContain(unavailable.unavailableReason);
+    disclosure.click();
+    fixture.detectChanges();
     expect(rows[0].textContent).toContain(unavailable.unavailableReason);
     const link = rows[1].querySelector('a')!;
     expect(link.getAttribute('href')).toBe('/v1/settings');
@@ -201,6 +211,9 @@ describe('WorkspaceShellComponent', () => {
     expect(rows[1].textContent).not.toContain(activeWarning.description);
     link.click();
     expect(status.navigateTo).toHaveBeenCalledExactlyOnceWith(activeWarning);
+    expect(rows[2].querySelector('a')).toBeNull();
+    rows[2].querySelector<HTMLButtonElement>('button.todo-row')!.click();
+    expect(status.navigateTo).toHaveBeenLastCalledWith(reportInspection);
 
     panel.querySelector<HTMLButtonElement>('button[aria-label^="Discard warning:"]')!.click();
     const history = panel.querySelector<HTMLDetailsElement>('.todo-discarded')!;

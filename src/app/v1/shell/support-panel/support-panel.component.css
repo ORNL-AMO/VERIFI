@@ -126,8 +126,6 @@ ul.v1-panel__list {
 }
 
 .todo-item {
-  display: flex;
-  align-items: center;
   min-width: 0;
   border-bottom: 1px solid var(--v1-divider);
 }
@@ -136,8 +134,13 @@ ul.v1-panel__list {
   border-bottom: 0;
 }
 
-.todo-item > .todo-row,
-.todo-details {
+.todo-item-row,
+.todo-item--discarded {
+  display: flex;
+  align-items: center;
+}
+
+.todo-item-row > .todo-row {
   flex: 1;
   min-width: 0;
 }
@@ -150,6 +153,13 @@ ul.v1-panel__list {
   border-radius: var(--v1-radius-sm);
   color: var(--v1-text);
   text-decoration: none;
+}
+
+button.todo-row {
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
 }
 
 .todo-icon {
@@ -215,11 +225,6 @@ ul.v1-panel__list {
   color: var(--v1-muted);
 }
 
-.todo-details[open] + .todo-discard {
-  align-self: flex-start;
-  margin-block-start: .375rem;
-}
-
 .todo-control[aria-disabled='true'] {
   opacity: .55;
   cursor: default;
@@ -238,18 +243,16 @@ ul.v1-panel__list {
   outline-offset: -2px;
 }
 
-.todo-details > summary,
 .todo-discarded > summary {
   cursor: pointer;
   list-style: none;
 }
 
-.todo-details > summary::-webkit-details-marker,
 .todo-discarded > summary::-webkit-details-marker {
   display: none;
 }
 
-.todo-details[open] > summary .todo-chevron {
+.todo-row[aria-expanded='true'] .todo-chevron {
   transform: rotate(180deg);
 }
 
