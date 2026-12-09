@@ -6,7 +6,7 @@ import { BrowserBackupDownloadService } from './browser-backup-download.service'
 import { JsonBackupSerializer } from './backup-serializer.service';
 import { WorkspaceBackupSnapshotBuilder } from './backup-snapshot-builder.service';
 import { PreparedProductionAccountBackup, ProductionAccountBackup, ProductionBackupError, PRODUCTION_BACKUP_RELEASE,
-  prepareProductionAccountBackup } from './production-account-backup';
+  prepareProductionAccountBackup, validateProductionAnalysisPredictors } from './production-account-backup';
 
 @Injectable({ providedIn: 'root' })
 export class BackupExportCoordinator {
@@ -45,9 +45,14 @@ export class BackupExportCoordinator {
   }
 
   buildProductionAccountBackup(): PreparedProductionAccountBackup {
+    const snapshot = this.workspaceStore.snapshot();
+    if (!snapshot) {
+      throw new ProductionBackupError('Open the account before exporting it for production.');
+    }
+    validateProductionAnalysisPredictors(snapshot);
     let backup: BackupFile;
     try {
-      backup = this.buildActiveAccountBackup();
+      backup = this.builder.buildAccountBackup(snapshot);
     } catch (error) {
       throw new ProductionBackupError(error instanceof Error
         ? error.message

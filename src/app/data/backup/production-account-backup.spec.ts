@@ -1,6 +1,7 @@
 import { BackupFile } from '@data/models/backup-file';
 import { getNewIdbAccount } from '@data/models/idbModels/account';
 import { getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
+import { getNewAccountCustomFuel } from '@data/models/idbModels/customFuel';
 import { getNewIdbFacilityReport } from '@data/models/idbModels/facilityReport';
 import { prepareProductionAccountBackup, ProductionBackupError } from './production-account-backup';
 
@@ -8,7 +9,7 @@ describe('production account backup', () => {
   it('writes the version 1 shape and preserves reading values, dates and identifier text', () => {
     const source = accountBackup();
     const original = structuredClone(source);
-    const { backup } = prepareProductionAccountBackup(source);
+    const { backup, warnings } = prepareProductionAccountBackup(source);
     const json = JSON.parse(JSON.stringify(backup));
 
     expect(json).toMatchObject({
@@ -24,6 +25,11 @@ describe('production account backup', () => {
     expect(json.account).not.toHaveProperty('portfolioFacilityOrder');
     expect(json.meters[0]).not.toHaveProperty('displayEnergyUnit');
     expect(json.predictorDataV2[0]).not.toHaveProperty('weatherSourceEvidence');
+    expect(warnings).toEqual(expect.arrayContaining([
+      expect.stringContaining('portfolio ordering'),
+      expect.stringContaining('weather-gap evidence'),
+      expect.stringContaining('Custom meter display units')
+    ]));
     expect(source).toEqual(original);
   });
 
@@ -51,6 +57,21 @@ describe('production account backup', () => {
     const source = accountBackup();
     source.predictorDataV2[0].amount = NaN;
     expect(() => prepareProductionAccountBackup(source)).toThrow(/predictor reading.*Facility A.*numeric value \(amount\)/);
+  });
+
+  it.each(['chargeAmount', 'chargeUsage'] as const)('blocks a bill if a nested %s would become null in JSON', field => {
+    const source = accountBackup();
+    source.meterData[0].charges = [{ chargeGuid: 'charge-a', chargeAmount: 0, chargeUsage: 0, [field]: Infinity }];
+    expect(() => prepareProductionAccountBackup(source)).toThrow(new RegExp(`meter reading.*bill charge 1.*Facility A.*${field}`));
+  });
+
+  it('preserves independently stored custom fuel rows copied by selective restore', () => {
+    const source = accountBackup();
+    const fuel = getNewAccountCustomFuel(source.account);
+    source.customFuels = [{ ...fuel, id: 1 }, { ...fuel, id: 2 }];
+    expect(prepareProductionAccountBackup(source).backup.customFuels).toEqual(source.customFuels);
+    source.customFuels[1].accountId = 'another-account';
+    expect(() => prepareProductionAccountBackup(source)).toThrow('belongs to a different account');
   });
 
   it('prepares repairable reports, omits unsafe setups, and preserves unaffected reports', () => {
@@ -87,6 +108,32 @@ describe('production account backup', () => {
     expect(backup.facilityReports[1]).toEqual(factors);
     expect(modeling.analysisReportSetup.analysisItemId).toBe('analysis-a');
     expect(quality.dataQualityReportSettings.selectedMeterIds).toEqual(['meter-a']);
+  });
+
+  it('warns when an all-data Overview or a Facility Analysis has v1-only report choices', () => {
+    const source = accountBackup();
+    const accountOverview = getNewIdbAccountReport(source.account, source.facilities, source.groups);
+    accountOverview.reportType = 'dataOverview';
+    accountOverview.name = 'Portfolio overview';
+    const facilityOverview = getNewIdbFacilityReport('facility-a', source.account.guid, 'overview', source.groups);
+    facilityOverview.name = 'Site overview';
+    const analysis = getNewIdbFacilityReport('facility-a', source.account.guid, 'analysis', []);
+    analysis.name = 'Site analysis';
+    analysis.analysisReportSettings.facilityGroupContributions = true;
+    source.accountReports = [accountOverview];
+    source.facilityReports = [facilityOverview, analysis];
+
+    const { backup, warnings } = prepareProductionAccountBackup(source);
+
+    expect(warnings).toEqual(expect.arrayContaining([
+      expect.stringMatching(/Portfolio overview.*Recreate it in production/),
+      expect.stringMatching(/Site overview.*Recreate it in production/),
+      expect.stringMatching(/Site analysis.*omits its v1 group contribution section/)
+    ]));
+    expect(backup.accountReports[0].dataOverviewReportSetup.includeAllMeterData).toBe(true);
+    expect(backup.facilityReports[0].dataOverviewReportSettings.includeAllMeterData).toBe(true);
+    expect(backup.facilityReports[1].analysisReportSettings).not.toHaveProperty('facilityGroupContributions');
+    expect(analysis.analysisReportSettings.facilityGroupContributions).toBe(true);
   });
 });
 

@@ -32,6 +32,9 @@ export function prepareProductionReports(source: BackupFile, warnings: string[])
           .map(facility => ({ ...facility, includedGroups: [] }))
       }
     };
+    if (report.reportType === 'dataOverview' && overview.includedFacilities?.some(facility => facility.includedGroups?.length)) {
+      warnings.push(`${label} keeps all-meter-data scope. Recreate it in production to choose individual meter groups.`);
+    }
     if (report.reportType === 'analysis' && report.analysisReportSetup?.analysisItemId) {
       copy.analysisReportSetup = { ...report.analysisReportSetup, analysisItemId: undefined };
       warnings.push(`${label} needs its account analysis selected again in production.`);
@@ -69,7 +72,21 @@ export function prepareProductionReports(source: BackupFile, warnings: string[])
       continue;
     }
     const copy = { ...report };
-    if (overview) copy.dataOverviewReportSettings = { ...overview, includedGroups: [] };
+    if (overview) {
+      copy.dataOverviewReportSettings = { ...overview, includedGroups: [] };
+      if (report.facilityReportType === 'overview' && overview.includedGroups?.length) {
+        warnings.push(`${label} keeps all-meter-data scope. Recreate it in production to choose individual meter groups.`);
+      }
+    }
+
+    if (report.facilityReportType === 'analysis' && report.analysisReportSettings) {
+      const { facilityGroupContributions, facilityGroupContributionsTable, facilityGroupContributionsGraphs,
+        ...analysisSettings } = report.analysisReportSettings;
+      copy.analysisReportSettings = analysisSettings;
+      if (facilityGroupContributions) {
+        warnings.push(`${label} omits its v1 group contribution section. Use the full v1 backup to keep that section.`);
+      }
+    }
 
     const quality = report.dataQualityReportSettings;
     if (report.facilityReportType === 'dataQuality'
@@ -89,7 +106,7 @@ export function prepareProductionReports(source: BackupFile, warnings: string[])
     if (hasTableSelections(table?.analysisTableColumns)) {
       const analysisTableColumns = resetTableSelections(table.analysisTableColumns);
       if (report.facilityReportType === 'analysis') {
-        copy.analysisReportSettings = { ...report.analysisReportSettings, analysisTableColumns };
+        copy.analysisReportSettings = { ...copy.analysisReportSettings, analysisTableColumns };
       } else {
         copy.savingsReportSettings = { ...report.savingsReportSettings, analysisTableColumns };
       }

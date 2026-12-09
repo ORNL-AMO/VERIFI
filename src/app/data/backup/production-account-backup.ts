@@ -1,4 +1,6 @@
+import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { BackupFile } from '@data/models/backup-file';
+import { getSelectedRegressionModel } from '@shared/shared-analysis/calculations/regression-model-recovery';
 import { prepareProductionReports } from './production-backup-reports';
 
 // The web and desktop release before the v1 rollout uses backup data version 1.
@@ -17,6 +19,23 @@ export interface PreparedProductionAccountBackup {
 
 export class ProductionBackupError extends Error {}
 
+/** Validate the original inputs before the full backup builder can repair stale model links. */
+export function validateProductionAnalysisPredictors(snapshot: Pick<AccountWorkspaceSnapshot, 'facilityAnalyses' | 'facilities' | 'predictors'>): void {
+  const facilityNames = new Map(snapshot.facilities.map(facility => [facility.guid, facility.name]));
+  const predictors = new Map(snapshot.predictors.map(predictor => [predictor.guid, predictor]));
+  for (const analysis of snapshot.facilityAnalyses) {
+    for (const group of analysis.groups ?? []) {
+      const model = getSelectedRegressionModel(group);
+      const variables = [...(group.predictorVariables ?? []), ...(model?.predictorVariables ?? [])];
+      const missing = variables.find(variable => variable.id && predictors.get(variable.id)?.facilityId !== analysis.facilityId);
+      if (missing) {
+        const facility = facilityNames.get(analysis.facilityId) ?? analysis.facilityId;
+        throw new ProductionBackupError(`Analysis “${analysis.name}” in ${facility} needs predictor “${missing.name || missing.id}” in the same facility. Restore the predictor or update the analysis before exporting.`);
+      }
+    }
+  }
+}
+
 /** Project the detached snapshot into the contract of the released importer. */
 export function prepareProductionAccountBackup(source: BackupFile): PreparedProductionAccountBackup {
   if (source.backupFileType !== 'Account') {
@@ -30,6 +49,22 @@ export function prepareProductionAccountBackup(source: BackupFile): PreparedProd
   }
   if (source.savedVisualizations?.length) {
     warnings.push('Saved visualizations stay in the full v1 backup.');
+  }
+  if (source.account.isSingleFacilityCompany || source.account.portfolioFacilityOrder?.length) {
+    warnings.push('The v1 single-facility workspace preference and portfolio ordering stay in the full v1 backup.');
+  }
+  if (source.account.statusWarningDismissals?.length || source.account.expectedRangeSettings?.enabled === false
+    || source.account.weatherGapSettings || source.facilities.some(facility => facility.weatherGapSettings
+      || facility.expectedRangeSettings?.useAccountSettings === false)
+    || source.predictorDataV2.some(reading => reading.weatherSourceEvidence)) {
+    warnings.push('V1 status warning dismissals, custom expected-range and weather-gap settings, and weather-gap evidence stay in the full v1 backup.');
+  }
+  if (source.meters.some(meter => meter.displayEnergyUnit !== undefined || meter.displayEnergyIsSource !== undefined)) {
+    warnings.push('Custom meter display units and site/source display settings stay in the full v1 backup. Meter readings retain their recorded units and values.');
+  }
+  if (source.accountAnalysisItems.some(analysis => analysis.dataCheckReviews?.length)
+    || source.facilityAnalysisItems.some(analysis => analysis.dataCheckReviews?.length)) {
+    warnings.push('V1 analysis data-check reviews stay in the full v1 backup.');
   }
   if (source.facilityAnalysisItems.some(analysis => analysis.hasBanking && analysis.bankedAnalysisItemId)) {
     warnings.push('To keep links between banked analyses, import the entire account. Production does not restore these links when importing selected facilities.');
@@ -99,8 +134,8 @@ function validateProductionRelationships(source: BackupFile): void {
       throw new ProductionBackupError(`The ${label} “${item.name || item.guid}”${location(item)} needs a valid ${targetLabel} in the same facility. Restore or correct that link before exporting.`);
     }
   };
-  const requireSerializableReading = (reading: OwnedRecord, label: string): void => {
-    const invalidField = Object.entries(reading).find(([, value]) => typeof value === 'number' && !Number.isFinite(value))?.[0];
+  const requireSerializableReading = (reading: OwnedRecord, label: string, values: object = reading): void => {
+    const invalidField = Object.entries(values).find(([, value]) => typeof value === 'number' && !Number.isFinite(value))?.[0];
     if (invalidField) {
       throw new ProductionBackupError(`The ${label} “${reading.guid}”${location(reading)} has an invalid numeric value (${invalidField}). Correct the reading before exporting.`);
     }
@@ -122,6 +157,7 @@ function validateProductionRelationships(source: BackupFile): void {
     const label = `meter reading for ${reading.month}/${reading.day}/${reading.year}`;
     requireLink(reading, label, meters.get(reading.meterId), 'meter');
     requireSerializableReading(reading, label);
+    reading.charges?.forEach((charge, index) => requireSerializableReading(reading, `${label}, bill charge ${index + 1}`, charge));
   }
   for (const reading of source.predictorDataV2) {
     const label = `predictor reading for ${reading.month}/${reading.year}`;
@@ -161,21 +197,27 @@ function validateProductionRelationships(source: BackupFile): void {
       }
     }
   }
-  indexRecords(source.customEmissionsItems, 'custom emissions record', source.account.guid);
-  indexRecords(source.customFuels, 'custom fuel', source.account.guid);
-  indexRecords(source.customGWPs, 'custom global warming potential record', source.account.guid);
+  // Selective restore can retain the same GUID under distinct local keys. Production
+  // copies these account-owned records without remapping their GUIDs.
+  for (const records of [source.customEmissionsItems, source.customFuels, source.customGWPs]) {
+    for (const item of records) requireAccountOwner(item, 'custom data record', source.account.guid);
+  }
 }
 
 function indexRecords<T extends OwnedRecord>(items: readonly T[], label: string, accountId: string): Map<string, T> {
   const records = new Map<string, T>();
   for (const item of items) {
-    if (item.accountId !== accountId) {
-      throw new ProductionBackupError(`The ${label} “${item.name || item.guid}” belongs to a different account. Correct its ownership before exporting.`);
-    }
+    requireAccountOwner(item, label, accountId);
     if (typeof item.guid !== 'string' || !item.guid.trim() || records.has(item.guid)) {
       throw new ProductionBackupError(`The ${label} “${item.name || item.guid}” has a missing or duplicate identifier. Restore the record with a unique identifier before exporting.`);
     }
     records.set(item.guid, item);
   }
   return records;
+}
+
+function requireAccountOwner(item: OwnedRecord, label: string, accountId: string): void {
+  if (item.accountId !== accountId) {
+    throw new ProductionBackupError(`The ${label} “${item.name || item.guid}” belongs to a different account. Correct its ownership before exporting.`);
+  }
 }
