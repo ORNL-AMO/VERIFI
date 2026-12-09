@@ -74,6 +74,14 @@ describe('production account backup', () => {
     expect(() => prepareProductionAccountBackup(source)).toThrow('belongs to a different account');
   });
 
+  it('keeps same-name facilities and directs users to whole-account restore', () => {
+    const source = accountBackup();
+    source.facilities[1].name = source.facilities[0].name;
+    const { backup, warnings } = prepareProductionAccountBackup(source);
+    expect(backup.facilities).toEqual(source.facilities);
+    expect(warnings).toContainEqual(expect.stringMatching(/same name.*Restore the entire account/));
+  });
+
   it('prepares repairable reports, omits unsafe setups, and preserves unaffected reports', () => {
     const source = accountBackup();
     const modeling = getNewIdbAccountReport(source.account, source.facilities, source.groups);
@@ -86,6 +94,7 @@ describe('production account backup', () => {
     overview.dataOverviewReportSetup.includeAllMeterData = false;
     const quality = getNewIdbFacilityReport('facility-a', source.account.guid, 'dataQuality', []);
     quality.name = 'Quality';
+    quality.dataQualityReportSettings.selectedMode = 'manual';
     quality.dataQualityReportSettings.selectedMeterIds = ['meter-a'];
     const factors = getNewIdbFacilityReport('facility-a', source.account.guid, 'emissionFactors', []);
     source.accountReports = [modeling, overview];
@@ -103,7 +112,8 @@ describe('production account backup', () => {
     expect(backup.accountReports.map(report => report.guid)).toEqual([modeling.guid]);
     expect(backup.accountReports[0].analysisReportSetup.analysisItemId).toBeUndefined();
     expect(backup.facilityReports[0].dataQualityReportSettings).toMatchObject({
-      missingSelection: true, selectedMeterIds: undefined, includeMeterStatisticsTable: true
+      missingSelection: true, selectedMode: 'manual', selectedMeterIds: [], selectedPredictorIds: [],
+      includeMeterStatisticsTable: true
     });
     expect(backup.facilityReports[1]).toEqual(factors);
     expect(modeling.analysisReportSetup.analysisItemId).toBe('analysis-a');
@@ -134,6 +144,28 @@ describe('production account backup', () => {
     expect(backup.facilityReports[0].dataOverviewReportSettings.includeAllMeterData).toBe(true);
     expect(backup.facilityReports[1].analysisReportSettings).not.toHaveProperty('facilityGroupContributions');
     expect(analysis.analysisReportSettings.facilityGroupContributions).toBe(true);
+  });
+
+  it('initializes legacy Emissions report defaults and preserves saved choices', () => {
+    const source = accountBackup();
+    const absent = getNewIdbAccountReport(source.account, source.facilities, source.groups);
+    absent.reportType = 'betterClimate';
+    absent.betterClimateReportSetup = undefined;
+    const partial = {
+      ...absent, guid: 'partial-emissions',
+      betterClimateReportSetup: { emissionsDisplay: 'market', includeFacilitySummaries: false }
+    } as BackupFile['accountReports'][number];
+    source.accountReports = [absent, partial];
+
+    const { backup } = prepareProductionAccountBackup(source);
+
+    expect(backup.accountReports[0].betterClimateReportSetup).toMatchObject({
+      emissionsDisplay: 'location', initiativeNotes: [], includedFacilityGroups: []
+    });
+    expect(backup.accountReports[1].betterClimateReportSetup).toMatchObject({
+      emissionsDisplay: 'market', includeFacilitySummaries: false, initiativeNotes: []
+    });
+    expect(absent.betterClimateReportSetup).toBeUndefined();
   });
 });
 

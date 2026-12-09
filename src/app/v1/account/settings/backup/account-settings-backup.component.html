@@ -134,7 +134,7 @@
       cancelAriaLabel="Cancel production export" confirmLabel="Download production JSON"
       confirmClass="v1-btn--primary" confirmIcon="download" size="wide"
       (confirmed)="completeProductionReview(true)" (cancelled)="completeProductionReview(false)">
-      <p>This account JSON is for VERIFI {{ productionRelease }}. In production, you can restore the entire account or select facilities.</p>
+      <p>Use Import Backup in VERIFI {{ productionRelease }} to restore this account JSON.</p>
       @if (review.warnings.length) {
         <ul>
           @for (warning of review.warnings; track $index) {

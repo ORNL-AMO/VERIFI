@@ -69,6 +69,9 @@ export function prepareProductionAccountBackup(source: BackupFile): PreparedProd
   if (source.facilityAnalysisItems.some(analysis => analysis.hasBanking && analysis.bankedAnalysisItemId)) {
     warnings.push('To keep links between banked analyses, import the entire account. Production does not restore these links when importing selected facilities.');
   }
+  if (new Set(source.facilities.map(facility => facility.name)).size < source.facilities.length) {
+    warnings.push('This account has facilities with the same name. Restore the entire account, or give each facility a unique name in v1 and export again before using selective restore.');
+  }
   const reports = prepareProductionReports(source, warnings);
   const {
     isSingleFacilityCompany, portfolioFacilityOrder, statusWarningDismissals,

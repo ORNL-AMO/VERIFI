@@ -1,7 +1,7 @@
 import { AnalysisTableColumns } from '@data/models/analysis';
 import { BackupFile } from '@data/models/backup-file';
-import { IdbAccountReport, getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
-import { IdbFacilityReport } from '@data/models/idbModels/facilityReport';
+import { IdbAccountReport, getNewIdbAccountReport, resolveEmissionsReportSetup } from '@data/models/idbModels/accountReport';
+import { IdbFacilityReport, getDataQualityReportSettings } from '@data/models/idbModels/facilityReport';
 
 export function prepareProductionReports(source: BackupFile, warnings: string[]):
   Pick<BackupFile, 'accountReports' | 'facilityReports'> {
@@ -34,6 +34,9 @@ export function prepareProductionReports(source: BackupFile, warnings: string[])
     };
     if (report.reportType === 'dataOverview' && overview.includedFacilities?.some(facility => facility.includedGroups?.length)) {
       warnings.push(`${label} keeps all-meter-data scope. Recreate it in production to choose individual meter groups.`);
+    }
+    if (report.reportType === 'betterClimate') {
+      copy.betterClimateReportSetup = resolveEmissionsReportSetup(report.betterClimateReportSetup);
     }
     if (report.reportType === 'analysis' && report.analysisReportSetup?.analysisItemId) {
       copy.analysisReportSetup = { ...report.analysisReportSetup, analysisItemId: undefined };
@@ -88,17 +91,18 @@ export function prepareProductionReports(source: BackupFile, warnings: string[])
       }
     }
 
-    const quality = report.dataQualityReportSettings;
-    if (report.facilityReportType === 'dataQuality'
-      && (quality?.selectedAnalysisItemId || quality?.selectedMeterIds?.length || quality?.selectedPredictorIds?.length)) {
+    if (report.facilityReportType === 'dataQuality') {
+      const quality = { ...getDataQualityReportSettings(), ...report.dataQualityReportSettings };
       copy.dataQualityReportSettings = {
         ...quality,
         missingSelection: true,
         selectedAnalysisItemId: undefined,
-        selectedMeterIds: undefined,
-        selectedPredictorIds: undefined
+        selectedMeterIds: [],
+        selectedPredictorIds: []
       };
-      warnings.push(`${label} needs its analysis, meters, or predictors selected again in production.`);
+      if (quality.selectedAnalysisItemId || quality.selectedMeterIds?.length || quality.selectedPredictorIds?.length) {
+        warnings.push(`${label} needs its analysis, meters, or predictors selected again in production.`);
+      }
     }
 
     const table = report.facilityReportType === 'analysis' ? report.analysisReportSettings
