@@ -37,6 +37,9 @@
           <button type="button" class="v1-btn v1-btn--secondary" [disabled]="!backups.available()" (click)="openBackupConfirm('zip')">
             Download ZIP
           </button>
+          <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!backups.available()" (click)="exportForProduction()">
+            Export for production
+          </button>
         </div>
       </article>
 
@@ -122,6 +125,26 @@
     (confirmed)="confirmBackupDownload()" (cancelled)="cancelBackupConfirm()">
     <p>Download a {{ backupRequest?.format === 'zip' ? 'ZIP' : 'JSON' }} backup for this entire account, including facilities, meters, predictors, analyses, reports, and account settings.</p>
   </app-confirmation-dialog>
+</ng-template>
+
+<ng-template #productionBackupModal>
+  @if (productionReview(); as review) {
+    <app-confirmation-dialog
+      [title]="'Export ' + review.accountName + ' for production'" titleId="production-backup-confirm-title"
+      cancelAriaLabel="Cancel production export" confirmLabel="Download production JSON"
+      confirmClass="v1-btn--primary" confirmIcon="download" size="wide"
+      (confirmed)="completeProductionReview(true)" (cancelled)="completeProductionReview(false)">
+      <p>This account JSON is for VERIFI {{ productionRelease }}. In production, you can restore the entire account or select facilities.</p>
+      @if (review.warnings.length) {
+        <ul>
+          @for (warning of review.warnings; track $index) {
+            <li>{{ warning }}</li>
+          }
+        </ul>
+      }
+      <p>Keep a full v1 backup to retain all v1 settings and features.</p>
+    </app-confirmation-dialog>
+  }
 </ng-template>
 
 @if (showImportPanel) {
