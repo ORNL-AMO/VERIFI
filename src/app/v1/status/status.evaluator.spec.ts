@@ -11,6 +11,18 @@ import { StatusRuleCode } from './status.models';
 import { getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
 
 describe('v1 workspace status evaluator', () => {
+  it('keeps status available and uses numeric names saved by spreadsheet imports', () => {
+    const result = evaluate(snapshot({
+      facilities: [facility({ name: 1001 as unknown as string })],
+      meters: [meter({ name: 204 as unknown as string })],
+      meterData: [],
+      predictors: []
+    }));
+
+    expect(result.findings.find(finding => finding.code === 'facility.predictors.missing')?.entity.name).toBe('1001');
+    expect(result.findings.find(finding => finding.code === 'meter.data.missing')?.entity.name).toBe('204');
+  });
+
   it('applies inherited and overridden weather gap settings without suppressing source changes or confirmed missing data', () => {
     const baseline = snapshot({ predictors: [predictor({ predictorType: 'Weather', weatherDataType: 'HDD' })] });
     const gap = predictorData({ weatherDataWarning: true, weatherSourceEvidence: { longestGapMinutes: 1080, missingSource: false } });
@@ -383,6 +395,24 @@ describe('v1 workspace status evaluator', () => {
 
     expect(analysisFinding?.evidence.reasons).toEqual(expect.arrayContaining(['bankingError']));
     expect(groupFinding?.evidence.reasons).toContain('bankingSourceGroupUnavailable');
+  });
+
+  it('uses readable analysis group labels while keeping finding IDs stable', () => {
+    const groupGuid = 'a19k703xy';
+    const analysis = facilityAnalysis('analysis-a', [analysisGroup({ idbGroupId: groupGuid })], { name: 'Boiler performance' });
+    const meterGroup = group({ guid: groupGuid, name: 'Steam' });
+    const input = snapshot({ facilityAnalyses: [analysis], meterGroups: [meterGroup] });
+    const finding = (value: AccountWorkspaceSnapshot) => evaluate(value).findings.find(
+      item => item.entity.kind === 'analysis-group' && item.code === 'analysis-group.setup.invalid'
+    )!;
+
+    const named = finding(input);
+    expect(named.entity.name).toBe('Boiler performance · Steam');
+    for (const meterGroups of [[], [{ ...meterGroup, name: groupGuid }], [{ ...meterGroup, facilityId: 'other-facility' }]]) {
+      const fallback = finding({ ...input, meterGroups });
+      expect(fallback.entity.name).toBe('Boiler performance · Meter group 1');
+      expect(fallback.id).toBe(named.id);
+    }
   });
 
   it('propagates an invalid banking dependency without duplicating the consumer finding', () => {

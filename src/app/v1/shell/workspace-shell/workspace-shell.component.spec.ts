@@ -16,7 +16,6 @@ import { VisualizationImportNotificationBridgeService } from '@app/v1/shared/not
 import { NotificationsModule } from '@app/v1/shared/notifications/notifications.module';
 import { SectionNavModule } from '../section-nav/section-nav.module';
 import { StatusEvaluationMessageComponent } from '@app/v1/shared/status/status-evaluation-message/status-evaluation-message.component';
-import { StatusFindingActionComponent } from '@app/v1/shared/status/status-finding-action/status-finding-action.component';
 import { PrimaryRailComponent } from '../primary-rail/primary-rail.component';
 import { SupportPanelComponent } from '../support-panel/support-panel.component';
 import { WorkspaceNavigationService } from '../workspace-navigation.service';
@@ -27,10 +26,10 @@ import { PanelResizeHandleComponent } from '../panel-resize-handle/panel-resize-
 import { LocalStorageService } from 'ngx-webstorage';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { presentFinding } from '@app/v1/status/status.catalog';
-import { makeFinding } from '@app/v1/status/status.models';
+import { makeFinding, StatusItem } from '@app/v1/status/status.models';
 
 @NgModule({
-  imports: [NavigationMotionDirective, SectionNavModule, StatusEvaluationMessageComponent, StatusFindingActionComponent, CommonModule, FormsModule, IconComponent, ImportStepperComponent, NotificationsModule, RouterModule.forRoot([]), ScrollingModule],
+  imports: [NavigationMotionDirective, SectionNavModule, StatusEvaluationMessageComponent, CommonModule, FormsModule, IconComponent, ImportStepperComponent, NotificationsModule, RouterModule.forRoot([]), ScrollingModule],
   declarations: [
     WorkspaceShellComponent,
     PanelResizeHandleComponent,
@@ -86,6 +85,7 @@ describe('WorkspaceShellComponent', () => {
     status = {
       state: vi.fn(() => 'ready'),
       navigateTo: vi.fn(),
+      destinationHref: vi.fn(() => '/v1/settings'),
       warningActionError: vi.fn(() => undefined),
       canManageWarnings: vi.fn(() => true),
       discardWarning: vi.fn(),
@@ -123,9 +123,9 @@ describe('WorkspaceShellComponent', () => {
       fixture = TestBed.createComponent(WorkspaceShellComponent);
       fixture.detectChanges();
       const content: HTMLElement = fixture.nativeElement.querySelector('.v1-panel__content');
-      if (state === 'ready') expect(content.textContent).toContain('No data issues need attention.');
+      if (state === 'ready') expect(content.textContent).toContain('No to-dos');
       else {
-        expect(content.textContent).not.toContain('No data issues need attention.');
+        expect(content.textContent).not.toContain('No to-dos');
         expect(content.textContent).toContain(state === 'error' ? 'Data checks are unavailable.' : state === 'idle' ? 'Loading workspace…' : 'Updating data checks…');
       }
     }
@@ -169,16 +169,25 @@ describe('WorkspaceShellComponent', () => {
     expect(scrollable.nativeElement.classList.contains('v1-workspace__main')).toBe(true);
   });
 
-  it('offers discard for active warnings and restore for discarded warnings', () => {
+  it('uses direct links or expandable details, with separate controls for warnings', () => {
     const entity = { kind: 'account' as const, guid: 'account-a', name: 'Account A', accountGuid: 'account-a' };
     const activeWarning = presentFinding(makeFinding('account.configuration.default-name', 'warning', 'configuration', entity));
     const discardedWarning = presentFinding(makeFinding('facility.meter-groups.missing', 'warning', 'readiness', {
       kind: 'facility', guid: 'facility-a', name: 'Facility A', accountGuid: 'account-a', facilityGuid: 'facility-a'
     }));
+    const unavailable = { ...presentFinding(makeFinding('report.configuration.invalid', 'error', 'configuration', entity)),
+      unavailableReason: 'This report is unavailable.' };
+    const reportInspection: StatusItem = {
+      ...presentFinding(makeFinding('report.analysis.warning', 'warning', 'quality', {
+        ...entity, kind: 'facility-report', guid: 'report-a', name: 'Annual report', facilityGuid: 'facility-a'
+      })),
+      destination: { kind: 'facility-analysis', facilityGuid: 'facility-a', analysisGuid: 'analysis-a', scope: 'analysis', tab: 'setup' }
+    };
+    status.destinationHref.mockImplementation((item: StatusItem) => item === unavailable || item === reportInspection ? undefined : '/v1/settings');
     navigation.activePanelTab.mockReturnValue('todos');
     navigation.panelContent.mockReturnValue({
       help: [],
-      todos: [activeWarning],
+      todos: [unavailable, activeWarning, reportInspection],
       discardedWarnings: [discardedWarning],
       results: [],
       details: []
@@ -187,15 +196,66 @@ describe('WorkspaceShellComponent', () => {
     fixture = TestBed.createComponent(WorkspaceShellComponent);
     fixture.detectChanges();
 
-    const buttons = fixture.debugElement.queryAll(By.css('.v1-panel__content button'));
-    buttons.find(button => button.nativeElement.textContent.includes('Discard'))?.triggerEventHandler('click');
-    buttons.find(button => button.nativeElement.textContent.includes('Restore'))?.triggerEventHandler('click');
+    const panel = fixture.nativeElement.querySelector('app-support-panel') as HTMLElement;
+    const rows = panel.querySelectorAll('.todo-item');
+    expect(rows[0].querySelector('a, .todo-discard')).toBeNull();
+    const disclosure = rows[0].querySelector('button')!;
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    expect(rows[0].textContent).not.toContain(unavailable.unavailableReason);
+    disclosure.click();
+    fixture.detectChanges();
+    expect(rows[0].textContent).toContain(unavailable.unavailableReason);
+    const link = rows[1].querySelector('a')!;
+    expect(link.getAttribute('href')).toBe('/v1/settings');
+    expect(link.textContent).toContain(activeWarning.title);
+    expect(rows[1].textContent).not.toContain(activeWarning.description);
+    link.click();
+    expect(status.navigateTo).toHaveBeenCalledExactlyOnceWith(activeWarning);
+    expect(rows[2].querySelector('a')).toBeNull();
+    rows[2].querySelector<HTMLButtonElement>('button.todo-row')!.click();
+    expect(status.navigateTo).toHaveBeenLastCalledWith(reportInspection);
+
+    panel.querySelector<HTMLButtonElement>('button[aria-label^="Discard warning:"]')!.click();
+    const history = panel.querySelector<HTMLDetailsElement>('.todo-discarded')!;
+    expect(history.open).toBe(false);
+    history.open = true;
+    history.querySelector('button')!.click();
 
     expect(status.discardWarning).toHaveBeenCalledWith(activeWarning);
     expect(status.restoreWarning).toHaveBeenCalledWith(discardedWarning);
   });
 
-  it('focuses the stable Todo region after discarding the last Todo', async () => {
+  it('omits implied facility names from active and discarded To-do rows', () => {
+    const singleFacility = signal(false);
+    navigation.isSingleSiteWorkspace.mockImplementation(singleFacility);
+    navigation.activePanelTab.mockReturnValue('todos');
+    const facilityEntity = { kind: 'facility' as const, guid: 'facility-a', name: 'Facility A', accountGuid: 'account-a', facilityGuid: 'facility-a' };
+    const meterFinding = presentFinding(makeFinding('meter.data.missing', 'error', 'readiness', {
+      ...facilityEntity, kind: 'meter', guid: 'meter-a', name: 'Main meter'
+    }));
+    const facilityWarning = presentFinding(makeFinding('facility.meter-groups.missing', 'warning', 'readiness', facilityEntity));
+    navigation.panelContent.mockReturnValue({
+      help: [], todos: [meterFinding], discardedWarnings: [facilityWarning], results: [], details: []
+    });
+    fixture.destroy();
+    fixture = TestBed.createComponent(WorkspaceShellComponent);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const active = root.querySelector('[aria-label="Active to-dos"]')!;
+    const history = root.querySelector<HTMLDetailsElement>('.todo-discarded')!;
+    history.open = true;
+    expect(active.querySelector('.todo-context')?.textContent).toBe('Main meter, Facility A');
+    expect(history.querySelector('.todo-context')?.textContent).toBe('Facility A');
+
+    singleFacility.set(true);
+    fixture.detectChanges();
+    expect(active.querySelector('.todo-context')?.textContent).toBe('Main meter');
+    expect(history.querySelector('.todo-context')).toBeNull();
+    expect(history.querySelector('button')?.getAttribute('aria-label')).toBe('Restore warning: Add meter groups');
+  });
+
+  it('focuses Undo after discarding the last To-do and restores it from Undo', async () => {
     const activeWarning = presentFinding(makeFinding('account.configuration.default-name', 'warning', 'configuration', {
       kind: 'account', guid: 'account-a', name: 'Account A', accountGuid: 'account-a'
     }));
@@ -210,16 +270,33 @@ describe('WorkspaceShellComponent', () => {
       });
       return true;
     });
+    status.restoreWarning.mockImplementation(async () => {
+      panelContent.set({
+        help: [], todos: [activeWarning], discardedWarnings: [], results: [], details: []
+      });
+      return true;
+    });
     fixture.destroy();
     fixture = TestBed.createComponent(WorkspaceShellComponent);
     fixture.detectChanges();
-    const panel = fixture.debugElement.query(By.directive(SupportPanelComponent)).componentInstance as SupportPanelComponent;
-
-    await panel.discardWarning(activeWarning);
-    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const discard = root.querySelector<HTMLButtonElement>('button[aria-label^="Discard warning:"]')!;
+    discard.focus();
+    discard.click();
     await fixture.whenStable();
+    fixture.detectChanges();
+    const undo = root.querySelector<HTMLButtonElement>('button[aria-label^="Undo discard:"]')!;
+    expect(root.querySelector('[aria-label="Active to-dos"]')).toBeNull();
+    expect(document.activeElement).toBe(undo);
 
-    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('[aria-labelledby="v1-todo-heading"]'));
+    undo.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(status.restoreWarning).toHaveBeenCalledExactlyOnceWith(activeWarning);
+    expect(root.querySelector('[aria-label="Active to-dos"]')?.textContent).toContain(activeWarning.title);
+    expect(root.querySelector('button[aria-label^="Undo discard:"]')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('[aria-labelledby="v1-todo-heading"]'));
   });
 
   it('focuses the stable Todo region after restoring a warning without a matching Todo', async () => {
@@ -240,11 +317,13 @@ describe('WorkspaceShellComponent', () => {
     fixture.destroy();
     fixture = TestBed.createComponent(WorkspaceShellComponent);
     fixture.detectChanges();
-    const panel = fixture.debugElement.query(By.directive(SupportPanelComponent)).componentInstance as SupportPanelComponent;
-
-    await panel.restoreWarning(discardedWarning);
-    fixture.detectChanges();
+    const history = fixture.nativeElement.querySelector('.todo-discarded') as HTMLDetailsElement;
+    const restore = history.querySelector('button')!;
+    history.open = true;
+    restore.focus();
+    restore.click();
     await fixture.whenStable();
+    fixture.detectChanges();
 
     expect(document.activeElement).toBe(fixture.nativeElement.querySelector('[aria-labelledby="v1-todo-heading"]'));
   });

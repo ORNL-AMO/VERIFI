@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
+import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
 import { IdbAccount } from '@data/models/idbModels/account';
 import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
@@ -120,6 +121,7 @@ export class WorkspaceStatusService {
     return error?.accountGuid === this.workspace.account()?.guid ? error.message : undefined;
   });
   readonly canManageWarnings = computed(() => this.workspace.canWrite()
+    && this.state() === 'ready'
     && !this.workspace.hasPending()
     && !this.warningActionId());
 
@@ -142,48 +144,32 @@ export class WorkspaceStatusService {
     return this.findingsForEntity(predictorGuid);
   }
 
-  async discardWarning(item: StatusItem): Promise<boolean> {
-    if (item.severity !== 'warning') return false;
-    const account = this.workspace.account();
-    if (!account || !this.canManageWarnings()) return false;
-
-    const dismissal = createStatusWarningDismissal(item, new Date().toISOString());
-    const updatedAccount = {
-      ...structuredClone(account),
-      statusWarningDismissals: [
-        ...(account.statusWarningDismissals ?? []).filter(existing => existing.findingId !== item.id),
-        dismissal
-      ]
-    };
-    return this.persistWarningPreference(item.id, 'Discarding status warning', updatedAccount);
+  discardWarning(item: StatusItem): Promise<boolean> {
+    return this.setWarningDiscarded(item, true);
   }
 
-  async restoreWarning(item: StatusItem): Promise<boolean> {
-    if (item.severity !== 'warning') return false;
-    const account = this.workspace.account();
-    if (!account || !this.canManageWarnings()) return false;
-    const signature = statusFindingEvidenceSignature(item);
-    const updatedAccount = {
-      ...structuredClone(account),
-      statusWarningDismissals: (account.statusWarningDismissals ?? []).filter(existing =>
-        existing.findingId !== item.id || existing.evidenceSignature !== signature
-      )
-    };
-    return this.persistWarningPreference(item.id, 'Restoring status warning', updatedAccount);
+  restoreWarning(item: StatusItem): Promise<boolean> {
+    return this.setWarningDiscarded(item, false);
   }
 
   destinationHref(item: StatusItem): string | undefined {
+    // Report inspection needs router state to avoid the ordinary Analysis entry repair.
+    if (reportStatusNavigationState(item)) return undefined;
     const { route, queryParams } = this.destinationLink(item.destination);
     if (route) return this.location.prepareExternalUrl(this.router.serializeUrl(this.router.createUrlTree([...route], { queryParams })));
     return undefined;
   }
 
-  navigateTo(item: StatusItem): void {
+  async navigateTo(item: StatusItem): Promise<boolean> {
     // A rendered action can outlive the report, its owner, or an availability preference.
     if (isReportStatusItem(item)) item = resolveReportStatusItem(item, this.workspace.isReady() ? this.workspace.snapshot() : undefined);
     const { route, queryParams } = this.destinationLink(item.destination);
     const state = reportStatusNavigationState(item);
-    if (route) void (state || queryParams ? this.router.navigate([...route], { ...(state ? { state } : {}), ...(queryParams ? { queryParams } : {}) }) : this.router.navigate([...route]));
+    if (!route) return false;
+    const navigated = await (state || queryParams
+      ? this.router.navigate([...route], { ...(state ? { state } : {}), ...(queryParams ? { queryParams } : {}) })
+      : this.router.navigate([...route]));
+    return navigated || this.router.url === this.router.serializeUrl(this.router.createUrlTree([...route], { queryParams }));
   }
 
   private destinationLink(destination: StatusDestination) {
@@ -206,38 +192,56 @@ export class WorkspaceStatusService {
     });
   }
 
-  private async persistWarningPreference(
-    findingId: string,
-    label: string,
-    updatedAccount: IdbAccount
-  ): Promise<boolean> {
-    const action: WarningActionState = {
-      accountGuid: updatedAccount.guid,
-      findingId
+  private async setWarningDiscarded(item: StatusItem, discard: boolean): Promise<boolean> {
+    if (item.severity !== 'warning' || !this.canManageWarnings()) return false;
+    const accountGuid = item.entity.accountGuid;
+    const signature = statusFindingEvidenceSignature(item);
+    const currentWarning = () => {
+      if (this.workspace.account()?.guid !== accountGuid || this.state() !== 'ready') return undefined;
+      const findings = discard ? this.findings() : this.discardedFindings();
+      return findings.find(finding => finding.id === item.id && finding.entity.accountGuid === accountGuid
+        && finding.severity === 'warning' && statusFindingEvidenceSignature(finding) === signature);
     };
+    if (!currentWarning()) return false;
+
+    const action: WarningActionState = { accountGuid, findingId: item.id };
     this.warningActionState.set(action);
     this.warningActionErrorState.set(undefined);
     try {
-      await this.commandBoundary.execute(
+      const result = await this.commandBoundary.execute<IdbAccount | undefined>(
         {
           entityKind: 'account',
           changeKind: 'update',
-          entityGuid: updatedAccount.guid,
-          label,
+          entityGuid: accountGuid,
+          label: discard ? 'Discarding status warning' : 'Restoring status warning',
           notification: { suppressSuccessToast: true },
+          isNoop: value => !value,
           publication: { mode: 'patch', buildPatch: value => ({ account: value }) }
         },
-        () => this.accountHandler.update(updatedAccount, updatedAccount.guid)
+        async () => {
+          const warning = currentWarning();
+          const account = this.workspace.account();
+          if (!warning || !account) return undefined;
+          const dismissals = (account.statusWarningDismissals ?? []).filter(existing =>
+            existing.findingId !== warning.id || (!discard && existing.evidenceSignature !== signature)
+          );
+          if (discard) dismissals.push(createStatusWarningDismissal(warning, new Date().toISOString()));
+          return this.accountHandler.update({ ...structuredClone(account), statusWarningDismissals: dismissals }, accountGuid);
+        }
       );
-      return true;
+      return !!result.value;
     } catch (error) {
+      let message = discard ? 'Couldn’t discard the warning. Try again.' : 'Couldn’t restore the warning. Try again.';
+      if (error instanceof WorkspaceWriteError && error.persistenceCommitted && this.workspace.account()?.guid === accountGuid) {
+        try {
+          await this.commandBoundary.recoverCommittedPublication(accountGuid);
+          return true;
+        } catch {
+          message = 'The warning preference was saved. Reopen this account to refresh To-dos.';
+        }
+      }
       if (this.warningActionState() === action) {
-        this.warningActionErrorState.set({
-          accountGuid: action.accountGuid,
-          message: error instanceof Error
-            ? error.message
-            : 'The warning preference could not be saved.'
-        });
+        this.warningActionErrorState.set({ accountGuid, message });
       }
       return false;
     } finally {

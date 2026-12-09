@@ -3,10 +3,7 @@
   @let activeTab = navigation.activePanelTab();
 
   <header class="v1-panel__header">
-    <div>
-      <span>{{ navigation.contextMode() }} support</span>
-      <strong>Home</strong>
-    </div>
+    <strong>Workspace support</strong>
     <button type="button" class="v1-icon-btn" (click)="navigation.hideSupportPanel()" aria-label="Hide support panel">
       <app-ui-icon name="close"></app-ui-icon>
     </button>
@@ -37,64 +34,108 @@
 
     @if (activeTab === 'todos') {
       <section #todoRegion aria-labelledby="v1-todo-heading" tabindex="-1">
-        <h2 id="v1-todo-heading" class="visually-hidden">Todo items</h2>
-        @if (status.warningActionError()) {
-          <div class="v1-alert v1-alert--danger" role="alert">{{ status.warningActionError() }}</div>
+        <h2 id="v1-todo-heading" class="visually-hidden">To-dos</h2>
+        @let actionError = status.warningActionError();
+        @if (actionError) {
+          <div class="v1-alert v1-alert--danger" role="alert">{{ actionError }}</div>
         }
-        <app-status-evaluation-message [state]="status.state()"></app-status-evaluation-message>
-        @if (status.state() === 'ready') {
-          @if (content.todos.length === 0) {
-            <div class="v1-alert v1-alert--success" role="status">No data issues need attention.</div>
+        @let checkState = status.state();
+        <app-status-evaluation-message [state]="checkState"/>
+        @if (checkState === 'ready') {
+          @let canManage = status.canManageWarnings();
+          @let undo = undoRow();
+          @if (undo) {
+            <div class="todo-feedback">
+              <span role="status">Warning discarded</span>
+              <button #undoButton type="button" class="todo-control" [attr.aria-disabled]="!canManage"
+                [attr.aria-label]="'Undo discard: ' + undo.item.title + (undo.context ? ' for ' + undo.context : '')"
+                (click)="restoreWarning(undo.item, undoButton)">Undo</button>
+            </div>
+          }
+          @let rows = todoRows();
+          @if (!rows.length) {
+            <div class="todo-empty" role="status">
+              <app-ui-icon name="success" [size]="18"/> No to-dos
+            </div>
           } @else {
-            <ul class="v1-panel__list">
-              @for (item of content.todos; track item.id) {
-                <li>
-                  <article class="v1-panel__item v1-panel__item--{{ item.severity }}">
-                    <span>{{ item.severity }} · {{ item.category }} · {{ item.entity.name }}</span>
-                    <h3>{{ item.title }}</h3>
-                    <p>{{ item.description }}</p>
-                    <app-status-finding-action [item]="item"/>
-                    @if (item.severity === 'warning') {
-                      <button
-                        type="button"
-                        class="v1-btn v1-btn--sm v1-btn--quiet"
-                        [disabled]="!status.canManageWarnings()"
-                        [attr.aria-label]="'Discard ' + item.title"
-                        (click)="discardWarning(item)">
-                        Discard
+            <ul class="todo-list" role="list" aria-label="Active to-dos">
+              @for (row of rows; track row.item.id) {
+                @let item = row.item;
+                @let expanded = expandedTodo() === item.id;
+                <li class="todo-item" [attr.data-severity]="item.severity">
+                  <ng-template #label>
+                    <span class="todo-icon">
+                      <app-ui-icon [name]="item.severity === 'error' ? 'badgeAlert' : 'warning'" [size]="16"/>
+                    </span>
+                    <span class="todo-label">
+                      <span class="visually-hidden">{{ item.severity === 'error' ? 'Error' : 'Warning' }}. </span>
+                      <span class="todo-title">{{ item.title }}</span>
+                      @if (row.context) {
+                        <span class="todo-context">{{ row.context }}</span>
+                      }
+                    </span>
+                  </ng-template>
+                  <div class="todo-item-row">
+                    @if (row.href) {
+                      <a class="todo-row" [href]="row.href" (click)="openAction($event, item)">
+                        <ng-container [ngTemplateOutlet]="label"/>
+                        <app-ui-icon class="todo-chevron" name="chevronRight" [size]="16"/>
+                      </a>
+                    } @else if (item.destination.kind !== 'unavailable') {
+                      <button type="button" class="todo-row" (click)="openDestination(item)">
+                        <ng-container [ngTemplateOutlet]="label"/>
+                        <app-ui-icon class="todo-chevron" name="chevronRight" [size]="16"/>
+                      </button>
+                    } @else {
+                      <button type="button" class="todo-row" [attr.aria-expanded]="expanded" (click)="toggleDetails(item.id)">
+                        <ng-container [ngTemplateOutlet]="label"/>
+                        <app-ui-icon class="todo-chevron" name="chevronDown" [size]="16"/>
                       </button>
                     }
-                  </article>
+                    @if (item.severity === 'warning') {
+                      <button #discardButton type="button" class="todo-control todo-discard" title="Discard warning"
+                        [attr.aria-disabled]="!canManage"
+                        [attr.aria-label]="'Discard warning: ' + item.title + (row.context ? ' for ' + row.context : '')"
+                        (click)="discardWarning(item, discardButton)">
+                        <app-ui-icon name="close" [size]="16"/>
+                      </button>
+                    }
+                  </div>
+                  @if (item.destination.kind === 'unavailable' && expanded) {
+                    <div class="todo-description">
+                      <p>{{ item.description }}</p>
+                      <p>{{ item.unavailableReason || 'Fix workflow not yet available in v1.' }}</p>
+                    </div>
+                  }
                 </li>
               }
             </ul>
           }
-        }
 
-
-        @if (content.discardedWarnings.length > 0) {
-          <section class="v1-panel__discarded" aria-labelledby="v1-discarded-warning-heading">
-            <h3 id="v1-discarded-warning-heading">Discarded warnings</h3>
-            <ul class="v1-panel__list">
-              @for (item of content.discardedWarnings; track item.id) {
-                <li>
-                  <article class="v1-panel__item v1-panel__item--discarded">
-                    <span>{{ item.category }} · {{ item.entity.name }}</span>
-                    <h3>{{ item.title }}</h3>
-                    <p>{{ item.description }}</p>
-                    <button
-                      type="button"
-                      class="v1-btn v1-btn--sm v1-btn--quiet"
-                      [disabled]="!status.canManageWarnings()"
-                      [attr.aria-label]="'Restore ' + item.title"
-                      (click)="restoreWarning(item)">
-                      Restore
-                    </button>
-                  </article>
-                </li>
-              }
-            </ul>
-          </section>
+          @let discarded = discardedRows();
+          @if (discarded.length) {
+            <details class="todo-discarded">
+              <summary>
+                <app-ui-icon class="todo-chevron" name="chevronRight" [size]="14"/>
+                Discarded warnings ({{ discarded.length }})
+              </summary>
+              <ul class="todo-list" role="list">
+                @for (row of discarded; track row.item.id) {
+                  <li class="todo-item todo-item--discarded">
+                    <span class="todo-label">
+                      <span class="todo-title">{{ row.item.title }}</span>
+                      @if (row.context) {
+                        <span class="todo-context">{{ row.context }}</span>
+                      }
+                    </span>
+                    <button #restoreButton type="button" class="todo-control" [attr.aria-disabled]="!canManage"
+                      [attr.aria-label]="'Restore warning: ' + row.item.title + (row.context ? ' for ' + row.context : '')"
+                      (click)="restoreWarning(row.item, restoreButton)">Restore</button>
+                  </li>
+                }
+              </ul>
+            </details>
+          }
         }
       </section>
     }

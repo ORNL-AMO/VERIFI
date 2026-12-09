@@ -23,7 +23,7 @@
     [disabled]="!navigationBounds.enabled" [resizing]="layout.resizing()"
     (resizeIntent)="resizePanel('navigation', $event)"></app-panel-resize-handle>
 
-  <section [appNavigationMotion]="navigation.routeMotion()" [navigationMotionKey]="navigation.routeMotionKey()" class="v1-workspace__main" aria-label="Workspace content" cdkScrollable>
+  <section #workspaceContent tabindex="-1" [appNavigationMotion]="navigation.routeMotion()" [navigationMotionKey]="navigation.routeMotionKey()" class="v1-workspace__main" aria-label="Workspace content" cdkScrollable>
     <router-outlet></router-outlet>
   </section>
 
@@ -32,7 +32,8 @@
   </div>
 
   @if (isSupportPanelOpen) {
-    <app-support-panel id="v1-support-panel" [attr.inert]="widths.support === 0 ? '' : null"></app-support-panel>
+    <app-support-panel id="v1-support-panel" [attr.inert]="widths.support === 0 ? '' : null"
+      (focusDestination)="workspaceContent.focus()"></app-support-panel>
     <app-panel-resize-handle class="v1-workspace__support-resize"
       label="Resize support panel" panelId="v1-support-panel" [direction]="-1"
       [value]="widths.support" [min]="supportBounds.min" [max]="supportBounds.max"

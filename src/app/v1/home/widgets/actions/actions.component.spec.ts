@@ -13,6 +13,7 @@ describe('Home actions', () => {
     const owner = signal({ kind: 'facility', guid: 'f' });
     const state = signal('evaluating');
     const evaluation = signal({ accountGuid: 'other' });
+    const isSingleSiteWorkspace = signal(false);
     const navigateTo = vi.fn();
     const openTodos = vi.fn();
     const items = Array.from({ length: 8 }, (_, index) => ({
@@ -21,12 +22,14 @@ describe('Home actions', () => {
       destination: index === 0 ? { kind: 'unavailable' } : { kind: 'meter-tab', facilityGuid: 'f', meterGuid: 'm', tab: 'readings' },
       unavailableReason: index === 0 ? 'This meter is unavailable.' : undefined
     } as StatusItem));
+    const activeItems = signal(items);
+    const facilities = signal([{ guid: 'f', name: 'North Plant' }]);
 
     TestBed.configureTestingModule({ imports: [HomeModule], providers: [
-      { provide: WorkspaceNavigationService, useValue: { openTodos } },
-      { provide: HomeContext, useValue: { owner, workspace: { account: () => ({ guid: 'a' }), facilities: () => [{ guid: 'f', name: 'North Plant' }] } } },
-      { provide: WorkspaceStatusService, useValue: { state, evaluation, accountTodos: () => items, navigateTo,
-        destinationHref: (item: StatusItem) => item.destination.kind === 'unavailable' ? undefined : '/meter/readings' } }
+      { provide: WorkspaceNavigationService, useValue: { openTodos, isSingleSiteWorkspace } },
+      { provide: HomeContext, useValue: { owner, workspace: { account: () => ({ guid: 'a' }), facilities } } },
+      { provide: WorkspaceStatusService, useValue: { state, evaluation, accountTodos: activeItems, navigateTo,
+        destinationHref: (item: StatusItem) => item === items[1] || item.destination.kind === 'unavailable' ? undefined : '/meter/readings' } }
     ] });
     const fixture = TestBed.createComponent(HomeActionsComponent);
     const root = fixture.nativeElement as HTMLElement;
@@ -50,6 +53,9 @@ describe('Home actions', () => {
     expect(navigateTo).toHaveBeenCalledWith(items[7]);
     rows()[1].querySelector('button')!.click();
     expect(openTodos).toHaveBeenCalledOnce();
+    rows()[2].querySelector('button')!.click();
+    expect(navigateTo).toHaveBeenLastCalledWith(items[1]);
+    expect(openTodos).toHaveBeenCalledOnce();
 
     root.querySelector<HTMLButtonElement>('[aria-label="Next to-do page"]')!.click();
     fixture.detectChanges();
@@ -58,6 +64,27 @@ describe('Home actions', () => {
     owner.set({ kind: 'account', guid: 'a' }); fixture.detectChanges();
     expect(count()).toContain('1–5 of 8');
     expect(rows()[0].querySelector('.todo-entity')?.textContent).toContain('Meter, North Plant');
+    facilities.set([{ guid: 'f', name: 'f' }]); fixture.detectChanges();
+    expect(rows()[0].querySelector('.todo-entity')?.textContent?.trim()).toBe('· Meter');
+
+    activeItems.set(items.filter(item => item !== items[0])); fixture.detectChanges();
+    expect(count()).toContain('1–5 of 7');
+    expect(rows().map(row => row.querySelector('.todo-title')?.textContent)).not.toContain('Review item 0');
+    activeItems.set(items); fixture.detectChanges();
+    expect(rows().map(row => row.querySelector('.todo-title')?.textContent)).toContain('Review item 0');
+
+    const facilityItem: StatusItem = {
+      ...items[0], title: 'Add utility meters', entity: { ...items[0].entity, kind: 'facility', guid: 'f', name: 'North Plant' }
+    };
+    facilities.set([{ guid: 'f', name: 'North Plant' }]);
+    activeItems.set([items[7], facilityItem]);
+    owner.set({ kind: 'facility', guid: 'f' });
+    isSingleSiteWorkspace.set(true);
+    fixture.detectChanges();
+    expect(rows()[0].querySelector('.todo-entity')?.textContent?.trim()).toBe('· Meter');
+    expect(rows()[1].querySelector('.todo-title')?.textContent).toBe('Add utility meters');
+    expect(rows()[1].querySelector('.todo-entity')).toBeNull();
+
     owner.set({ kind: 'facility', guid: 'empty' }); fixture.detectChanges();
     expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe('No to-dos');
     expect(root.querySelector('.todo-footer')).toBeNull();

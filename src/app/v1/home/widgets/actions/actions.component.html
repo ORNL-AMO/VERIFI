@@ -12,7 +12,10 @@
             </span>
             <span class="todo-label">
               <span class="visually-hidden">{{ item.severity === 'error' ? 'Error' : 'Warning' }}. </span>
-              <span class="todo-title">{{ item.title }}</span><span class="todo-entity"> · {{ row.context }}</span>
+              <span class="todo-title">{{ item.title }}</span>
+              @if (row.context) {
+                <span class="todo-entity"> · {{ row.context }}</span>
+              }
             </span>
             <app-ui-icon class="todo-chevron" name="chevronRight" [size]="14"/>
           </ng-template>
@@ -20,6 +23,10 @@
             <a class="todo-row" [href]="row.href" (click)="openAction($event, item)">
               <ng-container [ngTemplateOutlet]="content"/>
             </a>
+          } @else if (item.destination.kind !== 'unavailable') {
+            <button type="button" class="todo-row" (click)="openDestination(item)">
+              <ng-container [ngTemplateOutlet]="content"/>
+            </button>
           } @else {
             <button type="button" class="todo-row" (click)="navigation.openTodos()">
               <ng-container [ngTemplateOutlet]="content"/>
