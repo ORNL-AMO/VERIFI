@@ -76,20 +76,20 @@
               <dd>{{ group.firstReadingLabel }} – {{ group.latestReadingLabel }}</dd>
             </div>
           </dl>
-          @if (checks.length > 0) {
-            <ul class="v1-data-workbench-status-notes" aria-label="Weather station checks needing review">
-              @for (check of checks; track check.id) {
-                <li>
-                  <app-ui-icon [name]="check.icon"></app-ui-icon>
-                  <span>
-                    <strong>{{ check.scopeLabel }}:</strong> {{ check.title }}
-                    <span class="weather-workbench__status-detail">— {{ check.detail }}</span>
-                  </span>
-                </li>
-              }
-            </ul>
-          }
         </div>
+        @if (checks.length > 0) {
+          <ul class="v1-data-workbench-status-notes" aria-label="Weather station checks needing review">
+            @for (check of checks; track check.id) {
+              <li>
+                <app-ui-icon [name]="check.icon"></app-ui-icon>
+                <span>
+                  <strong>{{ check.scopeLabel }}:</strong> {{ check.title }}
+                  <span class="weather-workbench__status-detail">— {{ check.detail }}</span>
+                </span>
+              </li>
+            }
+          </ul>
+        }
       }
     </header>
     @if (group) {

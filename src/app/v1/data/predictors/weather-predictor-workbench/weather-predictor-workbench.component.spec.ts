@@ -14,9 +14,10 @@ import { WeatherPredictorWorkbenchContextService } from './weather-predictor-wor
 import { WeatherPredictorWorkbenchComponent } from './weather-predictor-workbench.component';
 
 describe('WeatherPredictorWorkbenchComponent', () => {
-  it('renders Data followed by Quality for each predictor and routes the selected output', () => {
+  it('renders and routes output tabs and keeps warnings visible when facts collapse', () => {
     const events = new Subject<unknown>();
     const navigate = vi.fn();
+    const factsExpanded = signal(true);
     const weatherEntity = (guid: string, name: string) => ({
       kind: 'predictor' as const, guid, name, accountGuid: 'account-a', facilityGuid: 'facility-a'
     });
@@ -99,7 +100,10 @@ describe('WeatherPredictorWorkbenchComponent', () => {
           }
         },
         { provide: WorkspaceStatusService, useValue: { predictorFindings: vi.fn(() => []) } },
-        { provide: WorkbenchLayoutService, useValue: { factsExpanded: signal(true), toggleFacts: vi.fn() } },
+        {
+          provide: WorkbenchLayoutService,
+          useValue: { factsExpanded, toggleFacts: () => factsExpanded.update(expanded => !expanded) }
+        },
         {
           provide: WeatherPredictorWorkbenchContextService,
           useValue: context
@@ -154,6 +158,16 @@ describe('WeatherPredictorWorkbenchComponent', () => {
       .toContain('CDD 70 Quality: Review predictor outliers');
     expect(fixture.componentInstance.tabAttention().readings?.total).toBe(2);
     expect(fixture.componentInstance.tabAttention()['quality:weather-b']?.total).toBe(1);
+
+    const workbench = fixture.nativeElement as HTMLElement;
+    const factsToggle = workbench.querySelector<HTMLButtonElement>('[aria-controls="v1-weather-workbench-facts"]')!;
+    factsToggle.click();
+    fixture.detectChanges();
+    expect(factsToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(workbench.querySelector<HTMLElement>('#v1-weather-workbench-facts')?.hidden).toBe(true);
+    const warnings = workbench.querySelector('[aria-label="Weather station checks needing review"]');
+    expect(warnings?.textContent).toContain('Readings: Review weather data');
+    expect(warnings?.closest('[hidden]')).toBeNull();
 
     (fixture.nativeElement as HTMLElement)
       .querySelector<HTMLButtonElement>('.v1-data-workbench-switcher-toggle')?.click();
