@@ -158,9 +158,21 @@ function validateProductionRelationships(source: BackupFile): void {
   }
   for (const reading of source.meterData) {
     const label = `meter reading for ${reading.month}/${reading.day}/${reading.year}`;
-    requireLink(reading, label, meters.get(reading.meterId), 'meter');
+    const meter = meters.get(reading.meterId);
+    requireLink(reading, label, meter, 'meter');
     requireSerializableReading(reading, label);
-    reading.charges?.forEach((charge, index) => requireSerializableReading(reading, `${label}, bill charge ${index + 1}`, charge));
+    if (reading.charges != null && !Array.isArray(reading.charges)) {
+      throw new ProductionBackupError(`The ${label} “${reading.guid}”${location(reading)} has invalid detailed charges. Correct the bill before exporting.`);
+    }
+    reading.charges?.forEach((charge, index) => {
+      const chargeLabel = `${label}, bill charge ${index + 1}`;
+      const chargeGuid = charge?.chargeGuid;
+      const definitions = Array.isArray(meter.charges) ? meter.charges.filter(definition => definition?.guid === chargeGuid) : [];
+      if (typeof chargeGuid !== 'string' || !chargeGuid.trim() || definitions.length !== 1) {
+        throw new ProductionBackupError(`The ${chargeLabel} “${reading.guid}” for meter “${meter.name || meter.guid}”${location(reading)} needs one matching meter charge definition. Correct the meter charges or update the bill before exporting.`);
+      }
+      requireSerializableReading(reading, chargeLabel, charge);
+    });
   }
   for (const reading of source.predictorDataV2) {
     const label = `predictor reading for ${reading.month}/${reading.year}`;

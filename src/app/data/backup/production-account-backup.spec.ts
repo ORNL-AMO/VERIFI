@@ -15,7 +15,8 @@ describe('production account backup', () => {
     expect(json).toMatchObject({
       dataVersion: 1, origin: 'VERIFI', backupFileType: 'Account',
       meters: [{ accountNumber: '00123', startingUnit: 'kWh' }],
-      meterData: [{ meterId: 'meter-a', totalEnergyUse: 75.25, year: 2025, month: 2, day: 18 }],
+      meterData: [{ meterId: 'meter-a', totalEnergyUse: 75.25, year: 2025, month: 2, day: 18,
+        charges: [{ chargeGuid: 'charge-a', chargeAmount: 20, chargeUsage: 3 }] }],
       predictorDataV2: [{ predictorId: 'predictor-a', amount: 25.5, year: 2025, month: 2 }],
       facilityEnergyUseEquipment: [{ utilityMeterGroupIds: [] }]
     });
@@ -63,6 +64,13 @@ describe('production account backup', () => {
     const source = accountBackup();
     source.meterData[0].charges = [{ chargeGuid: 'charge-a', chargeAmount: 0, chargeUsage: 0, [field]: Infinity }];
     expect(() => prepareProductionAccountBackup(source)).toThrow(new RegExp(`meter reading.*bill charge 1.*Facility A.*${field}`));
+  });
+
+  it.each([0, 2])('blocks a bill charge with %s definitions on its meter', definitionCount => {
+    const source = accountBackup();
+    const [charge] = source.meters[0].charges;
+    source.meters[0].charges = Array.from({ length: definitionCount }, () => ({ ...charge }));
+    expect(() => prepareProductionAccountBackup(source)).toThrow(/meter reading.*bill charge 1.*Electricity.*Facility A.*one matching meter charge/);
   });
 
   it('preserves independently stored custom fuel rows copied by selective restore', () => {
@@ -178,9 +186,11 @@ function accountBackup(): BackupFile {
     facilities: [{ guid: 'facility-a', accountId: account.guid, name: 'Facility A' },
       { guid: 'facility-b', accountId: account.guid, name: 'Facility B' }],
     meters: [{ ...owner, guid: 'meter-a', name: 'Electricity', groupId: 'group-a',
-      accountNumber: '00123', startingUnit: 'kWh', displayEnergyUnit: 'GJ' }],
+      accountNumber: '00123', startingUnit: 'kWh', displayEnergyUnit: 'GJ',
+      charges: [{ guid: 'charge-a', name: 'Energy charge', chargeType: 'consumption' }] }],
     meterData: [{ ...owner, guid: 'meter-reading', meterId: 'meter-a',
-      totalEnergyUse: 75.25, year: 2025, month: 2, day: 18 }],
+      totalEnergyUse: 75.25, year: 2025, month: 2, day: 18,
+      charges: [{ chargeGuid: 'charge-a', chargeAmount: 20, chargeUsage: 3 }] }],
     groups: [{ ...owner, guid: 'group-a', name: 'Group A' }],
     predictors: [{ ...owner, guid: 'predictor-a', name: 'Production' }],
     predictorData: [],

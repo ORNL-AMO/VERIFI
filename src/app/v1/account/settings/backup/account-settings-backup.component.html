@@ -135,6 +135,7 @@
       confirmClass="v1-btn--primary" confirmIcon="download" size="wide"
       (confirmed)="completeProductionReview(true)" (cancelled)="completeProductionReview(false)">
       <p>Use Import Backup in VERIFI {{ productionRelease }} to restore this account JSON.</p>
+      <p>Restore the whole account to keep its account analyses and reports. If you replace a facility during selective restore, choose a uniquely named destination facility and review its account analysis and report selections afterward. Use Create New if the destination name is shared.</p>
       @if (review.warnings.length) {
         <ul>
           @for (warning of review.warnings; track $index) {
