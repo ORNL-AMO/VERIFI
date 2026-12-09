@@ -19,6 +19,7 @@ export class SupportPanelComponent {
   readonly navigation = inject(WorkspaceNavigationService);
   readonly status = inject(WorkspaceStatusService);
   private readonly focusMonitor = inject(FocusMonitor);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly breakpoints = inject(BreakpointObserver);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -55,19 +56,21 @@ export class SupportPanelComponent {
     });
   }
 
-  openAction(event: MouseEvent, item: StatusItem, link: HTMLAnchorElement): void {
+  openAction(event: MouseEvent, item: StatusItem): void {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    void this.openDestination(item, link);
+    void this.openDestination(item);
   }
 
-  async openDestination(item: StatusItem, action: HTMLElement): Promise<void> {
-    const document = action.ownerDocument;
-    const hadFocus = document.activeElement === action;
+  async openDestination(item: StatusItem): Promise<void> {
+    const panel = this.element.nativeElement;
+    const document = panel.ownerDocument;
+    const hadFocus = panel.contains(document.activeElement);
     const opened = await this.status.navigateTo(item);
     if (opened && !this.destroyRef.destroyed && this.breakpoints.isMatched(SUPPORT_PANEL_OVERLAY_QUERY)) {
+      const moveFocus = panel.contains(document.activeElement) || (hadFocus && document.activeElement === document.body);
       this.navigation.hideSupportPanel();
-      if (hadFocus && (document.activeElement === action || document.activeElement === document.body)) this.focusDestination.emit();
+      if (moveFocus) this.focusDestination.emit();
     }
   }
 

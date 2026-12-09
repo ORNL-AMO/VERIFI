@@ -77,12 +77,12 @@
                   </ng-template>
                   <div class="todo-item-row">
                     @if (row.href) {
-                      <a #destinationLink class="todo-row" [href]="row.href" (click)="openAction($event, item, destinationLink)">
+                      <a class="todo-row" [href]="row.href" (click)="openAction($event, item)">
                         <ng-container [ngTemplateOutlet]="label"/>
                         <app-ui-icon class="todo-chevron" name="chevronRight" [size]="16"/>
                       </a>
                     } @else if (item.destination.kind !== 'unavailable') {
-                      <button #destinationButton type="button" class="todo-row" (click)="openDestination(item, destinationButton)">
+                      <button type="button" class="todo-row" (click)="openDestination(item)">
                         <ng-container [ngTemplateOutlet]="label"/>
                         <app-ui-icon class="todo-chevron" name="chevronRight" [size]="16"/>
                       </button>

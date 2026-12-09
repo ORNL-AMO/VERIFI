@@ -131,11 +131,23 @@ describe('workspace data-check feedback in Chromium', () => {
       expect(root.querySelector('.todo-item a')).not.toBeNull();
       expect(document.activeElement).toBe(root.querySelector('[aria-labelledby="v1-todo-heading"]'));
 
-      navigateTo.mockResolvedValue(true);
+      let finishNavigation!: (opened: boolean) => void;
+      navigateTo.mockImplementation(() => new Promise<boolean>(resolve => { finishNavigation = resolve; }));
       root.querySelector<HTMLAnchorElement>('.todo-item a')!.focus();
-      await userEvent.keyboard('{Enter}'); await settle();
+      await userEvent.keyboard('{Enter}');
+      await userEvent.tab();
+      expect(document.activeElement).toBe(root.querySelector('.todo-discard'));
+      finishNavigation(true); await settle();
       expect(hideSupportPanel).toHaveBeenCalledOnce();
       expect(document.activeElement).toBe(workspaceContent);
+
+      const outsideControl = workspaceContent.appendChild(document.createElement('button'));
+      root.querySelector<HTMLAnchorElement>('.todo-item a')!.focus();
+      await userEvent.keyboard('{Enter}');
+      outsideControl.focus();
+      finishNavigation(true); await settle();
+      expect(hideSupportPanel).toHaveBeenCalledTimes(2);
+      expect(document.activeElement).toBe(outsideControl);
     } finally {
       fixture.destroy(); workspaceContent.remove(); await page.viewport(1100, 850);
     }
