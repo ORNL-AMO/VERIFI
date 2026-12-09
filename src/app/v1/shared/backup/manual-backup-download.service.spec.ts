@@ -6,6 +6,7 @@ import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-comm
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
 import { BackupExportCoordinator } from '@data/backup/backup-export-coordinator.service';
 import { WorkspaceBackupSnapshotBuilder } from '@data/backup/backup-snapshot-builder.service';
+import { prepareProductionAccountBackup, ProductionBackupError } from '@data/backup/production-account-backup';
 import { getNewIdbAccount } from '@data/models/idbModels/account';
 import { getNewIdbFacility } from '@data/models/idbModels/facility';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
@@ -17,7 +18,13 @@ describe('ManualBackupDownloadService', () => {
   let store: AccountWorkspaceStore;
   let service: ManualBackupDownloadService;
   let edits: { flushPendingChanges: ReturnType<typeof vi.fn>; hasUnsavedChanges: ReturnType<typeof vi.fn> };
-  let exports: { buildActiveAccountBackup: ReturnType<typeof vi.fn>; buildFacilityBackup: ReturnType<typeof vi.fn>; deliverToBrowser: ReturnType<typeof vi.fn> };
+  let exports: {
+    buildActiveAccountBackup: ReturnType<typeof vi.fn>;
+    buildFacilityBackup: ReturnType<typeof vi.fn>;
+    buildProductionAccountBackup: ReturnType<typeof vi.fn>;
+    deliverToBrowser: ReturnType<typeof vi.fn>;
+    deliverProductionAccountToBrowser: ReturnType<typeof vi.fn>;
+  };
   let handler: { update: ReturnType<typeof vi.fn> };
   let commands: { execute: ReturnType<typeof vi.fn> };
   let lifecycle: { refreshAccountCatalog: ReturnType<typeof vi.fn> };
@@ -33,7 +40,9 @@ describe('ManualBackupDownloadService', () => {
     exports = {
       buildActiveAccountBackup: vi.fn(() => builder.buildAccountBackup(store.snapshot()!)),
       buildFacilityBackup: vi.fn(guid => builder.buildFacilityBackup(store.snapshot()!, guid)),
-      deliverToBrowser: vi.fn(async () => undefined)
+      buildProductionAccountBackup: vi.fn(() => prepareProductionAccountBackup(builder.buildAccountBackup(store.snapshot()!))),
+      deliverToBrowser: vi.fn(async () => undefined),
+      deliverProductionAccountToBrowser: vi.fn()
     };
     handler = { update: vi.fn(async account => account) };
     commands = { execute: vi.fn(async (options, persist) => {
@@ -87,6 +96,69 @@ describe('ManualBackupDownloadService', () => {
     await service.download(request);
     expect(store.account()?.notes).toBe('Another edit');
     expect(store.account()?.lastBackup).toEqual(new Date());
+  });
+
+  it('offers the saved account for review before download and preserves the full backup date', async () => {
+    const lastBackup = store.account()?.lastBackup;
+    edits.flushPendingChanges.mockImplementation(async () => {
+      store.publishCommittedPatch({ account: { ...store.account()!, name: 'Saved name' } });
+      return true;
+    });
+    const confirmProduction = vi.fn(async () => {
+      expect(exports.deliverProductionAccountToBrowser).not.toHaveBeenCalled();
+      return true;
+    });
+
+    await service.download({ ...request, format: 'json', confirmProduction });
+
+    expect(confirmProduction).toHaveBeenCalledWith({ accountName: 'Saved name', warnings: [] }, expect.any(AbortSignal));
+    expect(exports.deliverProductionAccountToBrowser).toHaveBeenCalledWith(
+      expect.objectContaining({ dataVersion: 1, account: expect.objectContaining({ name: 'Saved name' }) }), expect.any(AbortSignal)
+    );
+    expect(exports.deliverToBrowser).not.toHaveBeenCalled();
+    expect(handler.update).not.toHaveBeenCalled();
+    expect(store.account()?.lastBackup).toEqual(lastBackup);
+  });
+
+  it('does not download a declined production export', async () => {
+    await service.download({ ...request, format: 'json', confirmProduction: async () => false });
+    expect(exports.deliverProductionAccountToBrowser).not.toHaveBeenCalled();
+    expect(service.available()).toBe(true);
+  });
+
+  it('cancels the prepared production file when the account changes during review', async () => {
+    let reviewSignal: AbortSignal;
+    let approve: (confirmed: boolean) => void;
+    const pending = service.download({
+      ...request, format: 'json',
+      confirmProduction: (_review, signal) => {
+        reviewSignal = signal;
+        return new Promise(resolve => approve = resolve);
+      }
+    });
+    await Promise.resolve();
+    store.beginLoad(true);
+    TestBed.tick();
+    store.publish(snapshot('account-b'));
+    TestBed.tick();
+    expect(reviewSignal.aborted).toBe(true);
+    approve(true);
+    await pending;
+    expect(exports.deliverProductionAccountToBrowser).not.toHaveBeenCalled();
+    expect(handler.update).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a production compatibility error before opening the download review', async () => {
+    const confirmProduction = vi.fn(async () => true);
+    exports.buildProductionAccountBackup.mockImplementation(() => { throw new ProductionBackupError('Restore the missing predictor.'); });
+
+    await service.download({ ...request, format: 'json', confirmProduction });
+
+    expect(confirmProduction).not.toHaveBeenCalled();
+    expect(exports.deliverProductionAccountToBrowser).not.toHaveBeenCalled();
+    expect(notifications.danger).toHaveBeenCalledWith(
+      expect.stringContaining('Production export'), { message: 'Restore the missing predictor.' }
+    );
   });
 
   it('prevents duplicate submissions across entry points', async () => {

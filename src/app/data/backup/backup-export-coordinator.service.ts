@@ -5,6 +5,8 @@ import { BackupFile } from '@data/models/backup-file';
 import { BrowserBackupDownloadService } from './browser-backup-download.service';
 import { JsonBackupSerializer } from './backup-serializer.service';
 import { WorkspaceBackupSnapshotBuilder } from './backup-snapshot-builder.service';
+import { PreparedProductionAccountBackup, ProductionAccountBackup, ProductionBackupError, PRODUCTION_BACKUP_RELEASE,
+  prepareProductionAccountBackup, validateProductionAnalysisPredictors } from './production-account-backup';
 
 @Injectable({ providedIn: 'root' })
 export class BackupExportCoordinator {
@@ -42,6 +44,27 @@ export class BackupExportCoordinator {
     return this.builder.buildAccountBackup(snapshot);
   }
 
+  buildProductionAccountBackup(): PreparedProductionAccountBackup {
+    const snapshot = this.workspaceStore.snapshot();
+    if (!snapshot) {
+      throw new ProductionBackupError('Open the account before exporting it for production.');
+    }
+    validateProductionAnalysisPredictors(snapshot);
+    let backup: BackupFile;
+    try {
+      backup = this.builder.buildAccountBackup(snapshot);
+    } catch (error) {
+      throw new ProductionBackupError(error instanceof Error
+        ? error.message
+        : 'The account backup could not be prepared. Reopen the account and try again.');
+    }
+    return prepareProductionAccountBackup(backup);
+  }
+
+  deliverProductionAccountToBrowser(backup: ProductionAccountBackup, signal: AbortSignal): void {
+    this.deliverJsonToBrowser(backup, `${this.serializer.getBaseName(backup)}_Production_${PRODUCTION_BACKUP_RELEASE}.json`, signal);
+  }
+
   async buildAccountBackupByGuid(accountGuid: string): Promise<BackupFile> {
     const active = this.workspaceStore.snapshot();
     if (active?.account.guid === accountGuid) {
@@ -67,11 +90,13 @@ export class BackupExportCoordinator {
       this.browserDownloads.downloadBlob(blob, this.serializer.getFileName(backup, 'zip'));
       return;
     }
+    this.deliverJsonToBrowser(backup, this.serializer.getFileName(backup), signal);
+  }
+
+  private deliverJsonToBrowser(backup: BackupFile, fileName: string, signal?: AbortSignal): void {
+    signal?.throwIfAborted();
     const contents = this.serializer.serialize(backup);
     signal?.throwIfAborted();
-    this.browserDownloads.downloadText(
-      contents,
-      this.serializer.getFileName(backup)
-    );
+    this.browserDownloads.downloadText(contents, fileName);
   }
 }

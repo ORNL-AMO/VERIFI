@@ -5,6 +5,7 @@ import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
 import { BackupExportCoordinator } from '@data/backup/backup-export-coordinator.service';
+import { ProductionBackupError } from '@data/backup/production-account-backup';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { NotificationService } from '@app/v1/shared/notifications/notification.service';
 import { getBackupReminder } from './backup-reminder';
@@ -12,6 +13,18 @@ import { getBackupReminder } from './backup-reminder';
 export type ManualBackupRequest =
   | { readonly scope: 'account'; readonly accountGuid: string; readonly format: 'json' | 'zip' }
   | { readonly scope: 'facility'; readonly accountGuid: string; readonly facilityGuid: string; readonly format: 'json' };
+
+export interface ProductionBackupReview {
+  readonly accountName: string;
+  readonly warnings: readonly string[];
+}
+
+interface ProductionBackupRequest {
+  readonly scope: 'account';
+  readonly accountGuid: string;
+  readonly format: 'json';
+  readonly confirmProduction: (review: ProductionBackupReview, signal: AbortSignal) => Promise<boolean>;
+}
 
 @Injectable({ providedIn: 'root' })
 export class ManualBackupDownloadService {
@@ -52,7 +65,7 @@ export class ManualBackupDownloadService {
     });
   }
 
-  async download(request: ManualBackupRequest): Promise<void> {
+  async download(request: ManualBackupRequest | ProductionBackupRequest): Promise<void> {
     if (!this.available() || this.workspace.account()?.guid !== request.accountGuid) return;
     const controller = new AbortController();
     this.controller = controller;
@@ -68,6 +81,17 @@ export class ManualBackupDownloadService {
       }
       this.assertCurrent(request, controller.signal);
       if (this.workspace.hasPending()) throw new Error('Changes are still saving.');
+      if ('confirmProduction' in request) {
+        const { backup, warnings } = this.exports.buildProductionAccountBackup();
+        name = backup.account.name;
+        if (!await request.confirmProduction({ accountName: name, warnings }, controller.signal)) return;
+        this.assertCurrent(request, controller.signal);
+        this.exports.deliverProductionAccountToBrowser(backup, controller.signal);
+        this.notifications.success(`Production export started for ${name}.`, {
+          message: 'Check your downloads to find the backup file.'
+        });
+        return;
+      }
       const backup = request.scope === 'account'
         ? this.exports.buildActiveAccountBackup()
         : this.exports.buildFacilityBackup(request.facilityGuid);
@@ -92,7 +116,7 @@ export class ManualBackupDownloadService {
       this.notifications.success(`Backup download started for ${name}.`, {
         message: 'Check your downloads to find the backup file.'
       });
-    } catch {
+    } catch (error) {
       if (delivered) {
         this.notifications.warning(dateRecorded
           ? 'Download started, but the account list could not be refreshed.'
@@ -100,8 +124,12 @@ export class ManualBackupDownloadService {
           message: `Check your downloads for ${name}. ${dateRecorded ? 'Reopen the account list to refresh it.' : 'The backup reminder may still show the previous date.'}`
         });
       } else if (!controller.signal.aborted) {
-        this.notifications.danger(`Backup could not be downloaded for ${name}.`, {
-          message: 'Save any pending changes, then try downloading the backup again.'
+        this.notifications.danger('confirmProduction' in request
+          ? `Production export could not be downloaded for ${name}.`
+          : `Backup could not be downloaded for ${name}.`, {
+          message: error instanceof ProductionBackupError
+            ? error.message
+            : 'Save any pending changes, then try downloading the backup again.'
         });
       }
     } finally {
