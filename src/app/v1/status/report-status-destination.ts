@@ -46,6 +46,8 @@ export function resolveReportStatusItem(item: StatusItem, snapshot: AccountWorks
   switch (item.code) {
     case 'report.configuration.invalid': {
       const reasons = item.evidence['reasons'];
+      if (facilityReport?.facilityReportType === 'savings' && Array.isArray(reasons)
+        && reasons.every(reason => ['missingName', 'missingReportYear', 'missingEndDate'].includes(reason))) return available(setup, 'Review setup');
       if (accountReport?.reportType === 'accountEmissionFactors' && Array.isArray(reasons)
         && reasons.every(reason => ['missingName', 'missingStartDate', 'missingEndDate'].includes(reason))) return available(setup, 'Review setup');
       if (facilityReport?.facilityReportType === 'emissionFactors' && Array.isArray(reasons)
@@ -59,7 +61,7 @@ export function resolveReportStatusItem(item: StatusItem, snapshot: AccountWorks
       return unavailable('These report settings are pending migration.');
     }
     case 'report.analysis.invalid':
-      return accountReport && accountReportAnalysisSetupKey(accountReport.reportType) || facilityReport?.facilityReportType === 'analysis'
+      return accountReport && accountReportAnalysisSetupKey(accountReport.reportType) || ['analysis', 'savings'].includes(facilityReport?.facilityReportType)
         ? available(setup, 'Review analysis') : unavailable('Report analysis selection is pending migration.');
     case 'report.analysis.warning': {
       let destination: StatusDestination | undefined;
@@ -82,7 +84,7 @@ export function resolveReportStatusItem(item: StatusItem, snapshot: AccountWorks
       }
       return destination ? available(destination, 'Review linked analysis') : unavailable('The linked analysis is unavailable in this workspace.');
     }
-    case 'report.dates.invalid': return !!accountReport && ['betterPlants', 'analysis', 'accountEmissionFactors'].includes(accountReport.reportType) || ['analysis', 'emissionFactors'].includes(facilityReport?.facilityReportType) ? available(setup, 'Review reporting period') : unavailable('Report date settings are pending migration.');
+    case 'report.dates.invalid': return !!accountReport && ['betterPlants', 'analysis', 'accountEmissionFactors'].includes(accountReport.reportType) || ['analysis', 'emissionFactors', 'savings'].includes(facilityReport?.facilityReportType) ? available(setup, 'Review reporting period') : unavailable('Report date settings are pending migration.');
     case 'report.data.incomplete': return unavailable('Report data selection is pending migration.');
     default: return unavailable('Fix workflow not yet available in v1');
   }

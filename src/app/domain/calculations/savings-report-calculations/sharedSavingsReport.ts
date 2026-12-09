@@ -1,4 +1,34 @@
 import { AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from "@data/models/analysis";
+import type { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
+import type { IdbFacility } from '@data/models/idbModels/facility';
+import { getMonthlyStartAndEndDate } from '../shared-calculations/calculationsHelpers';
+
+export interface SavingsPeriod {
+    readonly endMonth: number;
+    readonly endYear: number;
+}
+
+export interface SavingsSummary {
+    readonly annual: readonly AnnualAnalysisSummary[];
+    readonly monthly: readonly MonthlyAnalysisSummaryData[];
+    readonly latestMonth?: MonthlyAnalysisSummaryData;
+}
+
+export function validSavingsEndMonth(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 11;
+}
+
+export function validSavingsEndYear(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 1800 && value <= 9999;
+}
+
+export function savingsPeriodEndsBeforeBaseline(facility: IdbFacility, analysis: IdbAnalysisItem, period: SavingsPeriod): boolean {
+    if (!validSavingsEndYear(period?.endYear) || !validSavingsEndYear(analysis.baselineYear)) return false;
+    if (period.endYear < analysis.baselineYear) return true;
+    if (!validSavingsEndMonth(period.endMonth) || period.endMonth === 11) return false;
+    const { baselineDate } = getMonthlyStartAndEndDate(facility, analysis, undefined, period.endYear);
+    return new Date(period.endYear, period.endMonth, 1) < baselineDate;
+}
 
 export function getSavingsReportAnnualAnalysisSummaries(annualAnalysisSummaryData: Array<AnnualAnalysisSummary>, endMonth: number, endYear: number): Array<AnnualAnalysisSummary> {
     if (endMonth != 11) {

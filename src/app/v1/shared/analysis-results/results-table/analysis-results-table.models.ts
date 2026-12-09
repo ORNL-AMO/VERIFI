@@ -7,6 +7,7 @@ export interface AnalysisResultsTableColumn {
   readonly label: string;
   readonly section: AnalysisResultsTableSection;
   readonly unit?: string;
+  readonly usedInAnalysis?: boolean;
 }
 
 export interface AnalysisResultsTableCell {
@@ -20,8 +21,10 @@ export interface AnalysisResultsTableRow {
   readonly key: string;
   readonly label: string;
   readonly markers: readonly AnalysisResultMarker[];
+  readonly leadingMarkers?: readonly AnalysisResultMarker[];
   readonly missing?: boolean;
   readonly fiscalYearEnd?: boolean;
+  readonly latestMonth?: boolean;
   readonly cells: readonly AnalysisResultsTableCell[];
 }
 

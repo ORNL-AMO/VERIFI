@@ -5,6 +5,7 @@ import { BackupFile } from '@data/models/backup-file';
 import { savedVisualizationFacilityGuid } from '@data/visualizations/saved-visualization-record';
 import { linkedHomeDashboardsToProtect, protectLinkedHomeDashboards } from '@data/home/home-chart-protection';
 import { remapDataQualityBackupReferences } from './data-quality-backup-relations';
+import { remapSavingsBackupPredictors } from './savings-backup-relations';
 import { accountReportAnalysisSetupKey } from '@data/account-workspace/account-report-setup.models';
 import { Injectable, signal } from '@angular/core';
 import { IdbSavedVisualization } from '@data/models/idbModels/savedVisualization';
@@ -382,6 +383,7 @@ export class BackupImportCommandService {
         facilityReport.facilityId = this.getNewId(facilityReport.facilityId, facilityGUIDs);
         facilityReport.analysisItemId = this.getNewId(facilityReport.analysisItemId, facilityAnalysisGUIDs);
         remapDataQualityBackupReferences(facilityReport, facilityAnalysisGUIDs, meterGUIDs, predictorGUIDs);
+        remapSavingsBackupPredictors(facilityReport, predictorGUIDs);
         await this.addRecord(transaction, 'facilityReports', facilityReport);
       }
 
@@ -684,6 +686,11 @@ export class BackupImportCommandService {
           });
         });
       });
+    }
+    for (const facilityAnalysisItem of backupFile.facilityAnalysisItems) {
+      if (facilityAnalysisItem.hasBanking) {
+        facilityAnalysisItem.bankedAnalysisItemId = this.getNewId(facilityAnalysisItem.bankedAnalysisItemId, facilityAnalysisGUIDs);
+      }
       await this.addRecord(transaction, 'analysisItems', facilityAnalysisItem);
     }
 
@@ -753,6 +760,7 @@ export class BackupImportCommandService {
       facilityReport.facilityId = newFacilityGUID;
       facilityReport.analysisItemId = this.getNewId(facilityReport.analysisItemId, facilityAnalysisGUIDs);
       remapDataQualityBackupReferences(facilityReport, facilityAnalysisGUIDs, meterGUIDs, predictorGUIDs);
+      remapSavingsBackupPredictors(facilityReport, predictorGUIDs);
       await this.addRecord(transaction, 'facilityReports', facilityReport);
     }
 

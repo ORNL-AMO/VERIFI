@@ -1,4 +1,5 @@
 :host { display: block; min-width: 0; }
+.analysis-column-summary { margin: 0 0 1rem; color: var(--v1-muted); font-size: .95rem; line-height: 1.5; }
 .analysis-result-columns, .analysis-result-columns__sections { display: grid; gap: var(--v1-space-4); }
 .analysis-result-columns__quick-actions,
 .analysis-result-columns__section-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--v1-space-2); }

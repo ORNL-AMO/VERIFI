@@ -23,6 +23,7 @@ import { getAccountAnalysisSetupErrors } from '@domain/calculations/status-check
 import { getAccountReportErrors } from '@domain/calculations/status-check-calculations/validation/accountReportValidation';
 import { getAnalysisSetupErrors } from '@domain/calculations/status-check-calculations/validation/analysisValidation';
 import { getFacilityReportErrors } from '@domain/calculations/status-check-calculations/validation/facilityReportValidation';
+import { savingsPeriodEndsBeforeBaseline } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
 import {
   checkDateRangeValidity,
   checkTwelveMonthSelection,
@@ -454,12 +455,14 @@ function evaluateReports(
         meters: snapshot.meters, predictors: snapshot.predictors }).valid
     } } : report;
     const errors = getFacilityReportErrors(evaluatedReport, [...facilityAnalysisErrors.values()]);
-    if (report.facilityReportType === 'analysis') {
+    if (report.facilityReportType === 'analysis' || report.facilityReportType === 'savings') {
       const linked = snapshot.facilityAnalyses.find(item => item.accountId === snapshot.account.guid
         && item.facilityId === facility.guid && item.guid === report.analysisItemId);
+      const reportYear = report.analysisReportSettings?.reportYear;
       errors.analysisHasErrors ||= !linked;
-      errors.baselineAfterReportYear = !!linked && validNumber(linked.baselineYear)
-        && validNumber(report.analysisReportSettings.reportYear) && report.analysisReportSettings.reportYear < linked.baselineYear;
+      errors.baselineAfterReportYear = !!linked && (report.facilityReportType === 'savings'
+        ? savingsPeriodEndsBeforeBaseline(facility, linked, report.savingsReportSettings)
+        : validNumber(linked.baselineYear) && validNumber(reportYear) && reportYear < linked.baselineYear);
       errors.hasErrors ||= errors.analysisHasErrors || errors.baselineAfterReportYear;
     }
     const validType = ['analysis', 'overview', 'emissionFactors', 'savings', 'modeling', 'costSavings', 'dataQuality'].includes(report.facilityReportType);

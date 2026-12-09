@@ -291,16 +291,32 @@ describe('v1 workspace status evaluator', () => {
     expect(entityCodes(result, 'predictor-a')).not.toContain('predictor.quality.outlier');
   });
 
-  it('allows a facility report baseline year and rejects earlier years or a foreign-facility analysis', () => {
+  it.each(['analysis', 'savings'] as const)('allows a facility %s report baseline year and rejects earlier years or a foreign-facility analysis', type => {
     const analysis = facilityAnalysis('analysis-a', [], { baselineYear: 2022 });
-    const report = getNewIdbFacilityReport('facility-a', 'account-a', 'analysis', []);
+    const report = getNewIdbFacilityReport('facility-a', 'account-a', type, []);
     report.analysisItemId = analysis.guid;
     report.analysisReportSettings.reportYear = 2022;
+    report.savingsReportSettings.endMonth = 11;
+    report.savingsReportSettings.endYear = 2022;
     expect(entityCodes(evaluate(snapshot({ facilityAnalyses: [analysis], facilityReports: [report] })), report.guid)).not.toContain('report.dates.invalid');
     report.analysisReportSettings.reportYear = 2021;
+    report.savingsReportSettings.endYear = 2021;
     expect(entityCodes(evaluate(snapshot({ facilityAnalyses: [analysis], facilityReports: [report] })), report.guid)).toContain('report.dates.invalid');
     const foreign = { ...analysis, facilityId: 'other-facility' };
     expect(entityCodes(evaluate(snapshot({ facilityAnalyses: [foreign], facilityReports: [report] })), report.guid)).toContain('report.analysis.invalid');
+  });
+
+  it('flags a Savings month before the start of its fiscal baseline year', () => {
+    const analysis = facilityAnalysis('analysis-a', [], { baselineYear: 2022 });
+    const report = getNewIdbFacilityReport('facility-a', 'account-a', 'savings', []);
+    report.analysisItemId = analysis.guid;
+    report.savingsReportSettings.endYear = 2022;
+    const input = snapshot({ facilities: [facility({ fiscalYear: 'nonCalendarYear', fiscalYearMonth: 9, fiscalYearCalendarEnd: false })],
+      facilityAnalyses: [analysis], facilityReports: [report] });
+    report.savingsReportSettings.endMonth = 5;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.dates.invalid');
+    report.savingsReportSettings.endMonth = 9;
+    expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.dates.invalid');
   });
 
   it('reports analysis, account-analysis, and report setup errors', () => {

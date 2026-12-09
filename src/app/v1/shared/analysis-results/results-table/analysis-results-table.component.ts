@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, computed, input, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, computed, input, output, signal } from '@angular/core';
 import { AnalysisResultsTableColumn, AnalysisResultsTableView } from './analysis-results-table.models';
 
 @Component({
@@ -14,6 +14,8 @@ export class AnalysisResultsTableComponent {
   readonly showCaption = input(false);
   readonly copying = input(false);
   readonly emphasizeNegative = input(false);
+  readonly sort = input<{ readonly id: string; readonly direction: 'ascending' | 'descending' }>();
+  readonly sortRequested = output<string>();
   readonly hoveredColumn = signal<AnalysisResultsTableColumn | undefined>(undefined);
   readonly periodColumn = computed<AnalysisResultsTableColumn>(() => ({ id: 'period', label: this.period() === 'annual' ? 'Year' : 'Month', section: 'period' }));
   readonly activeHover = computed(() => this.hoveredColumn()?.id === 'period' ? this.periodColumn()

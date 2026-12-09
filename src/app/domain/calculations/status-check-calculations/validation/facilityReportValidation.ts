@@ -1,6 +1,7 @@
 import { IdbFacilityReport } from "@data/models/idbModels/facilityReport";
 import { AnalysisSetupErrors, FacilityReportErrors } from "@data/models/validation";
 import { validEmissionFactorYear, validEmissionFactorsPeriod } from '@domain/reports/emission-factors/emission-factors-period';
+import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
 
 export function getFacilityReportErrors(facilityReport: IdbFacilityReport,
     analysisSetupErrors: Array<AnalysisSetupErrors>): FacilityReportErrors {
@@ -64,8 +65,8 @@ export function getFacilityReportErrors(facilityReport: IdbFacilityReport,
         //analysisHasErrors
         analysisNeeded = true;
         linkedAnalysisItemId = facilityReport.analysisItemId;
-        errors.missingReportYear = facilityReport.savingsReportSettings.endYear === undefined || facilityReport.savingsReportSettings.endYear === null || isNaN(facilityReport.savingsReportSettings.endYear);
-        errors.missingEndDate = facilityReport.savingsReportSettings.endMonth === undefined || facilityReport.savingsReportSettings.endMonth === null || isNaN(facilityReport.savingsReportSettings.endMonth);
+        errors.missingReportYear = !validSavingsEndYear(facilityReport.savingsReportSettings?.endYear);
+        errors.missingEndDate = !validSavingsEndMonth(facilityReport.savingsReportSettings?.endMonth);
     } else if (facilityReport.facilityReportType == 'modeling') {
         //reportYear
         //analysisHasErrors

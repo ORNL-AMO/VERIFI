@@ -1,0 +1,28 @@
+@let figure = chart();
+@let series = dataSeries();
+<figure [attr.aria-labelledby]="figureId()">
+  <figcaption class="savings-subheading" [id]="figureId()">{{ figure.title }}</figcaption>
+  <div class="savings-chart" [appV1ECharts]="option()" [deferUntilVisible]="true" role="img"
+    [attr.aria-labelledby]="figureId()"></div>
+  <div class="visually-hidden">
+    <table>
+      <caption>{{ figure.title }} data ({{ figure.unit }})</caption>
+      <thead>
+        <tr>
+          <th scope="col">Month</th>
+          @for (item of series; track item.name) { <th scope="col">{{ item.name }}</th> }
+        </tr>
+      </thead>
+      <tbody>
+        @for (label of figure.labels; track $index; let month = $index) {
+          <tr>
+            <th scope="row">{{ label }}</th>
+            @for (item of series; track item.name) {
+              <td>{{ item.values[month] == null ? '—' : (item.values[month] | number:'1.4-4') }}</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</figure>

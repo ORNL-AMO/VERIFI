@@ -18,7 +18,7 @@ import { IdbFacility } from '@data/models/idbModels/facility';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
 import { buildSingleFacilityAnalysisPair, singleFacilityAnalysisPairCandidates, singleFacilityAnalysisPairIsCurrent } from '../single-facility-analysis-pairs';
-import { FacilityReportSetupChanges, mergeFacilityAnalysisSettings, mergeFacilityDataQualitySettings, mergeFacilityModelingSettings, mergeFacilityEmissionFactorsSettings } from '../facility-report-setup.models';
+import { FacilityReportSetupChanges, mergeFacilityAnalysisSettings, mergeFacilityDataQualitySettings, mergeFacilityModelingSettings, mergeFacilityEmissionFactorsSettings, mergeFacilitySavingsSettings } from '../facility-report-setup.models';
 import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
@@ -87,6 +87,12 @@ export class ReportCommandHandler {
       }
       if (changes.modelingReportSettings !== undefined && report.facilityReportType !== 'modeling') {
         throw new WorkspaceWriteError('validation-failed', 'These settings belong to a facility Modeling report.');
+      }
+      if (changes.savingsReportSettings !== undefined) {
+        if (report.facilityReportType !== 'savings') {
+          throw new WorkspaceWriteError('validation-failed', 'These settings belong to a facility Savings report.');
+        }
+        updated = { ...updated, savingsReportSettings: mergeFacilitySavingsSettings(report.savingsReportSettings, changes.savingsReportSettings) };
       }
       if (changes.analysisItemId !== undefined || changes.analysisReportSettings !== undefined || changes.modelingReportSettings !== undefined) {
         if (!['analysis', 'modeling', 'savings', 'costSavings'].includes(report.facilityReportType)) throw new WorkspaceWriteError('validation-failed', 'This report does not use an analysis selection.');

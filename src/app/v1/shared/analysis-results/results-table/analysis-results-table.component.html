@@ -1,5 +1,6 @@
 @let tableView = view();
 @let hover = activeHover();
+@let ordering = sort();
 <div class="v1-table-scroll" tabindex="0" role="region" [attr.aria-label]="caption()">
   <table #resultsTable class="v1-analysis-results-table" [class.v1-analysis-results-table--monthly]="period() === 'monthly'" [class.copying-table]="copying()" [attr.aria-label]="showCaption() ? null : caption()" (mouseleave)="hoveredColumn.set(undefined)">
     @if (showCaption()) { <caption>{{ caption() }}</caption> }
@@ -14,20 +15,33 @@
         }
       </tr>
       <tr>
-        <th class="v1-analysis-results-table__group--period" scope="col" [class.v1-analysis-results-table__column-hover]="hover?.id === 'period'" (mouseenter)="hoveredColumn.set(periodColumn())">{{ periodColumn().label }}</th>
+        <th class="v1-analysis-results-table__group--period" scope="col" [class.v1-analysis-results-table__column-hover]="hover?.id === 'period'" (mouseenter)="hoveredColumn.set(periodColumn())"
+          [attr.aria-sort]="ordering?.id === 'period' ? ordering.direction : null">
+          @if (ordering) { <button class="table-sort" type="button" (click)="sortRequested.emit('period')">{{ periodColumn().label }}</button> }
+          @else { {{ periodColumn().label }} }
+        </th>
         @for (column of tableView.headers; track column.id) {
           <th [class]="'v1-analysis-results-table__group--' + column.section" scope="col"
-            [class.v1-analysis-results-table__column-hover]="hover?.id === column.id" (mouseenter)="hoveredColumn.set(column)">
-            {{ column.label }}@if (column.unit) { <small> ({{ column.unit }})</small> }
+            [class.v1-analysis-results-table__column-hover]="hover?.id === column.id" (mouseenter)="hoveredColumn.set(column)"
+            [attr.aria-sort]="ordering?.id === column.id ? ordering.direction : null">
+            @if (ordering) {
+              <button class="table-sort" type="button" (click)="sortRequested.emit(column.id)">{{ column.label }}@if (column.usedInAnalysis) { <span title="Used in analysis"> *</span> }@if (column.unit) { <small> ({{ column.unit }})</small> }</button>
+            } @else {
+              {{ column.label }}@if (column.usedInAnalysis) { <span title="Used in analysis"> *</span> }@if (column.unit) { <small> ({{ column.unit }})</small> }
+            }
           </th>
         }
       </tr>
     </thead>
     <tbody>
       @for (row of tableView.rows; track row.key) {
-        <tr [class.v1-analysis-results__missing]="row.missing" [class.v1-analysis-results__fiscal-year-end]="row.fiscalYearEnd">
+        <tr [class.v1-analysis-results__missing]="row.missing" [class.v1-analysis-results__fiscal-year-end]="row.fiscalYearEnd"
+          [class.v1-analysis-results__latest-month]="row.latestMonth">
           <th class="v1-analysis-results-table__group--period" scope="row" [class.v1-analysis-results-table__column-hover]="hover?.id === 'period'" (mouseenter)="hoveredColumn.set(periodColumn())">
-            {{ row.label }}<app-analysis-result-markers [markers]="row.markers"/>
+            @if (row.leadingMarkers; as markers) {
+              <app-analysis-result-markers class="leading-markers" [markers]="markers"/>
+            }
+            {{ row.label }}@if (row.latestMonth) { <span class="latest-month-marker"> *</span> }<app-analysis-result-markers [markers]="row.markers"/>
           </th>
           @for (cell of row.cells; track $index) {
             @let column = tableView.headers[$index];
