@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { AppearanceService } from '@app/v1/appearance/appearance.service';
 import { ModalPortalService } from './modal-portal.service';
+import { WorkspaceLayoutService } from './workspace-layout.service';
 
 @Component({
   selector: 'app-shell',
@@ -69,6 +70,7 @@ export class ShellComponent {
   private readonly router = inject(Router);
   readonly appearance = inject(AppearanceService);
   readonly modalPortal = inject(ModalPortalService);
+  readonly layout = inject(WorkspaceLayoutService);
   readonly prefersReducedMotion = signal(this.resolveReducedMotionPreference());
   readonly routeMotion = signal(this.resolveRouteMotion());
 

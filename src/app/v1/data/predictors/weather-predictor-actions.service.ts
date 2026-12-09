@@ -6,6 +6,7 @@ import {
   WeatherStationMonthChangeSet
 } from './models';
 import { PredictorWorkspaceActionsService } from './predictor-workspace-actions.service';
+import type { PortfolioWeatherUpdatePreview } from './models/weather-readings-update.models';
 
 /** Weather-specific command surface used by the reviewed Weather workflows. */
 @Injectable()
@@ -26,6 +27,10 @@ export class WeatherPredictorActionsService {
 
   applyWeatherStationGroup(preview: WeatherStationGroupPreview): Promise<void> {
     return this.actions.applyWeatherStationGroup(preview);
+  }
+
+  applyPortfolioWeatherReadings(preview: PortfolioWeatherUpdatePreview): Promise<void> {
+    return this.actions.applyPortfolioWeatherReadings(preview);
   }
 
   applyWeatherStationMonth(changes: WeatherStationMonthChangeSet): Promise<void> {

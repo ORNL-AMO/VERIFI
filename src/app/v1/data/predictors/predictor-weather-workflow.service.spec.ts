@@ -1,6 +1,9 @@
 import { WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { WeatherStation } from '@data/models/degreeDays';
+import { IdbPredictor, getNewIdbPredictor } from '@data/models/idbModels/predictor';
+import { getNewIdbPredictorData } from '@data/models/idbModels/predictorData';
 import { HourlyWeatherDataService } from '@platform/weather/hourly-weather-data.service';
 import { Observable, Subject, of } from 'rxjs';
 import { vi } from 'vitest';
@@ -194,6 +197,43 @@ describe('PredictorWeatherWorkflowService', () => {
 
     expect(preview).toBeUndefined();
     expect(service.state().error).toContain('already has a workbench');
+  });
+
+  it('previews a Setup rename without loading or changing readings', async () => {
+    const predictor: IdbPredictor = { ...getNewIdbPredictor('account-a', 'facility-a'),
+      predictorType: 'Weather', weatherStationId: 'station-a', weatherDataType: 'HDD', heatingBaseTemperature: 60 };
+    const service = createService(of([]), [predictor]);
+    const preview = await service.previewStationGroup({
+      station: { ID: 'station-a', name: 'Oak Ridge' } as WeatherStation,
+      range: { start: { year: 2026, month: 1 }, end: { year: 2026, month: 2 } },
+      definitions: [{ predictorGuid: predictor.guid, weatherDataType: 'HDD', name: 'Heating', baseTemperature: 60, production: false }],
+      onlyRecalculateChangedDefinitions: true
+    }, [predictor], [{ ...getNewIdbPredictorData(predictor), year: 2026, month: 1, amount: 20 }]);
+
+    expect(TestBed.inject(HourlyWeatherDataService).load).not.toHaveBeenCalled();
+    expect(preview).toMatchObject({ updatePredictors: [expect.objectContaining({ name: 'Heating' })],
+      addReadings: [], updateReadings: [], deleteReadings: [] });
+  });
+
+  it('limits Setup recalculation to changed definitions at the same station', async () => {
+    const heating: IdbPredictor = { ...getNewIdbPredictor('account-a', 'facility-a'),
+      predictorType: 'Weather', weatherStationId: 'station-a', weatherDataType: 'HDD', heatingBaseTemperature: 60 };
+    const humidity: IdbPredictor = { ...getNewIdbPredictor('account-a', 'facility-a'),
+      predictorType: 'Weather', weatherStationId: 'station-a', weatherDataType: 'relativeHumidity' };
+    const service = createService(of([hourlyReading()]), [heating, humidity]);
+    const preview = await service.previewStationGroup({
+      station: { ID: 'station-a', name: 'Oak Ridge' } as WeatherStation,
+      range: { start: { year: 2026, month: 1 }, end: { year: 2026, month: 1 } },
+      definitions: [
+        { predictorGuid: heating.guid, weatherDataType: 'HDD', name: 'Heating', baseTemperature: 65, production: false },
+        { predictorGuid: humidity.guid, weatherDataType: 'relativeHumidity', name: 'Humidity', production: false }
+      ],
+      onlyRecalculateChangedDefinitions: true
+    }, [heating, humidity]);
+
+    expect(TestBed.inject(HourlyWeatherDataService).load).toHaveBeenCalledOnce();
+    expect(preview?.addReadings.map(reading => reading.predictorId)).toEqual([heating.guid]);
+    expect(preview?.updatePredictors).toHaveLength(2);
   });
 
   it('cancels results from an outdated committed revision without assigning them a newer revision', async () => {

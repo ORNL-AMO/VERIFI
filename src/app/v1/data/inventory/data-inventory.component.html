@@ -20,6 +20,8 @@
         }
         @if (isPredictors()) {
           <a class="v1-btn v1-btn--secondary" [routerLink]="dataValidationRoute()"><app-ui-icon name="settings"/>Data Validation</a>
+          <button type="button" class="v1-btn v1-btn--action portfolio-weather-update-button" aria-haspopup="dialog"
+            [disabled]="!canWrite() || hasPending() || !totals().facilities" (click)="openWeatherReadingsUpdate()"><app-ui-icon name="refresh"/>Update Weather Readings</button>
           <button type="button" class="v1-btn v1-btn--action" [disabled]="!canWrite() || hasPending() || !totals().facilities" (click)="openCreatePredictorDrawer()"><app-ui-icon name="add"/>Add predictor</button>
         }
         @if (isFacilities()) {
@@ -77,3 +79,9 @@
 </ng-template>
 
 <ng-template #createPredictorDrawer>@if (isCreatePredictorDrawerOpen()) { <app-create-portfolio-predictor-drawer [initialFacilityGuid]="navigation.inventoryFacilityGuid()" [singleFacility]="navigation.isSingleSiteWorkspace()" (created)="openCreatedPredictor($event)" (weatherSelected)="openNewWeatherPredictors($event)" (closed)="closeCreatePredictorDrawer()"/> }</ng-template>
+
+<ng-template #weatherReadingsUpdateDrawer>
+  @if (isWeatherReadingsUpdateOpen()) {
+    <app-portfolio-weather-readings-update [initialFacilityGuid]="navigation.inventoryFacilityGuid()" (closed)="closeWeatherReadingsUpdate()"/>
+  }
+</ng-template>

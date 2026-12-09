@@ -1,0 +1,76 @@
+.weather-update-content { display: grid; gap: var(--v1-space-3); }
+.weather-update-content h3, .weather-update-content p { margin: 0; }
+.weather-update-content h3 { font-size: 1.05rem; }
+.creation-draft-actions .v1-btn--action { color: var(--v1-inverse-text); }
+.weather-update-selection-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v1-space-2);
+}
+.weather-update-choice {
+  position: relative;
+  padding-block-start: 1.85rem;
+}
+.weather-update-choice__checkbox {
+  position: absolute;
+  inset-block-start: .65rem;
+  inset-inline-start: .65rem;
+  display: grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 1px solid var(--v1-control-border);
+  border-radius: .2rem;
+}
+.weather-update-choice[aria-pressed='true'] .weather-update-choice__checkbox {
+  border-color: var(--v1-action);
+  background: var(--v1-action);
+  color: var(--v1-inverse-text);
+}
+.weather-update-stations legend { font-size: .9rem; font-weight: 800; }
+.weather-update-range-fields, .weather-update-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--v1-space-3);
+  margin: 0;
+}
+.weather-update-range-control { display: grid; gap: var(--v1-space-1); min-width: 0; }
+.weather-update-range-control input { min-width: 0; width: 100%; }
+.weather-update-range-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v1-space-2);
+  min-height: 1.5rem;
+  color: var(--v1-muted);
+  font-size: .8rem;
+  font-weight: 800;
+}
+.weather-update-range-control label { display: flex; margin: 0; }
+.weather-update-set-latest {
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--v1-link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+  cursor: pointer;
+}
+.weather-update-set-latest:disabled { cursor: not-allowed; opacity: var(--v1-disabled-opacity); }
+.weather-update-range-error { color: var(--v1-danger); font-size: .82rem; }
+.weather-update-summary div { padding: var(--v1-space-3); border: 1px solid var(--v1-border); background: var(--v1-surface-subtle); }
+.weather-update-summary dt { color: var(--v1-muted); font-size: .75rem; font-weight: 800; }
+.weather-update-summary dd { margin: .2rem 0 0; font-size: 1.25rem; font-weight: 800; }
+.weather-update-table { overflow: auto; border: 1px solid var(--v1-border); }
+.weather-update-table table { width: 100%; font-size: .82rem; }
+.weather-update-table th, .weather-update-table td { padding: .5rem; border-bottom: 1px solid var(--v1-divider); }
+.weather-update-table th { text-align: left; overflow-wrap: anywhere; }
+.weather-update-table td { text-align: center; }
+.weather-update-table small { display: block; color: var(--v1-muted); font-weight: 500; }
+@media (max-width: 30rem) {
+  .weather-update-range-fields { grid-template-columns: 1fr; }
+}

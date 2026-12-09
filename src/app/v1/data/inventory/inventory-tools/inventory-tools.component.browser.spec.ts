@@ -1,13 +1,11 @@
-import { Component, NgModule, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { PortalModule } from '@angular/cdk/portal';
-import { Router, RouterModule, provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { CommonModule } from '@angular/common';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ShellComponent } from '@app/v1/shell/shell.component';
-import { ShellHeaderTestModule } from '@app/v1/shell/header/shell-header.testing';
+import { ShellTestModule } from '@app/v1/shell/shell.testing';
 import { AppearanceService } from '@app/v1/appearance/appearance.service';
 import { ManualBackupDownloadService } from '@app/v1/shared/backup/manual-backup-download.service';
 import { MeterResultsChartComponent } from '@app/v1/shared/charts/metric-results-chart/meter-results-chart.component';
@@ -27,9 +25,6 @@ import { InventorySelectionController } from '../selection/inventory-selection.c
 import { InventoryChartController } from '../charts/inventory-chart.controller';
 import { InventoryToolsSource } from '../inventory-tools.models';
 import { PORTFOLIO_PALETTES, textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
-
-@NgModule({ imports: [CommonModule, PortalModule, RouterModule, ShellHeaderTestModule, NoopAnimationsModule], declarations: [ShellComponent], exports: [ShellComponent] })
-class ChartShellTestModule {}
 
 const scope = signal<string | undefined>(undefined);
 @Component({ standalone:true,imports:[InventoryToolsComponent,PortalModule],template:`<main class="v1-root" style="height:700px;width:100%"><header style="position:relative;z-index:10;height:var(--v1-header-height)"><button class="v1-btn" type="button" (click)="chooseOther()">Choose other facility</button></header><app-inventory-tools [selection]="selection" [chart]="chart"/><ng-template [cdkPortalOutlet]="portal.activePortal()"/></main>` })
@@ -119,7 +114,7 @@ describe('unified inventory charts in Chromium',()=>{
       showWelcome: vi.fn(), toggleSupportPanel: vi.fn(),
       changeFacilityScope: async (next: { kind: 'all' } | { kind: 'facility'; facilityGuid: string }) => { scope.set(next.kind === 'facility' ? next.facilityGuid : undefined); return true; }
     };
-    TestBed.configureTestingModule({ imports: [ToolsHost, ChartShellTestModule], providers: [
+    TestBed.configureTestingModule({ imports: [ToolsHost, ShellTestModule], providers: [
       provideRouter([{ path: 'meters', component: ToolsHost }]),
       { provide: AccountWorkspaceStore, useValue: store }, { provide: WorkspaceNavigationService, useValue: navigation },
       { provide: AppearanceService, useValue: { settings: () => ({ palette: 'default', mode: 'light', cornerStyle: 'soft', highContrast: false, backgroundPattern: 'skyline-green' }), isDark: () => false } },

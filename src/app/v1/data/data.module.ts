@@ -14,6 +14,7 @@ import { ModalFocusTrapDirective } from '@app/v1/shared/a11y/modal-focus-trap.di
 import { FacilitiesModule } from './facilities/facilities.module';
 import { MetersModule } from './meters/meters.module';
 import { PredictorsModule } from './predictors/predictors.module';
+import { PortfolioWeatherReadingsUpdateComponent } from './predictors/inventory/portfolio-weather-readings-update/portfolio-weather-readings-update.component';
 import { EnergyUsesModule } from './energy-uses/energy-uses.module';
 import { CustomDatabaseModule } from './custom-database/custom-database.module';
 
@@ -36,6 +37,7 @@ import { CustomDatabaseModule } from './custom-database/custom-database.module';
     FacilitiesModule,
     MetersModule,
     PredictorsModule,
+    PortfolioWeatherReadingsUpdateComponent,
     EnergyUsesModule,
     CustomDatabaseModule
   ],

@@ -30,6 +30,7 @@ export class WorkspaceLayoutService {
   readonly resizing = this.resizingState.asReadonly();
   readonly preferredWidths = this.preferred.asReadonly();
   readonly widths = computed(() => this.placement() ?? this.fit());
+  readonly visibleSupportWidth = computed(() => this.geometry().supportOpen ? this.widths().support : 0);
   readonly navigationBounds = computed(() => this.bounds('navigation'));
   readonly supportBounds = computed(() => this.bounds('support'));
 

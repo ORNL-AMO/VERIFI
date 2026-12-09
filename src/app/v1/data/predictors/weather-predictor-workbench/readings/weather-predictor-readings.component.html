@@ -2,13 +2,11 @@
 @let visibleRows = displayedRows();
 @let currentRows = filteredRows();
 @let checks = readingChecks();
-@let rangeBusy = updatingRange() || saving() || calculating() || workspace.hasPending() || !workspace.canWrite();
 <section #readingsRegion class="weather-readings" aria-label="Weather station readings" tabindex="-1">
-  <app-editor-conflict-review [conflicts]="rangeConflicts()" [disabled]="updatingRange()" (resolved)="resolveRangeConflicts($event)"></app-editor-conflict-review>
-  @if (actionError() || (rangeError() && !rangePreview())) {
+  @if (actionError()) {
     <div class="v1-alert v1-alert--danger" role="alert">
       <app-ui-icon name="warning"></app-ui-icon>
-      <span>{{ actionError() || rangeError() }}</span>
+      <span>{{ actionError() }}</span>
     </div>
   }
   @if (checks.length > 0) {
@@ -60,28 +58,15 @@
       } @else {
         <span class="weather-readings__empty-control">No stored months</span>
       }
-      <div class="weather-readings__range-actions">
-        <label class="weather-readings__range-control">
-          <span>Start month</span>
-          <input
-            type="month"
-            required
-            [formControl]="rangeForm.controls.startMonth">
-        </label>
-        <label class="weather-readings__range-control">
-          <span>End month</span>
-          <input
-            type="month"
-            required
-            [formControl]="rangeForm.controls.endMonth">
-        </label>
+      <div class="weather-readings__table-actions">
         <button
           type="button"
-          class="v1-btn v1-btn--action"
-          [disabled]="!canUpdateRange()"
-          (click)="reviewRangeUpdate($event)">
-          <app-ui-icon [name]="rangeBusy ? 'loading' : 'refresh'" [spin]="rangeBusy"></app-ui-icon>
-          Save and Update Readings
+          class="v1-btn v1-btn--action weather-readings__update-button"
+          aria-haspopup="dialog"
+          [disabled]="!canOpenRangeUpdate()"
+          (click)="openRangeUpdate()">
+          <app-ui-icon name="refresh"></app-ui-icon>
+          Update Weather Readings
         </button>
         <button
           type="button"
@@ -93,20 +78,11 @@
         </button>
       </div>
     </div>
-    @if (futureMonthCount() > 0) {
-      <div class="v1-alert v1-alert--warning weather-readings__future-warning" role="status">
-        <app-ui-icon name="warning"></app-ui-icon>
-        <span>
-          We can't predict the future. {{ futureMonthCount() }} future {{ futureMonthCount() === 1 ? 'month' : 'months' }} will be saved as 0.
-          Use Save and Update Readings later to replace them when weather data becomes available.
-        </span>
-      </div>
-    }
     @if (table.rows.length === 0) {
       <article class="v1-empty-state" role="status">
         <app-ui-icon name="table"></app-ui-icon>
         <h3>No weather readings</h3>
-        <p>Choose a date range above to create calculated readings, or add a month manually.</p>
+        <p>Use Update Weather Readings to calculate readings for a date range, or add a month manually.</p>
       </article>
     } @else {
       <div class="weather-readings__scroller">
@@ -219,50 +195,16 @@
     }
   }
 </section>
-@if (rangePreview(); as preview) {
-  <app-workspace-slideout
-    [title]="rangeUpdateCompleted() ? 'Weather readings updated' : 'Review reading updates'"
-    description="Confirm the calculated changes for this station."
-    [saving]="updatingRange()"
-    (closed)="closeRangeUpdate()">
-    <div class="weather-readings__range-review">
-      @if (rangeUpdateCompleted()) {
-        <div class="v1-alert v1-alert--success" role="status"><app-ui-icon name="success"></app-ui-icon><span>The date range and readings were saved together.</span></div>
-      } @else {
-        <p>Saving {{ startMonth() }} through {{ endMonth() }} will update the following stored readings.</p>
-      }
-      <dl class="weather-readings__range-summary">
-        <div><dt>Readings added</dt><dd>{{ preview.addReadings.length }}</dd></div>
-        <div><dt>Readings updated</dt><dd>{{ preview.updateReadings.length }}</dd></div>
-        <div><dt>Readings removed</dt><dd>{{ preview.deleteReadings.length }}</dd></div>
-        <div><dt>Warning months</dt><dd>{{ preview.warningMonths.length }}</dd></div>
-      </dl>
-      @if (preview.deleteReadings.length > 0 && !rangeUpdateCompleted()) {
-        <div class="v1-alert v1-alert--warning"><app-ui-icon name="warning"></app-ui-icon><span>Readings outside the selected range will be permanently removed.</span></div>
-      }
-      @if (rangeError()) {
-        <div class="v1-alert v1-alert--danger" role="alert"><app-ui-icon name="warning"></app-ui-icon><span>{{ rangeError() }}</span></div>
-      }
-      <footer>
-        @if (rangeUpdateCompleted()) {
-          <button type="button" class="v1-btn v1-btn--action" (click)="closeRangeUpdate()">Done</button>
-        } @else {
-          <button type="button" class="v1-btn v1-btn--quiet" [disabled]="updatingRange()" (click)="closeRangeUpdate()">Cancel</button>
-          <button
-            type="button"
-            class="v1-btn v1-btn--action"
-            [disabled]="updatingRange()"
-            (click)="confirmRangeUpdate()">
-            <app-ui-icon
-              [name]="updatingRange() ? 'loading' : 'success'"
-              [spin]="updatingRange()">
-            </app-ui-icon>
-            Confirm update
-          </button>
-        }
-      </footer>
-    </div>
-  </app-workspace-slideout>
+@if (rangeUpdateOpen()) {
+  <app-weather-readings-update-slideout
+    [lockedStation]="rangeStationLabel()"
+    [rangeForm]="rangeForm" [rangeLabel]="rangeLabel()" [validationError]="rangeValidationError()"
+    [futureMonths]="futureMonthCount()" [conflicts]="rangeConflicts()"
+    [canAct]="canOpenRangeUpdate()" [canEditDates]="canEditRange()" [canReview]="canUpdateRange()"
+    [busy]="updatingRange()" [progress]="rangeProgress()" [error]="rangeError()"
+    [summary]="rangeSummary()" [completed]="rangeUpdateCompleted()" focusFallback=".weather-readings__update-button"
+    (conflictsResolved)="resolveRangeConflicts($event)" (reviewRequested)="reviewRangeUpdate()"
+    (editRequested)="editRange()" (confirmed)="confirmRangeUpdate()" (closed)="closeRangeUpdate()"/>
 }
 @if (editor(); as panel) {
   <app-weather-reading-month-editor
@@ -290,7 +232,7 @@
   <app-confirmation-dialog title="Discard this month draft?" titleId="replace-weather-month-title"
     cancelAriaLabel="Keep editing this month" confirmLabel="Discard month changes" confirmClass="v1-btn--danger"
     (confirmed)="confirmEditorReplacement()" (cancelled)="cancelEditorReplacement()">
-    <p>The unsaved month values will be discarded. Your date-range edits will be kept.</p>
+    <p>The unsaved month values will be discarded.</p>
   </app-confirmation-dialog>
 </ng-template>
 @if (sourceReadings(); as inspection) {

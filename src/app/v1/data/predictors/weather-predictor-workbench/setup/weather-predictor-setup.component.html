@@ -4,6 +4,7 @@
 @let busy = working || committing() || deleting();
 @let canEditSetup = canEdit();
 @let rangeValidation = form.errors?.['weatherRange'];
+@let saveLabel = isCreation() ? 'Create weather predictors' : 'Save setup changes';
 
 <section class="weather-setup" aria-label="Weather predictor setup">
   <app-editor-conflict-review [conflicts]="conflicts()" [disabled]="committing() || deleting()" (resolved)="resolveConflicts($event)"></app-editor-conflict-review>
@@ -13,12 +14,14 @@
   @if (!missing() && removedPredictors().length > 0) {
     <div class="v1-alert v1-alert--warning" role="alert">A predictor in this draft was removed. Use its saved deletion, or remove the retained row and explicitly add a new predictor before saving.</div>
   }
-  <div class="weather-setup__top-actions">
-    <button type="button" class="v1-btn v1-btn--action" [disabled]="!canSubmit()" (click)="saveAndUpdateReadings()">
-      <app-ui-icon [name]="busy ? 'loading' : 'refresh'" [spin]="busy"></app-ui-icon>
-      Save and Update Readings
-    </button>
-  </div>
+  @if (isCreation() || dirty()) {
+    <div class="weather-setup__top-actions">
+      <button type="button" class="v1-btn v1-btn--action" [disabled]="!canSubmit()" (click)="reviewSetupChanges()">
+        <app-ui-icon [name]="busy ? 'loading' : isCreation() ? 'add' : 'success'" [spin]="busy"></app-ui-icon>
+        {{ saveLabel }}
+      </button>
+    </div>
+  }
   @if (working && !preview()) {
     <div class="v1-alert v1-alert--info" role="status"><app-ui-icon name="loading" spin></app-ui-icon><span>{{ weatherOperation.message }}</span></div>
   }
@@ -63,7 +66,7 @@
         <app-ui-icon name="warning"></app-ui-icon>
         <span>
           We can't predict the future. {{ futureMonthCount() }} future {{ futureMonthCount() === 1 ? 'month' : 'months' }} will be saved as 0.
-          Use Save and Update Readings later to replace them when weather data becomes available.
+          Use Update Weather Readings on the Readings tab when weather data becomes available.
         </span>
       </div>
     }
@@ -146,18 +149,18 @@
 <ng-template #saveChangesConfirmModal>
   @if (preview(); as changePreview) {
     <app-confirmation-dialog
-      [title]="saveCompleted() ? 'Weather readings updated' : 'Review reading updates'"
+      [title]="saveCompleted() ? (isCreation() ? 'Weather predictors created' : 'Weather setup saved') : 'Review weather setup'"
       titleId="weather-save-process-title"
-      [cancelAriaLabel]="saveCompleted() ? 'Close weather update summary' : 'Cancel weather update'"
-      [confirmLabel]="saveCompleted() ? 'Done' : 'Save and Update Readings'"
+      [cancelAriaLabel]="saveCompleted() ? 'Close weather setup summary' : 'Cancel weather setup save'"
+      [confirmLabel]="saveCompleted() ? 'Done' : saveLabel"
       confirmClass="v1-btn--action"
-      [confirmIcon]="saveCompleted() ? undefined : 'refresh'"
+      [confirmIcon]="saveCompleted() ? undefined : 'success'"
       size="wide"
       bodySpacing="spacious"
       [hideCancel]="saveCompleted()"
       [busy]="committing()"
       [disabled]="committing()"
-      (confirmed)="saveCompleted() ? closeSaveProcess() : confirmSaveAndUpdateReadings()"
+      (confirmed)="saveCompleted() ? closeSaveProcess() : confirmSetupChanges()"
       (cancelled)="closeSaveProcess()">
       @if (saveCompleted()) {
         <div class="v1-alert v1-alert--success" role="status"><app-ui-icon name="success"></app-ui-icon><span>The station setup and its readings were saved together.</span></div>
