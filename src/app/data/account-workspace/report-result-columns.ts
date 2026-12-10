@@ -17,4 +17,3 @@ export function mergeResultColumns(defaults: AnalysisTableColumns, saved: Analys
   }
   return settings;
 }
-
