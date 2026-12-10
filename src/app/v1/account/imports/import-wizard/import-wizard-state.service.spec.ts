@@ -681,6 +681,26 @@ describe('ImportWizardStateService', () => {
     expect(service.draft().completedSteps).toEqual(completed.filter(step => step !== 'predictor-readings' && step !== 'review'));
   });
 
+  it('requires setup review again when bulk inclusion restores invalid records', () => {
+    const draft = templateDraft({
+      meters: [meter({ meterReadingDataApplication: undefined, skipImport: true })],
+      predictors: [predictor({ name: '', skipImport: true })],
+      completedSteps: ['facilities', 'meters', 'meter-readings', 'predictors', 'predictor-readings', 'review']
+    });
+    service.initialize(draft);
+
+    service.meters.setAllIncluded(true);
+    expect(service.allowedStep('meter-readings')).toBe('meters');
+
+    service.meters.setAllIncluded(false);
+    service.activateStep('meters');
+    service.completeCurrentStep();
+    service.activateStep('meter-readings');
+    service.completeCurrentStep();
+    service.predictors.setAllIncluded(true);
+    expect(service.allowedStep('predictor-readings')).toBe('predictors');
+  });
+
   it('prepares predictor reading summaries and synchronizes per-predictor keep-current decisions', () => {
     const selected = predictor({ guid: 'predictor-a' });
     const current = predictorReading({ guid: 'current', amount: 10 });

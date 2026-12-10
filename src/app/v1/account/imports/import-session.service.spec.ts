@@ -57,6 +57,27 @@ describe('ImportSessionService', () => {
     expect(service.summary('fresh')).toBeUndefined();
   });
 
+  it('keeps a completed workbook available only within its upload account', () => {
+    const service = new ImportSessionService();
+    const createDraft = vi.fn();
+    expect(service.enterAccount('account-a')).toBe(true);
+    service.addDrafts([{ id: 'finished', status: 'ready' }] as any);
+    service.complete('finished', { affectedFacilityGuids: ['facility-a'] } as any);
+
+    expect(service.enterAccount('account-a')).toBe(true);
+    expect(service.summary('finished')).toBeDefined();
+    service.setPending(true);
+    expect(service.enterAccount('account-b')).toBe(false);
+    expect(service.draft('finished')).toBeDefined();
+
+    service.setPending(false);
+    expect(service.enterAccount('account-b')).toBe(true);
+    expect(service.drafts()).toEqual([]);
+    expect(service.summary('finished')).toBeUndefined();
+    expect(service.reprocessCompletedDraft('finished', createDraft)).toBeUndefined();
+    expect(createDraft).not.toHaveBeenCalled();
+  });
+
   it('does not remove saving files or discard a committed-refresh recovery receipt', () => {
     const service = new ImportSessionService();
     service.addDrafts([{ id: 'ready', status: 'ready' }, { id: 'saving', status: 'importing' },

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Component, HostListener, OnDestroy, OnInit, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router, RouterOutlet, RouterStateSnapshot } from '@angular/router';
 import { filter, Subscription } from 'rxjs';
+import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
 import { HasUnsavedChanges } from '@app/v1/shared/navigation/unsaved-changes.guard';
 import type { ImportFileDraft } from '@data/import/spreadsheet-import.models';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
@@ -68,9 +69,9 @@ export class ImportWizardComponent implements OnInit, OnDestroy, HasUnsavedChang
   isNavigationBlocked(): boolean { return this.state.isNavigationBlocked(); }
 
   canNavigateWithoutDiscard(nextState: RouterStateSnapshot): boolean {
-    const accountGuid = this.state.workspace.account()?.guid;
-    const path = nextState.url.split(/[?#]/, 1)[0];
-    return !!accountGuid && path === `/v1/workspace/account/${accountGuid}/imports/upload`;
+    const next = parseWorkspaceRoute(nextState.url);
+    if (!next.accountGuid || next.accountGuid !== this.state.workspace.account()?.guid || next.section !== 'imports') return false;
+    return next.detail === 'upload' || !!(next.importFileId && this.session.draft(next.importFileId));
   }
 
   @HostListener('window:beforeunload', ['$event'])

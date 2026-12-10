@@ -67,7 +67,7 @@ describe('ImportWizardComponent', () => {
     expect(component.hasUnsavedChanges()).toBe(true);
   });
 
-  it('returns to the same account upload queue without prompting to discard the session', () => {
+  it('allows same-account queue and existing-file navigation without discarding the session', () => {
     const router = { navigate: vi.fn(), events: { pipe: vi.fn() } };
     const state = {
       draft: () => ({ id: 'draft-1' }),
@@ -80,7 +80,7 @@ describe('ImportWizardComponent', () => {
         { provide: ActivatedRoute, useValue: {} },
         { provide: Router, useValue: router },
         { provide: UnsavedChangesService, useValue: {} },
-        { provide: ImportSessionService, useValue: {} },
+        { provide: ImportSessionService, useValue: { draft: (id: string) => id === 'draft-2' ? { id } : undefined } },
         { provide: ImportWizardStateService, useValue: state }
       ]
     });
@@ -93,6 +93,9 @@ describe('ImportWizardComponent', () => {
       { queryParamsHandling: 'preserve' }
     );
     expect(component.canNavigateWithoutDiscard(snapshot('/v1/workspace/account/account-1/imports/upload?facilityGuid=facility-a'))).toBe(true);
+    expect(component.canNavigateWithoutDiscard(snapshot('/v1/workspace/account/account-1/imports/file/draft-2/review'))).toBe(true);
+    expect(component.canNavigateWithoutDiscard(snapshot('/v1/workspace/account/account-2/imports/file/draft-2/review'))).toBe(false);
+    expect(component.canNavigateWithoutDiscard(snapshot('/v1/workspace/account/account-1/imports/file/missing/review'))).toBe(false);
     expect(component.canNavigateWithoutDiscard(snapshot('/v1/workspace/account/account-2/imports/upload'))).toBe(false);
     expect(component.canNavigateWithoutDiscard(snapshot('/v1/workspace/account/account-1/data/portfolio/facilities'))).toBe(false);
   });

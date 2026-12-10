@@ -153,24 +153,27 @@ export class SpreadsheetImportDraftService {
     }
     const headers = draft.selectedWorksheetData[0].map(value => String(value ?? '').trim());
     draft.selectedWorksheetData[0] = headers;
-    draft.headerMap = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet).map(row => {
-      const normalized = Object.keys(row).reduce((result, key) => {
-        result[key.trim()] = row[key];
-        return result;
-      }, {} as Record<string, unknown>);
-      const sourceIndex = (row as Record<string, unknown> & { __rowNum__?: unknown }).__rowNum__;
-      if (typeof sourceIndex === 'number') {
-        Object.defineProperty(normalized, '__rowNum__', { value: sourceIndex, enumerable: false });
-      }
-      return normalized;
-    });
     const items: ColumnItem[] = [];
     const headerCounts = new Map<string, number>();
+    const headerIndexes = new Map<string, number>();
     for (const [index, value] of headers.entries()) {
       if (!value) continue;
       items.push({ value, index, id: crypto.randomUUID() });
       headerCounts.set(value, (headerCounts.get(value) ?? 0) + 1);
+      if (!headerIndexes.has(value)) headerIndexes.set(value, index);
     }
+    const range = XLSX.utils.decode_range(worksheet['!ref']);
+    range.s.r += 1;
+    // Use positional keys so SheetJS cannot assign a generated duplicate name to a literal header.
+    const header = Array.from({ length: range.e.c - range.s.c + 1 }, (_, index) => String(index));
+    draft.headerMap = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, { header, range }).map(row => {
+      const values: Record<string, unknown> = Object.create(null);
+      for (const [name, index] of headerIndexes) {
+        if (Object.hasOwn(row, index)) values[name] = row[index];
+      }
+      Object.defineProperty(values, '__rowNum__', { value: row['__rowNum__'], enumerable: false });
+      return values;
+    });
     const date = likelyGeneralWorkbookDateColumn(items, draft.headerMap);
     const groups: Record<ColumnTarget, ColumnItem[]> = {
       'Worksheet Columns': [],

@@ -102,6 +102,31 @@ describe('SpreadsheetImportDraftService', () => {
     expect(profile.invalidDateRows).toEqual([4]);
   });
 
+  it('reads suggested literal headers from their own cells when duplicate names would shadow them', () => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+      ['Date', 'Electricity', 'Electricity', 'Electricity_1', 'Production', 'Production', 'Production_1'],
+      ['2026-01-01', 10, 20, 30, 40, 50, 60]
+    ]), 'Data');
+    const draftService = new SpreadsheetImportDraftService(
+      { meterData: () => [], account: () => ({ guid: 'account-a' }), predictors: () => [], predictorData: () => [] } as any,
+      { getAccountMetersCopy: () => [meter({ name: 'Electricity_1' })] } as any,
+      {} as any, {} as any, {} as any, {} as any, {} as any, {} as any
+    );
+    const draft = importDraft('general-workbook', {
+      workbook, selectedFacilityId: 'facility-a',
+      importFacilities: [{ guid: 'facility-a', accountId: 'account-a', name: 'Plant' } as any]
+    });
+
+    draftService.selectWorksheet(draft, 'Data');
+    draftService.initializeFacilityMappings(draft);
+
+    expect(draft.meters.map(value => value.name)).toEqual(['Electricity_1']);
+    expect(draft.meterData.map(value => value.totalImportConsumption)).toEqual([30]);
+    expect(draft.predictors.map(value => value.name)).toEqual(['Production_1']);
+    expect(draft.predictorData.map(value => value.amount)).toEqual([60]);
+  });
+
   it('moves columns in one batch, swaps Date, preserves source order, and clears derived review state', () => {
     const draft = importDraft('general-workbook', {
       columnGroups: [

@@ -200,8 +200,10 @@ export class ImportPredictorReviewStateService {
   }
 
   private invalidateReviewSteps(): void {
-    this.draft().completedSteps = this.draft().completedSteps
-      .filter(step => step !== 'predictor-readings' && step !== 'review');
+    const draft = this.draft();
+    const hasInvalidPredictor = draft.predictors.some(predictor => !predictor.skipImport && !isImportPredictorValid(predictor));
+    draft.completedSteps = draft.completedSteps.filter(step =>
+      step !== 'predictor-readings' && step !== 'review' && (step !== 'predictors' || !hasInvalidPredictor));
   }
 
   private invalidReadingGateSatisfied(): boolean {

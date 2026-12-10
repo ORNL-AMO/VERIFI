@@ -288,8 +288,10 @@ export class ImportMeterReviewStateService {
   }
 
   private invalidateReviewSteps(): void {
-    this.draft().completedSteps = this.draft().completedSteps
-      .filter(step => step !== 'meter-readings' && step !== 'review');
+    const draft = this.draft();
+    const hasInvalidMeter = draft.meters.some(meter => !meter.skipImport && !isImportMeterValid(meter));
+    draft.completedSteps = draft.completedSteps.filter(step =>
+      step !== 'meter-readings' && step !== 'review' && (step !== 'meters' || !hasInvalidMeter));
   }
 
   private invalidReadingGateSatisfied(): boolean {
