@@ -14,8 +14,8 @@ export class AccountSavingsSetupComponent {
   readonly months = Months;
   readonly defaults = getAccountSavingsReportSetup().analysisTableColumns;
   readonly performerCounts = Array.from({ length: 11 }, (_, i) => i);
-  readonly content = ACCOUNT_SAVINGS_CONTENT;
-  readonly presets = ACCOUNT_SAVINGS_CONTENT_PRESETS;
+  get content() { return ACCOUNT_SAVINGS_CONTENT; }
+  get presets() { return ACCOUNT_SAVINGS_CONTENT_PRESETS; }
   readonly activePreset = computed(() => matchingAccountSavingsContentPreset(this.editor.draft().settings)?.id ?? 'custom');
   readonly presetControl = new FormControl<AccountSavingsContentPreset['id'] | 'custom'>('custom', { nonNullable: true });
   readonly metrics = [
