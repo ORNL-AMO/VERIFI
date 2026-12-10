@@ -42,7 +42,7 @@
                 class="predictor-review-name"
                 [disabled]="row.predictor.skipImport"
                 (click)="openEditor(row.index)">
-                {{ row.predictor.name || 'Unnamed predictor' }}
+                {{ row.displayName }}
               </button>
             </td>
             <td>
@@ -58,7 +58,7 @@
                   [ngModel]="row.predictor.production"
                   [disabled]="row.predictor.skipImport"
                   (ngModelChange)="state.setProduction(row.index, $event)">
-                <span class="visually-hidden">Treat {{ row.predictor.name }} as production</span>
+                <span class="visually-hidden">Treat {{ row.displayName }} as production</span>
               </label>
             </td>
             <td>
@@ -72,7 +72,7 @@
             <td><span class="predictor-review-record-type">{{ row.predictor.id == null ? 'New' : 'Existing' }}</span></td>
             <td class="predictor-review-include">
               <app-import-review-checkbox
-                [accessibleName]="'Import ' + (row.predictor.name || 'unnamed predictor')"
+                [accessibleName]="'Import ' + row.displayName"
                 [checked]="!row.predictor.skipImport"
                 (checkedChange)="state.toggleIncluded(row.index, $event)">
               </app-import-review-checkbox>

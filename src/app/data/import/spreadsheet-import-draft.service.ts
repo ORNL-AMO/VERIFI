@@ -328,6 +328,13 @@ export class SpreadsheetImportDraftService {
       productionInAnalysis: replacement.production
     };
     draft.predictors[predictorIndex] = updated;
+    if (draft.kind === 'general-workbook' && originalGuid !== updated.guid) {
+      const sourceColumn = draft.predictorSourceColumns?.get(originalGuid);
+      if (sourceColumn) {
+        draft.predictorSourceColumns.delete(originalGuid);
+        draft.predictorSourceColumns.set(updated.guid, sourceColumn);
+      }
+    }
 
     const excludedReadingIds = new Set(draft.excludedPredictorReadingIds.map(String));
     const updatedExclusions: Array<number | string> = [];
@@ -440,14 +447,14 @@ export class SpreadsheetImportDraftService {
   private parseMeters(draft: ImportFileDraft): IdbUtilityMeter[] {
     const existingMeters = this.query.getAccountMetersCopy();
     const meters: IdbUtilityMeter[] = [];
-    const sourceColumns = new Map<string, string>();
+    const sourceColumns = new Map<string, ColumnItem>();
     draft.meterFacilityGroups.filter(group => !group.facilityName.startsWith('Unmapped')).forEach(group => {
       const facility = draft.importFacilities.find(value => value.guid === group.facilityId);
       group.groupItems.forEach(item => {
         const ambiguous = item.duplicateHeader && group.groupItems.some(other => other.id !== item.id && other.value === item.value);
         const existing = ambiguous ? undefined : existingMeters.find(value => value.facilityId === facility.guid && value.name === item.value);
         const meter = existing ? { ...existing, importWizardName: item.value } : this.newMeter(item, facility);
-        if (item.sourceColumn) sourceColumns.set(meter.guid, item.sourceColumn);
+        if (item.sourceColumn) sourceColumns.set(meter.guid, item);
         meters.push(meter);
       });
     });
@@ -503,7 +510,7 @@ export class SpreadsheetImportDraftService {
       reading.year = date.getFullYear();
       reading.month = date.getMonth() + 1;
       reading.day = date.getDate();
-      const consumption = Number(row[sourceColumns?.get(meter.guid) ?? meter.importWizardName]);
+      const consumption = Number(row[sourceColumns?.get(meter.guid)?.sourceColumn ?? meter.importWizardName]);
       const volume = !getIsEnergyUnit(meter.startingUnit);
       reading.totalImportConsumption = consumption;
       reading.totalVolume = volume ? consumption : 0;
@@ -531,6 +538,7 @@ export class SpreadsheetImportDraftService {
     const dateKey = generalWorkbookColumnKey(dateColumn);
     const predictors: IdbPredictor[] = [];
     const readings: IdbPredictorData[] = [];
+    const sourceColumns = new Map<string, ColumnItem>();
     const existingPredictors = this.store.predictors();
     const existingReadings = this.store.predictorData();
     draft.predictorFacilityGroups.filter(group => !group.facilityName.startsWith('Unmapped')).forEach(group => group.groupItems.forEach(item => {
@@ -540,6 +548,7 @@ export class SpreadsheetImportDraftService {
         ?? Object.assign(getNewIdbPredictor(this.store.account().guid, group.facilityId), { name: item.value });
       const importedPredictor = { ...predictor, importWizardName: item.value };
       predictors.push(importedPredictor);
+      if (item.sourceColumn) sourceColumns.set(importedPredictor.guid, item);
       const valueKey = generalWorkbookColumnKey(item);
       draft.headerMap.forEach(row => {
         const date = parseGeneralWorkbookDate(row[dateKey]);
@@ -550,6 +559,7 @@ export class SpreadsheetImportDraftService {
         readings.push(setPredictorDateDataFromDate({ ...reading }, date));
       });
     }));
+    if (draft.kind === 'general-workbook') draft.predictorSourceColumns = sourceColumns;
     return { predictors, readings };
   }
 
@@ -631,6 +641,7 @@ export class SpreadsheetImportDraftService {
   }
 
   private resetGeneralPredictorMappingState(draft: ImportFileDraft): void {
+    if (draft.kind === 'general-workbook') draft.predictorSourceColumns = undefined;
     draft.predictors = [];
     draft.predictorData = [];
     draft.skipExistingPredictorFacilityIds = [];

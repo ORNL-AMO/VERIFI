@@ -108,6 +108,7 @@ export function createImportWizardStateStub() {
   const meterRows = computed(() => draft().meters.map((meter, index) => ({
     index,
     meter,
+    displayName: meter.name || 'Unnamed meter',
     facilityName: draft().importFacilities.find(facility => facility.guid === meter.facilityId)?.name ?? 'Unknown facility',
     valid: !meterInvalid(index),
     unitLabel: meter.scope === 2 ? meter.vehicleCollectionUnit : meter.startingUnit,
@@ -162,6 +163,7 @@ export function createImportWizardStateStub() {
   const predictorRows = computed(() => draft().predictors.map((predictor, index) => ({
     index,
     predictor,
+    displayName: predictor.name || 'Unnamed predictor',
     facilityName: draft().importFacilities.find(facility => facility.guid === predictor.facilityId)?.name ?? 'Unknown facility',
     valid: isImportPredictorValid(predictor),
     issues: getImportPredictorIssues(predictor),

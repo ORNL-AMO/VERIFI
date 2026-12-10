@@ -61,7 +61,10 @@
       <article
         class="import-panel"
         [class.import-panel--flat]="state.currentStepId() === 'columns' || state.activeMappingBoard() || state.currentStepId() === 'review'">
-        <router-outlet></router-outlet>
+        <!-- The same route step can be active on consecutive files. Reset its local controls when the file changes. -->
+        @for (fileId of [file.id]; track fileId) {
+          <router-outlet></router-outlet>
+        }
       </article>
 
       <footer class="v1-wizard-actions">

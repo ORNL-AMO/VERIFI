@@ -9,6 +9,7 @@ import {
   meterReadingEntityKey
 } from '@data/import/meter-reading-import-review';
 import { SpreadsheetImportDraftService } from '@data/import/spreadsheet-import-draft.service';
+import { generalWorkbookColumnLabel } from '@data/import/general-workbook-column-profile';
 import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { getNewIdbUtilityMeterGroup, IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { canAssignMeterSourceToGroup } from '@domain/meters/meter-group-compatibility';
@@ -18,6 +19,7 @@ import { ImportWizardDraftStore } from './import-wizard-draft.store';
 export interface ImportMeterRow {
   readonly index: number;
   readonly meter: IdbUtilityMeter;
+  readonly displayName: string;
   readonly facilityName: string;
   readonly valid: boolean;
   readonly unitLabel: string;
@@ -41,9 +43,11 @@ export class ImportMeterReviewStateService {
   readonly rows = computed<ImportMeterRow[]>(() => {
     const draft = this.draftStore.draft();
     if (!draft) return [];
+    const sourceColumns = draft.kind === 'general-workbook' ? draft.meterSourceColumns : undefined;
     return draft.meters.map((meter, index) => ({
       index,
       meter,
+      displayName: generalWorkbookColumnLabel(sourceColumns?.get(meter.guid), meter.name || 'Unnamed meter'),
       facilityName: draft.importFacilities.find(facility => facility.guid === meter.facilityId)?.name ?? 'Unknown facility',
       valid: !this.invalid(index),
       unitLabel: this.meterSettings.getUnitLabel(meter.scope === 2 ? meter.vehicleCollectionUnit : meter.startingUnit),

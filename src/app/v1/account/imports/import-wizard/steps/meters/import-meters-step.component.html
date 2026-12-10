@@ -45,7 +45,7 @@
             <td>{{ row.facilityName }}</td>
             <td>
               <button type="button" class="meter-review-name" [disabled]="row.meter.skipImport" (click)="openEditor(row.index)">
-                {{ row.meter.name || 'Unnamed meter' }}
+                {{ row.displayName }}
               </button>
             </td>
             <td>
@@ -61,7 +61,7 @@
                 [ngModel]="row.meter.groupId"
                 [disabled]="row.meter.skipImport"
                 (ngModelChange)="state.setGroup(row.index, $event || undefined)"
-                [attr.aria-label]="'Group for ' + row.meter.name">
+                [attr.aria-label]="'Group for ' + row.displayName">
                 <option [ngValue]="undefined">Ungrouped</option>
                 @for (group of row.groups; track group.guid) {
                   <option [ngValue]="group.guid">{{ group.name }} ({{ group.groupType }})</option>
@@ -74,7 +74,7 @@
                 [ngModel]="row.meter.meterReadingDataApplication"
                 [disabled]="row.meter.skipImport"
                 (ngModelChange)="state.setCalendarization(row.index, $event)"
-                [attr.aria-label]="'Calendarization method for ' + row.meter.name">
+                [attr.aria-label]="'Calendarization method for ' + row.displayName">
                 <option [ngValue]="undefined">Select a method</option>
                 @for (method of calendarizationMethods; track method.value) {
                   <option [ngValue]="method.value">{{ method.label }}</option>
@@ -84,7 +84,7 @@
             <td><span class="meter-review-record-type">{{ row.meter.id == null ? 'New' : 'Existing' }}</span></td>
             <td class="meter-review-include">
               <app-import-review-checkbox
-                [accessibleName]="'Import ' + (row.meter.name || 'unnamed meter')"
+                [accessibleName]="'Import ' + row.displayName"
                 [checked]="!row.meter.skipImport"
                 (checkedChange)="state.toggleIncluded(row.index, $event)">
               </app-import-review-checkbox>

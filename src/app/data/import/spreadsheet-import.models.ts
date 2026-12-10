@@ -148,7 +148,8 @@ export interface TemplateImportFileDraft extends ImportFileDraftBase {
 
 export interface GeneralWorkbookImportFileDraft extends ImportFileDraftBase {
   kind: 'general-workbook';
-  meterSourceColumns?: Map<string, string>;
+  meterSourceColumns?: Map<string, ColumnItem>;
+  predictorSourceColumns?: Map<string, ColumnItem>;
 }
 
 export interface FootprintImportFileDraft extends ImportFileDraftBase {

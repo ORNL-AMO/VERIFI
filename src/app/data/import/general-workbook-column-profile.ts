@@ -34,8 +34,8 @@ export function generalWorkbookColumnKey(column: ColumnItem): string {
   return column.sourceColumn ?? column.value;
 }
 
-export function generalWorkbookColumnLabel(column: ColumnItem): string {
-  return column.duplicateHeader ? `${column.value} (column ${column.sourceColumn})` : column.value;
+export function generalWorkbookColumnLabel(column: ColumnItem | undefined, label = column?.value ?? ''): string {
+  return column?.duplicateHeader ? `${label} (column ${column.sourceColumn})` : label;
 }
 
 export function profileGeneralWorkbookColumn(

@@ -719,6 +719,26 @@ describe('ImportWizardStateService', () => {
     expect(service.allowedStep('predictor-readings')).toBe('predictors');
   });
 
+  it('identifies duplicate worksheet sources in meter and predictor review', () => {
+    const draft: ImportFileDraft = {
+      ...generalDraft(), kind: 'general-workbook',
+      meters: [meter({ guid: 'meter-1', name: 'Electricity' }), meter({ guid: 'meter-2', name: 'Electricity' })],
+      predictors: [predictor({ guid: 'predictor-1' }), predictor({ guid: 'predictor-2' })],
+      meterSourceColumns: new Map([
+        ['meter-1', { id: 'm1', index: 1, value: 'Electricity', sourceColumn: 'B', duplicateHeader: true }],
+        ['meter-2', { id: 'm2', index: 2, value: 'Electricity', sourceColumn: 'C', duplicateHeader: true }]
+      ]),
+      predictorSourceColumns: new Map([
+        ['predictor-1', { id: 'p1', index: 3, value: 'Production', sourceColumn: 'D', duplicateHeader: true }],
+        ['predictor-2', { id: 'p2', index: 4, value: 'Production', sourceColumn: 'E', duplicateHeader: true }]
+      ])
+    };
+    service.initialize(draft);
+
+    expect(service.meters.rows().map(row => row.displayName)).toEqual(['Electricity (column B)', 'Electricity (column C)']);
+    expect(service.predictors.rows().map(row => row.displayName)).toEqual(['Production (column D)', 'Production (column E)']);
+  });
+
   it('prepares predictor reading summaries and synchronizes per-predictor keep-current decisions', () => {
     const selected = predictor({ guid: 'predictor-a' });
     const current = predictorReading({ guid: 'current', amount: 10 });
