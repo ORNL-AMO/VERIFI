@@ -20,15 +20,13 @@
           <th scope="col">Is valid?</th>
           <th scope="col">New / Existing</th>
           <th scope="col" class="predictor-review-include">
-            <label class="predictor-review-bulk-control">
-              <input #allIncluded
-                type="checkbox"
-                class="predictor-review-checkbox"
-                [checked]="state.allIncluded()"
-                [indeterminate]="state.someIncluded() && !state.allIncluded()"
-                (change)="state.setAllIncluded(allIncluded.checked)">
-              <span>Include</span>
-            </label>
+            <app-import-review-checkbox
+              label="Import"
+              accessibleName="Import all predictors"
+              [checked]="state.allIncluded()"
+              [indeterminate]="state.someIncluded() && !state.allIncluded()"
+              (checkedChange)="state.setAllIncluded($event)">
+            </app-import-review-checkbox>
           </th>
         </tr>
       </thead>
@@ -73,14 +71,11 @@
             </td>
             <td><span class="predictor-review-record-type">{{ row.predictor.id == null ? 'New' : 'Existing' }}</span></td>
             <td class="predictor-review-include">
-              <label class="predictor-review-check-control">
-                <input
-                  type="checkbox"
-                  class="predictor-review-checkbox"
-                  [ngModel]="!row.predictor.skipImport"
-                  (ngModelChange)="state.toggleIncluded(row.index, $event)">
-                <span class="visually-hidden">Include {{ row.predictor.name }}</span>
-              </label>
+              <app-import-review-checkbox
+                [accessibleName]="'Import ' + (row.predictor.name || 'unnamed predictor')"
+                [checked]="!row.predictor.skipImport"
+                (checkedChange)="state.toggleIncluded(row.index, $event)">
+              </app-import-review-checkbox>
             </td>
           </tr>
         }

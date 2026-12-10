@@ -28,7 +28,15 @@
             </div>
           </th>
           <th scope="col">New / Existing</th>
-          <th scope="col">Include</th>
+          <th scope="col" class="meter-review-include">
+            <app-import-review-checkbox
+              label="Import"
+              accessibleName="Import all meters"
+              [checked]="state.allIncluded()"
+              [indeterminate]="state.someIncluded() && !state.allIncluded()"
+              (checkedChange)="state.setAllIncluded($event)">
+            </app-import-review-checkbox>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -75,14 +83,11 @@
             </td>
             <td><span class="meter-review-record-type">{{ row.meter.id == null ? 'New' : 'Existing' }}</span></td>
             <td class="meter-review-include">
-              <label class="meter-review-include-control">
-                <input
-                  type="checkbox"
-                  class="meter-review-checkbox"
-                  [ngModel]="!row.meter.skipImport"
-                  (ngModelChange)="state.toggleIncluded(row.index, $event)">
-                <span class="visually-hidden">Include {{ row.meter.name }}</span>
-              </label>
+              <app-import-review-checkbox
+                [accessibleName]="'Import ' + (row.meter.name || 'unnamed meter')"
+                [checked]="!row.meter.skipImport"
+                (checkedChange)="state.toggleIncluded(row.index, $event)">
+              </app-import-review-checkbox>
             </td>
           </tr>
         }

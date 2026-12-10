@@ -1,13 +1,17 @@
 :host { display: block; }
 
+.mapping-step { display: flex; flex-direction: column; min-width: 0; }
 .mapping-empty { margin: 0 0 .75rem; color: var(--v1-muted); }
 
 .mapping-board {
   display: grid;
   grid-template-columns: minmax(18rem, .8fr) minmax(0, 2fr);
   gap: .75rem;
-  align-items: stretch;
+  align-items: start;
 }
+
+.mapping-board__pane { min-width: 0; }
+.mapping-board__pane:focus-visible { outline: 2px solid var(--v1-focus); outline-offset: -2px; }
 
 .mapping-board__facilities {
   display: grid;
@@ -38,12 +42,17 @@
 .mapping-add-facility__heading { display: flex; gap: .65rem; align-items: center; min-width: 0; }
 .mapping-add-facility__heading > app-ui-icon { flex: 0 0 auto; color: var(--v1-action); }
 .mapping-add-facility h2 { margin: 0; font-size: 1.05rem; }
-.mapping-add-facility p { margin: .15rem 0 0; color: var(--v1-muted); font-size: .8rem; }
 .mapping-add-facility__controls { display: flex; gap: .75rem; align-items: center; }
 .mapping-add-facility__field { flex: 1; margin: 0; }
 
 @media (max-width: 900px) {
   .mapping-board { grid-template-columns: 1fr; }
+}
+
+@media screen and (min-width: 901px) {
+  :host, .mapping-step { height: 100%; }
+  .mapping-board { flex: 1; min-height: 0; align-items: stretch; }
+  .mapping-board__pane { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
 }
 
 @media (max-width: 40rem) {

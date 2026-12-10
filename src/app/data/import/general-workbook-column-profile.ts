@@ -1,4 +1,5 @@
-import { ColumnItem } from './spreadsheet-import.models';
+import { AllSources, MeterSource } from '@data/models/constantsAndTypes';
+import { ColumnItem, ColumnTarget } from './spreadsheet-import.models';
 
 const DATE_HEADER_ALIASES = new Set([
   'date',
@@ -7,6 +8,15 @@ const DATE_HEADER_ALIASES = new Set([
   'bill date',
   'billing date'
 ]);
+
+const METER_SOURCE_KEYWORDS: readonly (readonly [string, MeterSource])[] = [
+  ...AllSources.filter(source => source !== 'Other').map(source => [source.toLowerCase(), source] as const),
+  ['elec', 'Electricity'],
+  ['naturalgas', 'Natural Gas'],
+  ['ng', 'Natural Gas']
+];
+
+const PREDICTOR_KEYWORDS = / (?:prod|production|predictor|hdd|cdd) /;
 
 export interface GeneralWorkbookColumnProfile {
   readonly columnId: string;
@@ -62,6 +72,34 @@ export function likelyGeneralWorkbookDateColumn(
 ): ColumnItem | undefined {
   const candidates = columns.filter(column => profileGeneralWorkbookColumn(column, rows).likelyDate);
   return candidates.length === 1 ? candidates[0] : undefined;
+}
+
+export function generalWorkbookMeterSource(header: string): MeterSource | undefined {
+  return meterSourceFromKeywords(normalizeHeaderForKeywords(header));
+}
+
+export function suggestGeneralWorkbookDataColumn(
+  column: ColumnItem,
+  rows: readonly Record<string, unknown>[]
+): Exclude<ColumnTarget, 'Date'> {
+  const header = normalizeHeaderForKeywords(column.value);
+  const meter = !!meterSourceFromKeywords(header);
+  const predictor = PREDICTOR_KEYWORDS.test(header);
+  if (meter === predictor || !rows.some(row => isNumericReading(row[column.value]))) return 'Worksheet Columns';
+  return meter ? 'Meters' : 'Predictors';
+}
+
+function normalizeHeaderForKeywords(header: string): string {
+  return ` ${header.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+}
+
+function meterSourceFromKeywords(normalizedHeader: string): MeterSource | undefined {
+  return METER_SOURCE_KEYWORDS.find(([keyword]) => normalizedHeader.includes(` ${keyword} `))?.[1];
+}
+
+function isNumericReading(value: unknown): boolean {
+  return (typeof value === 'number' || typeof value === 'string' && value.trim() !== '')
+    && Number.isFinite(Number(value));
 }
 
 export function parseGeneralWorkbookDate(value: unknown): Date | undefined {

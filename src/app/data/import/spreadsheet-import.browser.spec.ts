@@ -83,7 +83,7 @@ describe('spreadsheet import browser boundaries', () => {
     expect(draft.headerMap).toHaveLength(1);
   });
 
-  it('persists a real general workbook through the default-facility mapping path', async () => {
+  it('persists auto-classified meter and predictor columns through the default-facility mapping path', async () => {
     workspaceFacilities = [{
       guid: 'facility-default',
       accountId: 'account-import',
@@ -107,18 +107,14 @@ describe('spreadsheet import browser boundaries', () => {
     } as IdbFacility];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
-      ['Date', 'Electricity (kWh)'],
-      ['2026-01-01', 100]
+      ['Date', 'Site_Natural_Gas (Therms)', 'Total Production'],
+      ['2026-01-01', 100, 35]
     ]), 'Usage');
     const draft = await draftService.readFile(workbookFile(workbook, 'general-default.xlsx'));
-    const meterColumn = draft.columnGroups
-      .find(group => group.groupLabel === 'Worksheet Columns')!
-      .groupItems.find(item => item.value === 'Electricity (kWh)')!;
-
     draftService.setGeneralWorkbookDefaultFacility(draft, 'facility-default');
-    draftService.assignColumn(draft, meterColumn.id, 'Meters');
     draftService.initializeFacilityMappings(draft);
     draft.meters.forEach(meter => meter.meterReadingDataApplication = 'backward');
+    draft.predictors.forEach(predictor => predictor.unit = 'tons');
     const request = buildSpreadsheetImportCommitRequest(draft, 'account-import');
 
     await initializeHarness();
@@ -128,11 +124,15 @@ describe('spreadsheet import browser boundaries', () => {
     const facilities = await harness!.getAll('facilities');
     const meters = await harness!.getAll('utilityMeter');
     const readings = await harness!.getAll('utilityMeterData');
+    const predictors = await harness!.getAll('predictors');
+    const predictorReadings = await harness!.getAll('predictorData');
     expect(facilities).toContainEqual(expect.objectContaining({ guid: 'facility-default' }));
     expect(meters).toHaveLength(1);
     expect(meters[0]).toEqual(expect.objectContaining({
       facilityId: 'facility-default',
-      accountId: 'account-import'
+      accountId: 'account-import',
+      source: 'Natural Gas',
+      startingUnit: 'Therms'
     }));
     expect(readings).toHaveLength(1);
     expect(readings[0]).toEqual(expect.objectContaining({
@@ -141,8 +141,15 @@ describe('spreadsheet import browser boundaries', () => {
       accountId: 'account-import',
       year: 2026,
       month: 1,
-      day: 1
+      day: 1,
+      totalEnergyUse: 100
     }));
+    expect(predictors).toEqual([expect.objectContaining({
+      name: 'Total Production', facilityId: 'facility-default', unit: 'tons'
+    })]);
+    expect(predictorReadings).toEqual([expect.objectContaining({
+      predictorId: predictors[0].guid, amount: 35, year: 2026, month: 1
+    })]);
   });
 
   it('materializes representative V1 facility, meter, and reading records from a browser File', async () => {

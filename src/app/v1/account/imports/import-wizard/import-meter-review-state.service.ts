@@ -50,6 +50,11 @@ export class ImportMeterReviewStateService {
       groups: this.compatibleGroupsForMeter(meter)
     }));
   });
+  readonly allIncluded = computed(() => {
+    const meters = this.draft()?.meters ?? [];
+    return meters.length > 0 && meters.every(meter => !meter.skipImport);
+  });
+  readonly someIncluded = computed(() => this.draft()?.meters.some(meter => !meter.skipImport) ?? false);
   readonly readingRows = computed<ImportMeterReadingRow[]>(() => {
     const draft = this.draftStore.draft();
     if (!draft) return [];
@@ -84,6 +89,13 @@ export class ImportMeterReviewStateService {
 
   toggleIncluded(index: number, included: boolean): void {
     this.draft().meters[index].skipImport = !included;
+    this.invalidateReviewSteps();
+    this.changed();
+  }
+
+  setAllIncluded(included: boolean): void {
+    this.draft().meters.forEach(meter => meter.skipImport = !included);
+    this.invalidateReviewSteps();
     this.changed();
   }
 

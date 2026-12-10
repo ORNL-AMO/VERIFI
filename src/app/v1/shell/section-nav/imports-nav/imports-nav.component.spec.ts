@@ -8,12 +8,13 @@ describe('ImportsNavComponent', () => {
   beforeEach(() => { state = setupSectionNavTest(); });
 
   it('shows Upload Files followed by route-aware file progress in the Upload sidebar', () => {
-    const { activeSection, facilities, activeDetail, activeImportFileId, activeImportStep } = state;
+    const { activeSection, activeDetail, activeImportFileId, activeImportStep } = state;
     activeSection.set('imports');
     activeDetail.set('file');
     activeImportFileId.set('draft-1');
     activeImportStep.set('meters');
-    TestBed.inject(ImportSessionService).addDrafts([{
+    const session = TestBed.inject(ImportSessionService);
+    session.addDrafts([{
       id: 'draft-1',
       name: 'utility-data.xlsx',
       kind: 'verifi-v3',

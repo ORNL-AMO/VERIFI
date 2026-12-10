@@ -106,23 +106,3 @@
 .meter-review-include {
   text-align: center;
 }
-
-.meter-review-include-control {
-  display: inline-grid;
-  width: 2rem;
-  min-height: 2rem;
-  place-items: center;
-  margin: 0;
-  cursor: pointer;
-}
-
-.meter-review-checkbox {
-  width: 1rem;
-  min-width: 1rem;
-  height: 1rem;
-  min-height: 1rem;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--v1-action);
-  cursor: pointer;
-}

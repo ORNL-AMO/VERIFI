@@ -27,4 +27,13 @@ describe('ImportMappingStepComponent', () => {
     expect(addFacility.querySelector('app-ui-icon[name="facility"]')).toBeTruthy();
     expect(lanes.compareDocumentPosition(addFacility) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it('hides Add new facility when a single facility is selected', () => {
+    const { fixture, state } = renderImportStep(ImportMappingStepComponent, undefined, { mappingType: 'predictor' });
+    state.draft.update(draft => ({ ...draft, selectedFacilityId: 'facility-1' }));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.mapping-add-facility')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.mapping-board__facility-lanes').textContent).toContain('Main Plant');
+  });
 });

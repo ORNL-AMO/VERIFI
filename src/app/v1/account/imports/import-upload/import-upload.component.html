@@ -3,7 +3,6 @@
     <div>
       <p class="v1-eyebrow">Data upload</p>
       <h1 id="upload-title">Upload spreadsheet data</h1>
-      <p>Upload one or more Excel files. We’ll identify the format and guide you through each step.</p>
     </div>
     <a class="v1-btn v1-btn--secondary template-link" href="assets/csv_templates/VERIFI-Import-Data.xlsx" download>
       <app-ui-icon name="download"></app-ui-icon>
@@ -76,6 +75,7 @@
   }
 
   @if (session.drafts().length) {
+    @let recovery = session.recoveryDraft();
     <section class="upload-panel" aria-labelledby="queue-title">
       <h2 id="queue-title">Upload queue</h2>
       <ul class="queue-list">
@@ -88,7 +88,9 @@
                 <span>{{ formatLabel(draft.kind) }} · {{ statusLabels[draft.status] }}</span>
               </div>
             </div>
-            <button type="button" class="v1-btn v1-btn--action queue-process" [disabled]="draft.status === 'completed' || draft.status === 'invalid'" (click)="openDraft(draft.id)">
+            <button type="button" class="v1-btn v1-btn--action queue-process"
+              [disabled]="readingFiles() || openingDraft() || session.pending() || (recovery && recovery.id !== draft.id) || draft.status === 'invalid' || draft.status === 'importing'"
+              (click)="openDraft(draft.id)">
               Process Upload<app-ui-icon name="chevronRight" [size]="16"/>
             </button>
           </li>

@@ -20,7 +20,12 @@ import { setPredictorDateDataFromDate } from '@shared/dateHelperFunctions';
 import { isEnergyUsesTemplateWorkbook, parseEnergyUsesWorkbook } from './energy-uses/energy-uses-excel-import.service';
 import * as XLSX from 'xlsx';
 import { applyMeterMultipliers } from './meter-import-defaults';
-import { likelyGeneralWorkbookDateColumn, parseGeneralWorkbookDate } from './general-workbook-column-profile';
+import {
+  generalWorkbookMeterSource,
+  likelyGeneralWorkbookDateColumn,
+  parseGeneralWorkbookDate,
+  suggestGeneralWorkbookDataColumn
+} from './general-workbook-column-profile';
 import { UploadDataEnergyTreasureHuntService } from './parsers/upload-data-energy-treasure-hunt.service';
 import { UploadDataFootprintToolService } from './parsers/upload-data-footprint-tool.service';
 import { UploadDataV1Service } from './parsers/upload-data-v1.service';
@@ -159,14 +164,28 @@ export class SpreadsheetImportDraftService {
       }
       return normalized;
     });
-    const items = headers.filter(Boolean).map((value, index) => ({ value, index, id: crypto.randomUUID() }));
+    const items: ColumnItem[] = [];
+    const headerCounts = new Map<string, number>();
+    for (const [index, value] of headers.entries()) {
+      if (!value) continue;
+      items.push({ value, index, id: crypto.randomUUID() });
+      headerCounts.set(value, (headerCounts.get(value) ?? 0) + 1);
+    }
     const date = likelyGeneralWorkbookDateColumn(items, draft.headerMap);
-    draft.columnGroups = [
-      this.columnGroup('Worksheet Columns', items.filter(item => item !== date)),
-      this.columnGroup('Meters', []),
-      this.columnGroup('Predictors', []),
-      this.columnGroup('Date', date ? [date] : [])
-    ];
+    const groups: Record<ColumnTarget, ColumnItem[]> = {
+      'Worksheet Columns': [],
+      Meters: [],
+      Predictors: [],
+      Date: []
+    };
+    for (const item of items) {
+      let target: ColumnTarget = 'Worksheet Columns';
+      if (item === date) target = 'Date';
+      else if (headerCounts.get(item.value) === 1) target = suggestGeneralWorkbookDataColumn(item, draft.headerMap);
+      groups[target].push(item);
+    }
+    draft.columnGroups = (Object.keys(groups) as ColumnTarget[]).map(target =>
+      this.columnGroup(target, groups[target]));
     this.resetGeneralWorkbookDerivedState(draft);
     draft.findings = [];
   }
@@ -442,7 +461,7 @@ export class SpreadsheetImportDraftService {
       meter.siteToSource = fuelType.fuelTypeOption.siteToSourceMultiplier;
       meter.startingUnit = this.energyUnits.parseStartingUnit(item.value) ?? fuelType.fuelTypeOption.startingUnit;
     } else {
-      meter.source = this.energyUnits.parseSource(item.value);
+      meter.source = generalWorkbookMeterSource(item.value) ?? this.energyUnits.parseSource(item.value);
       meter.startingUnit = this.energyUnits.parseStartingUnit(item.value);
       if (meter.source === 'Electricity') {
         meter.scope = 3;

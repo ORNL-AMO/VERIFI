@@ -12,5 +12,7 @@ export const importSessionGuard: CanActivateChildFn = (_route, state) => {
   const accountGuid = recovery.energyUses.preview.accountGuid;
   const requested = parseWorkspaceRoute(state.url);
   if (requested.accountGuid === accountGuid && requested.importFileId === recovery.id && requested.importStep === 'review') return true;
-  return inject(Router).createUrlTree(['/v1/workspace/account', accountGuid, 'imports', 'file', recovery.id, 'review']);
+  const router = inject(Router);
+  const queryParams = requested.accountGuid === accountGuid ? router.parseUrl(state.url).queryParams : undefined;
+  return router.createUrlTree(['/v1/workspace/account', accountGuid, 'imports', 'file', recovery.id, 'review'], { queryParams });
 };

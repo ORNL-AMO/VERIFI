@@ -1,5 +1,6 @@
 @if (state.draft(); as file) {
-  <section class="import-page" aria-labelledby="import-wizard-title">
+  <section class="import-page" [class.import-page--columns]="state.currentStepId() === 'columns'"
+    [class.import-page--mapping]="state.activeMappingBoard() && !state.committed()" aria-labelledby="import-wizard-title">
     @if (state.currentStep(); as step) {
       <header class="v1-section-header" [class.import-page__header--summary]="state.currentStepId() === 'columns' || state.activeMappingBoard()">
         <div class="import-page__header-title">
@@ -11,7 +12,6 @@
             @if (file.kind !== 'energy-uses-template') { <span class="import-page__step-number" aria-hidden="true">{{ state.currentStepNumber() }}</span> }
             <span>{{ step.label }}</span>
           </h1>
-          <p class="v1-section-header__summary">{{ step.help }}</p>
         </div>
         @if (state.currentStepId() === 'columns') {
           <div class="import-page__column-summary" aria-label="Column classification summary">
@@ -43,8 +43,18 @@
         <h2>Upload complete</h2>
         <p>The workbook was saved in one transaction. {{ session.summary(file.id)?.affectedFacilityGuids?.length || 0 }} facilities were affected.</p>
         <div class="button-row">
-          <button type="button" class="v1-btn v1-btn--action" (click)="state.viewImportedData()">View uploaded data</button>
-          <button type="button" class="v1-btn v1-btn--secondary" (click)="state.importAnother()">Upload another file</button>
+          <button type="button" class="v1-btn v1-btn--action" [disabled]="openingFile()" (click)="state.viewImportedData()">View uploaded data</button>
+          @if (file.kind === 'general-workbook' && state.worksheetNames().length > 1) {
+            <button type="button" class="v1-btn v1-btn--secondary" [disabled]="openingFile()" (click)="restartWorkbook()">
+              Import another worksheet
+            </button>
+          }
+          @if (nextReadyFile(); as next) {
+            <button type="button" class="v1-btn v1-btn--secondary" [disabled]="openingFile()" (click)="openFile(next)">
+              Continue to next file
+            </button>
+          }
+          <button type="button" class="v1-btn v1-btn--secondary" [disabled]="openingFile()" (click)="openUpload()">Upload another file</button>
         </div>
       </article>
     } @else {

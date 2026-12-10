@@ -2,7 +2,7 @@
   class="import-drag-card import-column-card"
   role="listitem"
   cdkDrag
-  cdkDragPreviewContainer="parent"
+  [cdkDragPreviewContainer]="previewContainer"
   [cdkDragData]="card">
   <button
     type="button"

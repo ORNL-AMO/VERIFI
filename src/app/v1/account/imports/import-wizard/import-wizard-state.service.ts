@@ -3,6 +3,7 @@ import type { EquipmentType, IdbFacilityEnergyUseEquipment } from '@data/models/
 import { footprintMeterGroupOptions, footprintMeterGroupError, footprintEquipmentLinks } from './footprint-equipment-mapping';
 import { EnergyUsesImportStateService } from './energy-uses-import-state.service';
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
 import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
 import { isWorkspaceDataDestination } from '@app/v1/shared/navigation/workspace-data-destination';
@@ -54,7 +55,7 @@ export class ImportWizardStateService {
   readonly currentStepId = signal('');
   readonly error = signal<string | undefined>(undefined);
   readonly committed = signal(false);
-  readonly newFacilityName = signal('');
+  readonly newFacilityName = new FormControl('', { nonNullable: true });
   readonly selectedColumnIds = signal<readonly string[]>([]);
   readonly columnAnnouncement = signal('');
   readonly selectedMappingItemIds = signal<readonly string[]>([]);
@@ -88,14 +89,12 @@ export class ImportWizardStateService {
       return {
         target,
         label: columnTargetLabel(target),
-        description: columnLaneDescription(target),
         icon: columnLaneIcon(target),
         cards,
         totalCount: cards.length
       };
     });
   });
-  readonly selectedColumnCount = computed(() => this.selectedColumnIds().length);
   readonly columnStepStatus = computed<ImportColumnStepStatus>(() => {
     const dateColumn = this.groupItems('Date')[0];
     const profile = dateColumn ? this.columnProfiles().get(dateColumn.id) : undefined;
@@ -120,7 +119,6 @@ export class ImportWizardStateService {
     if (!status.hasDataColumn) return 'Move at least one column to Meters or Predictors.';
     return undefined;
   });
-  readonly selectedMappingItemCount = computed(() => this.selectedMappingItemIds().length);
   readonly activeMappingType = computed<ImportMappingType | undefined>(() => {
     if (this.currentStepId() === 'map-meters') return 'meter';
     if (this.currentStepId() === 'map-predictors') return 'predictor';
@@ -159,8 +157,16 @@ export class ImportWizardStateService {
     });
   });
 
-  initialize(draft: ImportFileDraft): void {
+  initialize(draft: ImportFileDraft, facilityGuid?: string): void {
     this.draftStore.initialize(draft);
+    if (this.session.startDraft(draft.id) && facilityGuid && facilityGuid !== draft.selectedFacilityId
+      && (draft.kind === 'general-workbook' || draft.kind === 'footprint-tool')
+      && this.workspace.facilities().some(facility => facility.guid === facilityGuid && facility.accountId === this.workspace.account()?.guid)
+      && draft.importFacilities.some(facility => facility.guid === facilityGuid)) {
+      if (draft.kind === 'general-workbook') this.drafts.setGeneralWorkbookDefaultFacility(draft, facilityGuid);
+      else this.drafts.applyFootprintFacility(draft, facilityGuid);
+      this.changed();
+    }
     this.meters.initialize();
     this.committed.set(draft.status === 'completed');
     this.selectedColumnIds.set([]);
@@ -223,12 +229,12 @@ export class ImportWizardStateService {
     return index > 0 ? this.steps()[index - 1].id : undefined;
   }
 
-  async commit(): Promise<ImportFileDraft | undefined> {
-    if (this.session.pending()) return undefined;
+  async commit(): Promise<void> {
+    if (this.session.pending() || this.committed()) return;
     const issue = this.energyUses.needsRefresh() ? undefined : this.validationMessage();
     if (issue) {
       this.error.set(issue);
-      return undefined;
+      return;
     }
     const draft = this.draft();
     this.session.setPending(true);
@@ -239,18 +245,18 @@ export class ImportWizardStateService {
         : await this.commands.commit(this.commitRequest(draft));
       this.session.complete(draft.id, summary);
       this.committed.set(true);
-      return this.session.nextReady(draft.id);
     } catch (error) {
       this.session.updateDraft(draft.id, current => current.status = 'ready');
       this.error.set(error instanceof Error ? error.message : String(error));
-      return undefined;
     } finally {
       this.session.setPending(false);
     }
   }
 
   selectWorksheet(name: string): void {
-    this.drafts.selectWorksheet(this.draft(), name);
+    const draft = this.draft();
+    if (!draft || draft.selectedWorksheetName === name) return;
+    this.drafts.selectWorksheet(draft, name);
     this.invalidateGeneralColumnDependencies();
     this.selectedColumnIds.set([]);
     this.changed();
@@ -280,13 +286,14 @@ export class ImportWizardStateService {
   }
 
   setColumnSelected(itemId: string, selected: boolean): void {
-    this.selectedColumnIds.update(ids => selected
-      ? [...new Set([...ids, itemId])]
-      : ids.filter(id => id !== itemId));
+    this.setColumnsSelected([itemId], selected);
   }
 
-  moveSelectedColumns(target: ColumnTarget): void {
-    this.moveColumns(this.selectedColumnIds(), target);
+  setColumnsSelected(itemIds: readonly string[], selected: boolean): void {
+    const changedIds = new Set(itemIds);
+    this.selectedColumnIds.update(ids => selected
+      ? [...new Set([...ids, ...changedIds])]
+      : ids.filter(id => !changedIds.has(id)));
   }
 
   mappingBoard(type: ImportMappingType): ImportMappingBoardView {
@@ -296,18 +303,18 @@ export class ImportWizardStateService {
     const unmappedLane = this.mappingLane({
       id: 'unmapped',
       label: 'Unmapped',
-      description: `Assign every ${type} column to a facility.`,
       color: 'var(--v1-danger)',
       unmapped: true,
       items: unmappedGroup?.groupItems ?? []
     });
-    const facilityLanes = (draft?.importFacilities ?? []).map(facility => {
+    const facilities = (draft?.importFacilities ?? []).filter(facility =>
+      !draft.selectedFacilityId || facility.guid === draft.selectedFacilityId);
+    const facilityLanes = facilities.map(facility => {
       const group = groups?.find(candidate => candidate.facilityId === facility.guid);
       return this.mappingLane({
         id: facility.guid,
         facilityId: facility.guid,
         label: facility.name,
-        description: `${type === 'meter' ? 'Meter' : 'Predictor'} columns assigned here.`,
         color: facility.color || 'var(--v1-action)',
         unmapped: false,
         items: group?.groupItems ?? []
@@ -334,9 +341,14 @@ export class ImportWizardStateService {
   }
 
   setMappingItemSelected(itemId: string, selected: boolean): void {
+    this.setMappingItemsSelected([itemId], selected);
+  }
+
+  setMappingItemsSelected(itemIds: readonly string[], selected: boolean): void {
+    const changedIds = new Set(itemIds);
     this.selectedMappingItemIds.update(ids => selected
-      ? [...new Set([...ids, itemId])]
-      : ids.filter(id => id !== itemId));
+      ? [...new Set([...ids, ...changedIds])]
+      : ids.filter(id => !changedIds.has(id)));
   }
 
   moveFacilityMappingItems(type: ImportMappingType, itemIds: readonly string[], facilityId?: string): void {
@@ -352,10 +364,6 @@ export class ImportWizardStateService {
     this.mappingAnnouncement.set(`${movingIds.length} ${type}${movingIds.length === 1 ? '' : 's'} moved to ${target.label}.`);
     this.invalidateFromStep(type === 'meter' ? 'map-meters' : 'map-predictors');
     this.changed();
-  }
-
-  moveSelectedFacilityMappingItems(type: ImportMappingType, facilityId?: string): void {
-    this.moveFacilityMappingItems(type, this.selectedMappingItemIds(), facilityId);
   }
 
   setGeneralWorkbookFacility(facilityId?: string): void {
@@ -376,10 +384,11 @@ export class ImportWizardStateService {
   }
 
   addFacility(): void {
-    const name = this.newFacilityName().trim();
-    if (!name) return;
-    this.drafts.addGeneralFacility(this.draft(), name);
-    this.newFacilityName.set('');
+    const draft = this.draft();
+    const name = this.newFacilityName.value.trim();
+    if (!name || draft?.kind !== 'general-workbook' || draft.selectedFacilityId) return;
+    this.drafts.addGeneralFacility(draft, name);
+    this.newFacilityName.reset();
     this.changed();
   }
 
@@ -443,10 +452,16 @@ export class ImportWizardStateService {
     }
   }
 
-  importAnother(): void {
-    const accountGuid = this.workspace.account()?.guid;
-    this.session.clear();
-    void this.router.navigate(['/v1/workspace/account', accountGuid, 'imports', 'upload']);
+  restartWorkbook(): ImportFileDraft | undefined {
+    const draft = this.draft();
+    if (draft?.kind !== 'general-workbook' || this.worksheetNames().length < 2) return undefined;
+    this.error.set(undefined);
+    try {
+      return this.session.reprocessCompletedDraft(draft.id, (file, workbook) => this.drafts.createDraft(file, workbook));
+    } catch (error) {
+      this.error.set(error instanceof Error ? error.message : String(error));
+      return undefined;
+    }
   }
 
   private validationMessage(): string | undefined {
@@ -516,7 +531,6 @@ export class ImportWizardStateService {
     id: string;
     facilityId?: string;
     label: string;
-    description: string;
     color: string;
     unmapped: boolean;
     items: readonly { id: string; value: string; index: number }[];
@@ -528,7 +542,6 @@ export class ImportWizardStateService {
       id: value.id,
       facilityId: value.facilityId,
       label: value.label,
-      description: value.description,
       color: value.color,
       unmapped: value.unmapped,
       cards,
@@ -544,13 +557,6 @@ export class ImportWizardStateService {
     return buildSpreadsheetImportCommitRequest(draft, this.workspace.account().guid);
   }
 
-}
-
-function columnLaneDescription(target: ColumnTarget): string {
-  if (target === 'Worksheet Columns') return 'Columns here will not be uploaded.';
-  if (target === 'Date') return 'Choose the single column that dates each reading.';
-  if (target === 'Meters') return 'Energy, water, emissions, or other utility readings.';
-  return 'Production, weather, occupancy, or other relevant variables.';
 }
 
 function columnLaneIcon(target: ColumnTarget): ImportColumnLaneView['icon'] {

@@ -17,17 +17,44 @@ describe('ImportSessionService', () => {
 
   it('removes only the requested queue entry and summary, preserving the upload origin and remaining drafts', () => {
     const service = new ImportSessionService();
-    service.begin({ facilityGuid: 'facility-a' });
+    service.begin({ returnUrl: '/facility-a' });
     service.addDrafts([{ id: 'ready', status: 'ready' }, { id: 'done', status: 'ready' }] as any);
     service.complete('done', { affectedFacilityGuids: ['facility-a'] } as any);
     expect(service.removeDraft('done')).toBe(true);
     expect(service.summary('done')).toBeUndefined();
     expect(service.drafts().map(draft => draft.id)).toEqual(['ready']);
-    expect(service.origin()).toEqual({ facilityGuid: 'facility-a' });
+    expect(service.origin()).toEqual({ returnUrl: '/facility-a' });
     expect(service.hasUnsavedChanges()).toBe(true);
     expect(service.removeDraft('ready')).toBe(true);
     expect(service.hasUnsavedChanges()).toBe(false);
     expect(service.removeDraft('missing')).toBe(false);
+  });
+
+  it('queues a fresh attempt without replacing the completed file or its receipt', () => {
+    const service = new ImportSessionService();
+    const file = new File([], 'two-sheets.xlsx');
+    const workbook = { SheetNames: ['Meters', 'Predictors'], Sheets: {} };
+    const finished = { id: 'finished', status: 'ready', file, workbook } as any;
+    const fresh = { id: 'fresh', status: 'ready', file, workbook } as any;
+    const receipt = { affectedFacilityGuids: ['facility-a'] } as any;
+    const createDraft = vi.fn(() => fresh);
+    service.addDrafts([finished]);
+    expect(service.reprocessCompletedDraft('finished', createDraft)).toBeUndefined();
+    service.complete('finished', receipt);
+
+    service.setPending(true);
+    expect(service.reprocessCompletedDraft('finished', createDraft)).toBeUndefined();
+    expect(createDraft).not.toHaveBeenCalled();
+    service.setPending(false);
+    expect(service.reprocessCompletedDraft('finished', createDraft)).toBe(fresh);
+
+    expect(createDraft).toHaveBeenCalledOnce();
+    expect(createDraft).toHaveBeenCalledWith(file, workbook);
+    expect(service.drafts().map(draft => [draft.id, draft.status])).toEqual([
+      ['finished', 'completed'], ['fresh', 'ready']
+    ]);
+    expect(service.summary('finished')).toBe(receipt);
+    expect(service.summary('fresh')).toBeUndefined();
   });
 
   it('does not remove saving files or discard a committed-refresh recovery receipt', () => {
@@ -61,7 +88,7 @@ describe('ImportSessionService', () => {
 
   it('clears transient drafts, origin, and completion summary together', () => {
     const service = new ImportSessionService();
-    service.begin({ facilityGuid: 'facility-a', returnUrl: '/return' });
+    service.begin({ returnUrl: '/return' });
     service.addDrafts([{ id: 'draft', status: 'ready' }] as any);
     service.complete('draft', { affectedFacilityGuids: [] } as any);
 
@@ -88,12 +115,12 @@ describe('ImportSessionService', () => {
 
   it('resets stale origin only when beginning an empty session', () => {
     const service = new ImportSessionService();
-    service.begin({ facilityGuid: 'facility-a', returnUrl: '/facility-a' });
+    service.begin({ returnUrl: '/facility-a' });
     service.begin({});
     expect(service.origin()).toEqual({});
 
     service.addDrafts([{ id: 'draft', status: 'ready' }] as any);
-    service.begin({ facilityGuid: 'facility-b', returnUrl: '/facility-b' });
+    service.begin({ returnUrl: '/facility-b' });
     expect(service.origin()).toEqual({});
   });
 });

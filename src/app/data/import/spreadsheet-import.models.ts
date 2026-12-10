@@ -126,7 +126,6 @@ export interface ImportValidationFinding {
 }
 
 export interface ImportOriginContext {
-  facilityGuid?: string;
   returnUrl?: string;
 }
 

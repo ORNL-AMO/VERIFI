@@ -81,6 +81,7 @@ describe('ImportWizardStateService', () => {
           provide: SpreadsheetImportDraftService,
           useValue: {
             ...draftService,
+            createDraft: vi.fn(),
             visibleWorksheetNames: vi.fn(() => ['Data']),
             initializeFacilityMappings: vi.fn(),
             selectWorksheet: vi.fn(),
@@ -197,7 +198,7 @@ describe('ImportWizardStateService', () => {
     service.setColumnSelected('electricity', true);
     service.setColumnSelected('gas', true);
 
-    service.moveSelectedColumns('Meters');
+    service.moveColumns(service.selectedColumnIds(), 'Meters');
 
     expect(draftService.assignColumns).toHaveBeenCalledWith(draft, ['electricity', 'gas'], 'Meters');
     expect(service.meterColumns().map(column => column.id)).toEqual(['electricity', 'gas']);
@@ -230,7 +231,7 @@ describe('ImportWizardStateService', () => {
     expect(service.columnAnnouncement()).toContain('Date was returned to Not imported');
   });
 
-  it('selects and deselects individual workbook columns', () => {
+  it('adds and clears groups of selected workbook columns without disturbing other selections', () => {
     const draft = generalDraft();
     draft.columnGroups = [
       { id: 'unused', groupLabel: 'Worksheet Columns', groupItems: [
@@ -244,11 +245,11 @@ describe('ImportWizardStateService', () => {
     service.initialize(draft);
 
     service.setColumnSelected('electricity', true);
-    service.setColumnSelected('production', true);
+    service.setColumnsSelected(['electricity', 'production'], true);
 
     expect(service.selectedColumnIds()).toEqual(['electricity', 'production']);
 
-    service.setColumnSelected('electricity', false);
+    service.setColumnsSelected(['electricity'], false);
 
     expect(service.selectedColumnIds()).toEqual(['production']);
   });
@@ -302,10 +303,9 @@ describe('ImportWizardStateService', () => {
     ];
     draft.completedSteps = ['worksheet', 'columns', 'map-meters', 'meters', 'meter-readings'];
     service.initialize(draft);
-    service.setMappingItemSelected('electricity', true);
-    service.setMappingItemSelected('gas', true);
+    service.setMappingItemsSelected(['electricity', 'gas'], true);
 
-    service.moveSelectedFacilityMappingItems('meter', 'facility-a');
+    service.moveFacilityMappingItems('meter', service.selectedMappingItemIds(), 'facility-a');
 
     expect(draftService.assignFacilityMappingItems).toHaveBeenCalledWith(
       draft, 'meter', ['electricity', 'gas'], 'facility-a'
@@ -326,6 +326,81 @@ describe('ImportWizardStateService', () => {
     expect(draftService.setGeneralWorkbookDefaultFacility).toHaveBeenCalledWith(draft, 'facility-a');
     expect(draft.completedSteps).toEqual(['worksheet', 'columns']);
     expect(service.mappingAnnouncement()).toContain('Plant A');
+  });
+
+  it.each(['meter', 'predictor'] as const)('limits %s mapping to the selected facility until Multiple facilities is chosen', type => {
+    const draft = generalDraft();
+    draft.importFacilities = [
+      facility({ guid: 'facility-a', name: 'Plant A' }),
+      facility({ guid: 'facility-b', name: 'Plant B' })
+    ];
+    draft.selectedFacilityId = 'facility-b';
+    const groups = [
+      { facilityId: 'unmapped-id', facilityName: 'Unmapped', color: '', groupItems: [] },
+      { facilityId: 'facility-b', facilityName: 'Plant B', color: '', groupItems: [
+        { id: 'column', index: 1, value: 'Imported column' }
+      ] }
+    ];
+    if (type === 'meter') draft.meterFacilityGroups = groups;
+    else draft.predictorFacilityGroups = groups;
+    service.initialize(draft);
+
+    const board = service.mappingBoard(type);
+    expect(board.facilityLanes.map(lane => lane.label)).toEqual(['Plant B']);
+    expect(board.destinations.map(destination => destination.label)).toEqual(['Unmapped', 'Plant B']);
+    expect(board.status).toEqual({ totalCount: 1, mappedCount: 1, unmappedCount: 0, ready: true });
+    service.moveFacilityMappingItems(type, ['column'], 'facility-a');
+    expect(draftService.assignFacilityMappingItems).not.toHaveBeenCalled();
+
+    service.setGeneralWorkbookFacility();
+
+    expect(service.mappingBoard(type).facilityLanes.map(lane => lane.label)).toEqual(['Plant A', 'Plant B']);
+  });
+
+  it('starts a new worksheet attempt and keeps the completed workbook and queued files', () => {
+    const session = TestBed.inject(ImportSessionService);
+    const parser = TestBed.inject(SpreadsheetImportDraftService);
+    const finished = generalDraft();
+    const queued = { ...generalDraft(), id: 'queued' };
+    const fresh = { ...generalDraft(), id: 'fresh' };
+    session.addDrafts([finished, queued]);
+    session.complete(finished.id, { affectedFacilityGuids: ['facility-a'] } as any);
+    service.initialize(session.draft(finished.id));
+    vi.mocked(parser.visibleWorksheetNames).mockReturnValue(['Usage', 'Production']);
+    vi.mocked(parser.createDraft).mockReturnValue(fresh);
+
+    expect(service.restartWorkbook()).toBe(fresh);
+
+    expect(session.draft(finished.id)?.status).toBe('completed');
+    expect(session.summary(finished.id)?.affectedFacilityGuids).toEqual(['facility-a']);
+    expect(session.drafts().map(draft => draft.id)).toEqual([finished.id, queued.id, fresh.id]);
+    expect(commandCommit).not.toHaveBeenCalled();
+  });
+
+  it('defaults an unstarted workbook to the current Upload facility and preserves its mapping when revisited', () => {
+    const draft = generalDraft();
+    draft.importFacilities = [
+      facility({ guid: 'facility-a', accountId: 'account-1', name: 'Plant A' }),
+      facility({ guid: 'facility-b', accountId: 'account-1', name: 'Plant B' })
+    ];
+    workspaceFacilities.set(draft.importFacilities);
+
+    service.initialize(draft, 'facility-b');
+    expect(service.draft().selectedFacilityId).toBe('facility-b');
+
+    service.setGeneralWorkbookFacility();
+    service.initialize(service.draft(), 'facility-a');
+    expect(service.draft().selectedFacilityId).toBeUndefined();
+  });
+
+  it('starts a portfolio upload with Multiple facilities if the Upload scope is All facilities', () => {
+    const draft = generalDraft();
+    draft.importFacilities = [facility({ guid: 'facility-a' }), facility({ guid: 'facility-b' })];
+
+    service.initialize(draft);
+
+    expect(service.draft().selectedFacilityId).toBeUndefined();
+    expect(draftService.setGeneralWorkbookDefaultFacility).not.toHaveBeenCalled();
   });
 
   it('auto-groups only ungrouped meters and synchronizes referenced draft groups', () => {
@@ -571,6 +646,27 @@ describe('ImportWizardStateService', () => {
     expect(draft.completedSteps).toEqual(['facilities', 'meters', 'meter-readings', 'predictors']);
   });
 
+  it('toggles all meters without clearing their reading decisions and invalidates the affected steps', () => {
+    const completed = ['facilities', 'meters', 'meter-readings', 'predictors', 'predictor-readings', 'review'];
+    const draft = templateDraft({
+      meters: [meter({ guid: 'a' }), meter({ guid: 'b', skipImport: true })],
+      skipExistingReadingsMeterIds: ['a'],
+      completedSteps: [...completed]
+    });
+    service.initialize(draft);
+    expect(service.meters.someIncluded()).toBe(true);
+    expect(service.meters.allIncluded()).toBe(false);
+
+    service.meters.setAllIncluded(false);
+    expect(service.meters.someIncluded()).toBe(false);
+    expect(service.draft().completedSteps).toEqual(completed.filter(step => step !== 'meter-readings' && step !== 'review'));
+
+    service.meters.setAllIncluded(true);
+    expect(service.meters.allIncluded()).toBe(true);
+    expect(service.draft().meters.map(meter => meter.skipImport)).toEqual([false, false]);
+    expect(service.draft().skipExistingReadingsMeterIds).toEqual(['a']);
+  });
+
   it('bulk inclusion invalidates predictor readings while production invalidates only review', () => {
     const completed = ['facilities', 'meters', 'meter-readings', 'predictors', 'predictor-readings', 'review'];
     const draft = templateDraft({ predictors: [predictor()], completedSteps: [...completed] });
@@ -727,7 +823,7 @@ describe('ImportWizardStateService', () => {
     '/v1/workspace/account/account-1/reports/dashboard?facility=facility-a'
   ])('returns to its validated source with scope intact: %s', returnUrl => {
     workspaceFacilities.set([facility({ guid: 'facility-a', accountId: 'account-1' })]);
-    TestBed.inject(ImportSessionService).begin({ facilityGuid: 'facility-a', returnUrl });
+    TestBed.inject(ImportSessionService).begin({ returnUrl });
     service.initialize(templateDraft()); service.viewImportedData();
     expect(router.navigateByUrl).toHaveBeenCalledWith(returnUrl);
     expect(router.navigate).not.toHaveBeenCalled();
