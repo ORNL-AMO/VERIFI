@@ -163,6 +163,7 @@ export class ImportWizardStateService {
     this.meters.initialize();
     this.committed.set(draft.status === 'completed');
     this.currentStepId.set('');
+    this.newFacilityName.reset('', { emitEvent: false });
     this.selectedColumnIds.set([]);
     this.columnAnnouncement.set('');
     this.selectedMappingItemIds.set([]);

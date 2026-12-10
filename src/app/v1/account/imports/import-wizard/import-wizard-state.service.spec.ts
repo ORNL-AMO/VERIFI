@@ -410,6 +410,15 @@ describe('ImportWizardStateService', () => {
     expect(service.mappingBoard('meter').facilityLanes.map(lane => lane.label)).toEqual(['Plant A', 'Plant B']);
   });
 
+  it('clears a typed facility name when opening a different file', () => {
+    service.initialize(generalDraft());
+    service.newFacilityName.setValue('First draft facility');
+
+    service.initialize({ ...generalDraft(), id: 'another-file' });
+
+    expect(service.newFacilityName.value).toBe('');
+  });
+
   it('starts a portfolio upload with Multiple facilities if the Upload scope is All facilities', () => {
     const draft = generalDraft();
     workspaceFacilities.set([facility({ guid: 'facility-a', accountId: 'account-1' }),
