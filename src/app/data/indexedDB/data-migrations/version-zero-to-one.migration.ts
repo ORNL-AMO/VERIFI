@@ -238,7 +238,10 @@ function migrateCharges(meter: IdbUtilityMeter, reading: IdbUtilityMeterData): v
 function migrateDeprecatedPredictors(data: MigrationData, changed: Set<MigrationCollectionName>): void {
   if (data.deprecatedPredictorData.length === 0) { return; }
   const existingPredictors = new Set(data.predictors.map(item => item.guid));
-  const existingReadings = new Set(data.predictorData.map(item => `${item.predictorId}:${item.year}:${item.month}`));
+  // Only a valid predictor ID can identify an existing reading for a legacy month.
+  const existingReadings = new Set(data.predictorData
+    .filter(item => typeof item.predictorId === 'string' && item.predictorId.trim())
+    .map(item => `${item.predictorId}:${item.year}:${item.month}`));
   const entriesByFacility = new Map<string, MigrationData['deprecatedPredictorData']>();
   data.deprecatedPredictorData.forEach(entry => {
     entriesByFacility.set(entry.facilityId, [...(entriesByFacility.get(entry.facilityId) ?? []), entry]);

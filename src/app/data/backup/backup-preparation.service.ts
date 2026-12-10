@@ -22,9 +22,11 @@ export function skippedPredictorReadingsNotice(...backups: PreparedBackupFile[])
     for (const skipped of backup.skippedPredictorReadingsByFacility?.values() ?? []) count += skipped;
   }
   if (!count) return '';
-  return count === 1
-    ? '1 predictor reading cannot be restored because its predictor is missing from the backup.'
-    : `${count} predictor readings cannot be restored because their predictors are missing from the backup.`;
+  const summary = count === 1
+    ? '1 predictor reading cannot be restored because it does not identify a predictor in the backup.'
+    : `${count} predictor readings cannot be restored because they do not identify a predictor in the backup.`;
+  return summary + ' In older accounts, these may be leftover readings from an earlier version of VERIFI.' +
+    ' Skipping them may have no effect on your current work. After importing, check that the predictor data and analyses you rely on are complete.';
 }
 
 export class InvalidBackupError extends Error {
@@ -278,10 +280,8 @@ function validateCoreRelationships(backup: BackupFile): ReadonlyMap<string, numb
   requireAll(backup.meterData, reading => meterIds.has(reading.meterId), 'A meter reading references a missing meter.');
   const skipped = new Map<string, number>();
   backup.predictorDataV2 = backup.predictorDataV2.filter(reading => {
-    if (typeof reading.predictorId !== 'string' || !reading.predictorId.trim()) {
-      throw new BackupRelationshipError('A predictor reading has an invalid predictor identifier.');
-    }
-    const predictor = predictorsById.get(reading.predictorId);
+    const predictor = typeof reading.predictorId === 'string' && reading.predictorId.trim()
+      ? predictorsById.get(reading.predictorId) : undefined;
     if (predictor) {
       if (predictor.facilityId !== reading.facilityId) {
         throw new BackupRelationshipError('A predictor reading references a predictor in another facility.');

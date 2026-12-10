@@ -37,8 +37,9 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
     const builder = new WorkspaceBackupSnapshotBuilder(), preparation = new BackupPreparationService();
     const raw = scope === 'Account' ? builder.buildAccountBackup(snapshot) : builder.buildFacilityBackup(snapshot, 'facility-a');
     raw.predictorDataV2.push({ ...raw.predictorDataV2[0], guid: 'orphan-reading', predictorId: 'missing-predictor' });
+    raw.predictorDataV2.push({ ...raw.predictorDataV2[0], guid: 'unassigned-reading', predictorId: '' });
     const backup = preparation.prepare(JSON.parse(JSON.stringify(raw)));
-    expect(backup.skippedPredictorReadingsByFacility).toEqual(new Map([['facility-a', 1]]));
+    expect(backup.skippedPredictorReadingsByFacility).toEqual(new Map([['facility-a', 2]]));
     const original = structuredClone(snapshot.facilityReports);
     if (scope === 'Account') await createService().importAccountBackupFile(backup, 0);
     else {
