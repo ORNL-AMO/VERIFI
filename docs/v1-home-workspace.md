@@ -4,7 +4,7 @@ Current standard Home navigation and retained dashboard infrastructure. The [spe
 
 ## Navigation and available templates
 
-Under `/v1/workspace/account/:accountGuid` or `/v1/workspace/facility/:facilityGuid`, Home opens at `/home`. The sidebar then links to `/home/energy-consumption`, `/home/water-consumption`, `/home/energy-footprint`, `/home/cost-overview`, and `/home/emissions-overview` in that order. The five additional screens show placeholders, not partial dashboard recipes. Water requires an owned intake or discharge meter (even without readings); Emissions follows the account setting. An unavailable deep link explains why and links back to the same owner's Home.
+Under `/v1/workspace/account/:accountGuid` or `/v1/workspace/facility/:facilityGuid`, Home opens at `/home`. Section navigation then links to `/home/energy-consumption`, `/home/water-consumption`, `/home/energy-footprint`, `/home/cost-overview`, and `/home/emissions-overview` in that order. The five additional screens show placeholders, not partial dashboard recipes. Water requires an owned intake or discharge meter (even without readings); Emissions follows the account setting. An unavailable deep link explains why and links back to the same owner's Home.
 
 The Home rail and owner changes open `/home`; a valid single-facility account presents the corresponding facility screen without initializing analysis pairs. Invalid configurations retain recovery. Production does not expose saved-dashboard or versioned recipe URLs; unmatched URLs use workspace Home recovery. Recipe versions and saved preferences are internal and do not determine the standard Home entry. No dashboard records are changed by opening a standard screen.
 

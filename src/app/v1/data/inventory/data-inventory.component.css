@@ -29,11 +29,14 @@
 }
 
 .v1-account-portfolio__header {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--v1-space-3) var(--v1-space-4);
 }
 
 .v1-account-portfolio__heading {
+  flex: 1 1 13rem;
   min-width: 0;
 }
 
@@ -50,14 +53,19 @@
 
 .v1-account-portfolio__header-actions {
   display: flex;
+  flex: 0 1 max-content;
   flex-wrap: wrap;
   gap: var(--v1-space-2);
-  justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .v1-account-portfolio__header-actions .v1-btn {
   min-height: 2.75rem;
+  max-width: 100%;
   color: var(--v1-inverse-text);
+  text-align: center;
+  white-space: normal;
 }
 
 .v1-account-portfolio__header-actions .v1-btn--quiet {
@@ -72,11 +80,6 @@
 .v1-account-portfolio__select--active {
   outline: 2px solid var(--v1-content-control);
   outline-offset: 2px;
-}
-
-@media (max-width: 42rem) {
-  .v1-account-portfolio__header { grid-template-columns: 1fr; }
-  .v1-account-portfolio__header-actions { justify-content: flex-start; }
 }
 
 @media print {

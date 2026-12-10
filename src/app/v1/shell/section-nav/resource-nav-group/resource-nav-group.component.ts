@@ -10,6 +10,7 @@ import { SectionNavDisclosureService } from '../section-nav-disclosure.service';
 })
 export class ResourceNavGroupComponent {
   readonly group = input.required<ResourceNavGroup>();
+  readonly childrenOnly = input(false);
   private readonly disclosure = inject(SectionNavDisclosureService);
   readonly canToggle = computed(() => this.group().routeActive && this.group().children.length > 0);
   readonly open = computed(() => this.canToggle() && this.disclosure.isOpen(this.group().id, this.group().facilityGuid));

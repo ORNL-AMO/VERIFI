@@ -1,6 +1,6 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
-import { settingsNavItems } from '../models';
+import { settingsNavLinks } from '../models';
 @Component({
   selector: 'app-settings-nav',
   templateUrl: './settings-nav.component.html',
@@ -9,18 +9,10 @@ import { settingsNavItems } from '../models';
 })
 export class SettingsNavComponent {
   readonly navigation = inject(WorkspaceNavigationService);
+  readonly compact = input(false);
   readonly settingsTitle = computed(() => this.navigation.isSingleSiteWorkspace() ? 'Settings' : this.navigation.contextFacility() ? 'Facility Settings' : 'Account Settings');
-  readonly settingsItems = computed(() => settingsNavItems(
-    !!this.navigation.singleFacilityContext() || !!this.navigation.contextFacility(), !!this.navigation.account()?.isSingleFacilityCompany
-  ).map(item => {
-    const facility = this.navigation.singleFacilityContext() ?? this.navigation.contextFacility();
-    const account = this.navigation.account();
-    return {
-      ...item,
-      active: this.navigation.activeDetail() === item.id,
-      route: facility
-        ? this.navigation.facilitySettingsRoute(facility.guid, item.id)
-        : account ? this.navigation.accountSettingsRoute(account.guid, item.id) : []
-    };
-  }));
+  readonly settingsItems = computed(() => {
+    const links = settingsNavLinks(this.navigation);
+    return this.compact() ? links.filter(item => item.menuOnly) : links;
+  });
 }

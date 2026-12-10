@@ -11,6 +11,8 @@ import type { IdbPredictor } from '@data/models/idbModels/predictor';
 import type { IconName } from '@app/v1/shared/icons/icon-registry';
 import { meterSourceIcon } from '@app/v1/data/meters/models';
 import { buildWeatherStationIdentities, predictorIcon } from '@app/v1/data/predictors/models';
+import type { AccountPortfolioTab } from '@app/v1/routing/workspace-route';
+import type { WorkspaceNavigationService } from '../../workspace-navigation.service';
 export type ResourceNavGroupId = 'meters' | 'meter-grouping' | 'predictors' | 'energy-uses';
 
 export interface NavigationLink {
@@ -30,6 +32,30 @@ export interface ResourceNavGroup extends NavigationLink {
   readonly childrenId: string;
   readonly childrenLabel: string;
   readonly children: readonly NavigationLink[];
+}
+
+const DATA_INVENTORY_ITEMS = {
+  facilities: { id: 'facilities', label: 'Facilities', icon: 'facility' },
+  meters: { id: 'meters', label: 'Meters', icon: 'meter' },
+  predictors: { id: 'predictors', label: 'Predictors', icon: 'predictor' },
+  'energy-uses': { id: 'energy-uses', label: 'Energy Uses', icon: 'tools' }
+} as const satisfies Record<AccountPortfolioTab, { id: AccountPortfolioTab; label: string; icon: IconName }>;
+
+type DataInventoryNavigation = Pick<WorkspaceNavigationService, 'account' | 'contextFacility' | 'activeSection' | 'activeDetail'
+  | 'activePortfolioTab' | 'accountPortfolioRoute' | 'facilityInventoryLink' | 'inventoryScopeQuery'>;
+
+export function dataInventoryLinks(navigation: DataInventoryNavigation) {
+  const account = navigation.account();
+  if (!account) return [];
+  const facility = navigation.contextFacility();
+  const detail = navigation.activeSection() === 'data' ? navigation.activeDetail() : '';
+  const selected = detail === 'portfolio' ? navigation.activePortfolioTab() || 'facilities' : detail === 'meter-grouping' ? 'meters' : detail;
+  return Object.values(DATA_INVENTORY_ITEMS).filter(item => !facility || item.id !== 'facilities').map(item => {
+    const destination = facility && item.id !== 'facilities' ? navigation.facilityInventoryLink(facility.guid, item.id) : {
+      route: navigation.accountPortfolioRoute(account.guid, item.id), queryParams: item.id === 'facilities' ? {} : navigation.inventoryScopeQuery()
+    };
+    return { ...item, ...destination, active: detail === 'portfolio' && selected === item.id, selected: selected === item.id };
+  });
 }
 
 export const ACCOUNT_CUSTOM_DATA_ITEMS: readonly { id: string; label: string; icon: IconName }[] = [
@@ -92,7 +118,7 @@ export function buildResourceNavGroups(input: ResourceNavInput, routes: Resource
   });
   return [
     {
-      id: 'meters', label: 'Meters', icon: 'meter', ...routes.facilityInventoryLink(facilityGuid, 'meters'),
+      ...DATA_INVENTORY_ITEMS.meters, ...routes.facilityInventoryLink(facilityGuid, 'meters'),
       active: input.detail === 'meters' && !input.activeMeterGuid, routeActive: input.detail === 'meters', facilityGuid,
       childrenId: `v1-meter-nav-items-${facilityGuid}`, childrenLabel: 'Meter links', children: sorted(meterChildren)
     },
@@ -102,12 +128,12 @@ export function buildResourceNavGroups(input: ResourceNavInput, routes: Resource
       childrenId: `v1-meter-group-nav-items-${facilityGuid}`, childrenLabel: 'Meter group links', children: sorted(groupChildren)
     },
     {
-      id: 'predictors', label: 'Predictors', icon: 'predictor', ...routes.facilityInventoryLink(facilityGuid, 'predictors'),
+      ...DATA_INVENTORY_ITEMS.predictors, ...routes.facilityInventoryLink(facilityGuid, 'predictors'),
       active: input.detail === 'predictors' && !input.activePredictorGuid && !input.activeWeatherKey, routeActive: input.detail === 'predictors', facilityGuid,
       childrenId: `v1-predictor-nav-items-${facilityGuid}`, childrenLabel: 'Predictor links', children: sorted([...standardChildren, ...weatherChildren])
     },
     {
-      id: 'energy-uses', label: 'Energy Uses', icon: 'tools', ...routes.facilityInventoryLink(facilityGuid, 'energy-uses'),
+      ...DATA_INVENTORY_ITEMS['energy-uses'], ...routes.facilityInventoryLink(facilityGuid, 'energy-uses'),
       active: input.detail === 'energy-uses' && !input.activeEnergyUseGuid && !input.activeEnergyUseGroupGuid, routeActive: input.detail === 'energy-uses', facilityGuid,
       childrenId: `v1-energy-use-nav-items-${facilityGuid}`, childrenLabel: 'Energy use groups',
       children: sorted(energyUseGroups)

@@ -3,6 +3,8 @@
 @let widths = layout.widths();
 @let navigationBounds = layout.navigationBounds();
 @let supportBounds = layout.supportBounds();
+@let sectionNavVisible = sectionNavOverlayVisible();
+@let tabs = sectionTabs();
 
 <main
   class="v1-workspace"
@@ -10,12 +12,37 @@
   [style.--v1-support-panel-width]="widths.support + 'px'"
   [class.v1-workspace--panel-closed]="!isSupportPanelOpen"
   [class.v1-workspace--nav-collapsed]="widths.navigation === 0"
+  [class.v1-workspace--section-nav-open]="sectionNavVisible"
+  [class.v1-workspace--with-section-tabs]="tabs.length > 0"
   [class.v1-workspace--support-collapsed]="widths.support === 0"
   [class.v1-workspace--account]="contextMode === 'account'"
   [class.v1-workspace--facility]="contextMode === 'facility'"
+  (keydown.escape)="onSectionNavEscape($event)"
   aria-label="v1 account workspace">
-  <app-primary-rail></app-primary-rail>
-  <app-section-nav id="v1-section-navigation" [attr.inert]="widths.navigation === 0 ? '' : null"></app-section-nav>
+  <app-primary-rail #primaryRail></app-primary-rail>
+  @if (tabs.length) {
+    <nav #sectionTabBar class="v1-tabs v1-workspace__section-tabs" [attr.aria-label]="sectionTabsLabel()">
+      @for (tab of tabs; track tab.id) {
+        <a class="v1-tab" [class.active]="tab.current" [routerLink]="tab.route" [queryParams]="tab.queryParams"
+          [attr.aria-current]="tab.current ?? null">{{ tab.label }}</a>
+      }
+    </nav>
+  }
+  @if (showSectionMenu()) {
+    <div class="v1-workspace__section-bar">
+      <button #sectionNavToggle type="button" class="v1-btn v1-workspace__section-toggle"
+        aria-controls="v1-section-navigation" [attr.aria-expanded]="sectionNavVisible" [attr.aria-label]="tabs.length ? 'More ' + sectionTabsLabel() : null"
+        (click)="toggleSectionNav()">
+        {{ tabs.length ? 'More' : sectionNavLabel() }}
+        <app-ui-icon [name]="sectionNavVisible ? 'chevronUp' : 'chevronDown'"/>
+      </button>
+    </div>
+  }
+  @if (sectionNavVisible) {
+    <div class="v1-workspace__section-backdrop" aria-hidden="true" (click)="closeSectionNav(true)"></div>
+  }
+  <app-section-nav #sectionNav id="v1-section-navigation" [compact]="narrowNavigation()"
+    [attr.inert]="(narrowNavigation() ? !sectionNavVisible : widths.navigation === 0) ? '' : null"></app-section-nav>
   <app-panel-resize-handle class="v1-workspace__nav-resize"
     label="Resize navigation sidebar" panelId="v1-section-navigation"
     [value]="widths.navigation" [min]="navigationBounds.min" [max]="navigationBounds.max"
@@ -23,7 +50,7 @@
     [disabled]="!navigationBounds.enabled" [resizing]="layout.resizing()"
     (resizeIntent)="resizePanel('navigation', $event)"></app-panel-resize-handle>
 
-  <section #workspaceContent tabindex="-1" [appNavigationMotion]="navigation.routeMotion()" [navigationMotionKey]="navigation.routeMotionKey()" class="v1-workspace__main" aria-label="Workspace content" cdkScrollable>
+  <section #workspaceContent tabindex="-1" [appNavigationMotion]="navigation.routeMotion()" [navigationMotionKey]="navigation.routeMotionKey()" class="v1-workspace__main" aria-label="Workspace content" cdkScrollable (focusin)="closeSectionNav()">
     <router-outlet></router-outlet>
   </section>
 
@@ -33,7 +60,7 @@
 
   @if (isSupportPanelOpen) {
     <app-support-panel id="v1-support-panel" [attr.inert]="widths.support === 0 ? '' : null"
-      (focusDestination)="workspaceContent.focus()"></app-support-panel>
+      (focusin)="closeSectionNav()" (focusDestination)="workspaceContent.focus()"></app-support-panel>
     <app-panel-resize-handle class="v1-workspace__support-resize"
       label="Resize support panel" panelId="v1-support-panel" [direction]="-1"
       [value]="widths.support" [min]="supportBounds.min" [max]="supportBounds.max"
