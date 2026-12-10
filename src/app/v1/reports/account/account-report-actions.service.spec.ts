@@ -6,6 +6,7 @@ import { ReportCommandHandler } from '@data/account-workspace/handlers/report-co
 import { getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
 import { ACCOUNT_REPORT_TYPES } from '@app/v1/reports/catalog/report-catalog';
 import { reportAccount, reportFacility, reportSnapshot } from '@app/v1/reports/facility/testing/report-test-fixtures';
+import { accountReportSnapshot } from '@app/v1/reports/account/testing/account-report-test-fixtures';
 import { AccountReportActionsService } from './account-report-actions.service';
 
 describe('AccountReportActionsService', () => {
@@ -28,6 +29,17 @@ describe('AccountReportActionsService', () => {
     expect(created.analysisReportSetup.analysisItemId).toBeUndefined();
     expect(created.dataOverviewReportSetup.includedFacilities).toEqual([{ facilityId: 'facility-a', included: true, includedGroups: [] }]);
     expect(store.revision()).toBe(1); expect(store.selectedFacility()).toBeUndefined();
+  });
+  it.each([false, true])('defaults new analysis reports to the active analysis or its single-facility pair: %s', async single => {
+    const snapshot = accountReportSnapshot(single);
+    if (single) {
+      snapshot.facilities[0].selectedEnergyAnalysisId = 'facility-analysis';
+      snapshot.account.selectedEnergyAnalysisId = 'account-analysis';
+    }
+    else snapshot.account.selectedEnergyAnalysisId = 'account-analysis';
+    store.publish(snapshot);
+    const created = await service.create('New Better Plants', 'betterPlants');
+    expect(created.betterPlantsReportSetup.analysisItemId).toBe('account-analysis');
   });
   it('copies all nested settings and GUID references with a new report identity', async () => {
     const source = fixture(); source.analysisReportSetup.analysisItemId = 'hidden-single-site-pair';

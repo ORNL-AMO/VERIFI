@@ -81,7 +81,7 @@ describe('facility analysis report journey in Chromium', () => {
     expect(setup.querySelector('label[for=facility-analysis-report-year]')?.textContent).toContain('Report year *');
     expect(setup.querySelector('#facility-report-analysis-title')?.textContent).toContain('Analysis *');
     expect(setup.querySelector<HTMLSelectElement>('#facility-analysis-report-year')?.required).toBe(true);
-    expect(setup.querySelector('.report-analysis-card__status app-ui-icon')).not.toBeNull();
+    expect(setup.querySelector('.report-analysis-card__status')).toBeNull();
     for (const classes of ['', ' v1-theme-dark', ' v1-theme-dark v1-contrast-strong']) {
       root.className = 'v1-root v1-palette-blueprint' + classes;
       for (const width of [1024, 640, 390]) {

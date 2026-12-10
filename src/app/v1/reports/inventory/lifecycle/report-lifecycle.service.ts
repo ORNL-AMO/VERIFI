@@ -11,7 +11,7 @@ import { FacilityReportActionsService } from '@app/v1/reports/facility/facility-
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { ReportInventoryEntry } from '../report-inventory.models';
-import { ACCOUNT_REPORT_TYPES, FACILITY_REPORT_TYPES, reportDefaultName, reportDefinition } from '@app/v1/reports/catalog/report-catalog';
+import { ACCOUNT_REPORT_TYPES, FACILITY_REPORT_TYPES, reportDefaultName, reportDefinition, reportTypeChoices } from '@app/v1/reports/catalog/report-catalog';
 import type { IconName } from '@app/v1/shared/icons/icon-registry';
 import type { ReportScope } from '@app/v1/reports/shared/report.models';
 import { reportTypeAvailable } from '../../catalog/report-availability';
@@ -45,6 +45,9 @@ export class ReportLifecycleService {
     facilityGuid: new FormControl('', { nonNullable: true })
   });
   readonly step = signal<ReportCreationStep>('scope');
+  readonly singleFacility = computed(() => this.workspace.status() === 'ready'
+    && this.workspace.account()?.isSingleFacilityCompany === true
+    && this.facilities().length === 1);
   readonly facilitySearch = new FormControl('', { nonNullable: true });
   private readonly search = toSignal(this.facilitySearch.valueChanges, { initialValue: '' });
   private suggestedName = '';
@@ -52,9 +55,15 @@ export class ReportLifecycleService {
   readonly types = computed(() => {
     const scope = this.draft().scope;
     if (!scope) return [];
+    if (this.singleFacility() && !this.editor()?.fixedFacility) {
+      return reportTypeChoices(true, this.workspace.account()?.displayEmissions).map(option => ({
+        ...reportDefinition(option.scope, option.type)!,
+        ...option
+      }));
+    }
     return (scope === 'account' ? ACCOUNT_REPORT_TYPES : FACILITY_REPORT_TYPES)
       .filter(option => reportTypeAvailable(scope, option.value, this.workspace.account()?.displayEmissions))
-      .map(option => ({ ...option, ...reportDefinition(scope, option.value)! }));
+      .map(option => ({ ...reportDefinition(scope, option.value)!, ...option, value: option.value, scope, type: option.value }));
   });
   readonly facilities = computed(() => orderFacilities(
     this.workspace.facilities().filter(item => item.accountId === this.workspace.account()?.guid),
@@ -63,7 +72,11 @@ export class ReportLifecycleService {
     const search = this.search().trim().toLocaleLowerCase();
     return this.facilities().filter(item => (item.name || 'Unnamed facility').toLocaleLowerCase().includes(search));
   });
-  readonly selectedType = computed(() => this.types().find(option => option.value === this.draft().type));
+  readonly selectedTypeKey = computed(() => {
+    const draft = this.draft();
+    return this.singleFacility() && !this.editor()?.fixedFacility ? `${draft.scope}:${draft.type}` : draft.type;
+  });
+  readonly selectedType = computed(() => this.types().find(option => option.value === this.selectedTypeKey()));
   private readonly scopeValid = computed(() => this.draft().scope === 'account' ||
     (this.draft().scope === 'facility' && this.facilities().length > 0));
   private readonly ownerValid = computed(() => this.draft().scope === 'account' ||
@@ -71,14 +84,14 @@ export class ReportLifecycleService {
   readonly selections = computed(() => {
     const draft = this.draft(), fixed = !!this.editor()?.fixedFacility;
     const selections: { id: Exclude<ReportCreationStep, 'name'>; label: string; icon: IconName; editable: boolean; active: boolean }[] = [];
-    if (draft.scope) selections.push({ id: 'scope', label: draft.scope === 'account' ? 'Account Report' : 'Facility Report',
+    if (draft.scope && !(this.singleFacility() && !fixed)) selections.push({ id: 'scope', label: draft.scope === 'account' ? 'Account Report' : 'Facility Report',
       icon: draft.scope, editable: !fixed, active: this.step() === 'scope' });
-    if (draft.scope === 'facility' && draft.facilityGuid) selections.push({ id: 'facility',
+    if (draft.scope === 'facility' && draft.facilityGuid && !(this.singleFacility() && !fixed)) selections.push({ id: 'facility',
       label: this.facilities().find(item => item.guid === draft.facilityGuid)?.name || (this.ownerValid() ? 'Unnamed facility' : 'Facility unavailable'),
       icon: 'facility', editable: !fixed && (this.facilities().length > 1 || !this.ownerValid()), active: this.step() === 'facility' });
     if (draft.scope && draft.type) {
       const definition = reportDefinition(draft.scope, draft.type);
-      selections.push({ id: 'type', label: definition?.label || 'Report type unavailable', icon: definition?.icon || 'report',
+      selections.push({ id: 'type', label: this.singleFacility() && !fixed ? this.selectedType()?.label ?? 'Report type unavailable' : definition?.label || 'Report type unavailable', icon: definition?.icon || 'report',
         editable: true, active: this.step() === 'type' });
     }
     return selections;
@@ -141,7 +154,9 @@ export class ReportLifecycleService {
   }
   openCreate(facilityGuid?: string): void {
     if (!this.canAct() || this.editor()) return;
-    this.startEditor({ name: '', scope: facilityGuid ? 'facility' : null, type: null, facilityGuid: facilityGuid ?? '' }, facilityGuid);
+    const implicitSingleFacility = this.singleFacility() && !facilityGuid;
+    this.startEditor({ name: '', scope: implicitSingleFacility ? 'account' : facilityGuid ? 'facility' : null,
+      type: null, facilityGuid: facilityGuid ?? '' }, facilityGuid);
   }
   rename(entry: ReportInventoryEntry): void {
     if (!this.canAct() || this.editor()) return;
@@ -155,7 +170,7 @@ export class ReportLifecycleService {
     this.form.reset(draft, { emitEvent: false });
     this.draft.set(this.form.getRawValue());
     this.editor.set({ initial: this.form.getRawValue(), fixedFacility, entry });
-    this.step.set(fixedFacility ? 'type' : 'scope');
+    this.step.set(fixedFacility || (this.singleFacility() && !entry) ? 'type' : 'scope');
   }
   selectScope(scope: ReportScope): void {
     if (!this.canChoose() || this.editor()?.fixedFacility || (scope === 'facility' && !this.facilities().length)) return;
@@ -170,10 +185,15 @@ export class ReportLifecycleService {
     this.error.set(undefined);
     this.step.set('type');
   }
-  selectType(type: ReportType | FacilityReportType): void {
+  selectType(type: ReportType | FacilityReportType | string): void {
     if (!this.canChoose() || !this.scopeValid() || !this.ownerValid() || this.fixedFacilityError() ||
       !this.types().some(item => item.value === type)) return;
-    if (this.form.controls.type.value !== type) this.form.controls.type.setValue(type);
+    const option = this.types().find(item => item.value === type)!;
+    if (option.scope !== this.form.controls.scope.value) this.form.controls.scope.setValue(option.scope);
+    if (option.scope === 'facility' && this.singleFacility() && !this.editor()?.fixedFacility) {
+      this.form.controls.facilityGuid.setValue(this.facilities()[0].guid);
+    }
+    if (this.form.controls.type.value !== option.type) this.form.controls.type.setValue(option.type);
     this.error.set(undefined);
     this.step.set('name');
   }

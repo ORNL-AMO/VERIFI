@@ -681,6 +681,11 @@ describe('Facility settings routed components', () => {
     const fixture = TestBed.createComponent(ImportFacilityBackupComponent);
     fixture.detectChanges();
 
+    fixture.componentInstance.isImporting.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain('Importing backup and updating the workspace');
+    fixture.componentInstance.isImporting.set(false);
+
     await fixture.componentInstance.setImportFile(fileList(JSON.stringify(facilityBackupFile())));
     await fixture.componentInstance.importBackupFile();
 

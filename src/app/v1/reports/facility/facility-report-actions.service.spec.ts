@@ -9,6 +9,7 @@ import { FACILITY_REPORT_TYPES } from '@app/v1/reports/catalog/report-catalog';
 import { evaluateWorkspaceStatus } from '@app/v1/status/status.evaluator';
 import { presentFindings } from '@app/v1/status/status.catalog';
 import { reportFacility, reportFixture, reportSnapshot } from './testing/report-test-fixtures';
+import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 
 describe('FacilityReportActionsService', () => {
   let store: AccountWorkspaceStore;
@@ -49,6 +50,14 @@ describe('FacilityReportActionsService', () => {
     expect(created.modelingReportSettings.includeExecutiveSummary).toBe(true);
     expect(store.revision()).toBe(1);
     expect(store.facilityReports()).toContainEqual(created);
+  });
+  it('defaults new facility analysis reports to the active eligible facility analysis', async () => {
+    const activeAnalysis = { guid: 'active-analysis', accountId: 'account-a', facilityId: 'facility-a', analysisCategory: 'energy',
+      energyIsSource: true, name: 'Active analysis' } as IdbAnalysisItem;
+    const facility = { ...reportFacility, selectedEnergyAnalysisId: activeAnalysis.guid };
+    store.publish({ ...reportSnapshot(), facilities: [facility], facilityAnalyses: [activeAnalysis] }, { facility });
+    const created = await service.create(facility.guid, 'Analysis report', 'analysis');
+    expect(created.analysisItemId).toBe(activeAnalysis.guid);
   });
 
   it('operates on an explicit owned facility from an account inventory without selecting it', async () => {

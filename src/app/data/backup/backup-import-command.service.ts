@@ -505,14 +505,22 @@ export class BackupImportCommandService {
     this.summary.set(undefined);
     const visualizations: IdbSavedVisualization[] = [];
     const homeDashboards: IdbHomeDashboard[] = [], homeOwners: IdbHomeOwner[] = [];
-    const stores = baseline ? ['accounts', ...FACILITY_RESTORE_STORES] as const : FACILITY_RESTORE_STORES;
+    // Account goals mirror facility goals for single-facility workspaces.
+    const stores = dedupeStores(['accounts'], FACILITY_RESTORE_STORES);
     const result = await this.transactions.runTransaction(stores, 'readwrite', async transaction => {
       if (baseline) {
         const stored = await this.readFacilityOverwriteBaseline(transaction, accountGUID, baseline.account, facilityToReplace);
         if (!isEqual(stored, baseline)) throw new FacilityOverwriteConflict();
       }
+      const account = (await transaction.getAllByIndex<IdbAccount>('accounts', 'guid', accountGUID))[0];
+      if (account?.deleteAccount || (baseline && !account)) throw new FacilityImportDestinationConflict(true);
       currIdx = await this.deleteFacilityInTransaction(transaction, facilityToReplace, accountGUID, currIdx);
       const imported = await this.importFacilityBackupInTransaction(transaction, preparedBackup, accountGUID, currIdx);
+      if (account?.isSingleFacilityCompany) {
+        account.sustainabilityQuestions = { ...imported.facility.sustainabilityQuestions };
+        account.modifiedDate = new Date();
+        await transaction.put('accounts', account);
+      }
       await this.importSavedGraphs(transaction, [{ source: preparedBackup, transferred: imported.transferred }], accountGUID, visualizations, homeDashboards, homeOwners);
       return { facility: imported.facility, index: imported.index };
     });

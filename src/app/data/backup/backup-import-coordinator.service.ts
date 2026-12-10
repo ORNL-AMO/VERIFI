@@ -5,10 +5,8 @@ import { WorkspaceCommandBoundary, WorkspaceCommandOptions } from '@data/account
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { DeleteDataService } from '@data/indexedDB/delete-data.service';
-import { FACILITY_DELETION_MESSAGES } from '@data/indexedDB/facility-deletion.config';
 import { IdbAccount } from '@data/models/idbModels/account';
 import { IdbFacility } from '@data/models/idbModels/facility';
-import { LoadingService } from '@app/core-components/loading/loading.service';
 import { ToastNotificationsService } from '@shared/notifications/toast-notifications.service';
 import { BackupPreparationService, PreparedBackupFile, skippedPredictorReadingsNotice } from './backup-preparation.service';
 import { BackupComparisonService, FacilityBackupDifference } from './backup-comparison.service';
@@ -34,7 +32,6 @@ export class BackupImportCoordinator {
     private readonly backupPreparation: BackupPreparationService,
     private readonly backupComparison: BackupComparisonService,
     private readonly backupImportCommand: BackupImportCommandService,
-    private readonly loadingService: LoadingService,
     private readonly commandBoundary: WorkspaceCommandBoundary,
     private readonly accountHandler: AccountCommandHandler,
     private readonly applicationLifecycle: ApplicationLifecycleService,
@@ -130,12 +127,7 @@ export class BackupImportCoordinator {
   ): Promise<IdbFacility> {
     return this.runFacilityImport(backup, selectedAccount.guid,
       { entityKind: 'facility', changeKind: 'bulk', label: 'Replacing facility' },
-      async () => {
-        FACILITY_DELETION_MESSAGES.forEach(message => this.loadingService.addLoadingMessage(message));
-        this.loadingService.setContext('import-facility-backup');
-        this.loadingService.setTitle('Replacing facility');
-        return this.backupImportCommand.replaceFacilityBackupFile(backup, selectedAccount.guid, facilityToReplace, 0, baseline);
-      }
+      () => this.backupImportCommand.replaceFacilityBackupFile(backup, selectedAccount.guid, facilityToReplace, 0, baseline)
     );
   }
 

@@ -57,10 +57,16 @@
                 <span class="report-analysis-card__metadata">
                   {{ analysis.category }} · Baseline {{ analysis.baseline }}
                 </span>
-                <span class="v1-chip report-analysis-card__status" [class]="'v1-chip--' + analysis.statusTone"
-                  role="status">
-                  <app-ui-icon [name]="analysis.statusIcon"/>{{ analysis.statusLabel }}
-                </span>
+                @if (analysis.activeForReporting) {
+                  <span class="v1-chip v1-chip--info report-analysis-card__active" role="status">
+                    <app-ui-icon name="target"/>Active for reporting
+                  </span>
+                }
+                @if (analysis.statusLabel) {
+                  <span class="v1-chip report-analysis-card__status" [class]="'v1-chip--' + analysis.statusTone" role="status">
+                    <app-ui-icon [name]="analysis.statusIcon"/>{{ analysis.statusLabel }}
+                  </span>
+                }
               </span>
             </label>
             @if (showInspection()) {
