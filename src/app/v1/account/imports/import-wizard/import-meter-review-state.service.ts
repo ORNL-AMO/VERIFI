@@ -27,6 +27,7 @@ export interface ImportMeterRow {
 }
 
 export interface ImportMeterReadingRow extends ImportMeterReadingSummaryRow {
+  readonly displayName: string;
   readonly primaryUnitLabel: string;
 }
 
@@ -62,6 +63,7 @@ export class ImportMeterReviewStateService {
   readonly readingRows = computed<ImportMeterReadingRow[]>(() => {
     const draft = this.draftStore.draft();
     if (!draft) return [];
+    const meters = this.rows();
     return buildImportMeterReadingReview({
       meters: draft.meters,
       readings: draft.meterData,
@@ -71,6 +73,7 @@ export class ImportMeterReviewStateService {
       skipExistingMeterIds: draft.skipExistingReadingsMeterIds
     }).map(row => ({
       ...row,
+      displayName: meters[row.meterIndex].displayName,
       primaryUnitLabel: this.meterSettings.getUnitLabel(row.primaryUnit)
     }));
   });

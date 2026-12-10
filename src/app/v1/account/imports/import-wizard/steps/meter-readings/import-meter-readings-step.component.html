@@ -61,7 +61,7 @@
         @for (row of rows; track row.meter.guid) {
           <tr [class.meter-reading-row--kept]="row.keepExisting">
             <td>{{ row.facilityName }}</td>
-            <td>{{ row.meter.name || 'Unnamed meter' }}</td>
+            <td>{{ row.displayName }}</td>
             <td>
               <strong>{{ row.newReadings.count }}</strong>
               @if (row.newReadings.start) {
@@ -110,7 +110,7 @@
                     class="meter-reading-checkbox"
                     [checked]="row.keepExisting"
                     (change)="state.setSkipExistingReadings(row.meter.guid, keepExistingReading.checked)">
-                  <span class="visually-hidden">Keep current readings for {{ row.meter.name }}</span>
+                  <span class="visually-hidden">Keep current readings for {{ row.displayName }}</span>
                 </label>
               } @else {
                 <span aria-label="No existing readings">—</span>

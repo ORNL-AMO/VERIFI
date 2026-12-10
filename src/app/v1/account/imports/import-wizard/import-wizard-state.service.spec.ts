@@ -719,7 +719,7 @@ describe('ImportWizardStateService', () => {
     expect(service.allowedStep('predictor-readings')).toBe('predictors');
   });
 
-  it('identifies duplicate worksheet sources in meter and predictor review', () => {
+  it('identifies duplicate worksheet sources throughout record and reading review', () => {
     const draft: ImportFileDraft = {
       ...generalDraft(), kind: 'general-workbook',
       meters: [meter({ guid: 'meter-1', name: 'Electricity' }), meter({ guid: 'meter-2', name: 'Electricity' })],
@@ -733,10 +733,17 @@ describe('ImportWizardStateService', () => {
         ['predictor-2', { id: 'p2', index: 4, value: 'Production', sourceColumn: 'E', duplicateHeader: true }]
       ])
     };
+    workspaceFacilities.set([facility({ guid: 'facility-a', accountId: 'account-1' })]);
     service.initialize(draft);
 
-    expect(service.meters.rows().map(row => row.displayName)).toEqual(['Electricity (column B)', 'Electricity (column C)']);
-    expect(service.predictors.rows().map(row => row.displayName)).toEqual(['Production (column D)', 'Production (column E)']);
+    const meterNames = ['Electricity (column B)', 'Electricity (column C)'];
+    const predictorNames = ['Production (column D)', 'Production (column E)'];
+    expect(service.meters.rows().map(row => row.displayName)).toEqual(meterNames);
+    expect(service.predictors.rows().map(row => row.displayName)).toEqual(predictorNames);
+    expect(service.meters.readingRows().map(row => row.displayName)).toEqual(meterNames);
+    expect(service.predictors.readingRows().map(row => row.displayName)).toEqual(predictorNames);
+    expect(service.reviewSummary().facilities[0].meters.map(row => row.name)).toEqual(meterNames);
+    expect(service.reviewSummary().facilities[0].predictors.map(row => row.name)).toEqual(predictorNames);
   });
 
   it('prepares predictor reading summaries and synchronizes per-predictor keep-current decisions', () => {

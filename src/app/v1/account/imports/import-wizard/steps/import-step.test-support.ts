@@ -121,7 +121,7 @@ export function createImportWizardStateStub() {
     currentReadings: workspaceMeterData(),
     excludedReadingIds: draft().excludedMeterReadingIds,
     skipExistingMeterIds: draft().skipExistingReadingsMeterIds
-  }).map(row => ({ ...row, primaryUnitLabel: row.primaryUnit })));
+  }).map(row => ({ ...row, displayName: meterRows()[row.meterIndex].displayName, primaryUnitLabel: row.primaryUnit })));
   const importedMeterReadingCount = computed(() => meterReadingRows().reduce((total, row) =>
     total + row.newReadings.count + row.invalidReadings.count + row.existingReadings.count, 0));
   const invalidMeterReadingCount = computed(() => meterReadingRows().reduce((total, row) =>
@@ -182,7 +182,7 @@ export function createImportWizardStateStub() {
     currentReadings: workspacePredictorData(),
     excludedReadingIds: draft().excludedPredictorReadingIds,
     skipExistingPredictorIds: draft().skipExistingPredictorIds
-  }));
+  }).map(row => ({ ...row, displayName: predictorRows()[row.predictorIndex].displayName })));
   const importedPredictorReadingCount = computed(() => predictorReadingRows().reduce((total, row) =>
     total + row.newReadings.count + row.invalidReadings.count + row.existingReadings.count, 0));
   const invalidPredictorReadingCount = computed(() => predictorReadingRows().reduce((total, row) =>

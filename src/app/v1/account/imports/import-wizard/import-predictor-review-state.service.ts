@@ -26,7 +26,9 @@ export interface ImportPredictorRow {
   readonly typeDetail?: string;
 }
 
-export type ImportPredictorReadingRow = ImportPredictorReadingSummaryRow;
+export interface ImportPredictorReadingRow extends ImportPredictorReadingSummaryRow {
+  readonly displayName: string;
+}
 
 @Injectable()
 export class ImportPredictorReviewStateService {
@@ -59,6 +61,7 @@ export class ImportPredictorReviewStateService {
   readonly readingRows = computed<ImportPredictorReadingRow[]>(() => {
     const draft = this.draftStore.draft();
     if (!draft) return [];
+    const predictors = this.rows();
     return buildImportPredictorReadingReview({
       predictors: draft.predictors,
       readings: draft.predictorData,
@@ -66,7 +69,7 @@ export class ImportPredictorReviewStateService {
       currentReadings: this.workspace.predictorData(),
       excludedReadingIds: draft.excludedPredictorReadingIds,
       skipExistingPredictorIds: draft.skipExistingPredictorIds
-    });
+    }).map(row => ({ ...row, displayName: predictors[row.predictorIndex].displayName }));
   });
   readonly importedReadingCount = computed(() => this.readingRows().reduce((total, row) =>
     total + row.newReadings.count + row.invalidReadings.count + row.existingReadings.count, 0));
