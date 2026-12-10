@@ -122,8 +122,8 @@ describe('uniform account inventories in Chromium', () => {
     await page.viewport(1300, 850);
     const { fixture, root, open, scope, workspace } = setup(3);
     try {
-      workspace.account.update(current => ({ ...current, name: 'Flowers Foods' }));
-      workspace.facilities.update(current => current.map(site => site.guid === 'f0' ? { ...site, name: 'Batesville' } : site));
+      workspace.account.update(current => ({ ...current, name: 'Example Foods' }));
+      workspace.facilities.update(current => current.map(site => site.guid === 'f0' ? { ...site, name: 'North Plant' } : site));
       scope.set('f0');
       await open('predictors');
       const header = root.querySelector<HTMLElement>('.v1-account-portfolio__header')!;

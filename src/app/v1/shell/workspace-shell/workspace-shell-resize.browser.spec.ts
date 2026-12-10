@@ -1,6 +1,6 @@
 import { Component, computed, signal, type WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NavigationEnd, Router, RouterModule } from '@angular/router';
+import { NavigationEnd, Router, RouterModule, RouterOutlet } from '@angular/router';
 import { LocalStorageService } from 'ngx-webstorage';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { vi } from 'vitest';
@@ -26,11 +26,17 @@ class ChartContent {
   readonly option: V1EChartsOption = { animation: false, xAxis: { type: 'category', data: ['A', 'B', 'C', 'D'] },
     yAxis: { type: 'value' }, dataZoom: [{ type: 'inside', start: 20, end: 80 }], series: [{ type: 'line', data: [1, 3, 2, 4] }] };
 }
+
+@Component({ standalone: true, imports: [RouterOutlet], template: '<router-outlet/>' })
+class RoutedWorkspaceHost {}
+
 describe('workspace panel resizing in Chromium', () => {
-  let fixture: ComponentFixture<WorkspaceShellComponent>, root: HTMLElement, layout: WorkspaceLayoutService;
+  let fixture: ComponentFixture<WorkspaceShellComponent | RoutedWorkspaceHost>, root: HTMLElement, layout: WorkspaceLayoutService;
   let open: ReturnType<typeof signal<boolean>>, requested: ReturnType<typeof signal<boolean>>;
   let stored: unknown, store: ReturnType<typeof vi.fn>;
   let homeNavigationAllowed: boolean | Promise<boolean>;
+  let dataNavigationAllowed: boolean;
+  let stopRouteUpdates: () => void;
   let homeScreens: WritableSignal<ReturnType<HomeContext['availableScreens']>>;
   let homeOwnerRoute: WritableSignal<string[]>;
   let previousFontSize: string;
@@ -43,6 +49,7 @@ describe('workspace panel resizing in Chromium', () => {
     await page.viewport(1600, 900);
     open = signal(true); requested = signal(false); stored = null;
     homeNavigationAllowed = true;
+    dataNavigationAllowed = true;
     store = vi.fn((_key: string, value: unknown) => { stored = value; });
     homeScreens = signal(HOME_SCREENS.filter(screen => screen.visibility === 'always'));
     homeOwnerRoute = signal(homeScreenRoute({ kind: 'account', guid: 'a' }, ''));
@@ -57,12 +64,12 @@ describe('workspace panel resizing in Chromium', () => {
     } satisfies Pick<HomeContext, 'owner' | 'availableScreens' | 'ownerRoute'>
       & { context: Pick<HomeContext['context'], 'routeState'> };
     TestBed.configureTestingModule({
-      imports: [ChartContent, WorkspaceShellBrowserTestModule,
+      imports: [ChartContent, RoutedWorkspaceHost, WorkspaceShellBrowserTestModule,
         RouterModule.forRoot([
           { path: 'resize-test', component: ChartContent },
           { path: 'resize-next', component: ChartContent },
           { path: homeDestination.slice(1), component: ChartContent, canActivate: [() => homeNavigationAllowed] },
-          { path: 'v1/workspace/account/a/data/portfolio/:tab', component: ChartContent },
+          { path: 'v1/workspace/account/a/data/portfolio/:tab', component: ChartContent, canActivate: [() => dataNavigationAllowed] },
           { path: 'v1/workspace/facility/f/data/meters/meter-a/settings', component: ChartContent },
           { path: 'v1/workspace/facility/f/settings/:detail', component: ChartContent }
         ])], providers: [
@@ -104,14 +111,14 @@ describe('workspace panel resizing in Chromium', () => {
         inventoryFacility.set(router.parseUrl(event.urlAfterRedirects).queryParamMap.get('facility'));
       }
     });
-    fixture.componentRef.onDestroy(() => routeUpdates.unsubscribe());
+    stopRouteUpdates = () => routeUpdates.unsubscribe();
     fixture.detectChanges();
     await router.navigateByUrl('/resize-test');
     await settle();
     await vi.waitFor(() => expect(layout.navigationBounds().enabled).toBe(true));
   });
   afterEach(async () => {
-    fixture?.destroy(); TestBed.resetTestingModule(); vi.restoreAllMocks();
+    stopRouteUpdates?.(); fixture?.destroy(); TestBed.resetTestingModule(); vi.restoreAllMocks();
     document.documentElement.style.fontSize = previousFontSize;
     await page.viewport(1200, 800);
   });
@@ -369,6 +376,11 @@ describe('workspace panel resizing in Chromium', () => {
     await page.getByRole('button', { name: 'More Data sections' }).click(); await settle();
     expect(nav.querySelector(`a[href="${meterPath}"]`)?.textContent).toContain('Meter A');
     expect([...nav.querySelectorAll('a')].map(link => link.textContent?.trim())).not.toContain('Meters');
+    dataNavigationAllowed = false;
+    await predictorTab.click(); await settle();
+    expect(router.url).toBe(meterPath);
+    expect(nav.inert).toBe(false);
+    dataNavigationAllowed = true;
     await predictorTab.click(); await settle();
     expect(router.url).toBe('/v1/workspace/account/a/data/portfolio/predictors?facility=f');
     expect(tabs().querySelector('[aria-current="page"]')?.textContent).toBe('Predictors');
@@ -389,5 +401,30 @@ describe('workspace panel resizing in Chromium', () => {
     await page.viewport(821, 500); await settle();
     await vi.waitFor(() => expect(tabs()).toBeNull());
     expect([...nav.querySelectorAll('a')].map(link => link.textContent?.trim())).toContain('Profile');
+  });
+
+  it('moves focus to the destination when a More link replaces the account shell with the facility shell', async () => {
+    fixture.destroy();
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: 'v1/workspace/account/:accountGuid', component: WorkspaceShellComponent,
+        children: [{ path: 'data/portfolio/meters', component: ChartContent }] },
+      { path: 'v1/workspace/facility/:facilityGuid', component: WorkspaceShellComponent,
+        children: [{ path: 'data/meters/:meterGuid/settings', component: ChartContent }] }
+    ]);
+    fixture = TestBed.createComponent(RoutedWorkspaceHost);
+    root = fixture.nativeElement;
+    root.classList.add('v1-root'); root.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh';
+    await page.viewport(800, 500); fixture.detectChanges();
+    await router.navigateByUrl('/v1/workspace/account/a/data/portfolio/meters?facility=f'); await settle();
+    const accountShell = element('app-workspace-shell');
+    await page.getByRole('button', { name: 'More Data sections' }).click(); await settle();
+    const meterPath = facilityMeterRoute(testFacility.guid, 'meter-a', 'settings').join('/');
+    element(`app-section-nav a[href="${meterPath}"]`).focus();
+    await userEvent.keyboard('{Enter}'); await settle();
+    expect(router.url).toBe(meterPath);
+    expect(accountShell.isConnected).toBe(false);
+    expect(element('app-section-nav').inert).toBe(true);
+    expect(document.activeElement).toBe(element('.v1-workspace__main'));
   });
 });

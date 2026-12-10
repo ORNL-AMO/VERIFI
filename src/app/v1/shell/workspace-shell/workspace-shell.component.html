@@ -17,10 +17,11 @@
   [class.v1-workspace--support-collapsed]="widths.support === 0"
   [class.v1-workspace--account]="contextMode === 'account'"
   [class.v1-workspace--facility]="contextMode === 'facility'"
+  (keydown.escape)="onSectionNavEscape($event)"
   aria-label="v1 account workspace">
-  <app-primary-rail (focusin)="closeSectionNav()"></app-primary-rail>
+  <app-primary-rail #primaryRail></app-primary-rail>
   @if (tabs.length) {
-    <nav #sectionTabBar class="v1-tabs v1-workspace__section-tabs" [attr.aria-label]="sectionTabsLabel()" (focusin)="closeSectionNav()">
+    <nav #sectionTabBar class="v1-tabs v1-workspace__section-tabs" [attr.aria-label]="sectionTabsLabel()">
       @for (tab of tabs; track tab.id) {
         <a class="v1-tab" [class.active]="tab.current" [routerLink]="tab.route" [queryParams]="tab.queryParams"
           [attr.aria-current]="tab.current ?? null">{{ tab.label }}</a>
@@ -31,7 +32,7 @@
     <div class="v1-workspace__section-bar">
       <button #sectionNavToggle type="button" class="v1-btn v1-workspace__section-toggle"
         aria-controls="v1-section-navigation" [attr.aria-expanded]="sectionNavVisible" [attr.aria-label]="tabs.length ? 'More ' + sectionTabsLabel() : null"
-        (click)="toggleSectionNav()" (keydown.escape)="onSectionNavEscape($event)">
+        (click)="toggleSectionNav()">
         {{ tabs.length ? 'More' : sectionNavLabel() }}
         <app-ui-icon [name]="sectionNavVisible ? 'chevronUp' : 'chevronDown'"/>
       </button>
@@ -41,8 +42,7 @@
     <div class="v1-workspace__section-backdrop" aria-hidden="true" (click)="closeSectionNav(true)"></div>
   }
   <app-section-nav #sectionNav id="v1-section-navigation" [compact]="narrowNavigation()"
-    [attr.inert]="(narrowNavigation() ? !sectionNavVisible : widths.navigation === 0) ? '' : null"
-    (keydown.escape)="onSectionNavEscape($event)"></app-section-nav>
+    [attr.inert]="(narrowNavigation() ? !sectionNavVisible : widths.navigation === 0) ? '' : null"></app-section-nav>
   <app-panel-resize-handle class="v1-workspace__nav-resize"
     label="Resize navigation sidebar" panelId="v1-section-navigation"
     [value]="widths.navigation" [min]="navigationBounds.min" [max]="navigationBounds.max"
