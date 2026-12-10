@@ -157,7 +157,9 @@ describe('SpreadsheetImportDraftService', () => {
 
     expect(draft.meterData).toEqual([expect.objectContaining({ month: 2, totalImportConsumption: 20 })]);
     expect(draft.predictorData).toEqual([expect.objectContaining({ month: 2, amount: 50 })]);
+    draft.meters[0].skipImport = true;
     draftService.replaceMeter(draft, draft.meters[0].guid, meter({ guid: 'replacement' }));
+    expect(draft.meters[0].skipImport).toBe(true);
     expect(draft.meterData).toEqual([expect.objectContaining({ meterId: 'replacement', totalImportConsumption: 20 })]);
 
     draftService.assignColumn(draft, firstMeter.id, 'Meters');

@@ -1,11 +1,44 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, RouterStateSnapshot } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterStateSnapshot, convertToParamMap } from '@angular/router';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { ImportSessionService } from '../import-session.service';
 import { ImportWizardStateService } from './import-wizard-state.service';
 import { ImportWizardComponent } from './import-wizard.component';
 
 describe('ImportWizardComponent', () => {
+  it('waits for the new child snapshot when switching files', () => {
+    const draft = { id: 'fresh', kind: 'general-workbook' };
+    const params = new BehaviorSubject(convertToParamMap({ fileId: draft.id }));
+    const events = new Subject<NavigationEnd>();
+    const route = { paramMap: params, snapshot: { queryParamMap: convertToParamMap({}) }, firstChild: {} };
+    const router = { events, currentNavigation: () => ({ id: 1 }), navigate: vi.fn() };
+    const state = {
+      draft: () => draft,
+      initialize: vi.fn(),
+      allowedStep: vi.fn((step: string) => step),
+      activateStep: vi.fn()
+    };
+    TestBed.configureTestingModule({ providers: [
+      { provide: ActivatedRoute, useValue: route },
+      { provide: Router, useValue: router },
+      { provide: ImportSessionService, useValue: { draft: () => draft } },
+      { provide: ImportWizardStateService, useValue: state },
+      { provide: UnsavedChangesService, useValue: { register: () => () => undefined } }
+    ] });
+    const component = TestBed.runInInjectionContext(() => new ImportWizardComponent());
+    component.ngOnInit();
+
+    expect(state.initialize).toHaveBeenCalledWith(draft, undefined);
+    expect(state.allowedStep).not.toHaveBeenCalled();
+    route.firstChild = { snapshot: { data: { importStep: 'worksheet' } } };
+    events.next(new NavigationEnd(1, '/file/fresh/worksheet', '/file/fresh/worksheet'));
+
+    expect(state.activateStep).toHaveBeenCalledWith('worksheet');
+    expect(router.navigate).not.toHaveBeenCalled();
+    component.ngOnDestroy();
+  });
+
   it('stays on completion and opens a new draft at Worksheet only when requested', async () => {
     const router = { navigate: vi.fn(async () => true) };
     const state = {

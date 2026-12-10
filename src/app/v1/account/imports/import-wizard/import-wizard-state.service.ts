@@ -162,6 +162,7 @@ export class ImportWizardStateService {
     if (this.session.startDraft(draft.id) && draft.status === 'ready') this.initializeFacilitySelection(draft, facilityGuid);
     this.meters.initialize();
     this.committed.set(draft.status === 'completed');
+    this.currentStepId.set('');
     this.selectedColumnIds.set([]);
     this.columnAnnouncement.set('');
     this.selectedMappingItemIds.set([]);

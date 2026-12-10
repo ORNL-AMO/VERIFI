@@ -495,7 +495,7 @@ export class SpreadsheetImportDraftService {
     const sourceColumns = draft.kind === 'general-workbook' ? draft.meterSourceColumns : undefined;
     const existing = this.store.meterData().map(reading => getMeterDataCopy(reading));
     const result: IdbUtilityMeterData[] = [];
-    draft.meters.filter(meter => !meter.skipImport).forEach(meter => draft.headerMap.forEach(row => {
+    draft.meters.forEach(meter => draft.headerMap.forEach(row => {
       const date = parseGeneralWorkbookDate(row[dateKey]);
       if (!date) return;
       const reading = existing.find(value => value.meterId === meter.guid && checkSameDate(date, value))

@@ -47,6 +47,8 @@ export class ImportWizardComponent implements OnInit, OnDestroy, HasUnsavedChang
       () => this.session.clear(),
       () => this.isNavigationBlocked()
     );
+    this.subscription.add(this.router.events.pipe(filter(event => event instanceof NavigationEnd))
+      .subscribe(() => this.syncChildStep()));
     this.subscription.add(this.route.paramMap.subscribe(params => {
       const draft = this.session.draft(params.get('fileId'));
       if (!draft) {
@@ -54,10 +56,8 @@ export class ImportWizardComponent implements OnInit, OnDestroy, HasUnsavedChang
         return;
       }
       this.state.initialize(draft, this.route.snapshot.queryParamMap.get('facilityGuid') ?? undefined);
-      this.syncChildStep();
+      if (!this.router.currentNavigation()) this.syncChildStep();
     }));
-    this.subscription.add(this.router.events.pipe(filter(event => event instanceof NavigationEnd))
-      .subscribe(() => this.syncChildStep()));
   }
 
   ngOnDestroy(): void {
@@ -120,7 +120,7 @@ export class ImportWizardComponent implements OnInit, OnDestroy, HasUnsavedChang
   private syncChildStep(): void {
     const draft = this.state.draft();
     if (!draft) return;
-    const requestedStep = this.route.firstChild?.snapshot.data['importStep'] as string | undefined;
+    const requestedStep = this.route.firstChild?.snapshot?.data['importStep'] as string | undefined;
     const allowedStep = this.state.allowedStep(requestedStep);
     if (requestedStep !== allowedStep) {
       void this.goToStep(allowedStep);
