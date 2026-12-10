@@ -1,8 +1,9 @@
-:host { display: block; min-width: 0; margin-block-start: .75rem; padding: 1.25rem; }
+@import '../performance-report-headings.css';
+:host { display: block; min-width: 0; margin-block-start: 2rem; padding: 1.25rem; }
 figure { margin: 0; min-width: 0; }
-figcaption { display: grid; grid-template-columns: var(--v1-control-height) minmax(0, 1fr) var(--v1-control-height); align-items: center; gap: .75rem; margin-block-end: 1rem; }
-figcaption .ranked-chart-heading { grid-column: 2; grid-row: 1; margin: 0; padding: 0; border: 0; color: var(--v1-text); font-family: inherit; font-size: 1.2rem; font-weight: 700; line-height: 1.4; letter-spacing: normal; text-align: center; overflow-wrap: anywhere; }
-figcaption .v1-icon-btn { grid-column: 3; grid-row: 1; justify-self: end; }
+figcaption { display: grid; grid-template-columns: minmax(0, 1fr) var(--v1-control-height); align-items: center; gap: .75rem; margin-block-end: 1.25rem; }
+figcaption .ranked-chart-heading { grid-column: 1; grid-row: 1; margin: 0; }
+figcaption .v1-icon-btn { grid-column: 2; grid-row: 1; justify-self: end; }
 .ranked-key { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .75rem 1.25rem; margin-block: 1rem; font-size: 1rem; font-weight: 600; line-height: 1.5; color: var(--v1-muted); }
 .ranked-key--positive { color: var(--v1-success); }
 .ranked-key--negative { color: var(--v1-danger); }

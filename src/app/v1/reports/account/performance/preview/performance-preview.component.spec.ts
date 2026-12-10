@@ -4,9 +4,26 @@ import { setupPerformancePresentation } from '../testing/performance-presentatio
 import { By } from '@angular/platform-browser';
 import { FacilityExplorerComponent } from '../facility-explorer/facility-explorer.component';
 import { GroupChartsComponent } from '../group-charts/group-charts.component';
+import { performanceSummaryResult } from '../testing/performance-summary-fixture';
 
 describe('Performance preview', () => {
   afterEach(() => TestBed.resetTestingModule());
+  it.each([undefined, 0, 1, 7, 10])('uses the saved performer count %s for ranked facility and group pages', async count => {
+    const { workspace, state } = await setupPerformancePresentation();
+    state.update(current => ({ ...current, value: { ...current.value!, performance: performanceSummaryResult(Array(18).fill(.1)) } }));
+    const saved = workspace.accountReports()[0];
+    const updated = { ...saved, performanceReportSetup: { ...saved.performanceReportSetup, numberOfTopPerformers: count, includeGroupPerformanceDetails: true } };
+    workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [updated] }] });
+    const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    [...root.querySelectorAll<HTMLButtonElement>('.overview-graph-switch button')]
+      .find(button => button.textContent?.trim() === 'Ranked Facility Contributions')!.click(); fixture.detectChanges();
+    const ranked = root.querySelector('app-ranked-contribution-chart')!;
+    expect(ranked.querySelectorAll('tbody tr')).toHaveLength(count ?? 5);
+    expect(ranked.querySelector('.ranked-chart') !== null).toBe((count ?? 5) > 0);
+    const groups = fixture.debugElement.query(By.directive(GroupChartsComponent)).componentInstance as GroupChartsComponent;
+    expect(groups.pageSize()).toBe(count ?? 5);
+  });
   it.each([[true, true], [true, false], [false, true], [false, false]])(
     'adds Group chart comparisons independently of Summary with Savings=%s and Contribution=%s', async (savings, contribution) => {
       const { workspace } = await setupPerformancePresentation(), saved = workspace.accountReports()[0];

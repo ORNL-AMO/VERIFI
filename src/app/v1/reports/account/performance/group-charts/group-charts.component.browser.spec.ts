@@ -15,7 +15,7 @@ describe('Group performance charts in Chromium', () => {
     const input = { ...groupChartsFixture(18), unit, fiscal: unit === 'kgal' }, before = structuredClone(input);
     const downloads: { name: string; url: string }[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { downloads.push({ name: this.download, url: this.href }); });
-    fixture.componentRef.setInput('view', input); fixture.detectChanges();
+    fixture.componentRef.setInput('view', input); fixture.componentRef.setInput('pageSize', 7); fixture.detectChanges();
     const component = fixture.componentInstance;
     async function chart(selector: string) {
       const element = root.querySelector<HTMLElement>(selector)!; element.scrollIntoView();
@@ -33,8 +33,10 @@ describe('Group performance charts in Chromium', () => {
     await page.getByRole('button', { name: 'Ranked Group', exact: true }).click(); fixture.detectChanges();
     const ranked = await chart('.group-ranked');
     expect(waterfall.isDisposed()).toBe(true); expect(root.querySelector('.group-waterfall')).toBeNull();
-    expect((ranked.getOption() as any).series[0].data).toHaveLength(10);
-    component.page.set(2); fixture.detectChanges(); expect(component.pageRows()).toHaveLength(8);
+    expect((ranked.getOption() as any).series[0].data).toHaveLength(7);
+    await page.getByRole('button', { name: 'Next page', exact: true }).click(); fixture.detectChanges();
+    await vi.waitFor(() => expect((ranked.getOption() as any).yAxis[0].data[0]).toMatch(/^8\. /));
+    expect(component.pageRows()).toHaveLength(7);
     const contribution = root.querySelectorAll<HTMLButtonElement>('.metric-switch button')[1];
     contribution.focus(); await userEvent.keyboard('{Enter}'); fixture.detectChanges();
     expect(document.activeElement).toBe(contribution); expect(component.page()).toBe(1);

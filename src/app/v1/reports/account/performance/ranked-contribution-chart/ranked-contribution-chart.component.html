@@ -15,6 +15,10 @@
       <thead><tr><th scope="col">Rank</th><th scope="col">Facility</th><th scope="col">Impact (percentage points)</th></tr></thead>
       <tbody>@for (row of accessibleRows(); track row.id) { <tr><td>{{ row.rank }}</td><th scope="row">{{ row.label }}</th><td>{{ row.impact }}</td></tr> }</tbody>
     </table></div>
+  } @else if (pageSize() === 0) {
+    <p class="ranked-empty" role="status">The performer count is set to 0. Select a higher count in Setup to show ranked facility contributions.</p>
   } @else { <p class="ranked-empty" role="status">No facilities match these filters.</p> }
-  <app-pagination [collectionSize]="rows().length" [pageSize]="pageSize" [page]="page()" ariaLabel="Ranked facility chart pages" (pageChange)="page.set($event)"/>
+  @if (pageSize() > 0) {
+    <app-pagination [collectionSize]="rows().length" [pageSize]="pageSize()" [page]="page()" ariaLabel="Ranked facility chart pages" (pageChange)="page.set($event)"/>
+  }
 </figure>

@@ -39,7 +39,7 @@ describe('Facility performance explorer', () => {
     select.value = [...select.options].find(option => option.textContent?.trim() === 'Plant 18')!.value;
     select.dispatchEvent(new Event('change')); fixture.detectChanges();
     expect(root.querySelector('.explorer-controls select')).toBeNull();
-    component.form.controls.search.setValue('Plant 02'); fixture.detectChanges();
+    component.form.controls.search.setValue('facility-1'); fixture.detectChanges();
     expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(1);
     expect(component.selected()!.id).toBe('facility-17');
     component.form.controls.search.setValue('missing facility'); fixture.detectChanges();
@@ -59,7 +59,7 @@ describe('Facility performance explorer', () => {
     const firstPageWidth = component.heatmapWidth();
     component.page.set(2); fixture.detectChanges();
     expect(component.heatmapWidth()).toBeGreaterThan(firstPageWidth);
-    component.form.controls.search.setValue('Plant 01'); fixture.detectChanges();
+    component.form.controls.search.setValue('facility-0'); fixture.detectChanges();
     expect(component.heatmapWidth()).toBeLessThanOrEqual(firstPageWidth);
   });
 

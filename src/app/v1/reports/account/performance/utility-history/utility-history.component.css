@@ -1,7 +1,6 @@
 @import '../performance-report-table.css';
 :host { margin-block: 1.75rem 2rem; padding-block-start: 1.5rem; border-block-start: 1px solid var(--v1-border); }
-h4 { margin: 0 0 .875rem; padding: 0; border: 0; color: var(--v1-text); font-family: inherit; font-size: 1.1rem; font-weight: 700; line-height: 1.4; }
-.annual-change-section { margin-block-start: 1.5rem; }
+.annual-change-section { margin-block-start: var(--performance-inner-gap, 2.5rem); }
 th, td { white-space: nowrap; }
 thead th { position: sticky; top: 0; z-index: 2; min-width: 6.5rem; white-space: normal; box-shadow: 0 1px 0 var(--v1-border); }
 thead th:first-child { min-width: 4.5rem; }

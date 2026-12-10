@@ -12,7 +12,7 @@
   @if (summary) {
     <article class="report-document" aria-label="Performance Summary">
       <header class="document-title"><h2>{{ context.report()?.name }}</h2><p>{{ description() }}</p></header>
-      <section class="document-section"><h3>Performance Summary</h3><app-performance-overview [result]="summary.result" [facilities]="summary.facilities" [context]="summary.context"/></section>
+      <section class="document-section"><h3>Performance Summary</h3><app-performance-overview [result]="summary.result" [facilities]="summary.facilities" [context]="summary.context" [rankedPageSize]="contentSettings().numberOfTopPerformers"/></section>
     </article>
   }
   @for (section of content; track section.id; let first = $first) {
@@ -28,7 +28,7 @@
         }</div>
         @for (chart of section.charts; track chart.title) { <app-performance-chart [view]="chart"/> }
         @if (section.facilityExplorer; as explorer) { <app-facility-performance-explorer [view]="explorer"/> }
-        @if (section.groupCharts; as groupCharts) { <app-group-performance-charts [view]="groupCharts"/> }
+        @if (section.groupCharts; as groupCharts) { <app-group-performance-charts [view]="groupCharts" [pageSize]="contentSettings().numberOfTopPerformers"/> }
         @if (section.id !== 'utility' && section.showTable) { <ng-container [ngTemplateOutlet]="detailTable"/> }
         @if (section.id === 'facility' && section.showTable) {
           <app-facility-details [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals" [reportYear]="section.reportYear" [fiscal]="section.fiscal"/>

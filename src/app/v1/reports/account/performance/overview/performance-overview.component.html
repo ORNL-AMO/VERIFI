@@ -23,7 +23,7 @@
     <button type="button" class="v1-segmented__btn" [attr.aria-pressed]="graph() === 'ranked'" (click)="fields.graph.setValue('ranked')">Ranked Facility Contributions</button>
   </div>
   <div class="overview-filters" role="group" aria-label="Summary facility filters">
-    <label class="overview-search">Search facilities<input class="v1-input" type="search" [formControl]="fields.search" placeholder="Facility name"></label>
+    <app-performance-facility-select class="overview-search" [options]="facilityOptions()" [control]="fields.search"/>
     <label>Contribution<select class="v1-select" [formControl]="fields.direction">
       <option value="all">All facilities</option><option value="positive">Adds savings</option><option value="negative">Reduces savings</option>
     </select></label>
@@ -60,5 +60,5 @@
     </table></div>
   </figure>
 } @else {
-  <app-ranked-contribution-chart [view]="overview" [rows]="filtered()" [filterLabel]="filterLabel()" [exportLabel]="exportLabel()"/>
+  <app-ranked-contribution-chart [view]="overview" [rows]="filtered()" [filterLabel]="filterLabel()" [exportLabel]="exportLabel()" [pageSize]="rankedPageSize()"/>
 }

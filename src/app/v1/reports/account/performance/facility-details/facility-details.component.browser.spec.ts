@@ -24,11 +24,13 @@ describe('Facility details in Chromium', () => {
     expect(region.scrollWidth).toBeLessThanOrEqual(region.clientWidth + 1);
     expect(root.querySelectorAll('tbody.year-group')).toHaveLength(3);
     expect(root.querySelector('select')).toBeNull();
-    const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
-    await page.elementLocator(search).fill('Plant 02'); fixture.detectChanges();
+    await page.getByRole('button', { name: /^Choose facility:/ }).click(); fixture.detectChanges();
+    await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('Plant 02'); fixture.detectChanges();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}'); fixture.detectChanges();
     expect(root.querySelectorAll('.facility-row')).toHaveLength(3);
     expect(root.querySelectorAll('.annual-change tbody tr')).toHaveLength(1);
-    search.focus(); await userEvent.keyboard('{Control>}a{/Control}{Backspace}'); fixture.detectChanges();
+    await page.getByRole('button', { name: /^Choose facility:/ }).click(); fixture.detectChanges();
+    await page.getByRole('button', { name: 'All facilities', exact: true }).click(); fixture.detectChanges();
     expect(root.querySelectorAll('.facility-row')).toHaveLength(54);
     expect(root.querySelector('.annual-change h4')!.textContent).toContain('2023');
     for (const theme of [[], ['v1-theme-dark'], ['v1-theme-dark', 'v1-contrast-strong']]) {
@@ -42,6 +44,16 @@ describe('Facility details in Chromium', () => {
           expect(getComputedStyle(scroll).maxHeight).toBe('none');
         }
       }
+      await page.getByRole('button', { name: /^Choose facility:/ }).click(); fixture.detectChanges();
+      const popup = document.querySelector<HTMLElement>('.facility-menu')!;
+      await vi.waitFor(() => {
+        const bounds = popup.getBoundingClientRect();
+        expect(bounds.left).toBeGreaterThanOrEqual(0); expect(bounds.right).toBeLessThanOrEqual(390);
+        expect(popup.closest('.v1-root')!.getBoundingClientRect().height).toBeCloseTo(bounds.height, 0);
+      });
+      expect(popup.closest('.v1-root')!.classList.contains('v1-theme-dark')).toBe(theme.includes('v1-theme-dark'));
+      await userEvent.keyboard('{Escape}'); fixture.detectChanges();
+      expect(document.querySelector('.facility-menu')).toBeNull();
     }
     expect(region.scrollWidth).toBeGreaterThan(region.clientWidth);
     region.scrollLeft = region.scrollWidth; expect(region.scrollLeft).toBeGreaterThan(0);

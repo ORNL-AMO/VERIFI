@@ -76,7 +76,7 @@ describe('Performance Overview', () => {
     const fixture = TestBed.createComponent(PerformanceOverviewComponent);
     fixture.componentRef.setInput('result', result); fixture.componentRef.setInput('context', SUMMARY_CONTEXT); fixture.detectChanges();
     const component = fixture.componentInstance, root = fixture.nativeElement as HTMLElement;
-    component.form.patchValue({ search: 'Plant 2', sort: 'offsets' }); fixture.detectChanges();
+    component.form.patchValue({ search: 'facility-1', sort: 'offsets' }); fixture.detectChanges();
     expect([...root.querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(['Plant 2', 'Other facilities (2)', 'Corporate total']);
     expect(root.querySelector('.overview-metric__value')!.textContent).toBe('7');
     component.form.controls.graph.setValue('ranked'); fixture.detectChanges();
@@ -86,7 +86,7 @@ describe('Performance Overview', () => {
     component.form.controls.year.setValue(2022); fixture.detectChanges();
     expect([...root.querySelectorAll('.overview-metric__value')].map(cell => cell.textContent)).toEqual(['15', '15', '—']);
     expect(root.querySelector('#performance-preview-note')!.textContent).toContain('report year remains 2023');
-    expect(component.form.controls.search.value).toBe('Plant 2');
+    expect(component.form.controls.search.value).toBe('facility-1');
     component.form.controls.graph.setValue('breakdown'); fixture.detectChanges();
     expect(root.querySelector('tbody th')!.textContent).toBe('Plant 2');
     component.form.controls.search.setValue('missing'); fixture.detectChanges();

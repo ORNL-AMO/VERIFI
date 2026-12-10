@@ -131,7 +131,9 @@ describe('Facility performance explorer in Chromium', () => {
     await vi.waitFor(() => expect((trend.getOption() as any).series).toHaveLength(1));
     expect((trend.getOption() as any).series[0].markLine.data).toMatchObject([{ yAxis: 0 }]);
     expect(root.querySelector('.explorer-focus tbody')!.textContent).toContain('pp');
+    await page.getByRole('button', { name: /^Choose facility:/ }).click(); fixture.detectChanges();
     await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('Plant 02'); fixture.detectChanges();
+    await page.getByRole('button', { name: 'Plant 02', exact: true }).click(); fixture.detectChanges();
     expect(root.querySelector('.explorer-controls select')).toBeNull();
     expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(1);
     expect(component.selected()!.id).toBe('facility-11');
@@ -147,8 +149,11 @@ describe('Facility performance explorer in Chromium', () => {
     select.focus(); expect(document.activeElement).toBe(select);
     await page.getByRole('combobox', { name: 'Focused facility', exact: true }).selectOptions([...select.options].find(option => option.textContent === 'Plant 18')!.value);
     fixture.detectChanges(); expect(component.selected()!.id).toBe('facility-17');
+    await page.getByRole('button', { name: /^Choose facility:/ }).click(); fixture.detectChanges();
     await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('no such plant'); fixture.detectChanges();
-    expect(root.querySelector('.explorer-empty')!.textContent).toContain('No facilities match'); expect(heatmap.isDisposed()).toBe(true);
+    expect(document.querySelector('.facility-options [role=status]')!.textContent).toContain('No matching facilities');
+    expect(echarts.getInstanceByDom(root.querySelector<HTMLElement>('.explorer-heatmap-chart')!)).toBe(heatmap);
+    await userEvent.keyboard('{Escape}'); fixture.detectChanges();
     await page.getByRole('button', { name: 'Reset facility filters', exact: true }).click(); fixture.detectChanges();
     const restored = await rendered('.explorer-heatmap-chart');
     for (const theme of [[], ['v1-theme-dark'], ['v1-theme-dark', 'v1-contrast-strong']]) {

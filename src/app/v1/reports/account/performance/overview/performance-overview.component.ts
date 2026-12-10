@@ -12,6 +12,7 @@ export class PerformanceOverviewComponent implements OnDestroy {
   readonly result = input.required<PerformanceReportResult>();
   readonly facilities = input<readonly IdbFacility[]>([]);
   readonly context = input.required<OverviewContext>();
+  readonly rankedPageSize = input(5);
   readonly form = new FormGroup({
     year: new FormControl<number | null>(null),
     graph: new FormControl<'breakdown' | 'ranked'>('breakdown', { nonNullable: true }),
@@ -34,9 +35,13 @@ export class PerformanceOverviewComponent implements OnDestroy {
   readonly setupYearLabel = computed(() => `${this.context().fiscal ? 'FY ' : ''}${this.result().reportYear}`);
   readonly graph = computed(() => this.selections().graph);
   readonly view = computed(() => performanceOverview(this.result(), this.facilities(), this.context(), this.selectedYear()));
-  readonly filtered = computed(() => filterContributions(this.view().steps, this.selections()));
+  readonly facilityOptions = computed(() => this.result().annualFacilityData.map(row => ({ id: row.facility.guid,
+    label: this.facilities().find(facility => facility.guid === row.facility.guid)?.name ?? row.facility.name })));
+  readonly filtered = computed(() => filterContributions(this.view().steps.filter(row => !this.selections().search || row.id === this.selections().search),
+    { ...this.selections(), search: '' }));
   readonly waterfall = computed(() => filteredWaterfall(this.view(), this.filtered()));
-  readonly filterLabel = computed(() => contributionFilterLabel(this.selections()));
+  readonly filterLabel = computed(() => contributionFilterLabel({ ...this.selections(),
+    search: this.facilityOptions().find(option => option.id === this.selections().search)?.label ?? '' }));
   readonly filterSummary = computed(() => `Showing ${this.filtered().length} of ${this.view().steps.filter(row => !row.total).length} facilities`);
   readonly exportLabel = computed(() => `${this.view().period} - ${this.filterSummary()} - ${this.filterLabel()}`.slice(0, 160));
   readonly hasFilters = computed(() => {

@@ -17,6 +17,7 @@ describe('Ranked facility contributions', () => {
     steps.push({ id: 'total', label: 'Corporate total', members: [], value: running, start: 0, end: running, total: true });
     const view = { ...original, steps }, fixture = TestBed.createComponent(RankedContributionChartComponent);
     fixture.componentRef.setInput('view', view);
+    fixture.componentRef.setInput('pageSize', 10);
     fixture.componentRef.setInput('rows', filterContributions(steps, { search: '', direction: 'all', sort: 'magnitude' })); fixture.detectChanges();
     return { fixture, view, workspace, root: fixture.nativeElement as HTMLElement };
   }
@@ -68,5 +69,24 @@ describe('Ranked facility contributions', () => {
     expect(fixture.componentInstance.page()).toBe(1);
     expect(root.querySelectorAll('tbody tr')).toHaveLength(3);
     expect(root.querySelector('.ranked-range')!.textContent).toBe('Showing 1–3 of 3 facilities');
+  });
+
+  it('uses the selected page size, resets paging on count changes and handles a zero count', async () => {
+    const { fixture, root } = await setup();
+    fixture.componentRef.setInput('pageSize', 3); fixture.detectChanges();
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(3);
+    root.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click(); fixture.detectChanges();
+    expect(root.querySelector('.ranked-range')!.textContent).toBe('Showing 4–6 of 18 facilities');
+    fixture.componentRef.setInput('pageSize', 5); fixture.detectChanges();
+    expect(root.querySelector('.ranked-range')!.textContent).toBe('Showing 1–5 of 18 facilities');
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(5);
+    fixture.componentRef.setInput('pageSize', 0); fixture.detectChanges();
+    expect(root.querySelector('.ranked-chart')).toBeNull();
+    expect(root.querySelector('app-pagination')).toBeNull();
+    expect(root.querySelector('.ranked-empty')!.textContent).toContain('Select a higher count in Setup');
+    expect(root.querySelector<HTMLButtonElement>('figcaption button')!.disabled).toBe(true);
+    fixture.componentRef.setInput('pageSize', 1); fixture.detectChanges();
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(root.querySelector('.ranked-range')!.textContent).toBe('Showing 1–1 of 18 facilities');
   });
 });

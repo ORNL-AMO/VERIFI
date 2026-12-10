@@ -8,7 +8,7 @@ describe('Group waterfall and ranking', () => {
   it('switches metrics, searches and pages without saving or changing totals', async () => {
     const { workspace } = await setupPerformancePresentation(), publish = vi.spyOn(workspace, 'publishCommittedPatch');
     const fixture = TestBed.createComponent(GroupChartsComponent), original = groupChartsFixture(18);
-    fixture.componentRef.setInput('view', original); fixture.detectChanges();
+    fixture.componentRef.setInput('view', original); fixture.componentRef.setInput('pageSize', 10); fixture.detectChanges();
     const component = fixture.componentInstance, root = fixture.nativeElement as HTMLElement;
     expect(root.querySelectorAll('figure')).toHaveLength(1); expect(root.querySelector('.group-ranked')).toBeNull();
     component.form.controls.graph.setValue('ranked'); fixture.detectChanges();
@@ -41,5 +41,33 @@ describe('Group waterfall and ranking', () => {
     expect(fixture.nativeElement.querySelector('.group-ranked')).toBeNull();
     fixture.componentInstance.form.controls.graph.setValue('ranked'); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.group-ranked')).not.toBeNull();
+  });
+
+  it.each(['savings', 'contribution'] as const)('uses the selected count for ranked %s pages and handles zero without affecting the breakdown', async metric => {
+    await setupPerformancePresentation();
+    const fixture = TestBed.createComponent(GroupChartsComponent);
+    fixture.componentRef.setInput('view', groupChartsFixture(18)); fixture.detectChanges();
+    const component = fixture.componentInstance, root = fixture.nativeElement as HTMLElement;
+    component.form.patchValue({ metric, graph: 'ranked' }); fixture.detectChanges();
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(5);
+    fixture.componentRef.setInput('pageSize', 3); fixture.detectChanges();
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(3);
+    const axis = component.rankedOption().xAxis;
+    root.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click(); fixture.detectChanges();
+    expect(component.page()).toBe(2);
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect((component.rankedOption().yAxis as { data: string[] }).data[0]).toMatch(/^4\. /);
+    expect(component.rankedOption().xAxis).toMatchObject({ min: (axis as { min: number }).min, max: (axis as { max: number }).max });
+    fixture.componentRef.setInput('pageSize', 7); fixture.detectChanges();
+    expect(component.page()).toBe(1); expect(root.querySelectorAll('tbody tr')).toHaveLength(7);
+    fixture.componentRef.setInput('pageSize', 0); fixture.detectChanges();
+    expect(root.querySelector('.group-ranked')).toBeNull(); expect(root.querySelector('app-pagination')).toBeNull();
+    expect(root.textContent).toContain('Select a higher count in Setup');
+    component.form.controls.graph.setValue('breakdown'); fixture.detectChanges();
+    expect(root.querySelector('.group-waterfall')).not.toBeNull();
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(19);
+    component.form.controls.graph.setValue('ranked');
+    fixture.componentRef.setInput('pageSize', 1); fixture.detectChanges();
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
   });
 });

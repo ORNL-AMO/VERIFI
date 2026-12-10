@@ -1,6 +1,6 @@
 @let data = view();
 <div class="details-controls">
-  <label class="search-control">Search facilities<input type="search" class="v1-input" [formControl]="searchControl"/></label>
+  <app-performance-facility-select class="search-control" [options]="facilityOptions()" [control]="searchControl"/>
 </div>
 @if (data.yearlyMetrics.length) {
   <h4>Facility history by year</h4>

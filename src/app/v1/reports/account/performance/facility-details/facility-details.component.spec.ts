@@ -14,7 +14,7 @@ describe('Facility comparison and history', () => {
   it('shows every year with all facilities and keeps corporate totals unchanged while searching', async () => {
     const fixture = await start(), component = fixture.componentInstance, root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('select')).toBeNull();
-    expect(root.querySelector('[aria-expanded]')).toBeNull();
+    expect(root.querySelector('[aria-expanded]')!.getAttribute('aria-expanded')).toBe('false');
     const groups = [...root.querySelectorAll('tbody.year-group')];
     expect(groups).toHaveLength(3);
     expect(groups.map(group => group.querySelector('.year-label')!.textContent)).toEqual(['FY 2021', 'FY 2022', 'FY 2023']);
@@ -24,7 +24,7 @@ describe('Facility comparison and history', () => {
       expect(group.querySelector('.totals-row')!.textContent).toContain('Corporate totals ? all facilities');
     }
     const totals = groups.map(group => group.querySelector('.totals-row')!.textContent);
-    component.searchControl.setValue('Plant 02'); fixture.detectChanges();
+    component.searchControl.setValue('plant-1'); fixture.detectChanges();
     expect(root.querySelectorAll('.facility-row')).toHaveLength(3);
     expect(root.querySelectorAll('.annual-change tbody tr')).toHaveLength(1);
     expect(groups.map(group => group.querySelector('.totals-row')!.textContent)).toEqual(totals);

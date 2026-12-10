@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup } from '@angular/forms';
 import { EChartsChartDirective, V1EChartsPointClickEvent } from '@app/v1/shared/charts/echarts-chart.directive';
 import { FACILITY_METRIC_LABELS, FacilityExplorerInput, FacilityMetric,
-  facilityExplorerData, facilityFocusedTrendOption, facilityHeatmapHeight, facilityHeatmapMinimumWidth, facilityHeatmapOption, facilityMetricValue, facilityPeriod, filterFacilityExplorer } from './facility-explorer.view';
+  facilityExplorerData, facilityFocusedTrendOption, facilityHeatmapHeight, facilityHeatmapMinimumWidth, facilityHeatmapOption, facilityMetricValue, facilityPeriod } from './facility-explorer.view';
 
 @Component({ selector: 'app-facility-performance-explorer', standalone: false,
   templateUrl: './facility-explorer.component.html', styleUrls: ['./facility-explorer.component.css'] })
@@ -26,8 +26,10 @@ export class FacilityExplorerComponent implements OnDestroy {
   readonly metricLabel = computed(() => FACILITY_METRIC_LABELS[this.metric() ?? 'savings']);
   readonly data = computed(() => facilityExplorerData(this.view()));
   readonly metric = computed(() => this.view().metrics.includes(this.selections().metric) ? this.selections().metric : this.view().metrics[0]);
-  readonly search = computed(() => this.selections().search);
-  readonly filtered = computed(() => filterFacilityExplorer(this.data(), this.search()));
+  readonly facilityOptions = computed(() => this.data().rows.map(row => ({ id: row.id, label: row.label })));
+  readonly facilityFilter = computed(() => this.selections().search);
+  readonly search = computed(() => this.facilityOptions().find(option => option.id === this.facilityFilter())?.label ?? '');
+  readonly filtered = computed(() => this.data().rows.filter(row => !this.facilityFilter() || row.id === this.facilityFilter()));
   readonly page = linkedSignal(() => { this.filtered(); this.metric(); return 1; });
   readonly pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
   readonly pageLabel = computed(() => `Page ${this.page()} of ${this.pageCount()}`);
@@ -44,7 +46,7 @@ export class FacilityExplorerComponent implements OnDestroy {
     values: row[this.metric() ?? 'savings'].map(value => facilityMetricValue(value, this.metric() ?? 'savings')) })));
   readonly focusedValues = computed(() => this.selected()?.[this.metric() ?? 'savings'].map(value => facilityMetricValue(value, this.metric() ?? 'savings')) ?? []);
   readonly corporateValues = computed(() => this.data().corporateSavings.map(value => facilityMetricValue(value, 'savings')));
-  readonly hasFilters = computed(() => !!this.search().trim());
+  readonly hasFilters = computed(() => !!this.facilityFilter());
   @ViewChild('heatmap', { read: EChartsChartDirective }) private heatmap?: EChartsChartDirective;
   @ViewChild('trend', { read: EChartsChartDirective }) private trend?: EChartsChartDirective;
   @ViewChild('heatmapScroll', { read: ElementRef })

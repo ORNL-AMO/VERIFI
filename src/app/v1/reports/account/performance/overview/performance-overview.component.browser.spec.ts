@@ -22,6 +22,7 @@ describe('Performance summary charts in Chromium', () => {
       const fixture = TestBed.createComponent(PerformanceOverviewComponent), root = fixture.nativeElement as HTMLElement;
       root.classList.add('v1-root'); Object.assign(root.style, { display: 'block', width: '100%' });
       fixture.componentRef.setInput('result', result);
+      fixture.componentRef.setInput('rankedPageSize', 7);
       fixture.componentRef.setInput('context', { ...SUMMARY_CONTEXT, ...context }); fixture.detectChanges();
       async function rendered(selector: string) {
         const host = root.querySelector<HTMLElement>(selector)!; host.scrollIntoView();
@@ -41,17 +42,20 @@ describe('Performance summary charts in Chromium', () => {
       expect(rankedButton.getAttribute('aria-pressed')).toBe('true');
       expect(waterfall.isDisposed()).toBe(true);
       const ranked = await rendered('.ranked-chart');
-      expect((ranked.getOption() as any).yAxis[0].data).toHaveLength(10);
+      expect((ranked.getOption() as any).yAxis[0].data).toHaveLength(7);
       await page.getByRole('button', { name: 'Next page', exact: true }).click(); fixture.detectChanges();
-      await vi.waitFor(() => expect((ranked.getOption() as any).yAxis[0].data).toHaveLength(8));
+      await vi.waitFor(() => expect((ranked.getOption() as any).yAxis[0].data).toHaveLength(7));
+      expect(root.querySelector('.ranked-range')!.textContent).toContain('8–14 of 18');
       root.querySelector<HTMLButtonElement>('app-ranked-contribution-chart figcaption button')!.click();
       expect(downloads[0].name).toContain('2023'); expect(downloads[0].name).toContain('page-2');
 
       await page.getByRole('combobox', { name: 'Contribution', exact: true }).selectOptions('negative'); fixture.detectChanges();
       expect(root.querySelector('.ranked-range')!.textContent).toContain('1–6 of 6');
       await page.getByRole('combobox', { name: 'Sort by', exact: true }).selectOptions('offsets'); fixture.detectChanges();
+      await page.getByRole('button', { name: /^Choose facility:/ }).click(); fixture.detectChanges();
       await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('Plant 1'); fixture.detectChanges();
-      expect(root.querySelectorAll('tbody tr')).toHaveLength(4);
+      await page.getByRole('button', { name: 'Plant 1', exact: true }).click(); fixture.detectChanges();
+      expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
       expect(root.querySelector('.overview-metric__value')!.textContent).toBe('1.8');
       const year = root.querySelector<HTMLSelectElement>('.overview-preview-controls select')!;
       await page.getByRole('combobox', { name: 'Preview year', exact: true })
@@ -64,8 +68,8 @@ describe('Performance summary charts in Chromium', () => {
       await page.getByRole('combobox', { name: 'Contribution', exact: true }).selectOptions('all'); fixture.detectChanges();
       await page.getByRole('button', { name: 'Savings Breakdown by Facility', exact: true }).click(); fixture.detectChanges();
       const filtered = await rendered('.overview-chart');
-      expect((filtered.getOption() as any).yAxis[0].data).toHaveLength(12);
-      expect(root.querySelector('tbody')!.textContent).toContain('Other facilities (8)');
+      expect((filtered.getOption() as any).yAxis[0].data).toHaveLength(3);
+      expect(root.querySelector('tbody')!.textContent).toContain('Other facilities (17)');
       expect(root.querySelector('tbody tr:last-child')!.textContent).toContain('15%');
       root.querySelector<HTMLButtonElement>('.overview-chart-heading button')!.click();
       expect(downloads[1].name).toContain('2022'); expect(downloads[1].name).toContain('Search-Plant-1');

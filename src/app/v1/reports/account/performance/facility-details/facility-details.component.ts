@@ -16,7 +16,8 @@ export class FacilityDetailsComponent {
   private readonly search = toSignal(this.searchControl.valueChanges, { initialValue: '' });
   readonly view = computed(() => facilityDetailsView(this.columns(), this.rows(), this.totals(), this.reportYear(), this.fiscal()));
   readonly sort = signal<FacilityDetailsSort>({ field: 'name', descending: false });
-  readonly filtered = computed(() => this.view().sortRows(this.search(), this.sort(), this.reportYear()));
+  readonly facilityOptions = computed(() => this.rows().map(row => ({ id: row.id, label: row.name })));
+  readonly filtered = computed(() => this.view().sortRows('', this.sort(), this.reportYear()).filter(row => !this.search() || row.id === this.search()));
   readonly history = computed(() => {
     const view = this.view(), rows = this.filtered();
     return view.years.map(year => ({ year, label: view.yearLabel(year), totals: view.totals(year),

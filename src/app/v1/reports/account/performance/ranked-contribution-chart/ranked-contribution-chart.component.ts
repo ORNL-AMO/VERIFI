@@ -9,18 +9,19 @@ export class RankedContributionChartComponent implements AfterViewInit, OnDestro
   readonly rows = input.required<readonly PerformanceContributionStep[]>();
   readonly filterLabel = input('All facilities');
   readonly exportLabel = input('');
-  readonly pageSize = 10;
+  readonly pageSize = input(5);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly zone = inject(NgZone);
   private readonly width = signal(900);
   private observer?: ResizeObserver;
   @ViewChild(EChartsChartDirective) chart?: EChartsChartDirective;
   readonly facilities = computed(() => this.view().steps.filter(step => !step.total));
-  readonly page = linkedSignal(() => { this.rows(); this.view(); return 1; });
+  readonly page = linkedSignal(() => { this.rows(); this.view(); this.pageSize(); return 1; });
   readonly pageView = computed(() => {
-    const rows = this.rows(), total = rows.length, page = Math.max(1, Math.min(this.page(), Math.ceil(total / this.pageSize) || 1));
-    const offset = (page - 1) * this.pageSize, visible = rows.slice(offset, offset + this.pageSize);
-    const summary = `Showing ${total ? offset + 1 : 0}–${Math.min(offset + this.pageSize, total)} of ${total} facilities`
+    const rows = this.rows(), size = this.pageSize(), total = rows.length,
+      page = Math.max(1, Math.min(this.page(), Math.ceil(total / Math.max(1, size)) || 1));
+    const offset = (page - 1) * size, visible = rows.slice(offset, offset + size);
+    const summary = `Showing ${visible.length ? offset + 1 : 0}–${Math.min(offset + size, total)} of ${total} facilities`
       + (total === this.facilities().length ? '' : ` (filtered from ${this.facilities().length})`);
     return { rows: visible, offset, summary };
   });

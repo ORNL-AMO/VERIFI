@@ -9,6 +9,7 @@ import { groupChartData, GroupChartMetric, GroupChartsInput, groupWaterfall, gro
 @Component({ selector: 'app-group-performance-charts', standalone: false, templateUrl: './group-charts.component.html', styleUrls: ['./group-charts.component.css'] })
 export class GroupChartsComponent implements AfterViewInit, OnDestroy {
   readonly view = input.required<GroupChartsInput>();
+  readonly pageSize = input(5);
   readonly form = new FormGroup({ metric: new FormControl<GroupChartMetric>('savings', { nonNullable: true }),
     graph: new FormControl<'breakdown' | 'ranked'>('breakdown', { nonNullable: true }),
     search: new FormControl('', { nonNullable: true }), direction: new FormControl<'all' | 'positive' | 'negative'>('all', { nonNullable: true }),
@@ -30,13 +31,13 @@ export class GroupChartsComponent implements AfterViewInit, OnDestroy {
       (direction === 'all' || (direction === 'positive' ? row.value > 0 : row.value < 0)))
       .sort((a, b) => (sort === 'highest' ? b.value - a.value : sort === 'lowest' ? a.value - b.value : Math.abs(b.value) - Math.abs(a.value)) || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
   });
-  readonly page = linkedSignal(() => { this.filtered(); return 1; });
-  readonly pageRows = computed(() => this.filtered().slice((this.page() - 1) * 10, this.page() * 10));
+  readonly page = linkedSignal(() => { this.filtered(); this.pageSize(); return 1; });
+  readonly pageRows = computed(() => this.filtered().slice((this.page() - 1) * this.pageSize(), this.page() * this.pageSize()));
   readonly steps = computed(() => groupWaterfall(this.data().rows, this.filtered(), this.data().total));
   readonly waterfallOption = computed(() => groupWaterfallOption(this.steps(), this.data().period, this.data().waterfallUnit, this.width()));
   readonly rankedOption = computed(() => {
     const step = (row: { id: string; label: string; value: number }) => ({ ...row, members: [row.label], start: 0, end: row.value, total: false });
-    return rankedContributionOption(this.pageRows().map(step), this.data().rows.map(step), this.data().period, 'Group performance', (this.page() - 1) * 10, this.width(),
+    return rankedContributionOption(this.pageRows().map(step), this.data().rows.map(step), this.data().period, 'Group performance', (this.page() - 1) * this.pageSize(), this.width(),
       { description: `Ranked group ${this.metricLabel().toLowerCase()}`, axis: `${this.metricLabel()} (${this.data().rankUnit})`, impact: this.metricLabel(), unit: this.data().rankUnit, series: 'Group performance' });
   });
   readonly waterfallHeight = computed(() => Math.max(320, this.steps().length * 58 + 105));

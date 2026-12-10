@@ -1,0 +1,12 @@
+:host { display: block; min-width: 0; }
+.facility-select-surface.v1-root { width: 100%; height: auto; min-height: 0; max-height: 100%; overflow: visible; background: transparent; }
+.facility-label { display: block; margin-block-end: .35rem; color: var(--v1-text); font-size: .8rem; font-weight: 700; }
+.facility-trigger { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; text-align: left; background-image: none; padding-inline-end: .75rem; }
+.facility-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.facility-menu { padding: .65rem; background: var(--v1-surface); color: var(--v1-text); border: 1px solid var(--v1-border); box-shadow: 0 .35rem 1rem #0002; }
+.facility-menu input { width: 100%; margin-block-end: .5rem; }
+.facility-options { max-height: min(18rem, 50vh); overflow-y: auto; }
+.facility-option { display: block; width: 100%; padding: .6rem .5rem; border: 0; background: transparent; color: var(--v1-text); text-align: left; overflow-wrap: anywhere; font: inherit; cursor: pointer; }
+.facility-option:hover, .facility-option[aria-pressed=true] { background: color-mix(in srgb, var(--v1-facility) 10%, var(--v1-surface)); }
+.facility-option:focus-visible { outline: 2px solid var(--v1-facility); outline-offset: -2px; }
+.facility-options p { margin: .5rem; color: var(--v1-muted); }

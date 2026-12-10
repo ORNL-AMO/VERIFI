@@ -29,11 +29,13 @@
       <div class="v1-sr-only"><table><caption>Group waterfall values ({{ current.waterfallUnit }})</caption><thead><tr><th scope="col">Group or total</th><th scope="col">Impact</th><th scope="col">Cumulative savings</th></tr></thead><tbody>@for (row of accessibleSteps(); track row.id) { <tr><th scope="row">{{ row.label }}</th><td>{{ row.impact }}</td><td>{{ row.cumulative }}</td></tr> }</tbody></table></div>
     }
   </figure>
+} @else if (pageSize() === 0) {
+  <p role="status">The performer count is set to 0. Select a higher count in Setup to show ranked groups.</p>
 } @else {
   <figure>
     <figcaption><h4>Ranked Group {{ metricLabel() }} — {{ current.period }}</h4><button type="button" class="v1-icon-btn" title="Download current page as PNG" aria-label="Download ranked groups as PNG" (click)="downloadRanked()"><app-ui-icon name="download"/></button></figcaption>
     <div #ranked class="group-ranked" [style.height.px]="rankedHeight()" [appV1ECharts]="rankedOption()" [deferUntilVisible]="true" role="img" [attr.aria-label]="'Ranked group ' + metricLabel() + ' in ' + current.rankUnit + '. Accessible values follow.'"></div>
     <div class="v1-sr-only"><table><caption>Ranked group values</caption><thead><tr><th scope="col">Group</th><th scope="col">{{ metricLabel() }} ({{ current.rankUnit }})</th></tr></thead><tbody>@for (row of accessibleRanks(); track row.id) { <tr><th scope="row">{{ row.label }}</th><td>{{ row.reading }}</td></tr> }</tbody></table></div>
-    <app-pagination [collectionSize]="filtered().length" [pageSize]="10" [page]="page()" ariaLabel="Ranked group chart pages" (pageChange)="page.set($event)"/>
+    <app-pagination [collectionSize]="filtered().length" [pageSize]="pageSize()" [page]="page()" ariaLabel="Ranked group chart pages" (pageChange)="page.set($event)"/>
   </figure>
 }
