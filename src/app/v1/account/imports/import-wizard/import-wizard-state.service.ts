@@ -10,8 +10,8 @@ import { isWorkspaceDataDestination } from '@app/v1/shared/navigation/workspace-
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { SpreadsheetImportCommandService } from '@data/import/spreadsheet-import-command.service';
 import { SpreadsheetImportDraftService } from '@data/import/spreadsheet-import-draft.service';
-import { profileGeneralWorkbookColumn } from '@data/import/general-workbook-column-profile';
-import { ColumnTarget, ImportFileDraft } from '@data/import/spreadsheet-import.models';
+import { generalWorkbookColumnLabel, profileGeneralWorkbookColumn } from '@data/import/general-workbook-column-profile';
+import { ColumnItem, ColumnTarget, ImportFileDraft } from '@data/import/spreadsheet-import.models';
 import {
   buildSpreadsheetImportCommitRequest,
   hasSpreadsheetImportRecords
@@ -78,7 +78,7 @@ export class ImportWizardStateService {
   ])));
   readonly columnCards = computed<readonly ImportColumnCardView[]>(() => this.allColumns().map(column => ({
     id: column.id,
-    header: column.value,
+    header: generalWorkbookColumnLabel(column),
     index: column.index,
     target: this.columnTarget(column.id),
     likelyDate: this.columnProfiles().get(column.id)?.likelyDate ?? false
@@ -159,14 +159,7 @@ export class ImportWizardStateService {
 
   initialize(draft: ImportFileDraft, facilityGuid?: string): void {
     this.draftStore.initialize(draft);
-    if (this.session.startDraft(draft.id) && facilityGuid && facilityGuid !== draft.selectedFacilityId
-      && (draft.kind === 'general-workbook' || draft.kind === 'footprint-tool')
-      && this.workspace.facilities().some(facility => facility.guid === facilityGuid && facility.accountId === this.workspace.account()?.guid)
-      && draft.importFacilities.some(facility => facility.guid === facilityGuid)) {
-      if (draft.kind === 'general-workbook') this.drafts.setGeneralWorkbookDefaultFacility(draft, facilityGuid);
-      else this.drafts.applyFootprintFacility(draft, facilityGuid);
-      this.changed();
-    }
+    if (this.session.startDraft(draft.id) && draft.status === 'ready') this.initializeFacilitySelection(draft, facilityGuid);
     this.meters.initialize();
     this.committed.set(draft.status === 'completed');
     this.selectedColumnIds.set([]);
@@ -420,7 +413,7 @@ export class ImportWizardStateService {
   }
 
   hasUnsavedChanges(): boolean {
-    return !this.committed() && this.session.hasUnsavedChanges();
+    return this.session.hasUnsavedChanges();
   }
 
   isNavigationBlocked(): boolean { return this.session.navigationBlocked(); }
@@ -527,16 +520,33 @@ export class ImportWizardStateService {
     this.error.set(undefined);
   }
 
+  private initializeFacilitySelection(draft: ImportFileDraft, facilityGuid?: string): void {
+    const accountGuid = this.workspace.account()?.guid;
+    const facilities = this.workspace.facilities().filter(facility => facility.accountId === accountGuid);
+    const selected = facilityGuid && facilities.some(facility => facility.guid === facilityGuid) ? facilityGuid : undefined;
+    if (draft.kind === 'general-workbook' && !draft.completedSteps.length
+      && !draft.meterFacilityGroups.length && !draft.predictorFacilityGroups.length) {
+      draft.importFacilities = facilities.map(facility => ({ ...facility }));
+      const defaultFacility = selected ?? (facilities.length === 1 ? facilities[0].guid : undefined);
+      if (defaultFacility !== draft.selectedFacilityId) this.drafts.setGeneralWorkbookDefaultFacility(draft, defaultFacility);
+      this.changed();
+    } else if (draft.kind === 'footprint-tool' && selected && selected !== draft.selectedFacilityId
+      && draft.importFacilities.some(facility => facility.guid === selected)) {
+      this.drafts.applyFootprintFacility(draft, selected);
+      this.changed();
+    }
+  }
+
   private mappingLane(value: {
     id: string;
     facilityId?: string;
     label: string;
     color: string;
     unmapped: boolean;
-    items: readonly { id: string; value: string; index: number }[];
+    items: readonly ColumnItem[];
   }): ImportMappingLaneView {
     const cards = value.items
-      .map(item => ({ id: item.id, label: item.value, index: item.index, facilityId: value.facilityId }))
+      .map(item => ({ id: item.id, label: generalWorkbookColumnLabel(item), index: item.index, facilityId: value.facilityId }))
       .sort((left, right) => left.index - right.index);
     return {
       id: value.id,

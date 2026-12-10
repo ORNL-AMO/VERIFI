@@ -21,14 +21,15 @@ describe('spreadsheet import request builder', () => {
     expect(request.excludedMeterReadingIds).toEqual(['second:0']);
   });
 
-  it('includes only referenced general-workbook facilities and detects an empty request', () => {
+  it('adds only referenced new facilities for general workbooks and detects an empty request', () => {
     const draft = importDraft({
-      importFacilities: [facility('facility-a'), facility('facility-b')],
-      meters: [meter('included', false, 'facility-b')]
+      importFacilities: [{ ...facility('facility-a'), id: 1 }, facility('facility-b'), facility('facility-c')],
+      meters: [meter('existing-owner', false), meter('new-owner', false, 'facility-b')]
     });
 
     const request = buildSpreadsheetImportCommitRequest(draft, 'account-a');
     expect(request.facilities.map(value => value.guid)).toEqual(['facility-b']);
+    expect(request.meters.map(value => value.facilityId)).toEqual(['facility-a', 'facility-b']);
     expect(hasSpreadsheetImportRecords(request)).toBe(true);
 
     const empty = buildSpreadsheetImportCommitRequest(importDraft(), 'account-a');

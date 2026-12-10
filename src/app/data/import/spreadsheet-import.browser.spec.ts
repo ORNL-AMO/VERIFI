@@ -83,8 +83,9 @@ describe('spreadsheet import browser boundaries', () => {
     expect(draft.headerMap).toHaveLength(1);
   });
 
-  it('persists auto-classified meter and predictor columns through the default-facility mapping path', async () => {
+  it('persists auto-classified columns without overwriting the current destination facility', async () => {
     workspaceFacilities = [{
+      id: 1,
       guid: 'facility-default',
       accountId: 'account-import',
       name: 'Default Plant',
@@ -118,6 +119,7 @@ describe('spreadsheet import browser boundaries', () => {
     const request = buildSpreadsheetImportCommitRequest(draft, 'account-import');
 
     await initializeHarness();
+    await harness!.seed({ facilities: [{ ...workspaceFacilities[0], name: 'Updated Plant' }] });
     await commandService().commit(request);
     await harness!.reopen();
 
@@ -126,7 +128,7 @@ describe('spreadsheet import browser boundaries', () => {
     const readings = await harness!.getAll('utilityMeterData');
     const predictors = await harness!.getAll('predictors');
     const predictorReadings = await harness!.getAll('predictorData');
-    expect(facilities).toContainEqual(expect.objectContaining({ guid: 'facility-default' }));
+    expect(facilities).toEqual([expect.objectContaining({ guid: 'facility-default', name: 'Updated Plant' })]);
     expect(meters).toHaveLength(1);
     expect(meters[0]).toEqual(expect.objectContaining({
       facilityId: 'facility-default',

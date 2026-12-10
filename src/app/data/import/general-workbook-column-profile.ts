@@ -30,6 +30,14 @@ export interface GeneralWorkbookColumnProfile {
   readonly likelyDate: boolean;
 }
 
+export function generalWorkbookColumnKey(column: ColumnItem): string {
+  return column.sourceColumn ?? column.value;
+}
+
+export function generalWorkbookColumnLabel(column: ColumnItem): string {
+  return column.duplicateHeader ? `${column.value} (column ${column.sourceColumn})` : column.value;
+}
+
 export function profileGeneralWorkbookColumn(
   column: ColumnItem,
   rows: readonly Record<string, unknown>[]
@@ -38,9 +46,10 @@ export function profileGeneralWorkbookColumn(
   const dates: Date[] = [];
   const invalidDateRows: number[] = [];
   let nonBlankCount = 0;
+  const key = generalWorkbookColumnKey(column);
 
   rows.forEach((row, index) => {
-    const value = row[column.value];
+    const value = row[key];
     if (!isNonBlank(value)) return;
     nonBlankCount += 1;
     if (samples.length < 2) samples.push(formatColumnSample(value));
@@ -85,7 +94,8 @@ export function suggestGeneralWorkbookDataColumn(
   const header = normalizeHeaderForKeywords(column.value);
   const meter = !!meterSourceFromKeywords(header);
   const predictor = PREDICTOR_KEYWORDS.test(header);
-  if (meter === predictor || !rows.some(row => isNumericReading(row[column.value]))) return 'Worksheet Columns';
+  const key = generalWorkbookColumnKey(column);
+  if (meter === predictor || !rows.some(row => isNumericReading(row[key]))) return 'Worksheet Columns';
   return meter ? 'Meters' : 'Predictors';
 }
 

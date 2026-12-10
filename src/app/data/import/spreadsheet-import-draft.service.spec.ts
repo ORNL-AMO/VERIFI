@@ -127,6 +127,47 @@ describe('SpreadsheetImportDraftService', () => {
     expect(draft.predictorData.map(value => value.amount)).toEqual([60]);
   });
 
+  it('keeps manually mapped duplicate dates and readings tied to their physical columns', () => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+      ['Date', 'Date ', 'Electricity', 'Electricity ', 'Production', 'Production'],
+      ['2026-01-01', '2026-02-01', 10, 20, 40, 50]
+    ]), 'Data');
+    const draftService = new SpreadsheetImportDraftService(
+      { meterData: () => [], account: () => ({ guid: 'account-a' }), predictors: () => [], predictorData: () => [] } as any,
+      { getAccountMetersCopy: () => [meter({ name: 'Electricity' })] } as any,
+      { parseFuelType: () => undefined, parseStartingUnit: () => 'kWh' } as any,
+      {} as any, {} as any, {} as any, {} as any, {} as any
+    );
+    const draft = importDraft('general-workbook', {
+      workbook, selectedFacilityId: 'facility-a',
+      importFacilities: [{ guid: 'facility-a', accountId: 'account-a', name: 'Plant', energyUnit: 'kWh' } as any]
+    });
+
+    draftService.selectWorksheet(draft, 'Data');
+    const unused = draft.columnGroups.find(group => group.groupLabel === 'Worksheet Columns')!;
+    expect(unused.groupItems).toHaveLength(6);
+    const [firstDate, secondDate, firstMeter, secondMeter, firstPredictor, secondPredictor] = unused.groupItems;
+    expect([firstDate.sourceColumn, secondDate.sourceColumn]).toEqual(['A', 'B']);
+    expect(profileGeneralWorkbookColumn(secondDate, draft.headerMap).minDate?.getMonth()).toBe(1);
+    draftService.assignColumn(draft, secondDate.id, 'Date');
+    draftService.assignColumn(draft, secondMeter.id, 'Meters');
+    draftService.assignColumn(draft, secondPredictor.id, 'Predictors');
+    draftService.initializeFacilityMappings(draft);
+
+    expect(draft.meterData).toEqual([expect.objectContaining({ month: 2, totalImportConsumption: 20 })]);
+    expect(draft.predictorData).toEqual([expect.objectContaining({ month: 2, amount: 50 })]);
+    draftService.replaceMeter(draft, draft.meters[0].guid, meter({ guid: 'replacement' }));
+    expect(draft.meterData).toEqual([expect.objectContaining({ meterId: 'replacement', totalImportConsumption: 20 })]);
+
+    draftService.assignColumn(draft, firstMeter.id, 'Meters');
+    draftService.assignColumn(draft, firstPredictor.id, 'Predictors');
+    draftService.initializeFacilityMappings(draft);
+    expect(new Set(draft.meters.map(value => value.guid)).size).toBe(2);
+    expect(draft.meterData.map(value => value.totalImportConsumption)).toEqual([10, 20]);
+    expect(draft.predictorData.map(value => value.amount)).toEqual([40, 50]);
+  });
+
   it('moves columns in one batch, swaps Date, preserves source order, and clears derived review state', () => {
     const draft = importDraft('general-workbook', {
       columnGroups: [

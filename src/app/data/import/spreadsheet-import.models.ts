@@ -88,6 +88,8 @@ export interface ColumnItem {
   index: number,
   value: string,
   id: string,
+  sourceColumn?: string,
+  duplicateHeader?: boolean,
   isProductionPredictor?: boolean,
   isExisting?: boolean
   // fileName?: string
@@ -146,6 +148,7 @@ export interface TemplateImportFileDraft extends ImportFileDraftBase {
 
 export interface GeneralWorkbookImportFileDraft extends ImportFileDraftBase {
   kind: 'general-workbook';
+  meterSourceColumns?: Map<string, string>;
 }
 
 export interface FootprintImportFileDraft extends ImportFileDraftBase {

@@ -366,6 +366,7 @@ describe('ImportWizardStateService', () => {
     session.addDrafts([finished, queued]);
     session.complete(finished.id, { affectedFacilityGuids: ['facility-a'] } as any);
     service.initialize(session.draft(finished.id));
+    expect(service.hasUnsavedChanges()).toBe(true);
     vi.mocked(parser.visibleWorksheetNames).mockReturnValue(['Usage', 'Production']);
     vi.mocked(parser.createDraft).mockReturnValue(fresh);
 
@@ -393,9 +394,26 @@ describe('ImportWizardStateService', () => {
     expect(service.draft().selectedFacilityId).toBeUndefined();
   });
 
+  it('refreshes queued destinations added after the file was selected', () => {
+    const original = facility({ guid: 'facility-a', accountId: 'account-1', name: 'Plant A' });
+    const added = facility({ guid: 'facility-b', accountId: 'account-1', name: 'Plant B' });
+    const draft = generalDraft();
+    draft.importFacilities = [original];
+    draft.selectedFacilityId = original.guid;
+    workspaceFacilities.set([original, added]);
+
+    service.initialize(draft, added.guid);
+
+    expect(service.draft().selectedFacilityId).toBe(added.guid);
+    expect(service.mappingBoard('meter').facilityLanes.map(lane => lane.label)).toEqual(['Plant B']);
+    service.setGeneralWorkbookFacility();
+    expect(service.mappingBoard('meter').facilityLanes.map(lane => lane.label)).toEqual(['Plant A', 'Plant B']);
+  });
+
   it('starts a portfolio upload with Multiple facilities if the Upload scope is All facilities', () => {
     const draft = generalDraft();
-    draft.importFacilities = [facility({ guid: 'facility-a' }), facility({ guid: 'facility-b' })];
+    workspaceFacilities.set([facility({ guid: 'facility-a', accountId: 'account-1' }),
+      facility({ guid: 'facility-b', accountId: 'account-1' })]);
 
     service.initialize(draft);
 
