@@ -43,7 +43,7 @@
               <legend class="visually-hidden"><h3 id="report-choice-heading" #stepHeading tabindex="-1">Report type</h3></legend>
               <div class="report-choices creation-choices">
                 @for (option of lifecycle.types(); track option.value) {
-                  <button type="button" class="report-choice creation-choice" [attr.aria-pressed]="lifecycle.form.controls.type.value === option.value" (click)="lifecycle.selectType(option.value)"><app-ui-icon [name]="option.icon" [size]="28"/><strong>{{ option.label }}</strong>@if (!option.contentImplemented) { <span class="report-choice__pending creation-choice__pending">Preview pending</span> }</button>
+                  <button type="button" class="report-choice creation-choice" [attr.aria-pressed]="lifecycle.selectedTypeKey() === option.value" (click)="lifecycle.selectType(option.value)"><app-ui-icon [name]="option.icon" [size]="28"/><strong>{{ option.label }}</strong>@if (!option.contentImplemented) { <span class="report-choice__pending creation-choice__pending">Preview pending</span> }</button>
                 }
               </div>
             }

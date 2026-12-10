@@ -195,6 +195,21 @@ describe('Home backup/copy/delete native acceptance', () => {
     expect(await harness.getAll('facilities')).toEqual(before);
   });
 
+  it('mirrors imported facility goals to a single-facility account in the same transaction', async () => {
+    const singleAccount = { ...account, isSingleFacilityCompany: true };
+    await TestBed.inject(IndexedDbTransactionService).runTransaction(['accounts'], 'readwrite', tx => tx.put('accounts', singleAccount));
+    const source = await load();
+    const importedGoals = { ...source.facilities[0].sustainabilityQuestions, energyReductionPercent: 63, waterReductionGoal: true };
+    const raw = builder.buildFacilityBackup(source, facility.guid);
+    raw.facility.sustainabilityQuestions = importedGoals;
+    const replacement = await writer().replaceFacilityBackupFile(prepare(raw), account.guid, source.facilities[0], 0);
+    await harness.reopen();
+    const savedAccount = (await harness.getAll<typeof account>('accounts'))[0];
+    const savedFacility = (await harness.getAll<typeof facility>('facilities')).find(item => item.guid === replacement.facility.guid)!;
+    expect(savedFacility.sustainabilityQuestions).toEqual(importedGoals);
+    expect(savedAccount.sustainabilityQuestions).toEqual(importedGoals);
+  });
+
   it('preserves a facility chart and newly linked surviving Home dashboard when overwrite review is stale', async () => {
     await initialize(facilityOwner);
     const source = await load(), service = writer();

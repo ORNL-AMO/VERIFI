@@ -20,6 +20,11 @@
   }
 
   <div class="backup-step" [hidden]="!!review || !!imported">
+    @if (isImporting()) {
+      <p class="v1-alert v1-alert--info" role="status" aria-live="polite">
+        <app-ui-icon name="loading" spin/> Importing backup and updating the workspace…
+      </p>
+    }
     <p class="backup-help" id="v1-import-facility-backup-description">
       {{ workspaceImport() ? 'Choose a VERIFI account or facility backup saved as a JSON file.' : 'Choose a VERIFI facility backup saved as a JSON file.' }}
     </p>

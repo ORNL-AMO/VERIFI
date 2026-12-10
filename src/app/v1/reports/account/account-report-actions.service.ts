@@ -8,7 +8,7 @@ import { getNewIdbEntry } from '@data/models/idbModels/idbEntry';
 import { ReportType } from '@data/models/constantsAndTypes';
 import { ACCOUNT_REPORT_TYPES } from '@app/v1/reports/catalog/report-catalog';
 import { reportTypeAvailable } from '@app/v1/reports/catalog/report-availability';
-import { AccountReportSetupChanges } from '@data/account-workspace/account-report-setup.models';
+import { AccountReportSetupChanges, accountReportAnalysisIsEligible, accountReportAnalysisSetupKey } from '@data/account-workspace/account-report-setup.models';
 
 @Injectable({ providedIn: 'root' })
 export class AccountReportActionsService {
@@ -27,8 +27,20 @@ export class AccountReportActionsService {
       const facilities = this.workspace.facilities().filter(item => item.accountId === accountGuid);
       const facilityGuids = new Set(facilities.map(item => item.guid));
       const groups = this.workspace.meterGroups().filter(item => item.accountId === accountGuid && facilityGuids.has(item.facilityId));
-      const report = getNewIdbAccountReport(account, [...facilities], [...groups]);
-      return this.handler.addAccountReport({ ...report, name: trimmed, reportType: type }, accountGuid);
+      let report = { ...getNewIdbAccountReport(account, [...facilities], [...groups]), name: trimmed, reportType: type };
+      const setupKey = accountReportAnalysisSetupKey(type);
+      const activeAnalysisGuid = setupKey ? [account.selectedEnergyAnalysisId, account.selectedWaterAnalysisId]
+        .map(guid => this.workspace.accountAnalyses().find(item => item.guid === guid && item.accountId === accountGuid && accountReportAnalysisIsEligible(item))?.guid)
+        .find((guid): guid is string => !!guid) : undefined;
+      if (activeAnalysisGuid) {
+        switch (type) {
+          case 'betterPlants': report = { ...report, betterPlantsReportSetup: { ...report.betterPlantsReportSetup, analysisItemId: activeAnalysisGuid } }; break;
+          case 'performance': report = { ...report, performanceReportSetup: { ...report.performanceReportSetup, analysisItemId: activeAnalysisGuid } }; break;
+          case 'analysis': report = { ...report, analysisReportSetup: { ...report.analysisReportSetup, analysisItemId: activeAnalysisGuid } }; break;
+          case 'accountSavings': report = { ...report, accountSavingsReportSetup: { ...report.accountSavingsReportSetup, analysisItemId: activeAnalysisGuid } }; break;
+        }
+      }
+      return this.handler.addAccountReport(report, accountGuid);
     });
   }
   async copy(reportGuid: string): Promise<IdbAccountReport> {

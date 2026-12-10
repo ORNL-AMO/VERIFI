@@ -41,12 +41,16 @@ describe('account report analysis selection', () => {
     expect(workbench.editor.form.controls.analysis.value).toBe(selected);
   });
   it.each([false, true])('updates analysis validation status without editing the report for a single facility: %s', async single => {
-    const { open, harness, status, updateSetup } = await setupAccountReportWorkbench(accountReportSnapshot(single));
+    const snapshot = accountReportSnapshot(single);
+    if (single) snapshot.facilities[0].selectedEnergyAnalysisId = 'facility-analysis';
+    else snapshot.account.selectedEnergyAnalysisId = 'account-analysis';
+    const { open, harness, status, updateSetup } = await setupAccountReportWorkbench(snapshot);
     const workbench = await open();
     const selected = workbench.editor.form.controls.analysis.value;
     const badge = () => harness.routeNativeElement!.querySelector('.report-analysis-card__status')!;
-    expect(badge().textContent).toContain('All data valid');
-    expect(badge().classList.contains('v1-chip--success')).toBe(true);
+    expect(badge()).toBeNull();
+    expect(harness.routeNativeElement!.querySelector('.report-analysis-card__active')?.textContent).toContain('Active for reporting');
+    expect(harness.routeNativeElement!.textContent).not.toContain('All data valid');
 
     status.items.set([presentFinding(single
       ? makeFinding('analysis-group.model.invalid', 'warning', 'quality', { kind: 'analysis-group', guid: 'facility-analysis:group-a', name: 'Meter group', accountGuid: 'account-a', facilityGuid: 'facility-a' })
@@ -70,7 +74,8 @@ describe('account report analysis selection', () => {
     expect(badge().classList.contains('v1-chip--neutral')).toBe(true);
 
     status.items.set([]); status.state.set('ready'); harness.detectChanges();
-    expect(badge().textContent).toContain('All data valid');
+    expect(badge()).toBeNull();
+    expect(harness.routeNativeElement!.querySelector('.report-analysis-card__active')?.textContent).toContain('Active for reporting');
     expect(workbench.editor.form.controls.analysis.value).toBe(selected);
     expect(updateSetup).not.toHaveBeenCalled();
   });

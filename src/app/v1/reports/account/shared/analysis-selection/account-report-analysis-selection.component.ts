@@ -64,7 +64,11 @@ export class AccountReportAnalysisSelectionComponent {
         : this.context.workspace.accountAnalyses().find(item => item.guid === selection.analysisGuid);
       const entry = this.analyses.entries().find(item => item.scope === selection.scope && item.card.analysis.guid === selection.analysisGuid
         && (selection.scope !== 'facility' || (item.scope === 'facility' && item.facility.guid === selection.facilityGuid)));
-      return reportAnalysisSelectionCard(option.value, analysis, entry?.card.status, this.analyses.statusState());
+      const owner = selection.scope === 'facility'
+        ? this.context.workspace.facilities().find(item => item.guid === selection.facilityGuid)
+        : this.context.workspace.account();
+      const activeGuid = analysis?.analysisCategory === 'water' ? owner?.selectedWaterAnalysisId : owner?.selectedEnergyAnalysisId;
+      return reportAnalysisSelectionCard(option.value, analysis, entry?.card.status, this.analyses.statusState(), activeGuid === analysis?.guid);
     }));
   inspectAnalysis(value: string): void { this.inspection.inspect(value); }
   closeInspection(): void { this.inspection.close(); }

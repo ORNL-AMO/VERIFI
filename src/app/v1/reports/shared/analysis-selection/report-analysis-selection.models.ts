@@ -11,18 +11,21 @@ export interface ReportAnalysisSelectionCard {
   readonly categoryValue?: 'energy' | 'water';
   readonly baselineYear?: number;
   readonly baseline: number | string;
-  readonly statusLabel: string;
+  readonly activeForReporting: boolean;
+  readonly statusLabel?: string;
   readonly statusTone: 'success' | 'danger' | 'warning' | 'neutral';
   readonly statusIcon: IconName;
 }
 
 export function reportAnalysisSelectionCard(value: string,
   analysis: Pick<IdbAnalysisItem, 'name' | 'analysisCategory' | 'baselineYear'> | undefined,
-  status: AnalysisInventoryEntry['card']['status'] | undefined, evaluation: StatusEvaluationState): ReportAnalysisSelectionCard {
+  status: AnalysisInventoryEntry['card']['status'] | undefined, evaluation: StatusEvaluationState,
+  activeForReporting = false): ReportAnalysisSelectionCard {
   const currentStatus = evaluation === 'ready' ? status ?? 'evaluating' : 'evaluating';
   return { value, name: analysis?.name || 'Untitled analysis', category: analysis?.analysisCategory === 'water' ? 'Water' : 'Energy',
     categoryValue: analysis?.analysisCategory, baselineYear: analysis?.baselineYear, baseline: analysis?.baselineYear ?? 'Not set',
-    statusLabel: analysisInventoryStatusLabel(currentStatus, evaluation),
+    activeForReporting,
+    statusLabel: currentStatus === 'ready' && evaluation === 'ready' ? undefined : analysisInventoryStatusLabel(currentStatus, evaluation),
     statusTone: currentStatus === 'ready' ? 'success' : currentStatus === 'error' ? 'danger' : currentStatus === 'warning' ? 'warning' : 'neutral',
     statusIcon: currentStatus === 'evaluating' ? evaluation === 'error' ? 'info' : 'loading' : currentStatus === 'ready' ? 'success' : 'warning' };
 }
