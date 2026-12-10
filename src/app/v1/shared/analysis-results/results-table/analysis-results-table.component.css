@@ -1,8 +1,29 @@
 @import './analysis-results-table.css';
 :host { display: block; min-width: 0; }
-.table-sort { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-align: inherit; cursor: pointer; }
+.v1-analysis-results-table thead tr:not(.v1-analysis-results-table__section-row) th { vertical-align: bottom; }
+.table-sort {
+  position: relative;
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  padding-inline-end: .85rem;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  text-wrap: balance;
+  cursor: pointer;
+}
 .table-sort:hover, .table-sort:focus-visible { text-decoration: underline; }
-[aria-sort] .table-sort::after { content: ''; display: inline-block; margin-inline-start: .35rem; border-inline: .22rem solid transparent; vertical-align: .15em; }
+[aria-sort] .table-sort::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  border-inline: .22rem solid transparent;
+}
 [aria-sort='ascending'] .table-sort::after { border-bottom: .35rem solid currentColor; }
 [aria-sort='descending'] .table-sort::after { border-top: .35rem solid currentColor; }
 .v1-analysis-results__latest-month { background: color-mix(in srgb, var(--v1-warning) 20%, var(--v1-surface)); }

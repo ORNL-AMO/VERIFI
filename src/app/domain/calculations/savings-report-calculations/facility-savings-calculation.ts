@@ -10,7 +10,7 @@ import { AnalysisGroup } from '@data/models/analysis';
 import { getCalanderizedMeterData } from '@domain/calculations/calanderization/calanderizeMeters';
 import { getNeededUnits } from '@domain/calculations/shared-calculations/calanderizationFunctions';
 import { FacilitySavingsReport } from './facilitySavingsReport';
-import { SavingsPeriod, SavingsSummary, savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from './sharedSavingsReport';
+import { SavingsPeriod, SavingsSummary, savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from './shared/savings-report';
 
 export interface FacilitySavingsRequest {
   readonly analysis: IdbAnalysisItem;

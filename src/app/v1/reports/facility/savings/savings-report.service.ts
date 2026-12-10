@@ -2,7 +2,7 @@ import { Injectable, Injector, computed, inject } from '@angular/core';
 import { AnalysisReviewCommandHandler } from '@data/account-workspace/handlers/analysis-review-command-handler.service';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
 import { FacilitySavingsResult, FacilitySavingsRequest } from '@domain/calculations/savings-report-calculations/facility-savings-calculation';
-import { savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
+import { savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import { assertAnalysisReportYears, buildFacilityAnalysisReportInputs, FacilityAnalysisReportInputs } from '@domain/reports/analysis-report-inputs';
 import { analysisCalculationContent } from '@domain/reports/analysis-review-inputs';
 import { AnalysisDataChecks } from '@domain/reports/analysis-data-checks';
@@ -32,7 +32,7 @@ export class FacilitySavingsReportService {
   readonly groupNames = computed(() => Object.fromEntries(this.context.workspace.meterGroups().map(group => [group.guid, group.name])));
   readonly facilityNames = computed(() => Object.fromEntries(this.context.workspace.facilities().map(facility => [facility.guid, facility.name])));
 
-  private readonly resultRequest = computed<ReportResultRequest<SavingsReportValue, SavingsReportWorkerRequest>>(() => {
+  private readonly resultRequest = computed<ReportResultRequest<SavingsReportValue, Extract<SavingsReportWorkerRequest, { operation: 'facility' }>>>(() => {
     const key = this.context.key();
     if (this.context.stage() !== 'report') return { state: { key, state: 'idle' } };
     const checks = this.checks.state();

@@ -1,7 +1,9 @@
 import { AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from "@data/models/analysis";
 import type { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import type { IdbFacility } from '@data/models/idbModels/facility';
-import { getMonthlyStartAndEndDate } from '../shared-calculations/calculationsHelpers';
+import type { IdbAccount } from '@data/models/idbModels/account';
+import type { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
+import { getMonthlyStartAndEndDate } from '../../shared-calculations/calculationsHelpers';
 
 export interface SavingsPeriod {
     readonly endMonth: number;
@@ -22,7 +24,8 @@ export function validSavingsEndYear(value: unknown): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value >= 1800 && value <= 9999;
 }
 
-export function savingsPeriodEndsBeforeBaseline(facility: IdbFacility, analysis: IdbAnalysisItem, period: SavingsPeriod): boolean {
+export function savingsPeriodEndsBeforeBaseline(facility: IdbFacility | IdbAccount, analysis: IdbAnalysisItem | IdbAccountAnalysisItem,
+    period: { readonly endMonth: number | null; readonly endYear: number | null }): boolean {
     if (!validSavingsEndYear(period?.endYear) || !validSavingsEndYear(analysis.baselineYear)) return false;
     if (period.endYear < analysis.baselineYear) return true;
     if (!validSavingsEndMonth(period.endMonth) || period.endMonth === 11) return false;

@@ -1,7 +1,7 @@
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { getSelectedRegressionModel } from '@shared/shared-analysis/calculations/regression-model-recovery';
 
-export function facilitySavingsPredictors(analysis: IdbAnalysisItem | undefined) {
+export function savingsPredictors(analysis: Pick<IdbAnalysisItem, 'groups'> | undefined) {
   const variables = (analysis?.groups ?? []).flatMap(group => {
     const configured = group.predictorVariables ?? [];
     const usesPredictors = !['absoluteEnergyConsumption', 'skip', 'skipAnalysis'].includes(group.analysisType);

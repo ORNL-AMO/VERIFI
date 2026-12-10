@@ -1,0 +1,17 @@
+@import '../savings-subheading.css';
+:host { display: block; min-width: 0; }
+.performance-scroll { overflow: auto; max-width: 100%; }
+table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+th, td { border: 1px solid var(--v1-border); padding: .5rem; text-align: center; white-space: nowrap; }
+th:first-child { text-align: left; }
+thead, tfoot { background: var(--v1-surface-muted); }
+.metric-groups th { text-align: center; border-bottom-width: 2px; }
+tfoot { border-top: 2px solid var(--v1-border); }
+button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+button > span { font-size: .65em; vertical-align: .12em; }
+button:hover, button:focus-visible { text-decoration: underline; }
+.performance-scroll:focus-visible, button:focus-visible { outline: 2px solid var(--v1-focus); outline-offset: 2px; }
+.fill-cell { background-color: white; background-image: linear-gradient(to right, #f1c40f, #f1c40f); background-repeat: no-repeat; }
+.fill-cell, .shaded-cell { color: #111; }
+.shaded-cell { background-color: white; }
+@media print { td { print-color-adjust: exact; } }

@@ -318,6 +318,18 @@ describe('v1 workspace status evaluator', () => {
     expect(entityCodes(evaluate(snapshot({ facilityAnalyses: [foreign], facilityReports: [report] })), report.guid)).toContain('report.analysis.invalid');
   });
 
+  it('keeps account Savings inventory period errors aligned with Setup', () => {
+    const value = snapshot();
+    const linked = { guid: 'savings-analysis', accountId: value.account.guid, baselineYear: 2022, name: 'Savings', facilityAnalysisItems: [] } as unknown as IdbAccountAnalysisItem;
+    const report = { ...getNewIdbAccountReport(value.account, [...value.facilities], []), reportType: 'accountSavings' as const, endMonth: 11, endYear: 2023 };
+    report.accountSavingsReportSetup.analysisItemId = linked.guid;
+    const input = { ...value, accountAnalyses: [linked], accountReports: [report] };
+    expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.dates.invalid');
+    report.endYear = 2022;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.dates.invalid');
+    report.endYear = 2023; report.endMonth = 12;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.configuration.invalid');
+  });
   it('flags a Savings month before the start of its fiscal baseline year', () => {
     const analysis = facilityAnalysis('analysis-a', [], { baselineYear: 2022 });
     const report = getNewIdbFacilityReport('facility-a', 'account-a', 'savings', []);

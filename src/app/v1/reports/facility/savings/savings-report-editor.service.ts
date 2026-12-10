@@ -2,7 +2,7 @@ import { DestroyRef, Injectable, computed, inject } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FacilityReportSetupChanges } from '@data/account-workspace/facility-report-setup.models';
-import { savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
+import { savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import { getAllYearsWithData } from '@domain/calculations/shared-calculations/calculationsHelpers';
 import { ReportAutosaveController } from '@app/v1/reports/shared/editing/report-autosave-controller';
 import { ReportEditor } from '@app/v1/reports/shared/workbench/report-runtime.models';

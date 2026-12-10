@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
 import { getSavingsReportSettings } from '@data/models/idbModels/facilityReport';
-import { validSavingsEndMonth } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
+import { validSavingsEndMonth } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import { Months } from '@shared/form-data/months';
 import { AnalysisInventoryWorkspaceService } from '@app/v1/analysis/inventory/analysis-inventory-workspace.service';
 import { AnalysisInventoryResultsService } from '@app/v1/analysis/inventory/analysis-inventory-results.service';
@@ -13,7 +13,7 @@ import { REPORT_ANALYSIS_ORIGIN_QUERY } from '@app/v1/reports/shared/analysis-in
 import { ReportAnalysisInspectionController } from '@app/v1/reports/shared/analysis-inspection/report-analysis-inspection-controller';
 import { savingsPredictorSelections } from '@app/v1/reports/shared/savings/savings-columns';
 import { FacilitySavingsReportService } from '../savings-report.service';
-import { facilitySavingsPredictors } from '../savings-predictors';
+import { savingsPredictors } from '@app/v1/reports/shared/savings/savings-predictors';
 import { matchingSavingsContentPreset, SAVINGS_CONTENT, SAVINGS_CONTENT_PRESETS, SavingsContentPreset, savingsContentPresetChanges } from '../savings-report-content';
 
 @Component({ selector: 'app-savings-setup', standalone: false, templateUrl: './savings-setup.component.html', styleUrls: ['./savings-setup.component.css'],
@@ -31,7 +31,7 @@ export class SavingsSetupComponent {
   readonly activePreset = computed(() => matchingSavingsContentPreset(this.editor.draft().settings)?.id ?? 'custom');
   readonly presetControl = new FormControl<SavingsContentPreset['id'] | 'custom'>('custom', { nonNullable: true });
   readonly defaults = getSavingsReportSettings().analysisTableColumns;
-  readonly variables = computed(() => facilitySavingsPredictors(this.editor.selectedAnalysis()));
+  readonly variables = computed(() => savingsPredictors(this.editor.selectedAnalysis()));
   readonly hasTables = computed(() => {
     const s = this.editor.draft().settings;
     return s.facilityAnnualResults && (s.facilityAnnualResultsTable || s.facilityMonthlyResults && s.facilityMonthlyResultsTable)
@@ -100,7 +100,7 @@ export class SavingsSetupComponent {
       const entry = this.entries().find(entry => entry.card.analysis.guid === guid);
       if (entry?.scope !== 'facility') return;
       const columns = this.editor.form.controls.settings.controls.analysisTableColumns;
-      const predictors = savingsPredictorSelections(facilitySavingsPredictors(entry.card.analysis), columns.getRawValue());
+      const predictors = savingsPredictorSelections(savingsPredictors(entry.card.analysis), columns.getRawValue());
       columns.controls.predictors.setValue(predictors, { emitEvent: false });
     });
   }

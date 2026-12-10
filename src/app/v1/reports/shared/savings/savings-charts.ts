@@ -1,4 +1,4 @@
-import { MonthlyAnalysisSummaryData } from '@data/models/analysis';
+import { AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from '@data/models/analysis';
 import { monthlySavingsChartView, monthlyUseChartRows } from '@app/v1/shared/analysis-results/chart/analysis-result-chart.view';
 import type { V1EChartsOption } from '@app/v1/shared/charts/echarts';
 import { finiteAnalysisResultValue } from '@app/v1/shared/analysis-results/columns/analysis-result-columns';
@@ -8,6 +8,7 @@ interface SavingsSeries {
   readonly name: string;
   readonly color: string;
   readonly values: readonly (number | null)[];
+  readonly selected?: boolean;
 }
 
 interface TargetBand extends SavingsSeries {
@@ -24,6 +25,23 @@ export interface SavingsChart {
   readonly type: 'line' | 'bar';
   readonly series: readonly SavingsSeries[];
   readonly bands?: readonly TargetBand[];
+  readonly grouping?: 'grouped' | 'stacked';
+}
+
+export function annualSavingsCharts(rows: readonly AnnualAnalysisSummary[], unit: string): SavingsChart[] {
+  const labels = rows.map(row => String(row.year));
+  return [
+    { kind: 'chart', id: 'annual-use', title: 'Annual actual and adjusted use', type: 'bar', grouping: 'grouped', unit, labels,
+      series: [
+        { name: 'Actual use', color: 'var(--v1-muted)', values: rows.map(row => finiteAnalysisResultValue(row.energyUse)) },
+        { name: 'Adjusted use', color: 'var(--v1-chart-series-4)', values: rows.map(row => finiteAnalysisResultValue(row.adjusted)) }
+      ] },
+    { kind: 'chart', id: 'annual-improvement', title: 'Annual percent improvement', type: 'line', unit: '%', labels,
+      series: [
+        { name: 'Annual improvement', color: 'var(--v1-chart-series-4)', values: rows.map(row => finiteAnalysisResultValue(row.annualSavingsPercentImprovement)) },
+        { name: 'Total improvement', color: 'var(--v1-chart-series-3)', values: rows.map(row => finiteAnalysisResultValue(row.totalSavingsPercentImprovement)) }
+      ] }
+  ];
 }
 
 const TARGETS = [
@@ -109,7 +127,7 @@ export function savingsChartOption(chart: SavingsChart): V1EChartsOption {
   }
   for (const row of chart.series) {
     const common = { name: row.name, data: [...row.values], itemStyle: { color: row.color }, z: 3 };
-    series.push(chart.type === 'bar' ? { ...common, type: 'bar', stack: 'savings' }
+    series.push(chart.type === 'bar' ? { ...common, type: 'bar', stack: chart.grouping === 'grouped' ? undefined : 'savings' }
       : { ...common, type: 'line', symbol: 'circle', symbolSize: 5, showSymbol: true, showAllSymbol: true,
         connectNulls: false, lineStyle: { color: row.color, width: 2 } });
   }
@@ -124,12 +142,14 @@ export function savingsChartOption(chart: SavingsChart): V1EChartsOption {
   });
   return {
     animation: false,
-    legend: hasBands ? { show: false } : { type: 'scroll', bottom: 1, data: chart.series.map(item => item.name) },
+    legend: hasBands ? { show: false } : { type: 'scroll', bottom: 1, data: chart.series.map(item => item.name),
+      selected: Object.fromEntries(chart.series.map(item => [item.name, item.selected !== false])) },
     grid: { left: 14, right: hasBands ? 84 : 18, top: 42, bottom: hasBands ? 18 : 45, containLabel: true },
     tooltip: {
       trigger: 'axis',
       renderMode: hasBands ? 'html' : 'auto',
-      valueFormatter: value => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(4) : '—'
+      valueFormatter: value => typeof value === 'number' && Number.isFinite(value)
+        ? value.toFixed(4) + (chart.unit === '%' ? '%' : '') : '—'
     },
     xAxis: { type: 'category', data: [...chart.labels], boundaryGap: !hasBands, axisLabel: { hideOverlap: true } },
     yAxis: { type: 'value', name: chart.unit, nameLocation: 'end', axisLabel: { hideOverlap: true } },
@@ -143,12 +163,15 @@ export function nativeSavingsChart(chart: SavingsChart, title: string): ChartSli
   }
   const colors: Record<string, string> = {
     'var(--v1-muted)': '5F6F68', 'var(--v1-chart-series-4)': 'B87816',
-    'var(--v1-chart-series-3)': '4156A6', 'var(--v1-success)': '1D8F5C', 'var(--v1-danger)': 'B73D38'
+    'var(--v1-chart-series-3)': '4156A6', 'var(--v1-success)': '1D8F5C', 'var(--v1-danger)': 'B73D38',
+    'var(--v1-text)': '17202A'
   };
-  const series = chart.series.map(item => ({ name: item.name, data: [...item.values] as number[], color: colors[item.color] }));
+  const series = chart.series.filter(item => item.selected !== false).map(item => ({ name: item.name, data: [...item.values] as number[],
+    color: colors[item.color] ?? (/^#[\da-f]{6}$/i.test(item.color) ? item.color.slice(1) : undefined) }));
+  if (!series.length) return undefined;
   const axis = getPptAxisSpec(series.flatMap(item => item.data), { isPercent: chart.unit === '%' });
   return { type: 'chart', title, chartType: chart.type, labels: [...chart.labels], yAxisUnit: chart.unit, showLegend: true,
-    barGrouping: chart.type === 'bar' ? 'stacked' : undefined,
+    barGrouping: chart.type === 'bar' ? chart.grouping === 'grouped' ? 'clustered' : 'stacked' : undefined,
     categoryLabelInterval: Math.ceil(chart.labels.length / 12),
     valAxisMinVal: axis.min, valAxisMaxVal: axis.max, valAxisMajorUnit: axis.majorUnit,
     valAxisLabelFormatCode: axis.labelFormat, series };

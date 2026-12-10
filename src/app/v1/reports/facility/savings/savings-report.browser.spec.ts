@@ -41,7 +41,7 @@ describe('facility Savings through the v1 workbench', () => {
     report.savingsReportSettings.analysisTableColumns.savingsUnbanked = true;
     const second = { ...structuredClone(report), id: 41, guid: 'savings-second', name: 'Summer savings' };
     second.savingsReportSettings.endMonth = 5;
-    const execute = vi.fn((request: SavingsReportWorkerRequest) => of(calculateFacilitySavings(request.input)));
+    const execute = vi.fn((request: SavingsReportWorkerRequest) => of(calculateFacilitySavings((request as Extract<SavingsReportWorkerRequest, { operation: 'facility' }>).input)));
     const review = vi.fn((request: AnalysisReportWorkerRequest) => {
       if (request.operation !== 'checks') throw Error('Unexpected analysis Worker request.');
       return of({ ok: true, operation: 'checks', value: request.years.map(year => calculateAnalysisDataChecks(request.inputs, year)) });

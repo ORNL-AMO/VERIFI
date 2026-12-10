@@ -23,7 +23,7 @@ import { getAccountAnalysisSetupErrors } from '@domain/calculations/status-check
 import { getAccountReportErrors } from '@domain/calculations/status-check-calculations/validation/accountReportValidation';
 import { getAnalysisSetupErrors } from '@domain/calculations/status-check-calculations/validation/analysisValidation';
 import { getFacilityReportErrors } from '@domain/calculations/status-check-calculations/validation/facilityReportValidation';
-import { savingsPeriodEndsBeforeBaseline } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
+import { savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import {
   checkDateRangeValidity,
   checkTwelveMonthSelection,
@@ -486,6 +486,12 @@ function evaluateReports(
       errors.missingSelection = !resolveEmissionsSelection(report.accountId, resolveEmissionsReportSetup(report.betterClimateReportSetup),
         snapshot.facilities, snapshot.meterGroups, snapshot.meters).meters.length;
       errors.hasErrors ||= errors.missingBaselineYear || errors.missingReportYear || errors.missingSelection;
+    }
+    if (report.reportType === 'accountSavings') {
+      const linked = snapshot.accountAnalyses.find(item => item.guid === report.accountSavingsReportSetup?.analysisItemId && item.accountId === report.accountId);
+      errors.missingEndDate = !validSavingsEndMonth(report.endMonth) || !validSavingsEndYear(report.endYear);
+      errors.invalidDateRange ||= !!linked && (report.endYear <= linked.baselineYear || savingsPeriodEndsBeforeBaseline(snapshot.account, linked, report));
+      errors.hasErrors ||= errors.missingEndDate || errors.invalidDateRange;
     }
     const validType = ['betterPlants', 'dataOverview', 'performance', 'betterClimate', 'analysis', 'accountEmissionFactors', 'accountSavings'].includes(report.reportType);
     const reportErrors = validType ? errors : { ...errors, hasErrors: true, missingReportType: true };

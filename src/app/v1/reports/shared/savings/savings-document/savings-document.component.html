@@ -11,6 +11,7 @@
           @case ('table') { <app-savings-results-table [table]="entry" [scope]="section.title" [unit]="report.unit" [category]="report.category"/> }
           @case ('chart') { <app-savings-figure [chart]="entry" [figureId]="'savings-' + section.id + '-' + entry.id"/> }
           @case ('notice') { <p class="v1-alert v1-alert--info" role="status">{{ entry.message }}</p> }
+          @case ('data-table') { <app-savings-data-table [table]="entry"/> }
         }
       }
     </section>

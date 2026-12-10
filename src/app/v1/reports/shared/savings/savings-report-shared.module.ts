@@ -8,11 +8,12 @@ import { EChartsChartDirective } from '@app/v1/shared/charts/echarts-chart.direc
 import { PaginationComponent } from '@app/v1/shared/pagination/pagination.component';
 import { SavingsColumnOptionsComponent } from './savings-column-options/savings-column-options.component';
 import { SavingsDocumentComponent } from './savings-document/savings-document.component';
+import { SavingsDataTableComponent } from './savings-data-table/savings-data-table.component';
 import { SavingsFigureComponent } from './savings-figure/savings-figure.component';
 import { SavingsResultsTableComponent } from './savings-results-table/savings-results-table.component';
 
 @NgModule({
-  declarations: [SavingsColumnOptionsComponent, SavingsDocumentComponent, SavingsFigureComponent, SavingsResultsTableComponent],
+  declarations: [SavingsColumnOptionsComponent, SavingsDocumentComponent, SavingsDataTableComponent, SavingsFigureComponent, SavingsResultsTableComponent],
   imports: [CommonModule, ReactiveFormsModule, AnalysisColumnOptionsComponent, AnalysisResultsTableModule, AnalysisResultMarkerLegendComponent,
     EChartsChartDirective, PaginationComponent],
   exports: [SavingsColumnOptionsComponent, SavingsDocumentComponent]

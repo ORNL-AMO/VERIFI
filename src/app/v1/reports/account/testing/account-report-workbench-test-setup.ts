@@ -1,3 +1,4 @@
+import { mergeAccountSavingsSettings } from '@data/account-workspace/merge-account-savings-settings';
 import { BetterPlantsEditor } from '../better-plants/editing/better-plants-editor.service';
 import { TestBed } from '@angular/core/testing';
 import { computed, inject, signal, Provider } from '@angular/core';
@@ -30,6 +31,8 @@ export async function setupAccountReportWorkbench(snapshot: AccountWorkspaceSnap
     const report = store.accountReports().find(item => item.guid === guid)!;
     const key = accountReportAnalysisSetupKey(report.reportType);
     const updated = { ...report,
+      ...(changes.endMonth !== undefined ? { endMonth: changes.endMonth ?? undefined } : {}),
+      ...(changes.savings ? { accountSavingsReportSetup: mergeAccountSavingsSettings(report.accountSavingsReportSetup, changes.savings) } : {}),
       ...(changes.modeling ? { analysisReportSetup: { ...report.analysisReportSetup, ...changes.modeling } } : {}), ...(changes.name !== undefined ? { name: changes.name } : {}),
       ...(changes.startYear !== undefined ? { startYear: changes.startYear ?? undefined } : {}),
       ...(changes.endYear !== undefined ? { endYear: changes.endYear ?? undefined } : {}),
