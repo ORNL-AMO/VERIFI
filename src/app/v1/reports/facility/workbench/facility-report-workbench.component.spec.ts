@@ -17,7 +17,8 @@ describe('facility report workbench navigation', () => {
     const workbench = await open();
     expect(harness.routeDebugElement!.query(By.css('h1 app-ui-icon')).componentInstance.name)
       .toBe(value === 'analysis' ? 'facilityAnalysisReport' : value === 'modeling' ? 'modelingReport'
-        : value === 'emissionFactors' ? 'emissionsFactorsReport' : 'report');
+        : value === 'emissionFactors' ? 'emissionsFactorsReport' : value === 'savings' ? 'savingsReport'
+        : value === 'dataQuality' ? 'dataQualityReport' : 'report');
     expect(workbench.context.stages().map(stage => stage.label)).toEqual(['analysis', 'savings', 'costSavings'].includes(value)
       ? ['Setup', 'Data Checks', `${label} Report`] : ['Setup', `${label} Report`]);
     const footer: HTMLElement = harness.routeNativeElement!.querySelector('footer')!;
