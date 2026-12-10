@@ -21,7 +21,7 @@ const ACCOUNT_REPORT_CATALOG = {
   betterClimate: { label: 'Emissions', icon: 'emissionsReport', requiresOtherImpacts: true, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: false },
   analysis: { label: 'Modeling', icon: 'modelingReport', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: true },
   accountEmissionFactors: { label: 'Emission Factors', icon: 'emissionsFactorsReport', requiresOtherImpacts: true, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: false },
-  accountSavings: { label: 'Savings', icon: 'report', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: false, supportsAnalysisReturn: true }
+  accountSavings: { label: 'Savings', icon: 'report', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true }
 } as const satisfies Readonly<Record<ReportType, ReportDefinition>>;
 
 const FACILITY_REPORT_CATALOG = {

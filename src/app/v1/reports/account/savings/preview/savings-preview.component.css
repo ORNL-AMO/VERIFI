@@ -1,0 +1,5 @@
+@import '../../../shared/workbench/report-workbench-stage.css';
+
+:host { display: block; min-width: 0; padding-block-start: 1.25rem; }
+.savings-message { padding: 1rem; }
+.savings-recovery { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; }

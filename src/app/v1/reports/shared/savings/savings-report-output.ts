@@ -8,6 +8,7 @@ import { PptDocument } from '@shared/report-output/ppt-document';
 import { PptSlide } from '@shared/report-output/ppt-slide';
 import { ReportDocument } from '@shared/report-output/report-document.model';
 import { ReportSection } from '@shared/report-output/report-section.model';
+import { projectTableHeaders } from '@shared/report-output/table-column-bands';
 import { ReportExportContext, ReportExportFormat, reportArtifact } from '@shared/report-output/report-output.models';
 import { SavingsChart, nativeSavingsChart, savingsChartOption } from './savings-charts';
 import { SavingsDocument, SavingsTable, savingsTableMarkers } from './savings-document';
@@ -36,13 +37,13 @@ export class SavingsReportOutput {
       const blob = await this.pdf.build(savingsPdf(document, capture), {
         signal: context.signal, strictAssets: true, orientation: 'landscape', format: 'a4'
       });
-      return reportArtifact(blob, document.title + ' - Savings Report', format);
+      return reportArtifact(blob, document.title, format, document.accountName ?? document.facilityName);
     }
     if (format === 'pptx') {
       const blob = await this.ppt.build(savingsPowerPoint(document, capture), {
         signal: context.signal, strictAssets: true, layout: 'wide', minimumTableFontSize: 12
       });
-      return reportArtifact(blob, 'Savings Report - ' + document.title, format);
+      return reportArtifact(blob, document.title, format, document.accountName ?? document.facilityName);
     }
     throw new Error('Savings reports support PDF and PowerPoint.');
   }
@@ -104,6 +105,18 @@ function savingsPdfBookmark(title: string, tocLabel = title) {
   return { title, pageBreakBefore: true, tocInclude: true, tocLabel, bookmarkLevel: 1 };
 }
 
+function incrementalTableLayout(table: SavingsTable, document: SavingsDocument) {
+  const columns = table.view.headers;
+  if (document.accountName === undefined || !columns.some(column => column.section === 'improvement')
+    || columns.some(column => column.section !== 'improvement' && column.section !== 'period')) return {};
+  return savingsTableColumnLayout(table);
+}
+
+function savingsTableColumnLayout(table: SavingsTable) {
+  return { fitColumns: true, columnWidths: [table.period === 'monthly' ? 1.15 : .9,
+    ...table.view.headers.map(column => column.section === 'period' || column.id === 'SEnPI' ? .65 : column.label.length > 20 ? 1.4 : 1)] };
+}
+
 export function savingsPdf(document: SavingsDocument, capture: ChartProvider): ReportDocument {
   const sections: ReportSection[] = [];
   for (const section of document.sections) {
@@ -115,6 +128,16 @@ export function savingsPdf(document: SavingsDocument, capture: ChartProvider): R
         sections.push({ type: 'chart', ...savingsPdfBookmark(entry.title), imageDataProvider: capture(entry) });
       } else if (entry.kind === 'notice') {
         sections.push({ type: 'text', content: entry.message });
+      } else if (entry.kind === 'data-table') {
+        const headers = entry.headerGroups?.map(group => ({ content: group.label, colSpan: group.span })) ?? [...entry.headers];
+        const blocks = entry.pdfBlocks ?? [{ title: entry.title, columns: entry.headers.map((_, index) => index) }];
+        for (const [index, block] of blocks.entries()) {
+          const bookmark = index === 0 ? savingsPdfBookmark(block.title, entry.title) : { title: block.title, pageBreakBefore: true };
+          sections.push({ type: 'table', ...bookmark,
+            headers: projectTableHeaders(headers, block.columns, cell => cell.colSpan ?? 1, (cell, colSpan) => ({ ...cell, colSpan })),
+            subHeaders: entry.headerGroups ? block.columns.map(index => entry.headers[index]) : undefined,
+            rows: entry.rows.map(row => block.columns.map(index => row[index])) });
+        }
       } else {
         const title = SAVINGS_TABLE_TITLES[entry.period];
         if (!entry.view.rows.length) {
@@ -126,18 +149,18 @@ export function savingsPdf(document: SavingsDocument, capture: ChartProvider): R
           const bookmark = index === 0 ? savingsPdfBookmark(block.title, title) : { title: block.title, pageBreakBefore: true };
           sections.push({ type: 'table', ...bookmark,
             headers: table.headers.map(header => ({ content: header.content, colSpan: header.span })),
-            subHeaders: table.subHeaders, rows: table.rows });
+            subHeaders: table.subHeaders, rows: table.rows, ...(block.period === 'annual' ? incrementalTableLayout(block, document) : {}) });
           if (table.note) sections.push({ type: 'text', content: table.note });
         }
       }
     }
   }
-  return { metadata: { title: document.title, subtitle: document.subtitle, dateGenerated: new Date().toISOString() }, sections };
+  return { metadata: { title: document.title, subtitle: document.accountName ?? document.subtitle, dateGenerated: new Date().toISOString() }, sections };
 }
 
 export function savingsPowerPoint(document: SavingsDocument, capture: ChartProvider): PptDocument {
   const date = new Date().toISOString();
-  const slides: PptSlide[] = [{ type: 'title', title: document.title, subtitle: document.subtitle, date }];
+  const slides: PptSlide[] = [{ type: 'title', title: document.title, subtitle: document.accountName ?? document.subtitle, date }];
   if (document.modelIssues?.length) {
     slides.push({ type: 'title', title: 'Model Validation Check', layout: 'section' });
     for (const severity of ['moderate', 'minor'] as const) {
@@ -150,6 +173,8 @@ export function savingsPowerPoint(document: SavingsDocument, capture: ChartProvi
     slides.push({ type: 'title', title: section.title, layout: 'section' });
     for (const entry of section.entries) {
       if (entry.kind === 'notice') slides.push({ type: 'table', title: 'Report Note', headers: ['Report note'], rows: [[entry.message]] });
+      else if (entry.kind === 'data-table') slides.push({ type: 'table', title: entry.title, headers: entry.headerGroups?.map(group => ({ content: group.label, colspan: group.span })) ?? [...entry.headers],
+        subHeaders: entry.headerGroups ? [...entry.headers] : undefined, rows: entry.rows.map(row => [...row]) });
       else {
         const { title } = entry;
         if (entry.kind === 'chart') slides.push(nativeSavingsChart(entry, title)
@@ -159,9 +184,15 @@ export function savingsPowerPoint(document: SavingsDocument, capture: ChartProvi
         } else {
           for (const block of savingsTableBlocks(entry)) {
             const table = outputTable(block, document.unit, document.category);
-            slides.push({ type: 'table', title: block.title,
-              headers: table.headers.map(header => ({ content: header.content, colspan: header.span })),
-              subHeaders: table.subHeaders, rows: table.rows, note: table.note });
+            const monthly = document.accountName !== undefined && block.period === 'monthly';
+            const pageSize = monthly ? 12 : table.rows.length;
+            const pageCount = Math.ceil(table.rows.length / pageSize);
+            for (let page = 0; page < pageCount; page++) {
+              slides.push({ type: 'table', title: block.title + (pageCount > 1 ? ` (${page + 1}/${pageCount})` : ''),
+                headers: table.headers.map(header => ({ content: header.content, colspan: header.span })),
+                subHeaders: table.subHeaders, rows: table.rows.slice(page * pageSize, (page + 1) * pageSize), note: table.note,
+                ...(monthly ? savingsTableColumnLayout(block) : incrementalTableLayout(block, document)) });
+            }
           }
         }
       }

@@ -91,6 +91,26 @@ describe('account report setup transactions in Chromium', () => {
       { provide: WorkspaceCommandBoundary, useValue: boundary }, { provide: ReportCommandHandler, useValue: handler }] });
     return { store, transactions, repository, handler, boundary, actions: injector.get(AccountReportActionsService) };
   }
+  it('merges Savings period, content and columns into the latest durable record and rejects malformed edits atomically', async () => {
+    const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'accountSavings';
+    const { actions, transactions, store } = await setup(snapshot);
+    const original = snapshot.accountReports[0];
+    await transactions.runTransaction(['accountReports'], 'readwrite', tx => tx.put('accountReports', { ...original,
+      accountSavingsReportSetup: { ...original.accountSavingsReportSetup, includeFacilityResults: false,
+        analysisTableColumns: { ...original.accountSavingsReportSetup.analysisTableColumns, savingsUnbanked: true } } }));
+    const saved = await actions.updateSetup(original.guid, { endMonth: 5, endYear: 2024, savings: { includeAnnualResults: false,
+      analysisTableColumns: { bankedSavings: true } } });
+    expect(saved).toMatchObject({ endMonth: 5, endYear: 2024, baselineYear: original.baselineYear,
+      accountSavingsReportSetup: { includeFacilityResults: false, includeAnnualResults: false,
+        analysisTableColumns: { bankedSavings: true, savingsUnbanked: true } } });
+    const revision = store.revision();
+    await expect(actions.updateSetup(original.guid, { name: 'Rejected', endMonth: 12 })).rejects.toThrow('valid end month');
+    expect(store.revision()).toBe(revision);
+    await harness.reopen();
+    const reopened = (await harness.getAll('accountReports'))[0];
+    expect(reopened['name']).toBe(saved.name); expect(reopened['accountSavingsReportSetup']).toEqual(saved.accountSavingsReportSetup);
+    expect(reopened['endMonth']).toBe(5);
+  });
   it.each(['betterPlants', 'performance', 'analysis', 'accountSavings'] as const)('edits only $value setup fields and preserves settings through copying and reopen', async type => {
     const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = type; snapshot.accountReports[0].baselineYear = 1990;
     const { actions, transactions, store } = await setup(snapshot);

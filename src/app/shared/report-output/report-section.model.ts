@@ -24,6 +24,10 @@ export interface TableSection extends BaseSection {
     headers: Array<string | TableHeaderCell>;
     subHeaders?: Array<string | TableHeaderCell>;
     rows: string[][];
+    /** Relative column widths, scaled to the available page width. */
+    columnWidths?: number[];
+    /** Keep columns together; rows may continue vertically. */
+    fitColumns?: boolean;
     equation?: ReportEquation;
 }
 

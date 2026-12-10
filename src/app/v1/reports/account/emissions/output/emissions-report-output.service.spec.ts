@@ -45,7 +45,7 @@ describe('Emissions report output lifecycle', () => {
     await chart.imageDataProvider!();
     expect(view.capture).toHaveBeenCalledWith(expect.objectContaining({ series: expect.any(Array) }), PDF_CHART_IMAGE_OPTIONS, expect.any(AbortSignal));
     expect(view.download).toHaveBeenCalledWith(expect.objectContaining({
-      fileName: expect.stringMatching(/^Saved emissions.*\.pdf$/), mimeType: 'application/pdf'
+      fileName: view.snapshot()!.account.name + ' - Saved emissions.pdf', mimeType: 'application/pdf'
     }), expect.any(AbortSignal));
     expect(view.output.state().message).toContain('Download started');
   });

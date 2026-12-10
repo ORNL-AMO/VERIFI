@@ -1,6 +1,6 @@
 import { AnalysisGroup, AnalysisTableColumns, AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from '@data/models/analysis';
 import { IdbFacility } from '@data/models/idbModels/facility';
-import { SavingsSummary } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
+import { SavingsSummary } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import { ANALYSIS_RESULT_COLUMNS, analysisResultCell, finiteAnalysisResultValue } from '@app/v1/shared/analysis-results/columns/analysis-result-columns';
 import { AnalysisResultMarker, annualResultMarkers, monthlyResultMarkers, orderedUniqueResultMarkers } from '@app/v1/shared/analysis-results/result-markers/analysis-result-markers';
 import { AnalysisResultsTableCell, AnalysisResultsTableRow, AnalysisResultsTableView } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.models';
@@ -8,6 +8,8 @@ import { SavingsChart, monthlySavingsCharts, rollingSavingsChart } from './savin
 
 export interface SavingsDocument {
   readonly title: string;
+  readonly accountName?: string;
+  readonly facilityName?: string;
   readonly subtitle: string;
   readonly previewSubtitle: string;
   readonly unit: string;
@@ -29,7 +31,27 @@ export interface SavingsSection {
   readonly entries: readonly SavingsEntry[];
 }
 
-export type SavingsEntry = SavingsTable | SavingsChart | { readonly kind: 'notice'; readonly id: string; readonly message: string };
+export type SavingsEntry = SavingsTable | SavingsChart | SavingsDataTable | { readonly kind: 'notice'; readonly id: string; readonly message: string };
+
+/** Already formatted at the shared preview/file presentation boundary. */
+export interface SavingsDataTable {
+  readonly kind: 'data-table';
+  readonly id: string;
+  readonly title: string;
+  readonly headers: readonly string[];
+  readonly rows: readonly (readonly string[])[];
+  readonly headerGroups?: readonly { readonly label: string; readonly span: number }[];
+  readonly sortValues?: readonly (readonly (string | number | null)[])[];
+  readonly cellStyles?: readonly (readonly SavingsDataCellStyle[])[];
+  readonly totalsRow?: boolean;
+  /** PDF-specific column blocks; preview and PowerPoint retain the combined table. */
+  readonly pdfBlocks?: readonly { readonly title: string; readonly columns: readonly number[] }[];
+}
+
+export interface SavingsDataCellStyle {
+  readonly background?: string;
+  readonly fill?: number;
+}
 
 export interface SavingsTable {
   readonly kind: 'table';

@@ -58,7 +58,7 @@ describe('Data Quality PDF lifecycle', () => {
     expect(view.capture).toHaveBeenCalledTimes(6);
     expect(view.capture).toHaveBeenCalledWith(expect.any(Object), PDF_CHART_IMAGE_OPTIONS, expect.any(AbortSignal));
     expect(view.download).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      blob: view.blob, fileName: expect.stringMatching(/^Saved- Quality-.*Data Quality\.pdf$/),
+      blob: view.blob, fileName: view.snapshot()!.facility.name + ' - Saved- Quality-.pdf',
       mimeType: 'application/pdf'
     }), expect.any(AbortSignal));
     expect(view.output.state().message).toContain('Download started');

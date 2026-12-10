@@ -31,7 +31,9 @@ export class SavingsColumnOptionsComponent {
   readonly columns = input.required<SavingsColumnControls>();
   readonly draft = input.required<AnalysisTableColumns>();
   readonly defaults = input.required<AnalysisTableColumns>();
-  readonly variables = input.required<readonly AnalysisGroupPredictorVariable[]>();
+  readonly variables = input<readonly AnalysisGroupPredictorVariable[]>([]);
+  readonly showProductionVariables = input(true);
+  readonly defaultsLabel = input('Use Default Columns');
   readonly canEdit = input.required<boolean>();
   readonly category = input<'energy' | 'water'>('energy');
   private readonly predictorControls = new FormRecord<FormControl<boolean>>({});
@@ -45,7 +47,7 @@ export class SavingsColumnOptionsComponent {
           ...ADJUSTMENT_COLUMNS.map(column => ({ ...column, control: controls[column.id] }))] },
       { id: 'improvement', label: 'Incremental Improvement',
         options: IMPROVEMENT_COLUMNS.map(column => ({ ...column, control: controls[column.id] })) },
-      { id: 'predictors', label: 'Production Variables', options: this.predictorOptions() }
+      ...(this.showProductionVariables() ? [{ id: 'predictors', label: 'Production Variables', options: this.predictorOptions() }] : [])
     ];
   });
   constructor() {
@@ -89,6 +91,11 @@ export class SavingsColumnOptionsComponent {
 
   reset(): void {
     if (!this.canEdit()) return;
+    if (!this.showProductionVariables()) {
+      const { predictors: _predictors, productionVariables: _production, predictorGroupId: _group, ...columns } = this.defaults();
+      this.columns().patchValue(columns);
+      return;
+    }
     const predictors = this.choices().map(item => ({ ...item, display: item.usedInAnalysis }));
     this.columns().patchValue({ ...this.defaults(), predictors, productionVariables: predictors.some(item => item.display) });
   }

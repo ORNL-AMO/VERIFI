@@ -25,6 +25,8 @@ import { resolveDataQualitySelection } from '@domain/reports/data-quality-report
 import { validEmissionFactorYear } from '@domain/reports/emission-factors/emission-factors-period';
 import { validEmissionsYear } from '@domain/reports/emissions/emissions-report-selection';
 import { mergeEmissionsReportSettings } from '../merge-emissions-report-settings';
+import { mergeAccountSavingsSettings } from '../merge-account-savings-settings';
+import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import { IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { ReviewedReportDeletion } from '../report-deletion.models';
 
@@ -193,13 +195,24 @@ export class ReportCommandHandler {
       if (changes.name !== undefined && !changes.name.trim()) throw new WorkspaceWriteError('validation-failed', 'Enter a nonblank report name.');
       let updated = { ...report, ...(changes.name !== undefined ? { name: changes.name.trim() } : {}) };
       if (changes.startYear !== undefined || changes.endYear !== undefined) {
-        if (report.reportType !== 'accountEmissionFactors') throw new WorkspaceWriteError('validation-failed', 'These year settings belong to an account Emission Factors report.');
+        if (report.reportType !== 'accountEmissionFactors' && !(report.reportType === 'accountSavings' && changes.startYear === undefined)) {
+          throw new WorkspaceWriteError('validation-failed', 'These year settings do not belong to this report type.');
+        }
         for (const field of ['startYear', 'endYear'] as const) {
           const year = changes[field];
           if (year === undefined) continue;
-          if (year !== null && !validEmissionFactorYear(year)) throw new WorkspaceWriteError('validation-failed', 'Enter a valid emission-factor year.');
+          if (year !== null && !(report.reportType === 'accountSavings' ? validSavingsEndYear(year) : validEmissionFactorYear(year))) throw new WorkspaceWriteError('validation-failed', 'Enter a valid report year.');
           updated = { ...updated, [field]: year ?? undefined };
         }
+      }
+      if (changes.endMonth !== undefined || changes.savings !== undefined) {
+        if (report.reportType !== 'accountSavings') throw new WorkspaceWriteError('validation-failed', 'These settings belong to an account Savings report.');
+        if (changes.endMonth !== undefined) {
+          if (changes.endMonth !== null && !validSavingsEndMonth(changes.endMonth)) throw new WorkspaceWriteError('validation-failed', 'Choose a valid end month.');
+          updated = { ...updated, endMonth: changes.endMonth ?? undefined };
+        }
+        if (changes.savings !== undefined) updated = { ...updated,
+          accountSavingsReportSetup: mergeAccountSavingsSettings(updated.accountSavingsReportSetup, changes.savings) };
       }
       if (report.reportType === 'betterClimate' && changes.reportYear !== undefined) {
         if (changes.reportYear !== null && !validEmissionsYear(changes.reportYear)) throw new WorkspaceWriteError('validation-failed', 'Enter a valid report year.');

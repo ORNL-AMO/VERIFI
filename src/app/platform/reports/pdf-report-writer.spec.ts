@@ -6,6 +6,15 @@ import { ReportDocument } from '@shared/report-output/report-document.model';
 import { TextSection, ReportSection } from '@shared/report-output/report-section.model';
 
 describe('PdfReportWriter', () => {
+  it('keeps explicitly fitted columns on one page with all values and weighted widths', async () => {
+    const headers = Array.from({ length: 12 }, (_, index) => 'Metric ' + index);
+    const table: ReportSection = { type: 'table', title: 'Incremental improvement', headers,
+      rows: [headers.map((_, index) => 'value-' + index)], fitColumns: true, columnWidths: headers.map((_, index) => index ? 1 : .75) };
+    const blob = await new PdfReportWriter().build({ metadata: { title: 'Savings', dateGenerated: '', skipPage: true }, sections: [table] }, { strictAssets: true });
+    const pages = await pageStreams(blob);
+    expect(pages).toHaveLength(1);
+    for (let index = 0; index < headers.length; index++) expect(pages[0]).toContain('(value-' + index + ')');
+  });
   it('generates a PDF with wide tables and multi-page notes without downloading', async () => {
     const writer = new PdfReportWriter();
     const document: ReportDocument = { metadata: { title: 'Facility report', dateGenerated: '2026-01-01', skipPage: true }, sections: [

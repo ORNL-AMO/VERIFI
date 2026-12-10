@@ -154,7 +154,8 @@ class PdfDocumentRenderer {
     }
     const columnCount = Math.max(0, ...section.rows.map(row => row.length),
       section.headers.reduce((sum, cell) => sum + (typeof cell === 'string' ? 1 : cell.colSpan ?? 1), 0));
-    const bands = tableColumnBands(columnCount, this.options.strictAssets ? Math.max(3, Math.floor(this.contentWidth / 27)) : Math.max(2, columnCount));
+    const bands = tableColumnBands(columnCount, section.fitColumns ? Math.max(2, columnCount)
+      : this.options.strictAssets ? Math.max(3, Math.floor(this.contentWidth / 27)) : Math.max(2, columnCount));
     for (const [bandIndex, columns] of bands.entries()) {
       if (bandIndex) this.newPage();
       this.sectionTitle(section.title ? section.title + (bands.length > 1 ? ` (${bandIndex + 1}/${bands.length})` : '') : undefined);
@@ -162,6 +163,9 @@ class PdfDocumentRenderer {
       const subHeaders = section.subHeaders?.length
         ? projectTableHeaders(section.subHeaders, columns, cell => cell.colSpan ?? 1, (cell, colSpan) => ({ ...cell, colSpan })) : undefined;
       let firstPage = true;
+      const widths = section.columnWidths && columns.every(column => Number.isFinite(section.columnWidths[column]) && section.columnWidths[column] > 0)
+        ? columns.map(column => section.columnWidths[column]) : undefined;
+      const totalWidth = widths?.reduce((sum, width) => sum + width, 0);
       autoTable(this.pdf, {
         head: subHeaders ? [headers, subHeaders] : [headers],
         body: section.rows.map(row => columns.map(index => row[index] ?? '')),
@@ -170,8 +174,9 @@ class PdfDocumentRenderer {
         tableWidth: this.contentWidth,
         showHead: 'everyPage', rowPageBreak: 'avoid',
         headStyles: { fillColor: this.color, fontSize: BODY_SIZE, fontStyle: 'bold', halign: 'center' },
-        styles: { fontSize: BODY_SIZE, cellPadding: 2, halign: 'center', overflow: 'linebreak', lineWidth: .15, lineColor: [93, 93, 93] },
-        columnStyles: { 0: { halign: 'left' } },
+        styles: { fontSize: BODY_SIZE, cellPadding: section.fitColumns ? 1 : 2, halign: 'center', overflow: 'linebreak', lineWidth: .15, lineColor: [93, 93, 93] },
+        columnStyles: { ...Object.fromEntries(widths?.map((width, index) => [index, { cellWidth: width / totalWidth! * this.contentWidth }]) ?? []),
+          0: { halign: 'left', ...(widths ? { cellWidth: widths[0] / totalWidth! * this.contentWidth } : {}) } },
         willDrawCell: () => this.markSectionStart(),
         didParseCell: data => {
           if (data.section === 'head' && data.row.index === 1) {

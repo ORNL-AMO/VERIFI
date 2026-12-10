@@ -59,7 +59,7 @@ export class EmissionsReportOutputService {
         context.progress('Building the Emissions PDF…');
         return reportArtifact(await this.pdf.build(document, {
           signal: context.signal, strictAssets: true, orientation: 'landscape', format: 'a4'
-        }), name, 'pdf');
+        }), snapshot.report.name, 'pdf', snapshot.account.name);
       }
       throw new Error('This report supports PDF and Excel output only.');
     }

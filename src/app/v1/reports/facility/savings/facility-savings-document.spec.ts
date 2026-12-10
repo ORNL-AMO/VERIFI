@@ -5,7 +5,7 @@ import { calculateFacilitySavings } from '@domain/calculations/savings-report-ca
 import { savingsPredictorSelections } from '@app/v1/reports/shared/savings/savings-columns';
 import { savingsPdf, savingsPowerPoint } from '@app/v1/reports/shared/savings/savings-report-output';
 import { facilitySavingsDocument } from './facility-savings-document';
-import { facilitySavingsPredictors } from './savings-predictors';
+import { savingsPredictors } from '@app/v1/reports/shared/savings/savings-predictors';
 
 describe('Facility Savings annual predictor markers', () => {
   it('shows report-selected predictors and marks their usage at the facility and group scopes', () => {
@@ -59,7 +59,7 @@ describe('Facility Savings annual predictor markers', () => {
       predictor, display: index === 0, usedInAnalysis: true
     }));
 
-    const choices = savingsPredictorSelections(facilitySavingsPredictors(analysis), columns);
+    const choices = savingsPredictorSelections(savingsPredictors(analysis), columns);
     expect(choices.map(({ display, usedInAnalysis }) => [display, usedInAnalysis])).toEqual([[true, false], [false, false]]);
     const results = calculateFacilitySavings(structuredClone({ analysis, dependencies: [analysis], facility,
       assessmentVersion: snapshot.account.assessmentReportVersion, meters: [...snapshot.meters, activeMeter],

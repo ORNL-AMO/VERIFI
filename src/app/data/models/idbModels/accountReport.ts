@@ -113,52 +113,7 @@ export function getNewIdbAccountReport(account: IdbAccount, facilities: Array<Id
             includeExecutiveSummary: true,
             includeDataValidationTables: true
         },
-        accountSavingsReportSetup: {
-            analysisItemId: undefined,
-            includeAnnualResults: true,
-            includeAnnualResultsTable: true,
-            includeAnnualResultsGraph: true,
-            includeAccountMonthlyTable: true,
-            includeAccountMonthlyResults: true,
-            includeFacilityResults: true,
-            includeFacilityResultsTable: true,
-            includeFacilityResultsGraph: true,
-            includeFacilityMonthlyResultsGraph: true,
-            includePerformanceResults: true,
-            includePerformanceResultsTable: true,
-            includePerformanceResultsGraph: true,
-            includePerformanceActual: true,
-            includePerformanceAdjusted: true,
-            includePerformanceContribution: true,
-            includePerformanceSavings: true,
-            numberOfTopPerformers: 5,
-            analysisTableColumns: {
-                incrementalImprovement: false,
-                SEnPI: false,
-                savings: false,
-                percentSavingsComparedToBaseline: false,
-                yearToDateSavings: false,
-                yearToDatePercentSavings: false,
-                rollingSavings: false,
-                rolling12MonthImprovement: false,
-                productionVariables: false,
-                energy: true,
-                actualEnergy: true,
-                modeledEnergy: true,
-                adjusted: true,
-                baselineAdjustmentForNormalization: true,
-                baselineAdjustmentForOther: true,
-                baselineAdjustment: true,
-                totalSavingsPercentImprovement: true,
-                annualSavingsPercentImprovement: true,
-                cummulativeSavings: true,
-                newSavings: true,
-                predictors: [],
-                predictorGroupId: undefined,
-                bankedSavings: false,
-                savingsUnbanked: false
-            }
-        }
+        accountSavingsReportSetup: getAccountSavingsReportSetup()
     }
 }
 
@@ -207,4 +162,53 @@ export function getEmissionsReportSetup(facilities: IdbFacility[] = [], groups: 
             }
         }),
     };
+}
+
+export function getAccountSavingsReportSetup(): AccountSavingsReportSetup {
+    return {
+            analysisItemId: undefined,
+            includeAnnualResults: true,
+            includeAnnualResultsTable: true,
+            includeAnnualResultsGraph: true,
+            includeAccountMonthlyTable: true,
+            includeAccountMonthlyResults: true,
+            includeFacilityResults: true,
+            includeFacilityResultsTable: true,
+            includeFacilityResultsGraph: true,
+            includeFacilityMonthlyResultsGraph: true,
+            includePerformanceResults: true,
+            includePerformanceResultsTable: true,
+            includePerformanceResultsGraph: true,
+            includePerformanceActual: true,
+            includePerformanceAdjusted: true,
+            includePerformanceContribution: true,
+            includePerformanceSavings: true,
+            numberOfTopPerformers: 5,
+            analysisTableColumns: {
+                incrementalImprovement: false,
+                SEnPI: false,
+                savings: false,
+                percentSavingsComparedToBaseline: false,
+                yearToDateSavings: false,
+                yearToDatePercentSavings: false,
+                rollingSavings: false,
+                rolling12MonthImprovement: false,
+                productionVariables: false,
+                energy: true,
+                actualEnergy: true,
+                modeledEnergy: true,
+                adjusted: true,
+                baselineAdjustmentForNormalization: true,
+                baselineAdjustmentForOther: true,
+                baselineAdjustment: true,
+                totalSavingsPercentImprovement: true,
+                annualSavingsPercentImprovement: true,
+                cummulativeSavings: true,
+                newSavings: true,
+                predictors: [],
+                predictorGroupId: undefined,
+                bankedSavings: false,
+                savingsUnbanked: false
+            }
+        };
 }

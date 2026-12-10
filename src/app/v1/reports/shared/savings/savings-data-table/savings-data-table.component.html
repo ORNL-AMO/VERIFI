@@ -1,0 +1,42 @@
+@let data = table();
+@let ordering = sort();
+@let orderedRows = rows();
+<section>
+  <h4 class="savings-subheading">{{ data.title }}</h4>
+  <div class="performance-scroll" role="region" tabindex="0" [attr.aria-label]="data.title">
+    <table>
+      <caption class="visually-hidden">{{ data.title }}</caption>
+      <thead>
+        @if (data.headerGroups; as groups) {
+          <tr class="metric-groups">@for (group of groups; track $index) {
+            <th scope="colgroup" [attr.colspan]="group.span">{{ group.label }}</th>
+          }</tr>
+        }
+        <tr>@for (header of data.headers; track $index; let column = $index) {
+          <th scope="col" [attr.aria-sort]="ordering.column === column ? (ordering.ascending ? 'ascending' : 'descending') : null">
+            <button type="button" (click)="sortBy(column)">{{ header }}<span aria-hidden="true">{{ ordering.column === column ? (ordering.ascending ? ' ▲' : ' ▼') : '' }}</span></button>
+          </th>
+        }</tr>
+      </thead>
+      <tbody>@for (row of orderedRows; track row) {
+        @if (!row.total) {
+          <tr>@for (cell of row.cells; track $index; let column = $index) {
+            @let style = row.styles[column];
+            @if ($first) { <th scope="row">{{ cell }}</th> }
+            @else {
+              <td [style.background-image]="style?.background ? 'linear-gradient(' + style.background + ', ' + style.background + ')' : null"
+                [class.fill-cell]="style?.fill != null"
+                [class.shaded-cell]="!!style?.background"
+                [style.background-size]="style?.fill != null ? style.fill + '% 100%' : null">{{ cell }}</td>
+            }
+          }</tr>
+        }
+      }</tbody>
+      @if (data.totalsRow) {
+        <tfoot>@for (row of orderedRows; track row) { @if (row.total) {
+          <tr>@for (cell of row.cells; track $index) { <th [attr.scope]="$first ? 'row' : null">{{ cell }}</th> }</tr>
+        } }</tfoot>
+      }
+    </table>
+  </div>
+</section>
