@@ -230,18 +230,18 @@ describe('single-facility combined reports', () => {
     expect(fixture.nativeElement.querySelector('[formControlName="scope"]')).not.toBeNull();
     expect(host.breadcrumbs().length).toBeGreaterThan(0);
   });
-  it.each(reportTypeChoices(true, true))('maps $value to its existing owner and command', async choice => {
+  it.each(reportTypeChoices(true, true))('offers $value immediately and maps it to its existing owner and command', async choice => {
     const { store, accountActions, facilityActions, navigate } = await setupReportInventory();
     store.publish({ ...store.snapshot()!, account: { ...store.account()!, isSingleFacilityCompany: true } });
     const fixture = TestBed.createComponent(ReportsInventoryComponent); fixture.detectChanges();
     const host = fixture.componentInstance;
     host.openCreate(); fixture.detectChanges();
-    expect(host.lifecycle.form.controls.scope.value).toBeNull();
-    expect(fixture.nativeElement.querySelectorAll('.report-choice')).toHaveLength(2);
-    expect(fixture.nativeElement.querySelector('#report-facility')).toBeNull();
-    host.lifecycle.selectScope(choice.scope);
     expect(host.lifecycle.step()).toBe('type');
-    host.lifecycle.selectType(choice.type); fixture.detectChanges();
+    expect(host.lifecycle.form.controls.scope.value).toBe('account');
+    expect(fixture.nativeElement.querySelectorAll('.report-choice')).toHaveLength(reportTypeChoices(true, true).length);
+    expect(fixture.nativeElement.querySelector('[formControlName="scope"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#report-facility')).toBeNull();
+    host.lifecycle.selectType(choice.value); fixture.detectChanges();
     expect(host.lifecycle.form.getRawValue()).toEqual({ name: `${choice.typeLabel} report`, scope: choice.scope, type: choice.type, facilityGuid: choice.scope === 'facility' ? 'facility-a' : '' });
     expect(host.lifecycle.canSave()).toBe(true);
     await host.lifecycle.submit();
@@ -260,7 +260,7 @@ describe('single-facility combined reports', () => {
     const fixture = TestBed.createComponent(ReportsInventoryComponent); fixture.detectChanges();
     const lifecycle = fixture.componentInstance.lifecycle;
     lifecycle.openCreate(); fixture.detectChanges();
-    lifecycle.selectScope('facility'); lifecycle.selectType('analysis');
+    lifecycle.selectType('facility:analysis');
     store.publish({ ...store.snapshot()!, facilities: [] }); fixture.detectChanges();
     expect(lifecycle.canSave()).toBe(false);
     store.publish({ ...store.snapshot()!, facilities: [reportFacility] });
