@@ -201,7 +201,10 @@ export class ReportCommandHandler {
         for (const field of ['startYear', 'endYear'] as const) {
           const year = changes[field];
           if (year === undefined) continue;
-          if (year !== null && !(report.reportType === 'accountSavings' ? validSavingsEndYear(year) : validEmissionFactorYear(year))) throw new WorkspaceWriteError('validation-failed', 'Enter a valid report year.');
+          if (year !== null && !(report.reportType === 'accountSavings' ? validSavingsEndYear(year) : validEmissionFactorYear(year))) {
+            throw new WorkspaceWriteError('validation-failed', report.reportType === 'accountSavings'
+              ? 'Enter a valid report year.' : 'Enter a valid emission-factor year.');
+          }
           updated = { ...updated, [field]: year ?? undefined };
         }
       }
