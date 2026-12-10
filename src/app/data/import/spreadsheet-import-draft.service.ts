@@ -165,7 +165,7 @@ export class SpreadsheetImportDraftService {
     const items: ColumnItem[] = headers.flatMap((value, index) => value ? [{
       value, index, id: crypto.randomUUID(), sourceColumn: columns[index], duplicateHeader: headerCounts.get(value) > 1
     }] : []);
-    const date = likelyGeneralWorkbookDateColumn(items.filter(item => !item.duplicateHeader), draft.headerMap);
+    const date = likelyGeneralWorkbookDateColumn(items, draft.headerMap);
     const groups: Record<ColumnTarget, ColumnItem[]> = {
       'Worksheet Columns': [],
       Meters: [],
@@ -174,8 +174,9 @@ export class SpreadsheetImportDraftService {
     };
     for (const item of items) {
       let target: ColumnTarget = 'Worksheet Columns';
-      if (item === date) target = 'Date';
-      else if (!item.duplicateHeader) target = suggestGeneralWorkbookDataColumn(item, draft.headerMap);
+      if (!item.duplicateHeader) {
+        target = item === date ? 'Date' : suggestGeneralWorkbookDataColumn(item, draft.headerMap);
+      }
       groups[target].push(item);
     }
     draft.columnGroups = (Object.keys(groups) as ColumnTarget[]).map(target =>

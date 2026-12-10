@@ -102,6 +102,21 @@ describe('SpreadsheetImportDraftService', () => {
     expect(profile.invalidDateRows).toEqual([4]);
   });
 
+  it('requires a manual Date choice when duplicate headers compete with another usable date', () => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+      ['Date', 'Date', 'Read Date', 'Electricity'],
+      ['2026-01-01', '2026-02-01', '2026-03-01', 10]
+    ]), 'Data');
+    const draft = importDraft('general-workbook', { workbook });
+
+    service.selectWorksheet(draft, 'Data');
+
+    expect(draft.columnGroups.find(group => group.groupLabel === 'Date')?.groupItems).toEqual([]);
+    expect(draft.columnGroups.find(group => group.groupLabel === 'Worksheet Columns')?.groupItems.map(item => item.value))
+      .toEqual(['Date', 'Date', 'Read Date']);
+  });
+
   it('reads suggested literal headers from their own cells when duplicate names would shadow them', () => {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
