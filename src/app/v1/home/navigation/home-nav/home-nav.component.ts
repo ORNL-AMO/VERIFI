@@ -1,13 +1,10 @@
-import { Component, computed, inject } from '@angular/core';
-import { homeScreenRoute } from '@app/v1/routing/workspace-route';
+import { Component, computed, inject, input } from '@angular/core';
 import { HomeContext } from '../../context/home-context.service';
+import { homeScreenLinks } from '../home-screen-links';
 
 @Component({ selector: 'app-home-nav', standalone: false, templateUrl: './home-nav.component.html', styleUrls: ['./home-nav.component.css'] })
 export class HomeNavComponent {
   readonly home = inject(HomeContext);
-  readonly activeScreen = computed(() => this.home.context.routeState().homeScreen);
-  readonly links = computed(() => {
-    const owner = this.home.owner();
-    return owner ? this.home.availableScreens().map(screen => ({ ...screen, route: homeScreenRoute(owner, screen.path) })) : [];
-  });
+  readonly compact = input(false);
+  readonly links = computed(() => homeScreenLinks(this.home));
 }

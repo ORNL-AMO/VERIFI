@@ -1,10 +1,14 @@
 @let item = group();
 <div class="v1-nav__item" [class.v1-nav__item--open]="open()">
   <div class="v1-nav__item-row">
-    <a class="v1-nav__link" [class.active]="item.active" [routerLink]="item.route" [queryParams]="item.queryParams" [attr.aria-current]="item.active ? 'page' : null">
-      <app-ui-icon [name]="item.icon"></app-ui-icon>
-      <span class="v1-nav__item-label">{{ item.label }}</span>
-    </a>
+    @if (childrenOnly()) {
+      <span class="v1-nav__sublabel v1-nav__resource-heading">{{ item.label }}</span>
+    } @else {
+      <a class="v1-nav__link" [class.active]="item.active" [routerLink]="item.route" [queryParams]="item.queryParams" [attr.aria-current]="item.active ? 'page' : null">
+        <app-ui-icon [name]="item.icon"></app-ui-icon>
+        <span class="v1-nav__item-label">{{ item.label }}</span>
+      </a>
+    }
     @if (canToggle()) {
       <button type="button" class="v1-nav__link v1-nav__child-toggle" [attr.aria-expanded]="open()" [attr.aria-controls]="item.childrenId" [attr.aria-label]="toggleLabel()" (click)="toggle()">
         <app-ui-icon name="chevronRight"></app-ui-icon>

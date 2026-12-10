@@ -15,6 +15,7 @@ const STORAGE_KEY = 'v1WorkspaceLayout';
 const DEFAULT_WIDTHS: PanelWidths = { navigation: 17, support: 22 };
 const MIN_WIDTHS: PanelWidths = { navigation: 14, support: 18 };
 const MAX_WIDTHS: PanelWidths = { navigation: 26, support: 36 };
+export const SECTION_NAV_OVERLAY_MAX_WIDTH = 820;
 
 /** Device preferences are in rem; measured and interactive widths are in CSS pixels. */
 @Injectable({ providedIn: 'root' })
@@ -106,14 +107,14 @@ export class WorkspaceLayoutService {
     return {
       min: 0, expandedMin, max,
       reopenWidth: clamp(this.preferred()[panel] * g.rem, expandedMin, max),
-      enabled: g.width > 0 && (panel === 'navigation' ? g.viewport > 820 : docked)
+      enabled: g.width > 0 && (panel === 'navigation' ? g.viewport > SECTION_NAV_OVERLAY_MAX_WIDTH : docked)
     };
   }
 
   private fit(): PanelWidths {
     const g = this.geometry(), preferred = this.preferred();
     const desired = { navigation: preferred.navigation * g.rem, support: preferred.support * g.rem };
-    if (!g.width || g.viewport <= 820) return desired;
+    if (!g.width || g.viewport <= SECTION_NAV_OVERLAY_MAX_WIDTH) return desired;
     if (this.navigationCollapsed()) desired.navigation = 0;
     const support = g.viewport > 1160 && g.supportOpen;
     const available = Math.max(0, g.width - g.rail);

@@ -47,18 +47,25 @@
 }
 
 @media (max-width: 820px) {
-  :host {
-    flex: 0 0 auto;
-  }
-
   .v1-rail {
     display: flex;
+    gap: .25rem;
+    padding: .35rem .5rem;
     overflow-x: auto;
     border-right: 0;
     border-bottom: 1px solid var(--v1-border);
   }
 
   .v1-rail button {
-    min-width: 4.75rem;
+    min-width: 3.5rem;
+  }
+}
+
+@media (max-width: 820px) and (max-width: 42rem) {
+  .v1-rail button {
+    flex: 1 0 auto;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding-inline: .2rem;
   }
 }

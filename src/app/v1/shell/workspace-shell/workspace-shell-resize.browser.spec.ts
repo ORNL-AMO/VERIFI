@@ -1,6 +1,6 @@
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal, type WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, RouterModule } from '@angular/router';
+import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { LocalStorageService } from 'ngx-webstorage';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { vi } from 'vitest';
@@ -12,7 +12,8 @@ import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service'
 import { HomeContext } from '@app/v1/home/context/home-context.service';
 import { HomeEditor } from '@app/v1/home/dashboard/editing/home-editor.service';
 import { HOME_SCREENS } from '@app/v1/home/home-screens';
-import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
+import { accountDataRoute, accountPortfolioRoute, accountSettingsRoute, facilityDataToolRoute, facilityMeterRoute, facilitySettingsRoute, homeScreenRoute, parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
+import { facility, meter } from '@app/v1/data/meters/facility-meters.testing';
 import { WORKSPACE_SECTIONS } from '../primary-rail/workspace-sections';
 import { SUPPORT_PANEL_TABS } from '../support-panel/workspace-support-panel.view';
 import { WorkspaceNavigationService } from '../workspace-navigation.service';
@@ -29,24 +30,42 @@ describe('workspace panel resizing in Chromium', () => {
   let fixture: ComponentFixture<WorkspaceShellComponent>, root: HTMLElement, layout: WorkspaceLayoutService;
   let open: ReturnType<typeof signal<boolean>>, requested: ReturnType<typeof signal<boolean>>;
   let stored: unknown, store: ReturnType<typeof vi.fn>;
+  let homeNavigationAllowed: boolean | Promise<boolean>;
+  let homeScreens: WritableSignal<ReturnType<HomeContext['availableScreens']>>;
+  let homeOwnerRoute: WritableSignal<string[]>;
   let previousFontSize: string;
+  const homeDestination = homeScreenRoute({ kind: 'account', guid: 'a' }, 'energy-consumption').join('/');
+  const testFacility = facility({ guid: 'f', accountId: 'a' });
 
   beforeEach(async () => {
     previousFontSize = document.documentElement.style.fontSize;
     document.documentElement.style.fontSize = '16px';
     await page.viewport(1600, 900);
     open = signal(true); requested = signal(false); stored = null;
+    homeNavigationAllowed = true;
     store = vi.fn((_key: string, value: unknown) => { stored = value; });
+    homeScreens = signal(HOME_SCREENS.filter(screen => screen.visibility === 'always'));
+    homeOwnerRoute = signal(homeScreenRoute({ kind: 'account', guid: 'a' }, ''));
+    const route = signal(parseWorkspaceRoute('/v1/workspace/account/a/home'));
+    const inventoryFacility = signal<string | null>(null);
+    const contextFacility = computed(() => (route().facilityGuid ?? inventoryFacility()) === testFacility.guid ? testFacility : undefined);
     const home = {
       owner: signal({ kind: 'account', guid: 'a' } as const),
-      availableScreens: signal(HOME_SCREENS.filter(screen => screen.visibility === 'always')),
-      ownerRoute: signal(['/v1', 'workspace', 'account', 'a', 'home']),
-      context: { routeState: signal(parseWorkspaceRoute('/v1/workspace/account/a/home')) }
+      availableScreens: homeScreens,
+      ownerRoute: homeOwnerRoute,
+      context: { routeState: route }
     } satisfies Pick<HomeContext, 'owner' | 'availableScreens' | 'ownerRoute'>
       & { context: Pick<HomeContext['context'], 'routeState'> };
     TestBed.configureTestingModule({
       imports: [ChartContent, WorkspaceShellBrowserTestModule,
-        RouterModule.forRoot([{ path: 'resize-test', component: ChartContent }, { path: 'resize-next', component: ChartContent }])], providers: [
+        RouterModule.forRoot([
+          { path: 'resize-test', component: ChartContent },
+          { path: 'resize-next', component: ChartContent },
+          { path: homeDestination.slice(1), component: ChartContent, canActivate: [() => homeNavigationAllowed] },
+          { path: 'v1/workspace/account/a/data/portfolio/:tab', component: ChartContent },
+          { path: 'v1/workspace/facility/f/data/meters/meter-a/settings', component: ChartContent },
+          { path: 'v1/workspace/facility/f/settings/:detail', component: ChartContent }
+        ])], providers: [
       { provide: LocalStorageService, useValue: { retrieve: () => stored, store } },
       { provide: CommandNotificationBridgeService, useValue: {} },
       { provide: VisualizationImportNotificationBridgeService, useValue: {} },
@@ -54,10 +73,21 @@ describe('workspace panel resizing in Chromium', () => {
       { provide: HomeContext, useValue: home },
       { provide: WorkspaceStatusService, useValue: { state: () => 'ready', warningActionError: () => undefined } },
       { provide: WorkspaceNavigationService, useValue: {
-        sections: () => WORKSPACE_SECTIONS, activeSection: () => 'home', activeDetail: () => 'dashboard',
+        sections: () => WORKSPACE_SECTIONS, activeSection: () => route().section, activeDetail: () => route().detail,
+        activePortfolioTab: () => route().portfolioTab,
         account: () => ({ guid: 'a', name: 'An account with a long descriptive name' }),
         hasSingleSiteRecovery: () => false, singleSiteWorkspaceState: () => 'none', isSingleSiteWorkspace: () => false,
-        inventoryScopeQuery: () => ({}), contextMode: () => 'account', routeMotion: () => 'none', routeMotionKey: () => 'resize',
+        inventoryScopeQuery: () => ({}), contextMode: () => route().contextMode, routeMotion: () => 'none', routeMotionKey: () => 'resize',
+        accountPortfolioRoute, accountDataRoute, accountSettingsRoute, facilitySettingsRoute, facilityDataToolRoute, facilityMeterRoute,
+        singleFacilityContext: () => undefined, contextFacility,
+        contextMeters: () => [meter({ accountId: 'a', facilityId: testFacility.guid })],
+        contextMeterGroups: () => [], contextPredictors: () => [], contextEnergyUseGroups: () => [], contextEnergyUses: () => [],
+        activeMeterGuid: () => route().meterGuid, activeMeterGroupGuid: () => undefined,
+        activeEnergyUseGroupGuid: () => undefined, activeEnergyUseGuid: () => undefined,
+        activePredictorGuid: () => undefined, activeWeatherPredictorGroupKey: () => undefined,
+        facilityInventoryLink: (guid: string, resource: Parameters<typeof accountPortfolioRoute>[1]) => ({
+          route: accountPortfolioRoute('a', resource), queryParams: { facility: guid }
+        }),
         isSupportPanelOpen: open, supportPanelRequested: requested, todosFocusRequested: () => false,
         activePanelTab: () => 'help', panelTabs: () => SUPPORT_PANEL_TABS,
         panelContent: () => ({ help: ['Support content should wrap and remain readable while resizing.'], todos: [], discardedWarnings: [], results: [], details: [] }),
@@ -67,8 +97,16 @@ describe('workspace panel resizing in Chromium', () => {
     fixture = TestBed.createComponent(WorkspaceShellComponent); root = fixture.nativeElement;
     root.classList.add('v1-root'); root.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh';
     layout = TestBed.inject(WorkspaceLayoutService);
+    const router = TestBed.inject(Router);
+    const routeUpdates = router.events.subscribe(event => {
+      if (event instanceof NavigationEnd && event.urlAfterRedirects.startsWith('/v1/workspace/')) {
+        route.set(parseWorkspaceRoute(event.urlAfterRedirects));
+        inventoryFacility.set(router.parseUrl(event.urlAfterRedirects).queryParamMap.get('facility'));
+      }
+    });
+    fixture.componentRef.onDestroy(() => routeUpdates.unsubscribe());
     fixture.detectChanges();
-    await TestBed.inject(Router).navigateByUrl('/resize-test');
+    await router.navigateByUrl('/resize-test');
     await settle();
     await vi.waitFor(() => expect(layout.navigationBounds().enabled).toBe(true));
   });
@@ -230,7 +268,8 @@ describe('workspace panel resizing in Chromium', () => {
     expect(element('app-support-panel').getBoundingClientRect().right).toBeCloseTo(element('.v1-workspace').getBoundingClientRect().right, 0);
     await page.viewport(820, 900); await settle();
     expect(getComputedStyle(handle('nav')).display).toBe('none');
-    expect(element('.v1-workspace__main').getBoundingClientRect().top).toBeGreaterThanOrEqual(element('app-section-nav').getBoundingClientRect().bottom);
+    await vi.waitFor(() => expect(element('app-section-nav').inert).toBe(true));
+    expect(element('app-support-panel').getBoundingClientRect().top).toBeCloseTo(element('.v1-workspace__main').getBoundingClientRect().top, 0);
     await page.viewport(1600, 900); await settle();
     expect(width('app-section-nav')).toBeCloseTo(416, 0); expect(width('app-support-panel')).toBeCloseTo(576, 0);
     for (const theme of ['', 'v1-theme-dark', 'v1-contrast-strong']) {
@@ -244,5 +283,111 @@ describe('workspace panel resizing in Chromium', () => {
       await client.send('Emulation.setEmulatedMedia', { media: 'print' });
       expect(getComputedStyle(handle('nav')).display).toBe('none'); expect(getComputedStyle(handle('support')).display).toBe('none');
     } finally { await client.send('Emulation.setEmulatedMedia', { media: '' }); }
+  });
+
+  it('opens the compact section menu without shifting content and closes only after navigation succeeds', async () => {
+    homeScreens.set([]);
+    homeOwnerRoute.set(homeScreenRoute({ kind: 'account', guid: 'a' }, 'energy-consumption'));
+    layout.setWidth('navigation', 0);
+    await page.viewport(820, 400); await settle();
+    const toggle = element('.v1-workspace__section-toggle');
+    const nav = element('app-section-nav');
+    const main = element('.v1-workspace__main');
+    const mainTop = main.getBoundingClientRect().top;
+    expect(toggle.textContent).toContain('Home menu');
+    expect(toggle.getAttribute('aria-controls')).toBe(nav.id);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(nav.inert).toBe(true);
+    expect(mainTop).toBeLessThan(75);
+
+    toggle.focus(); await userEvent.keyboard('{Enter}'); await settle();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(nav.inert).toBe(false);
+    expect(nav.getBoundingClientRect().top).toBeCloseTo(mainTop, 0);
+    expect(nav.getBoundingClientRect().bottom).toBeLessThanOrEqual(400);
+    expect(main.getBoundingClientRect().top).toBe(mainTop);
+    await userEvent.keyboard('{Tab}');
+    expect(nav.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard('{Escape}'); await settle();
+    expect(document.activeElement).toBe(toggle);
+    expect(nav.inert).toBe(true);
+
+    await userEvent.keyboard('{Enter}'); await settle();
+    await userEvent.click(element('.v1-workspace__section-backdrop')); await settle();
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    await userEvent.keyboard('{Enter}'); await settle();
+    const link = nav.querySelector<HTMLAnchorElement>(`a[href="${homeDestination}"]`)!;
+    const cancel = document.createElement('button');
+    cancel.textContent = 'Stay on this page';
+    homeNavigationAllowed = new Promise<boolean>(resolve => cancel.addEventListener('click', () => resolve(false), { once: true }));
+    document.body.append(cancel);
+    try {
+      link.focus(); await userEvent.keyboard('{Enter}');
+      cancel.click(); await settle();
+    } finally {
+      cancel.remove();
+    }
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/resize-test');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    homeNavigationAllowed = true;
+    link.focus(); await userEvent.keyboard('{Enter}'); await settle();
+    expect(router.url).toBe(homeDestination);
+    expect(nav.inert).toBe(true);
+    expect(document.activeElement).toBe(main);
+
+    await page.viewport(320, 360); await settle();
+    expect(toggle.getBoundingClientRect().right).toBeLessThanOrEqual(320);
+    expect(main.getBoundingClientRect().top).toBeLessThan(130);
+    await page.viewport(821, 400); await settle();
+    expect(toggle.getBoundingClientRect().width).toBe(0);
+    expect(width('app-section-nav')).toBe(0);
+  });
+
+  it('shows scoped section tabs and keeps record and maintenance links in More at narrow widths', async () => {
+    await page.viewport(820, 500); await settle();
+    const tabs = () => element('.v1-workspace__section-tabs');
+    const tabNames = () => [...tabs().querySelectorAll('a')].map(link => link.textContent?.trim());
+    const nav = element('app-section-nav');
+    expect(tabNames()).toEqual(['Home', 'Energy Consumption', 'Energy Footprint', 'Cost Overview']);
+    expect(tabs().querySelector('[aria-current="page"]')?.textContent).toBe('Home');
+    expect(tabs().getBoundingClientRect().top - element('app-primary-rail').getBoundingClientRect().bottom).toBeGreaterThan(3);
+    expect(element('.v1-workspace__section-toggle')).toBeNull();
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/v1/workspace/account/a/data/portfolio/facilities'); await settle();
+    expect(tabNames()).toEqual(['Facilities', 'Meters', 'Predictors', 'Energy Uses']);
+    expect(tabs().querySelector('[aria-current="page"]')?.textContent).toBe('Facilities');
+    const meterPath = facilityMeterRoute(testFacility.guid, 'meter-a', 'settings').join('/');
+    await router.navigateByUrl(meterPath); await settle();
+    expect(tabNames()).toEqual(['Meters', 'Predictors', 'Energy Uses']);
+    expect(tabs().querySelector('[aria-current="location"]')?.textContent).toBe('Meters');
+    const predictorTab = page.getByRole('navigation', { name: 'Data sections' }).getByRole('link', { name: 'Predictors' });
+    await expect.element(predictorTab).toHaveAttribute('href', '/v1/workspace/account/a/data/portfolio/predictors?facility=f');
+    await page.getByRole('button', { name: 'More Data sections' }).click(); await settle();
+    expect(nav.querySelector(`a[href="${meterPath}"]`)?.textContent).toContain('Meter A');
+    expect([...nav.querySelectorAll('a')].map(link => link.textContent?.trim())).not.toContain('Meters');
+    await predictorTab.click(); await settle();
+    expect(router.url).toBe('/v1/workspace/account/a/data/portfolio/predictors?facility=f');
+    expect(tabs().querySelector('[aria-current="page"]')?.textContent).toBe('Predictors');
+    expect(nav.inert).toBe(true);
+
+    await page.viewport(320, 400);
+    await router.navigateByUrl('/v1/workspace/facility/f/settings/backup'); await settle();
+    expect(tabNames()).toEqual(['Profile', 'Units', 'Goals', 'Financial', 'Data Validation', 'Backup']);
+    const backup = tabs().querySelector('[aria-current="page"]')!;
+    expect(backup.textContent).toBe('Backup');
+    expect(tabs().scrollWidth).toBeGreaterThan(tabs().clientWidth);
+    expect(new Set([...tabs().querySelectorAll('a')].map(link => link.getBoundingClientRect().top)).size).toBe(1);
+    expect(backup.getBoundingClientRect().right).toBeLessThanOrEqual(tabs().getBoundingClientRect().right + 1);
+    expect(element('.v1-workspace__main').getBoundingClientRect().top).toBeLessThan(130);
+    await page.getByRole('button', { name: 'More Settings sections' }).click(); await settle();
+    expect([...nav.querySelectorAll('a')].map(link => link.textContent?.trim())).toEqual(['Delete facility']);
+
+    await page.viewport(821, 500); await settle();
+    await vi.waitFor(() => expect(tabs()).toBeNull());
+    expect([...nav.querySelectorAll('a')].map(link => link.textContent?.trim())).toContain('Profile');
   });
 });

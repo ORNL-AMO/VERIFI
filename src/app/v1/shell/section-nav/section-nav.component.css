@@ -18,14 +18,3 @@
   overflow-x: hidden;
   overflow-y: auto;
 }
-
-@media (max-width: 820px) {
-  :host {
-    flex: 0 0 auto;
-  }
-
-  .v1-nav {
-    border-right: 0;
-    border-bottom: 1px solid var(--v1-border);
-  }
-}

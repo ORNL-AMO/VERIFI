@@ -1,15 +1,6 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
-import { ACCOUNT_CUSTOM_DATA_ITEMS, buildResourceNavGroups } from '../models';
-import { AccountPortfolioTab } from '@app/v1/routing/workspace-route';
-import { IconName } from '@app/v1/shared/icons/icon-registry';
-
-const PORTFOLIO_LINKS: ReadonlyArray<{ id: AccountPortfolioTab; label: string; icon: IconName }> = [
-  { id: 'facilities', label: 'Facilities', icon: 'facility' },
-  { id: 'meters', label: 'Meters', icon: 'meter' },
-  { id: 'predictors', label: 'Predictors', icon: 'predictor' },
-  { id: 'energy-uses', label: 'Energy Uses', icon: 'tools' }
-];
+import { ACCOUNT_CUSTOM_DATA_ITEMS, buildResourceNavGroups, dataInventoryLinks } from '../models';
 
 @Component({
   selector: 'app-data-nav',
@@ -19,18 +10,10 @@ const PORTFOLIO_LINKS: ReadonlyArray<{ id: AccountPortfolioTab; label: string; i
 })
 export class DataNavComponent {
   readonly navigation = inject(WorkspaceNavigationService);
+  readonly compact = input(false);
   readonly facilityContext = computed(() => !!this.navigation.contextFacility());
   readonly dataTitle = computed(() => this.navigation.isSingleSiteWorkspace() ? 'Data' : this.facilityContext() ? 'Facility Data' : 'Account Data');
-  readonly portfolioLinks = computed(() => {
-    const account = this.navigation.account();
-    if (!account || this.facilityContext()) return [];
-    return PORTFOLIO_LINKS.map(link => ({
-      ...link,
-      active: this.navigation.activeSection() === 'data' && this.navigation.activeDetail() === 'portfolio'
-        && (this.navigation.activePortfolioTab() || 'facilities') === link.id,
-      route: this.navigation.accountPortfolioRoute(account.guid, link.id)
-    }));
-  });
+  readonly portfolioLinks = computed(() => this.facilityContext() || this.compact() ? [] : dataInventoryLinks(this.navigation));
   readonly groups = computed(() => {
     const facility = this.navigation.contextFacility();
     if (!this.facilityContext() || !facility) return [];
@@ -50,6 +33,10 @@ export class DataNavComponent {
       routeActive: this.navigation.activeSection() === 'data' && this.navigation.activeDetail() === 'portfolio'
         ? this.navigation.activePortfolioTab() === group.id : group.routeActive
     });
+  });
+  readonly visibleGroups = computed(() => {
+    const groups = this.groups();
+    return this.compact() ? groups.filter(group => group.id === 'meter-grouping' || group.routeActive && group.children.length) : groups;
   });
   readonly customLinks = computed(() => {
     const account = this.navigation.account();

@@ -2,9 +2,9 @@
   @let account = navigation.account();
   <app-workspace-context></app-workspace-context>
   @switch (navigation.activeSection()) {
-    @case ('home') { <app-home-nav></app-home-nav> }
-    @case ('settings') { <app-settings-nav></app-settings-nav> }
-    @case ('data') { <app-data-nav></app-data-nav> }
+    @case ('home') { <app-home-nav [compact]="compact()"/> }
+    @case ('settings') { <app-settings-nav [compact]="compact()"/> }
+    @case ('data') { <app-data-nav [compact]="compact()"/> }
     @case ('imports') { <app-imports-nav></app-imports-nav> }
     @case ('reports') { <app-reports-nav></app-reports-nav> }
     @case ('visualization') {

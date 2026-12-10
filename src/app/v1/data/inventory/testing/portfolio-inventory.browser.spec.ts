@@ -118,6 +118,54 @@ function expectResourceRows(tile: HTMLElement) {
 }
 
 describe('uniform account inventories in Chromium', () => {
+  it('keeps the Predictors title and scope readable when the header actions wrap', async () => {
+    await page.viewport(1300, 850);
+    const { fixture, root, open, scope, workspace } = setup(3);
+    try {
+      workspace.account.update(current => ({ ...current, name: 'Flowers Foods' }));
+      workspace.facilities.update(current => current.map(site => site.guid === 'f0' ? { ...site, name: 'Batesville' } : site));
+      scope.set('f0');
+      await open('predictors');
+      const header = root.querySelector<HTMLElement>('.v1-account-portfolio__header')!;
+      const identity = header.querySelector<HTMLElement>('app-page-identity')!;
+      const title = identity.querySelector<HTMLHeadingElement>('h1')!;
+      const actions = header.querySelector<HTMLElement>('.v1-account-portfolio__header-actions')!;
+      const buttons = [...actions.querySelectorAll<HTMLElement>('.v1-btn')];
+      const titleText = document.createRange();
+      titleText.selectNodeContents(title.querySelector('span')!);
+      expect(buttons).toHaveLength(5);
+      expect(actions.getBoundingClientRect().top).toBeLessThan(title.getBoundingClientRect().bottom);
+
+      async function expectReadableHeader(): Promise<void> {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        const actionBounds = actions.getBoundingClientRect();
+        expect(titleText.getClientRects()).toHaveLength(1);
+        expect(actionBounds.top).toBeGreaterThan(identity.getBoundingClientRect().bottom);
+        for (const label of identity.querySelectorAll<HTMLElement>('.page-identity__crumb span[title]')) {
+          expect(label.clientWidth).toBeGreaterThan(0);
+          expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
+        }
+        for (const button of buttons) {
+          const bounds = button.getBoundingClientRect();
+          expect(bounds.left).toBeGreaterThanOrEqual(actionBounds.left - 1);
+          expect(bounds.right).toBeLessThanOrEqual(actionBounds.right + 1);
+        }
+        expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth + 1);
+      }
+
+      root.style.width = '750px';
+      await expectReadableHeader();
+      root.style.width = '100%';
+      for (const width of [800, 320]) {
+        await page.viewport(width, 850);
+        await expectReadableHeader();
+      }
+    } finally {
+      fixture.destroy();
+      await page.viewport(1500, 1000);
+    }
+  });
+
   it('sorts and prints the Facilities table and restores its page and resource link', async () => {
     await page.viewport(720, 800);
     const { fixture, root, open, router, workspace, scope } = setup(64, InventoryPrintHost);

@@ -1,12 +1,12 @@
 @if (navigation.account()) {
   <section class="v1-nav__group" aria-labelledby="v1-data-nav-title">
     <span id="v1-data-nav-title" class="v1-nav__label">{{ dataTitle() }}</span>
-    @for (group of groups(); track group.id) {
-      <app-resource-nav-group [group]="group"></app-resource-nav-group>
+    @for (group of visibleGroups(); track group.id) {
+      <app-resource-nav-group [group]="group" [childrenOnly]="compact() && group.id !== 'meter-grouping'"></app-resource-nav-group>
     }
     @if (!facilityContext()) {
       @for (item of portfolioLinks(); track item.id) {
-        <a class="v1-nav__link" [class.active]="item.active" [routerLink]="item.route" [queryParams]="item.id === 'facilities' ? {} : navigation.inventoryScopeQuery()" [attr.aria-current]="item.active ? 'page' : null">
+        <a class="v1-nav__link" [class.active]="item.active" [routerLink]="item.route" [queryParams]="item.queryParams" [attr.aria-current]="item.active ? 'page' : null">
           <app-ui-icon [name]="item.icon"></app-ui-icon>{{ item.label }}
         </a>
       }
