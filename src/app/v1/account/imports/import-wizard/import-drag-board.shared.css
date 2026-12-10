@@ -18,7 +18,7 @@
 .import-drag-lane__heading {
   display: flex;
   gap: .65rem;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   min-width: 0;
 }
@@ -26,9 +26,13 @@
 .import-drag-lane__heading { justify-content: flex-start; }
 .import-drag-lane__actions { display: flex; flex: 0 0 auto; gap: .45rem; align-items: center; }
 .import-drag-lane__actions .v1-btn { white-space: nowrap; }
-.import-drag-lane__heading > app-ui-icon { flex: 0 0 auto; margin-top: .18rem; color: var(--import-lane-color); }
-.import-drag-lane h2 { margin: 0; font-size: 1.05rem; }
-.import-drag-lane p { margin: .15rem 0 0; color: var(--v1-muted); font-size: .8rem; }
+.import-drag-lane__heading > app-ui-icon { flex: 0 0 auto; color: var(--import-lane-color); }
+.import-drag-lane h2 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+
+.import-drag-lane__tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.import-drag-lane__tools input[type="search"] { flex: 1 1 10rem; min-width: 0; }
+.import-drag-lane__select-all { display: flex; align-items: center; gap: .4rem; min-height: 1.75rem; font-size: .85rem; }
+.import-drag-lane__select-all input { accent-color: var(--v1-action); }
 
 .import-drag-lane__dropzone {
   display: grid;
@@ -48,7 +52,15 @@
   background: color-mix(in srgb, var(--import-lane-color) 11%, var(--v1-surface));
 }
 
-.import-drag-lane__empty { grid-column: 1 / -1; align-self: center; padding: .75rem; text-align: center; }
+.import-drag-lane__empty {
+  grid-column: 1 / -1;
+  align-self: center;
+  margin: .15rem 0 0;
+  padding: .75rem;
+  color: var(--v1-muted);
+  font-size: .8rem;
+  text-align: center;
+}
 
 .import-drag-card {
   display: grid;

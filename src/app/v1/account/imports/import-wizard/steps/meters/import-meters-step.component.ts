@@ -3,12 +3,13 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ImportMeterReviewStateService } from '../../import-meter-review-state.service';
 import { METER_CALENDARIZATION_METHODS } from '@app/v1/shared/meter-settings/meter-calendarization-options';
+import { ImportReviewCheckboxComponent } from '../import-review-checkbox/import-review-checkbox.component';
 import { ImportMeterEditorComponent, ImportMeterEditResult } from './import-meter-editor/import-meter-editor.component';
 
 @Component({
   selector: 'app-import-meters-step',
   standalone: true,
-  imports: [CommonModule, FormsModule, ImportMeterEditorComponent],
+  imports: [CommonModule, FormsModule, ImportMeterEditorComponent, ImportReviewCheckboxComponent],
   templateUrl: './import-meters-step.component.html',
   styleUrls: ['./import-meters-step.component.css']
 })

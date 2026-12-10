@@ -30,7 +30,7 @@ export function buildSpreadsheetImportCommitRequest(
     facilities: draft.kind === 'footprint-tool'
       ? []
       : draft.kind === 'general-workbook'
-        ? draft.importFacilities.filter(facility => affectedFacilities.has(facility.guid))
+        ? draft.importFacilities.filter(facility => facility.id == null && affectedFacilities.has(facility.guid))
         : draft.importFacilities,
     meterGroups: draft.newMeterGroups.filter(group => affectedFacilities.has(group.facilityId)
       && meters.some(meter => meter.groupId === group.guid)),

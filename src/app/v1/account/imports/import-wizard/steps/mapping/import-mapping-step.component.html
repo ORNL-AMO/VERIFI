@@ -1,63 +1,69 @@
 @let mappingBoard = board();
-@if (!mappingBoard.status.totalCount) {
-  <p class="mapping-empty">No {{ title }} columns were selected.</p>
-}
-<section class="mapping-board" [attr.aria-label]="'Map ' + mappingBoard.itemLabel + ' to facilities'">
-  <app-import-mapping-lane
-    class="mapping-board__unmapped"
-    [type]="mappingType"
-    [lane]="mappingBoard.unmappedLane"
-    [destinations]="mappingBoard.destinations"
-    [connectedDropListIds]="mappingBoard.connectedDropListIds"
-    [selectedIds]="state.selectedMappingItemIds()"
-    [selectedCount]="state.selectedMappingItemCount()"
-    (itemDropped)="state.moveFacilityMappingItems(mappingType, [$event.itemId], $event.facilityId)"
-    (selectionChanged)="state.setMappingItemSelected($event.itemId, $event.selected)"
-    (moveSelectedRequested)="state.moveSelectedFacilityMappingItems(mappingType, $event)"
-    (moveRequested)="state.moveFacilityMappingItems(mappingType, [$event.itemId], $event.facilityId)">
-  </app-import-mapping-lane>
-
-  <div class="mapping-board__facilities">
-    <div class="mapping-board__facility-lanes">
-      @for (lane of mappingBoard.facilityLanes; track lane.id) {
-        <app-import-mapping-lane
-          [type]="mappingType"
-          [lane]="lane"
-          [destinations]="mappingBoard.destinations"
-          [connectedDropListIds]="mappingBoard.connectedDropListIds"
-          [selectedIds]="state.selectedMappingItemIds()"
-          [selectedCount]="state.selectedMappingItemCount()"
-          (itemDropped)="state.moveFacilityMappingItems(mappingType, [$event.itemId], $event.facilityId)"
-          (selectionChanged)="state.setMappingItemSelected($event.itemId, $event.selected)"
-          (moveSelectedRequested)="state.moveSelectedFacilityMappingItems(mappingType, $event)"
-          (moveRequested)="state.moveFacilityMappingItems(mappingType, [$event.itemId], $event.facilityId)">
-        </app-import-mapping-lane>
-      }
-    </div>
-
-    <section class="mapping-add-facility" aria-labelledby="mapping-add-facility-title">
-      <div class="mapping-add-facility__heading">
-        <app-ui-icon name="facility"></app-ui-icon>
-        <div>
-          <h2 id="mapping-add-facility-title">Add new facility</h2>
-          <p>Create another destination for this import.</p>
-        </div>
-      </div>
-      <div class="mapping-add-facility__controls">
-        <label class="v1-field mapping-add-facility__field">
-          <span class="visually-hidden">Facility name</span>
-          <input
-            class="v1-input"
-            placeholder="Facility name"
-            [ngModel]="state.newFacilityName()"
-            (ngModelChange)="state.newFacilityName.set($event)">
-        </label>
-        <button type="button" class="v1-btn v1-btn--action" [disabled]="!state.newFacilityName().trim()" (click)="state.addFacility()">
-          Add facility
-        </button>
-      </div>
+@let selectedIds = visibleSelectedIds();
+<div class="mapping-step">
+  @if (!mappingBoard.status.totalCount) {
+    <p class="mapping-empty">No {{ title }} columns were selected.</p>
+  }
+  <section #boardElement class="mapping-board" [attr.aria-label]="'Map ' + mappingBoard.itemLabel + ' to facilities'">
+    <section class="mapping-board__pane" cdkScrollable tabindex="0" aria-label="Unmapped columns">
+      <app-import-mapping-lane
+        [type]="mappingType"
+        [lane]="visibleUnmappedLane()"
+        [destinations]="mappingBoard.destinations"
+        [connectedDropListIds]="mappingBoard.connectedDropListIds"
+        [previewContainer]="boardElement"
+        [filterControl]="unmappedFilter"
+        [selectedIds]="selectedIds"
+        [selectedCount]="selectedIds.length"
+        (itemDropped)="state.moveFacilityMappingItems(mappingType, [$event.itemId], $event.facilityId)"
+        (selectionChanged)="state.setMappingItemSelected($event.itemId, $event.selected)"
+        (bulkSelectionChanged)="state.setMappingItemsSelected($event.itemIds, $event.selected)"
+        (moveSelectedRequested)="moveSelected($event)"
+        (moveRequested)="state.moveFacilityMappingItems(mappingType, [$event.itemId], $event.facilityId)">
+      </app-import-mapping-lane>
     </section>
-  </div>
-</section>
+
+    <section class="mapping-board__pane mapping-board__facilities" cdkScrollable tabindex="0" aria-label="Facilities">
+      <div class="mapping-board__facility-lanes">
+        @for (lane of mappingBoard.facilityLanes; track lane.id) {
+          <app-import-mapping-lane
+            [type]="mappingType"
+            [lane]="lane"
+            [destinations]="mappingBoard.destinations"
+            [connectedDropListIds]="mappingBoard.connectedDropListIds"
+            [previewContainer]="boardElement"
+            [selectedIds]="selectedIds"
+            [selectedCount]="selectedIds.length"
+            (itemDropped)="state.moveFacilityMappingItems(mappingType, [$event.itemId], $event.facilityId)"
+            (selectionChanged)="state.setMappingItemSelected($event.itemId, $event.selected)"
+            (moveSelectedRequested)="moveSelected($event)"
+            (moveRequested)="state.moveFacilityMappingItems(mappingType, [$event.itemId], $event.facilityId)">
+          </app-import-mapping-lane>
+        }
+      </div>
+
+      @if (!state.draft().selectedFacilityId) {
+        <section class="mapping-add-facility" aria-labelledby="mapping-add-facility-title">
+          <div class="mapping-add-facility__heading">
+            <app-ui-icon name="facility"></app-ui-icon>
+            <h2 id="mapping-add-facility-title">Add new facility</h2>
+          </div>
+          <div class="mapping-add-facility__controls">
+            <label class="v1-field mapping-add-facility__field">
+              <span class="visually-hidden">Facility name</span>
+              <input
+                class="v1-input"
+                placeholder="Facility name"
+                [formControl]="state.newFacilityName">
+            </label>
+            <button type="button" class="v1-btn v1-btn--action" [disabled]="!state.newFacilityName.value.trim()" (click)="state.addFacility()">
+              Add facility
+            </button>
+          </div>
+        </section>
+      }
+    </section>
+  </section>
+</div>
 
 <p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ state.mappingAnnouncement() }}</p>

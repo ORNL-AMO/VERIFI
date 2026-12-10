@@ -12,9 +12,9 @@ describe('ImportStepperComponent', () => {
     fixture.componentRef.setInput('fileId', 'draft-1');
     fixture.componentRef.setInput('fileName', 'utility-data.xlsx');
     fixture.componentRef.setInput('steps', [
-      { id: 'facilities', label: 'Facilities', help: '' },
-      { id: 'meters', label: 'Meters', help: '' },
-      { id: 'review', label: 'Review', help: '' }
+      { id: 'facilities', label: 'Facilities' },
+      { id: 'meters', label: 'Meters' },
+      { id: 'review', label: 'Review' }
     ]);
     fixture.componentRef.setInput('currentStep', 'meters');
     fixture.componentRef.setInput('completedSteps', ['facilities']);
@@ -38,7 +38,7 @@ describe('ImportStepperComponent', () => {
     fixture.componentRef.setInput('accountGuid', 'account-1');
     fixture.componentRef.setInput('fileId', 'draft-1');
     fixture.componentRef.setInput('fileName', 'utility-data.xlsx');
-    fixture.componentRef.setInput('steps', [{ id: 'facilities', label: 'Facilities', help: '' }]);
+    fixture.componentRef.setInput('steps', [{ id: 'facilities', label: 'Facilities' }]);
     fixture.componentRef.setInput('currentStep', 'facilities');
     fixture.componentRef.setInput('completedSteps', []);
     fixture.componentRef.setInput('disabled', true);

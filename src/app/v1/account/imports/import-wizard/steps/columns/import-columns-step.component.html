@@ -1,4 +1,5 @@
 @let status = state.columnStepStatus();
+@let selectedIds = visibleSelectedIds();
 
 <section class="column-identification" aria-label="Column classification board">
   @if (status.date.usable && status.date.invalidCount) {
@@ -13,19 +14,29 @@
     </div>
   }
 
-  <div class="column-board">
-    @for (lane of state.columnLanes(); track lane.target) {
-      <app-import-column-lane
-        [class.column-board__source]="lane.target === 'Worksheet Columns'"
-        [lane]="lane"
-        [connectedDropListIds]="dropListIds"
-        [selectedIds]="state.selectedColumnIds()"
-        [selectedCount]="state.selectedColumnCount()"
-        (columnDropped)="move($event.itemId, $event.destination)"
-        (selectionChanged)="state.setColumnSelected($event.itemId, $event.selected)"
-        (moveSelectedRequested)="state.moveSelectedColumns($event)"
-        (moveRequested)="move($event.itemId, $event.destination)">
-      </app-import-column-lane>
+  <div #board class="column-board">
+    @for (lanes of laneColumns(); track $index) {
+      <section
+        class="column-board__lanes"
+        cdkScrollable
+        tabindex="0"
+        [attr.aria-label]="$first ? 'Not imported columns' : 'Assigned columns'">
+        @for (lane of lanes; track lane.target) {
+          <app-import-column-lane
+            [lane]="lane"
+            [connectedDropListIds]="dropListIds"
+            [previewContainer]="board"
+            [filterControl]="lane.target === 'Worksheet Columns' ? notImportedFilter : undefined"
+            [selectedIds]="selectedIds"
+            [selectedCount]="selectedIds.length"
+            (columnDropped)="move($event.itemId, $event.destination)"
+            (selectionChanged)="state.setColumnSelected($event.itemId, $event.selected)"
+            (bulkSelectionChanged)="state.setColumnsSelected($event.itemIds, $event.selected)"
+            (moveSelectedRequested)="moveSelected($event)"
+            (moveRequested)="move($event.itemId, $event.destination)">
+          </app-import-column-lane>
+        }
+      </section>
     }
   </div>
 

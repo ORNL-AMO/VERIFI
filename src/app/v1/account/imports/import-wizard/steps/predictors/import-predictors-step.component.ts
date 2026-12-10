@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ImportReviewCheckboxComponent } from '../import-review-checkbox/import-review-checkbox.component';
 import { ImportPredictorReviewStateService } from '../../import-predictor-review-state.service';
 import {
   ImportPredictorEditorComponent,
@@ -10,7 +11,7 @@ import {
 @Component({
   selector: 'app-import-predictors-step',
   standalone: true,
-  imports: [CommonModule, FormsModule, ImportPredictorEditorComponent],
+  imports: [CommonModule, FormsModule, ImportPredictorEditorComponent, ImportReviewCheckboxComponent],
   templateUrl: './import-predictors-step.component.html',
   styleUrls: ['./import-predictors-step.component.css']
 })

@@ -13,7 +13,7 @@ describe('ImportUploadComponent', () => {
   let draft: any;
   let parser: {
     readFile: ReturnType<typeof vi.fn>;
-    applyFootprintFacility: ReturnType<typeof vi.fn>;
+    createDraft: ReturnType<typeof vi.fn>;
   };
   let session: {
     hasUnsavedChanges: () => boolean;
@@ -22,8 +22,8 @@ describe('ImportUploadComponent', () => {
     recoveryDraft: () => undefined;
     draft: ReturnType<typeof vi.fn>;
     drafts: () => any[];
-    origin: ReturnType<typeof vi.fn>;
     addDrafts: ReturnType<typeof vi.fn>;
+    reprocessCompletedDraft: ReturnType<typeof vi.fn>;
     begin: ReturnType<typeof vi.fn>;
     clear: ReturnType<typeof vi.fn>;
     removeDraft: ReturnType<typeof vi.fn>;
@@ -40,7 +40,7 @@ describe('ImportUploadComponent', () => {
     };
     parser = {
       readFile: vi.fn(async () => draft),
-      applyFootprintFacility: vi.fn()
+      createDraft: vi.fn()
     };
     session = {
       hasUnsavedChanges: () => true,
@@ -49,8 +49,8 @@ describe('ImportUploadComponent', () => {
       recoveryDraft: () => undefined,
       draft: vi.fn(() => draft),
       drafts: () => [draft],
-      origin: vi.fn(() => ({})),
       addDrafts: vi.fn(),
+      reprocessCompletedDraft: vi.fn((id, create) => create(draft.file, draft.workbook)),
       begin: vi.fn(),
       clear: vi.fn(),
       removeDraft: vi.fn(() => true)
@@ -73,12 +73,12 @@ describe('ImportUploadComponent', () => {
     component = TestBed.runInInjectionContext(() => new ImportUploadComponent());
   });
 
-  it('uses Upload’s initial facility context without treating the inventory scope as a mapping parameter', () => {
+  it('keeps the completion return URL separate from the current Upload scope', () => {
     const params: Record<string, string> = { facilityGuid: 'facility-a', facility: 'not-a-mapping-choice',
       returnUrl: '/v1/workspace/account/account-1/data/portfolio/meters?facility=facility-a' };
     vi.spyOn(TestBed.inject(ActivatedRoute).snapshot.queryParamMap, 'get').mockImplementation(key => params[key] ?? null);
     component.ngOnInit();
-    expect(session.begin).toHaveBeenCalledWith({ facilityGuid: 'facility-a', returnUrl: params['returnUrl'] });
+    expect(session.begin).toHaveBeenCalledWith({ returnUrl: params['returnUrl'] });
   });
 
   it('transfers an unsaved upload session to its processing route without discard confirmation', () => {
@@ -86,15 +86,37 @@ describe('ImportUploadComponent', () => {
     expect(component.canNavigateWithoutDiscard(state('/v1/workspace/account/account-1/imports/file/draft-1/facilities'))).toBe(true);
   });
 
-  it('builds Process Upload with separate imports and file route segments', () => {
-    component.openDraft('draft-1');
+  it('builds Process Upload with separate imports and file route segments', async () => {
+    await component.openDraft('draft-1');
 
     expect(router.navigate).toHaveBeenCalledWith([
       '/v1/workspace/account', 'account-1', 'imports', 'file', 'draft-1', 'facilities'
-    ]);
+    ], { queryParamsHandling: 'merge', queryParams: { sessionLost: null } });
     const commands = vi.mocked(router.navigate).mock.calls[0][0];
     expect(router.serializeUrl(router.createUrlTree(commands))).toBe(
       '/v1/workspace/account/account-1/imports/file/draft-1/facilities'
+    );
+  });
+
+  it('keeps Process Upload enabled for a completed workbook and opens a fresh attempt', async () => {
+    draft.status = 'completed';
+    draft.kind = 'general-workbook';
+    draft.file = new File([], 'utility-data.xlsx');
+    draft.workbook = { SheetNames: ['Energy', 'Production'], Sheets: {} };
+    parser.createDraft.mockReturnValue({ ...draft, id: 'draft-2', status: 'ready' });
+    const fixture = TestBed.createComponent(ImportUploadComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const process = root.querySelector<HTMLButtonElement>('.queue-process')!;
+
+    expect(process.disabled).toBe(false);
+    process.click();
+    await fixture.whenStable();
+
+    expect(parser.createDraft).toHaveBeenCalledWith(draft.file, draft.workbook);
+    expect(router.navigate).toHaveBeenCalledWith(
+      ['/v1/workspace/account', 'account-1', 'imports', 'file', 'draft-2', 'worksheet'],
+      { queryParamsHandling: 'merge', queryParams: { sessionLost: null } }
     );
   });
 

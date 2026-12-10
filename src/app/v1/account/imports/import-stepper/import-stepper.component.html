@@ -8,6 +8,8 @@
         @if (canOpen(step)) {
           <a
             [routerLink]="['/v1/workspace/account', accountGuid(), 'imports', 'file', fileId(), step.id]"
+            queryParamsHandling="merge"
+            [queryParams]="{ sessionLost: null }"
             [attr.aria-current]="activeFile() && step.id === currentStep() ? 'step' : null">
             <span class="v1-workflow-stepper__number" aria-hidden="true">{{ isCompleted(step) ? '✓' : index + 1 }}</span>
             <span class="v1-workflow-stepper__label">{{ step.label }}</span>

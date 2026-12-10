@@ -13,7 +13,6 @@
 .predictor-review-record-type { background: color-mix(in srgb, var(--v1-content-control) 14%, transparent); }
 .predictor-review-row--skipped td:not(.predictor-review-include) { opacity: .58; }
 .predictor-review-production, .predictor-review-include { text-align: center; }
-.predictor-review-bulk-control { display: inline-flex; align-items: center; gap: .4rem; margin: 0; cursor: pointer; font: inherit; }
 .predictor-review-check-control { display: inline-grid; width: 2rem; min-height: 2rem; place-items: center; margin: 0; cursor: pointer; }
 .predictor-review-checkbox { width: 1rem; min-width: 1rem; height: 1rem; min-height: 1rem; margin: 0; padding: 0; accent-color: var(--v1-action); cursor: pointer; }
 .predictor-review-checkbox:disabled { cursor: not-allowed; }

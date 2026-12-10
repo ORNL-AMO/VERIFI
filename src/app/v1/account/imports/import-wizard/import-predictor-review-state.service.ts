@@ -11,12 +11,14 @@ import {
   predictorReadingEntityKey
 } from '@data/import/predictor-reading-import-review';
 import { SpreadsheetImportDraftService } from '@data/import/spreadsheet-import-draft.service';
+import { generalWorkbookColumnLabel } from '@data/import/general-workbook-column-profile';
 import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { ImportWizardDraftStore } from './import-wizard-draft.store';
 
 export interface ImportPredictorRow {
   readonly index: number;
   readonly predictor: IdbPredictor;
+  readonly displayName: string;
   readonly facilityName: string;
   readonly valid: boolean;
   readonly issues: readonly string[];
@@ -24,7 +26,9 @@ export interface ImportPredictorRow {
   readonly typeDetail?: string;
 }
 
-export type ImportPredictorReadingRow = ImportPredictorReadingSummaryRow;
+export interface ImportPredictorReadingRow extends ImportPredictorReadingSummaryRow {
+  readonly displayName: string;
+}
 
 @Injectable()
 export class ImportPredictorReviewStateService {
@@ -36,9 +40,11 @@ export class ImportPredictorReviewStateService {
   readonly rows = computed<ImportPredictorRow[]>(() => {
     const draft = this.draftStore.draft();
     if (!draft) return [];
+    const sourceColumns = draft.kind === 'general-workbook' ? draft.predictorSourceColumns : undefined;
     return draft.predictors.map((predictor, index) => ({
       index,
       predictor,
+      displayName: generalWorkbookColumnLabel(sourceColumns?.get(predictor.guid), predictor.name || 'Unnamed predictor'),
       facilityName: draft.importFacilities.find(facility => facility.guid === predictor.facilityId)?.name ?? 'Unknown facility',
       valid: isImportPredictorValid(predictor),
       issues: getImportPredictorIssues(predictor),
@@ -55,6 +61,7 @@ export class ImportPredictorReviewStateService {
   readonly readingRows = computed<ImportPredictorReadingRow[]>(() => {
     const draft = this.draftStore.draft();
     if (!draft) return [];
+    const predictors = this.rows();
     return buildImportPredictorReadingReview({
       predictors: draft.predictors,
       readings: draft.predictorData,
@@ -62,7 +69,7 @@ export class ImportPredictorReviewStateService {
       currentReadings: this.workspace.predictorData(),
       excludedReadingIds: draft.excludedPredictorReadingIds,
       skipExistingPredictorIds: draft.skipExistingPredictorIds
-    });
+    }).map(row => ({ ...row, displayName: predictors[row.predictorIndex].displayName }));
   });
   readonly importedReadingCount = computed(() => this.readingRows().reduce((total, row) =>
     total + row.newReadings.count + row.invalidReadings.count + row.existingReadings.count, 0));
@@ -200,8 +207,10 @@ export class ImportPredictorReviewStateService {
   }
 
   private invalidateReviewSteps(): void {
-    this.draft().completedSteps = this.draft().completedSteps
-      .filter(step => step !== 'predictor-readings' && step !== 'review');
+    const draft = this.draft();
+    const hasInvalidPredictor = draft.predictors.some(predictor => !predictor.skipImport && !isImportPredictorValid(predictor));
+    draft.completedSteps = draft.completedSteps.filter(step =>
+      step !== 'predictor-readings' && step !== 'review' && (step !== 'predictors' || !hasInvalidPredictor));
   }
 
   private invalidReadingGateSatisfied(): boolean {

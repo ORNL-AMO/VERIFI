@@ -15,7 +15,6 @@ describe('ImportColumnLaneComponent', () => {
   const lane: ImportColumnLaneView = {
     target: 'Meters',
     label: 'Meters',
-    description: 'Utility readings.',
     icon: 'meter',
     cards: [],
     totalCount: 0
@@ -24,7 +23,7 @@ describe('ImportColumnLaneComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ imports: [DragDropModule, ImportColumnLaneComponent] });
     fixture = TestBed.createComponent(ImportColumnLaneComponent);
-    fixture.componentInstance.lane = lane;
+    fixture.componentRef.setInput('lane', lane);
     fixture.componentInstance.connectedDropListIds = ['import-column-meters'];
     fixture.detectChanges();
   });

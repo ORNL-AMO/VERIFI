@@ -1,5 +1,5 @@
 import { ImportWorksheetStepComponent } from './import-worksheet-step.component';
-import { renderImportStep } from '../import-step.test-support';
+import { createImportWizardStateStub, renderImportStep } from '../import-step.test-support';
 
 describe('ImportWorksheetStepComponent', () => {
   it('shows the selected worksheet preview and row count', () => {
@@ -16,5 +16,20 @@ describe('ImportWorksheetStepComponent', () => {
     selects[1].dispatchEvent(new Event('change'));
 
     expect(state.setGeneralWorkbookFacility).toHaveBeenCalledWith('facility-1');
+  });
+
+  it('shows the preselected facility and allows switching to Multiple facilities', () => {
+    const state = createImportWizardStateStub();
+    state.draft.update(draft => ({ ...draft, selectedFacilityId: 'facility-1' }));
+    const { fixture } = renderImportStep(ImportWorksheetStepComponent, state);
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('select[aria-describedby="import-facility-help"]');
+
+    expect(select.value).toBe('facility-1');
+    expect(state.setGeneralWorkbookFacility).not.toHaveBeenCalled();
+
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
+
+    expect(state.setGeneralWorkbookFacility).toHaveBeenCalledWith(undefined);
   });
 });

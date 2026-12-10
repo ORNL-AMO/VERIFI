@@ -86,6 +86,11 @@ export class WorkspaceContextService {
     const facility = this.facilities().find(item => item.guid === state.facilityGuid && item.accountId === this.workspace.account()?.guid);
     if (facility) return { kind: 'facility', facilityGuid: facility.guid };
     if (this.isSingleSiteWorkspace()) return { kind: 'facility', facilityGuid: this.singleFacilityContext()!.guid };
+    if (state.section === 'imports' && this.workspace.status() === 'ready' && state.accountGuid === this.workspace.account()?.guid) {
+      const facilityGuid = this.router.parseUrl(this.currentUrl()).queryParamMap.get('facilityGuid');
+      return facilityGuid && this.facilities().some(item => item.guid === facilityGuid && item.accountId === state.accountGuid)
+        ? { kind: 'facility', facilityGuid } : ALL_FACILITIES;
+    }
     return this.inventoryScope();
   });
   readonly headerFacility = computed(() => {

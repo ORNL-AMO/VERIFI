@@ -2,7 +2,6 @@
 
 .import-page { display: grid; gap: var(--v1-space-4, 1rem); width: 100%; max-width: 78rem; margin: 0 auto; padding: var(--v1-space-4, 1rem); }
 .upload-header { align-items: start; grid-template-columns: minmax(0, 1fr) auto; }
-.upload-header p:last-child { max-width: 46rem; margin: .35rem 0 0; color: var(--v1-muted); }
 .template-link { align-self: start; }
 
 .upload-options { display: grid; }

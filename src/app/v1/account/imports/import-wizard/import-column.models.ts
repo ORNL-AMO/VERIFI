@@ -11,7 +11,6 @@ export interface ImportColumnCardView {
 export interface ImportColumnLaneView {
   readonly target: ColumnTarget;
   readonly label: string;
-  readonly description: string;
   readonly icon: 'viewHidden' | 'calendar' | 'meter' | 'predictor';
   readonly cards: readonly ImportColumnCardView[];
   readonly totalCount: number;

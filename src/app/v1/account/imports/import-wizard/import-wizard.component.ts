@@ -1,9 +1,11 @@
 import { EnergyUsesImportStateService } from './energy-uses-import-state.service';
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, OnDestroy, OnInit, ViewEncapsulation, inject } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router, RouterOutlet, RouterStateSnapshot } from '@angular/router';
 import { filter, Subscription } from 'rxjs';
+import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
 import { HasUnsavedChanges } from '@app/v1/shared/navigation/unsaved-changes.guard';
+import type { ImportFileDraft } from '@data/import/spreadsheet-import.models';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { ImportSessionService } from '../import-session.service';
@@ -34,6 +36,8 @@ export class ImportWizardComponent implements OnInit, OnDestroy, HasUnsavedChang
   private readonly unsaved = inject(UnsavedChangesService);
   readonly state = inject(ImportWizardStateService);
   readonly session = inject(ImportSessionService);
+  readonly openingFile = signal(false);
+  readonly nextReadyFile = computed(() => this.session.nextReady(this.state.draft()?.id));
   private readonly subscription = new Subscription();
   private unregisterUnsaved?: () => void;
 
@@ -43,17 +47,17 @@ export class ImportWizardComponent implements OnInit, OnDestroy, HasUnsavedChang
       () => this.session.clear(),
       () => this.isNavigationBlocked()
     );
+    this.subscription.add(this.router.events.pipe(filter(event => event instanceof NavigationEnd))
+      .subscribe(() => this.syncChildStep()));
     this.subscription.add(this.route.paramMap.subscribe(params => {
       const draft = this.session.draft(params.get('fileId'));
       if (!draft) {
         this.redirectForMissingSession();
         return;
       }
-      this.state.initialize(draft);
-      this.syncChildStep();
+      this.state.initialize(draft, this.route.snapshot.queryParamMap.get('facilityGuid') ?? undefined);
+      if (!this.router.currentNavigation()) this.syncChildStep();
     }));
-    this.subscription.add(this.router.events.pipe(filter(event => event instanceof NavigationEnd))
-      .subscribe(() => this.syncChildStep()));
   }
 
   ngOnDestroy(): void {
@@ -65,9 +69,9 @@ export class ImportWizardComponent implements OnInit, OnDestroy, HasUnsavedChang
   isNavigationBlocked(): boolean { return this.state.isNavigationBlocked(); }
 
   canNavigateWithoutDiscard(nextState: RouterStateSnapshot): boolean {
-    const accountGuid = this.state.workspace.account()?.guid;
-    const path = nextState.url.split(/[?#]/, 1)[0];
-    return !!accountGuid && path === `/v1/workspace/account/${accountGuid}/imports/upload`;
+    const next = parseWorkspaceRoute(nextState.url);
+    if (!next.accountGuid || next.accountGuid !== this.state.workspace.account()?.guid || next.section !== 'imports') return false;
+    return next.detail === 'upload' || !!(next.importFileId && this.session.draft(next.importFileId));
   }
 
   @HostListener('window:beforeunload', ['$event'])
@@ -77,47 +81,67 @@ export class ImportWizardComponent implements OnInit, OnDestroy, HasUnsavedChang
 
   back(): void {
     const previous = this.state.previousStep();
-    if (previous) this.goToStep(previous);
+    if (previous) void this.goToStep(previous);
     else this.openUpload();
   }
 
   continue(): void {
     const next = this.state.completeCurrentStep();
-    if (next) this.goToStep(next);
+    if (next) void this.goToStep(next);
   }
 
-  async commit(): Promise<void> {
-    const next = await this.state.commit();
-    if (next) this.goToStep(stepsForDraft(next)[0].id, next.id);
+  commit(): Promise<void> {
+    return this.state.commit();
+  }
+
+  restartWorkbook(): void {
+    if (this.openingFile() || this.isNavigationBlocked()) return;
+    const attempt = this.state.restartWorkbook();
+    if (attempt) void this.openFile(attempt);
+  }
+
+  async openFile(draft: ImportFileDraft): Promise<void> {
+    if (this.openingFile() || this.isNavigationBlocked()) return;
+    this.openingFile.set(true);
+    try {
+      await this.goToStep(stepsForDraft(draft)[0].id, draft.id);
+    } catch (error) {
+      this.state.error.set(error instanceof Error ? error.message : String(error));
+    } finally {
+      this.openingFile.set(false);
+    }
   }
 
   openUpload(): void {
     const accountGuid = this.state.workspace.account()?.guid;
-    void this.router.navigate(['/v1/workspace/account', accountGuid, 'imports', 'upload']);
+    void this.router.navigate(['/v1/workspace/account', accountGuid, 'imports', 'upload'], { queryParamsHandling: 'preserve' });
   }
 
   private syncChildStep(): void {
     const draft = this.state.draft();
     if (!draft) return;
-    const requestedStep = this.route.firstChild?.snapshot.data['importStep'] as string | undefined;
+    const requestedStep = this.route.firstChild?.snapshot?.data['importStep'] as string | undefined;
     const allowedStep = this.state.allowedStep(requestedStep);
     if (requestedStep !== allowedStep) {
-      this.goToStep(allowedStep);
+      void this.goToStep(allowedStep);
       return;
     }
     this.state.activateStep(allowedStep);
   }
 
-  private goToStep(stepId: string, fileId = this.state.draft()?.id): void {
+  private goToStep(stepId: string, fileId = this.state.draft()?.id): Promise<boolean> {
     const accountGuid = this.state.workspace.account()?.guid;
-    void this.router.navigate(['/v1/workspace/account', accountGuid, 'imports', 'file', fileId, stepId]);
+    return this.router.navigate(['/v1/workspace/account', accountGuid, 'imports', 'file', fileId, stepId], {
+      queryParamsHandling: 'preserve'
+    });
   }
 
   private redirectForMissingSession(): void {
     const accountGuid = this.route.snapshot.parent?.parent?.paramMap.get('accountGuid')
       ?? this.state.workspace.account()?.guid;
     void this.router.navigate(['/v1/workspace/account', accountGuid, 'imports', 'upload'], {
-      queryParams: { sessionLost: 1 }
+      queryParams: { sessionLost: 1 },
+      queryParamsHandling: 'merge'
     });
   }
 }
