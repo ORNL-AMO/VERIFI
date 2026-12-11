@@ -1,5 +1,5 @@
 import { V1EChartsOption } from '@app/v1/shared/charts/echarts';
-import { PerformanceRow } from '../performance-report.view';
+import { PerformanceRow, performanceZeroAxisLine } from '../performance-report.view';
 
 export type FacilityMetric = 'savings' | 'contribution';
 export interface FacilityExplorerInput {
@@ -40,11 +40,6 @@ export function facilityExplorerData(view: FacilityExplorerInput) {
 }
 export type FacilityExplorerData = ReturnType<typeof facilityExplorerData>;
 
-export function filterFacilityExplorer(data: FacilityExplorerData, search: string) {
-  const query = search.trim().toLocaleLowerCase();
-  return data.rows.filter(row => row.name.toLocaleLowerCase().includes(query));
-}
-
 function heatmapPoint(value: unknown): readonly number[] | undefined {
   return Array.isArray(value) && value.length >= 2 && Number.isInteger(value[0]) && Number.isInteger(value[1]) ? value : undefined;
 }
@@ -63,7 +58,7 @@ export function facilityHeatmapHeight(rowCount: number): number {
 }
 
 export function facilityHeatmapOption(data: FacilityExplorerData, rows: readonly FacilityExplorerRow[], metric: FacilityMetric,
-  selectedId: string | undefined, pageLabel: string): V1EChartsOption {
+  selectedId: string | undefined, facilityCountLabel: string): V1EChartsOption {
   const magnitude = data.rows.reduce((largest, row) => row[metric].reduce<number>((max, value) => Math.max(max, Math.abs(value ?? 0)), largest), 0) || 1;
   const entries = rows.flatMap((row, rowIndex) => row[metric].map((value, yearIndex) => ({
     value: [yearIndex, rowIndex, value ?? 0], missing: value === null
@@ -72,8 +67,8 @@ export function facilityHeatmapOption(data: FacilityExplorerData, rows: readonly
   const label = FACILITY_METRIC_LABELS[metric];
   return {
     animation: false, legend: { show: false },
-    aria: { enabled: true, label: { description: `${label} by facility and year. ${data.period}. ${pageLabel}. Positive values indicate savings, negative values losses. Missing values are marked with a dash. Accessible values follow.` } },
-    title: { text: `${data.period} · ${pageLabel}`, left: 'center', top: 0, textStyle: { color: 'var(--v1-muted)', fontSize: 12, fontWeight: 400 } },
+    aria: { enabled: true, label: { description: `${label} by facility and year. ${data.period}. ${facilityCountLabel}. Positive values indicate savings, negative values losses. Missing values are marked with a dash. Accessible values follow.` } },
+    title: { text: `${data.period} · ${facilityCountLabel}`, left: 'center', top: 0, textStyle: { color: 'var(--v1-muted)', fontSize: 12, fontWeight: 400 } },
     tooltip: { trigger: 'item', renderMode: 'richText', formatter: params => {
       const point = heatmapPoint((Array.isArray(params) ? params[0] : params).value);
       if (!point || !rows[point[1]] || data.years[point[0]] === undefined) return '';
@@ -123,11 +118,10 @@ export function facilityFocusedTrendOption(data: FacilityExplorerData, row: Faci
     tooltip: { trigger: 'axis', valueFormatter: value => facilityMetricValue(typeof value === 'number' && Number.isFinite(value) ? value : null, metric) },
     legend: { type: 'scroll', bottom: 0, textStyle: { width: 180, overflow: 'truncate' } },
     grid: { top: 44, left: 58, right: 24, bottom: 70, containLabel: true },
-    xAxis: { type: 'category', data: data.years.map(year => facilityPeriod(year, data.fiscal)), axisLabel: { hideOverlap: true } },
+    xAxis: { type: 'category', data: data.years.map(year => facilityPeriod(year, data.fiscal)), axisLine: performanceZeroAxisLine(), axisLabel: { hideOverlap: true } },
     yAxis: { type: 'value', axisLabel: { formatter: `{value} ${unit}` } },
     series: [{ id: row.id, type: 'line', name: row.label, data: [...row[metric]], connectNulls: false,
-      itemStyle: { color: 'var(--v1-facility)' }, lineStyle: { width: 3 },
-      markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: 'var(--v1-muted)', type: 'dotted' }, data: [{ yAxis: 0 }] } },
+      itemStyle: { color: 'var(--v1-facility)' }, lineStyle: { width: 3 } },
     ...(metric === 'savings' ? [{ id: 'corporate', type: 'line' as const, name: 'Corporate savings (all facilities)', data: [...data.corporateSavings], connectNulls: false,
       itemStyle: { color: 'var(--v1-text)' }, lineStyle: { color: 'var(--v1-text)', type: 'dashed' as const, width: 3 } }] : [])]
   };

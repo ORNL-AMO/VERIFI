@@ -17,7 +17,6 @@
 .report-content .report-setup-option input[type=checkbox] { align-self: center; margin: 0; }
 .content-matrix .content-section-column { width: auto; }
 .performance-column-options { display: grid; justify-content: stretch; gap: .75rem; text-align: left; }
-.report-content .performance-year-grouping { display: flex; justify-content: flex-start; margin-block-start: .5rem; padding-block-start: 1rem; border-top: 1px solid var(--v1-border); }
 @container report-content (max-width: 48rem) {
   .performance-content-layout { grid-template-columns: minmax(0, 1fr); }
   .performance-table-columns { justify-self: center; margin-inline-start: 0; padding: 1.25rem 0 0; border-inline-start: 0; border-top: 1px solid var(--v1-border); }

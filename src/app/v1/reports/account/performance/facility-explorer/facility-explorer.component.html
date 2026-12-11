@@ -1,9 +1,9 @@
 @let chartData = data();
 @let currentMetric = metric();
 @let fields = form.controls;
-@if (currentMetric) {
+@if (currentMetric && (showHeatmap() || showFocusedTrend())) {
   <section class="facility-explorer" aria-label="Facility performance explorer">
-    <h4>Facility performance overview</h4>
+    @if (showHeatmap()) { <h4>Facility performance overview</h4> }
     <div class="explorer-controls">
       @if (view().metrics.length > 1) {
         <div class="v1-segmented explorer-metrics" role="group" aria-label="Facility performance metric">
@@ -12,44 +12,48 @@
           }
         </div>
       }
-      <app-performance-facility-select class="explorer-search" [options]="facilityOptions()" [control]="fields.search"/>
-      @if (hasFilters()) { <button type="button" class="v1-btn v1-btn--secondary" (click)="clearFilters()">Reset facility filters</button> }
+      @if (showHeatmap()) {
+        <app-performance-facility-select class="explorer-search" [options]="facilityOptions()" [control]="fields.search"/>
+        @if (hasFilters()) { <button type="button" class="v1-btn v1-btn--secondary" (click)="clearFilters()">Reset facility filters</button> }
+      }
     </div>
     @if (!chartData.rows.length || !chartData.years.length) {
       <p class="explorer-empty" role="status">No facility performance data is available.</p>
     } @else {
-      @if (pageRows().length) {
+      @if (showHeatmap()) {
+      @if (filtered().length) {
         <figure class="explorer-heatmap">
           <figcaption class="explorer-heading"><h4>{{ title() }}</h4>
-            <button type="button" class="v1-icon-btn" title="Download current heatmap page as PNG" aria-label="Download facility heatmap page as PNG" (click)="downloadHeatmap()"><app-ui-icon name="download"/></button>
+            <button type="button" class="v1-icon-btn" title="Download heatmap as PNG" aria-label="Download facility heatmap as PNG" (click)="downloadHeatmap()"><app-ui-icon name="download"/></button>
           </figcaption>
           <div #heatmapScroll class="explorer-scroll" [class.explorer-scroll--overflowing]="heatmapNeedsScroll()" tabindex="0" role="region"
-            [attr.aria-label]="title() + '. ' + pageLabel() + (heatmapNeedsScroll() ? '. Scroll horizontally to view all years.' : '')">
+            [attr.aria-label]="title() + '. ' + facilityCountLabel() + (heatmapNeedsScroll() ? '. Scroll horizontally to view all years.' : '')">
             <div #heatmap class="explorer-heatmap-chart" [style.min-width.px]="heatmapWidth()" [style.height.px]="heatmapHeight()"
               [appV1ECharts]="heatmapOption()" [deferUntilVisible]="true" (chartPointClicked)="selectHeatmapFacility($event)" role="img"
-              [attr.aria-label]="title() + '. ' + pageLabel() + '. Select a cell to focus its facility, or use the Focused facility dropdown below. Accessible values follow.'"></div>
+              [attr.aria-label]="title() + '. ' + facilityCountLabel() + (showFocusedTrend() ? '. Select a cell to focus its facility, or use the Focused facility dropdown below.' : '.') + ' Accessible values follow.'"></div>
           </div>
           <div class="v1-sr-only"><table>
-            <caption>{{ title() }}. {{ chartData.period }}. {{ pageLabel() }}</caption>
+            <caption>{{ title() }}. {{ chartData.period }}. {{ facilityCountLabel() }}</caption>
             <thead><tr><th scope="col">Facility</th>@for (year of years(); track year) { <th scope="col">{{ year }}</th> }</tr></thead>
             <tbody>@for (row of accessibleRows(); track row.id) {
               <tr><th scope="row">{{ row.label }}</th>@for (value of row.values; track $index) { <td>{{ value }}</td> }</tr>
             }</tbody>
           </table></div>
         </figure>
-        <app-pagination [collectionSize]="filtered().length" [pageSize]="pageSize" [page]="page()" ariaLabel="Facility heatmap pages" (pageChange)="page.set($event)"/>
       } @else {
         <p class="explorer-empty" role="status">No facilities match this search. Reset facility filters to show all facilities.</p>
       }
+      }
+      @if (showFocusedTrend()) {
       @if (selected(); as facility) {
         <section class="explorer-focus" aria-label="Focused facility trend">
-          <label>Focused facility<select class="v1-select" [formControl]="fields.facility">
-            @for (row of chartData.rows; track row.id) { <option [ngValue]="row.id">{{ row.label }}</option> }
-          </select></label>
           <figure>
             <figcaption class="explorer-heading"><h4>{{ facility.label }} — {{ metricLabel() }} trend ({{ currentMetric === 'savings' ? '%' : 'pp' }})</h4>
               <button type="button" class="v1-icon-btn" title="Download focused facility trend as PNG" aria-label="Download focused facility trend as PNG" (click)="downloadTrend()"><app-ui-icon name="download"/></button>
             </figcaption>
+            <label class="focused-facility-control">Focused facility<select class="v1-select" [formControl]="fields.facility">
+              @for (row of chartData.rows; track row.id) { <option [ngValue]="row.id">{{ row.label }}</option> }
+            </select></label>
             <div #trend class="explorer-trend-chart" [appV1ECharts]="trendOption()" [deferUntilVisible]="true" role="img"
               [attr.aria-label]="facility.label + '. ' + metricLabel() + ' trend, ' + chartData.period + '. Accessible values follow.'"></div>
             <div class="v1-sr-only"><table>
@@ -61,6 +65,7 @@
             </table></div>
           </figure>
         </section>
+      }
       }
     }
   </section>

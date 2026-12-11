@@ -24,6 +24,8 @@ export interface TableSection extends BaseSection {
     headers: Array<string | TableHeaderCell>;
     subHeaders?: Array<string | TableHeaderCell>;
     rows: string[][];
+    /** Leading identifiers retained on each PDF column band; defaults to one. */
+    repeatLeadingColumns?: number;
     equation?: ReportEquation;
 }
 

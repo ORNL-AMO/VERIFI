@@ -12,6 +12,9 @@ figure { margin: 0; min-width: 0; }
 .explorer-heading { display: grid; grid-template-columns: minmax(0, 1fr) var(--v1-control-height); align-items: center; gap: .75rem; margin-block-end: 1.25rem; }
 .explorer-heading h4 { grid-column: 1; grid-row: 1; margin: 0; }
 .explorer-heading .v1-icon-btn { grid-column: 2; grid-row: 1; justify-self: end; }
+.explorer-heatmap .explorer-heading { grid-template-columns: var(--v1-control-height) minmax(0, 1fr) var(--v1-control-height); }
+.explorer-heatmap .explorer-heading h4 { grid-column: 2; font-size: 1.1rem; text-align: center; text-decoration: none; }
+.explorer-heatmap .explorer-heading .v1-icon-btn { grid-column: 3; }
 .explorer-scroll { max-width: 100%; overflow: hidden; scrollbar-width: none; scrollbar-gutter: auto; }
 .explorer-scroll:not(.explorer-scroll--overflowing)::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .explorer-scroll--overflowing { overflow-x: auto; scrollbar-width: auto; }
@@ -19,10 +22,10 @@ figure { margin: 0; min-width: 0; }
 .explorer-heatmap-chart, .explorer-trend-chart { width: 100%; min-width: 0; }
 .explorer-trend-chart { height: 340px; }
 .explorer-focus { margin-block-start: var(--performance-subsection-gap, 3rem); padding-block-start: 2rem; border-block-start: 1px solid var(--v1-border); }
-.explorer-focus > label { max-width: 28rem; margin-block-end: 1.25rem; }
+.focused-facility-control { max-width: 28rem; margin-block-end: 1.5rem; }
 .explorer-empty { margin: 1rem 0; padding: 1.25rem; border: 1px solid var(--v1-border); color: var(--v1-muted); text-align: center; }
 @container facility-explorer (max-width: 42rem) {
   .explorer-metrics, .explorer-search { flex-basis: 100%; width: 100%; }
   .explorer-search { margin-inline-start: 0; }
 }
-@media print { .explorer-controls, .explorer-focus > label, app-pagination, .v1-icon-btn { display: none; } }
+@media print { .explorer-controls, .focused-facility-control, .v1-icon-btn { display: none; } }

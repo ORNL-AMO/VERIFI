@@ -61,9 +61,9 @@ describe('Performance Overview', () => {
     const result = await report([-3]);
     const view = performanceOverview(result, [], { ...context, baselineYear: 2023, fiscal: true, water: true, unit: 'kgal' });
     expect(view.period).toBe('FY 2023 · Water performance');
-    expect(view.takeaway).toContain('3% above');
+    expect(view.metrics[0]).toMatchObject({ value: '-3', unit: '%', tone: 'negative' });
     expect(view.metrics[1]).toMatchObject({ value: '-3', unit: 'kgal', tone: 'negative' });
-    expect(view.metrics[2]).toMatchObject({ value: '—', detail: 'No prior year in report' });
+    expect(view.metrics[2]).toMatchObject({ value: '—', unit: 'pp', tone: 'neutral' });
     const incomplete = { ...result, annualFacilityData: [{ ...result.annualFacilityData[0], annualData: [] }] };
     const unavailable = performanceOverview(incomplete, [], context);
     expect(unavailable.steps).toEqual([]); expect(unavailable.waterfallMessage).toContain('missing or invalid');
@@ -100,11 +100,13 @@ describe('Performance Overview', () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
-  it('bounds preview years, disables a single-year selection and resets when the Setup year changes', async () => {
+  it('lists bounded preview years in ascending order, disables a single-year selection and resets when the Setup year changes', async () => {
     const result = await report([8, 12]), fixture = TestBed.createComponent(PerformanceOverviewComponent);
     fixture.componentRef.setInput('result', result); fixture.componentRef.setInput('context', context); fixture.detectChanges();
     const component = fixture.componentInstance;
-    expect(component.years()).toEqual([2023, 2022]);
+    const dropdown = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('.overview-preview-controls select')!;
+    expect([...dropdown.options].map(option => option.textContent?.trim())).toEqual(['2022', '2023']);
+    expect(dropdown.selectedOptions[0].textContent?.trim()).toBe('2023');
     component.form.controls.year.setValue(2030); fixture.detectChanges();
     expect(component.selectedYear()).toBe(2023);
     component.form.controls.year.setValue(2022); fixture.detectChanges();

@@ -1,13 +1,15 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
+import { FormControl } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccountReportWorkbenchContext } from '../../workbench/account-report-workbench-context.service';
 import { PerformanceEditor } from '../editing/performance-editor.service';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { getYearsWithFullDataAccount } from '@domain/calculations/shared-calculations/calculationsHelpers';
-import { matchingPerformanceContentPreset, PERFORMANCE_CONTENT_GROUPS, PERFORMANCE_CONTENT_PRESETS, PerformanceContentPreset, performanceContentPresetChanges } from './performance-content-options';
+import { matchingPerformanceContentPreset, PERFORMANCE_CONTENT_GROUPS, PERFORMANCE_CONTENT_PRESETS, PerformanceContentPreset, performanceContentKeys, performanceContentPresetChanges } from './performance-content-options';
 
 type ContentGroup = (typeof PERFORMANCE_CONTENT_GROUPS)[number];
+type ContentRow = ContentGroup['rows'][number];
 
 @Component({ selector: 'app-performance-setup', standalone: false,
   templateUrl: './performance-setup.component.html', styleUrls: ['./performance-setup.component.css'] })
@@ -18,6 +20,9 @@ export class PerformanceSetupComponent {
   readonly counts = Array.from({ length: 11 }, (_, index) => index);
   readonly contentGroups = PERFORMANCE_CONTENT_GROUPS;
   readonly contentPresets = PERFORMANCE_CONTENT_PRESETS;
+  private readonly linkedRows = this.contentGroups.flatMap(group => group.rows.filter(row => row.linkedChart));
+  readonly combinedCharts: Partial<Record<string, FormControl<boolean>>> = Object.fromEntries(this.linkedRows.map(row =>
+    [row.id, new FormControl(false, { nonNullable: true })]));
   readonly metrics = [
     { key: 'includeActual', label: 'Actual' }, { key: 'includeAdjusted', label: 'Adjusted' },
     { key: 'includeSavings', label: 'Savings' }, { key: 'includeContribution', label: 'Contribution' }
@@ -27,30 +32,50 @@ export class PerformanceSetupComponent {
   private readonly draft = toSignal(this.editor.form.valueChanges, { initialValue: this.editor.form.getRawValue() });
   private readonly current = computed(() => { this.draft(); this.context.report(); return this.editor.form.getRawValue(); });
   readonly contentPreset = computed(() => matchingPerformanceContentPreset(this.current().performance));
+  readonly partialContentRows = computed(() => {
+    const settings = this.current().performance;
+    return Object.fromEntries(this.linkedRows.map(row => [row.id, settings[row.chart!] !== settings[row.linkedChart!]]));
+  });
   readonly partialContentGroups = computed<Record<string, boolean>>(() => {
     const settings = this.current().performance;
     return Object.fromEntries(this.contentGroups.map(group => {
-      const selected = group.rows.flatMap(row => [row.table, row.chart].filter(key => key !== undefined))
+      const selected = group.rows.flatMap(performanceContentKeys)
         .map(key => settings[key]);
       return [group.id, selected.some(Boolean) && !selected.every(Boolean)];
     }));
   });
+  constructor() {
+    effect(() => {
+      const settings = this.current().performance, enabled = this.editor.canEdit();
+      for (const row of this.linkedRows) {
+        const control = this.combinedCharts[row.id]!;
+        control.setValue(settings[row.chart!] || settings[row.linkedChart!], { emitEvent: false });
+        if (enabled) control.enable({ emitEvent: false }); else control.disable({ emitEvent: false });
+      }
+    });
+  }
   setContentGroup(group: ContentGroup): void {
     if (!this.editor.canEdit() || !group.rows.length) return;
     // Clicking a mixed selection includes the entire section.
     const checked = this.partialContentGroups()[group.id] || this.form.controls[group.key].value;
     const changes: ReturnType<typeof performanceContentPresetChanges> = { [group.key]: checked };
     for (const row of group.rows) {
-      if (row.table) changes[row.table] = checked;
-      if (row.chart) changes[row.chart] = checked;
+      for (const key of performanceContentKeys(row)) changes[key] = checked;
     }
     this.form.patchValue(changes);
+  }
+  updateContentRow(group: ContentGroup, row: ContentRow): void {
+    if (!this.editor.canEdit()) return;
+    if (row.linkedChart) {
+      const checked = this.partialContentRows()[row.id] || this.combinedCharts[row.id]!.value;
+      this.form.patchValue({ [row.chart!]: checked, [row.linkedChart]: checked });
+    }
+    this.updateContentGroup(group);
   }
   updateContentGroup(group: ContentGroup): void {
     if (!this.editor.canEdit()) return;
     const settings = this.form.getRawValue();
-    this.form.controls[group.key].setValue(group.rows.some(row =>
-      (row.table && settings[row.table]) || (row.chart && settings[row.chart])));
+    this.form.controls[group.key].setValue(group.rows.some(row => performanceContentKeys(row).some(key => settings[key])));
   }
   setContentPreset(preset: PerformanceContentPreset): void {
     if (this.editor.canEdit()) this.form.patchValue(performanceContentPresetChanges(preset));

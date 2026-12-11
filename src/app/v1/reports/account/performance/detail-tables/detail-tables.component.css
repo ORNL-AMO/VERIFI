@@ -1,0 +1,22 @@
+@import '../performance-report-headings.css';
+:host { display: block; min-width: 0; }
+.performance-detail-tables, .performance-usage-tables { display: grid; min-width: 0; gap: var(--performance-inner-gap, 2.5rem); }
+.performance-usage-panel { min-width: 0; border: 1px solid var(--v1-border); }
+.performance-usage-toggle { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; width: 100%; min-height: 44px; padding: .85rem 1rem; border: 0; background: color-mix(in srgb, var(--v1-facility) 5%, var(--v1-surface)); color: var(--v1-text); font: inherit; font-size: 1rem; font-weight: 700; text-align: left; cursor: pointer; }
+.performance-usage-toggle:hover { background: color-mix(in srgb, var(--v1-facility) 10%, var(--v1-surface)); }
+.performance-usage-toggle:focus-visible { outline: 2px solid var(--v1-focus); outline-offset: -2px; }
+.performance-usage-title { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.performance-usage-title app-ui-icon { flex: 0 0 auto; }
+.performance-usage-title > span { min-width: 0; overflow-wrap: anywhere; }
+.performance-usage-action { white-space: nowrap; font-size: .875rem; }
+.performance-usage-tables { padding: 1.25rem; border-block-start: 1px solid var(--v1-border); }
+.performance-usage-tables[hidden] { display: none; }
+app-performance-table { display: block; min-width: 0; }
+.performance-details-empty { margin: 0; padding: 1rem; border: 1px solid var(--v1-border); color: var(--v1-muted); }
+@media print {
+  .performance-usage-toggle { display: none; }
+  .performance-usage-panel { border: 0; }
+  .performance-usage-tables { padding: 0; border: 0; }
+  /* Included tables still print when collapsed; override Bootstrap's hidden rule. */
+  .performance-usage-tables[hidden] { display: grid !important; }
+}

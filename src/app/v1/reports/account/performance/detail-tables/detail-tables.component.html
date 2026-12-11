@@ -1,0 +1,23 @@
+<h4>{{ heading() }}</h4>
+<div class="performance-detail-tables">
+  @if (usageTables().length) {
+    <div class="performance-usage-panel">
+      <button type="button" class="performance-usage-toggle" [attr.aria-expanded]="usageExpanded()" [attr.aria-controls]="panelId()"
+        [attr.aria-label]="usageActionLabel()" (click)="toggleUsage()">
+        <span class="performance-usage-title"><app-ui-icon [name]="usageExpanded() ? 'chevronDown' : 'chevronRight'" [size]="18"/><span>{{ usageLabel() }}</span></span>
+        <span class="performance-usage-action">{{ usageExpanded() ? 'Hide' : 'Show' }} {{ usageTables().length === 1 ? 'table' : 'tables' }}</span>
+      </button>
+      <div [id]="panelId()" class="performance-usage-tables" [hidden]="!usageExpanded()">
+        @for (table of usageTables(); track table.id) {
+          <app-performance-table [label]="labelPrefix() + table.title" [nameHeader]="nameHeader()" [showUtility]="scope() === 'group'" [columns]="table.columns" [rows]="table.rows" [totals]="table.totals"/>
+        }
+      </div>
+    </div>
+  }
+  @for (table of performanceTables(); track table.id) {
+    <app-performance-table [label]="labelPrefix() + table.title" [nameHeader]="nameHeader()" [showUtility]="scope() === 'group'" [columns]="table.columns" [rows]="table.rows" [totals]="table.totals"/>
+  }
+  @if (!tables().length) {
+    <p class="performance-details-empty" role="status">{{ emptyMessage() }}</p>
+  }
+</div>

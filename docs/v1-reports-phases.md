@@ -14,7 +14,7 @@ Build each remaining report as a feature-owned runtime using shared editing/chec
 
 Account and facility Modeling have Setup, Report, Present mode, PDF, and PowerPoint output through shared modeling calculations, projections, presentation, and file composition. Both remain diagnostic without review acknowledgment and accept baseline/partial years. Account Modeling retains the saved `analysis` type; its legacy executive-summary Excel output uses the shared session export lifecycle.
 
-Account Performance has typed Setup, selected-year Data Checks, and complete in-app utility/facility/group content, including rankings and year-grouped tables. Baseline-only reports remain supported. Report file output, fullscreen presentation, and dedicated browser printing remain separate acceptance work.
+Account Performance has typed Setup, selected-year Data Checks, and complete in-app utility/facility/group content, including rankings and metric detail tables. Baseline-only reports remain supported. PDF and fullscreen/window presentation use the shared report output and presentation workflows. PowerPoint, dedicated browser printing and issue-owned release acceptance remain follow-up work.
 
 ## Remaining migrations and dependencies
 
@@ -24,7 +24,7 @@ Account Performance has typed Setup, selected-year Data Checks, and complete in-
 | Account reports | Data Overview [#2799](https://github.com/ORNL-AMO/VERIFI/issues/2799), Savings [#2800](https://github.com/ORNL-AMO/VERIFI/issues/2800), Other Impacts [#2805](https://github.com/ORNL-AMO/VERIFI/issues/2805). |
 | Implemented reports | Better Plants [#2804](https://github.com/ORNL-AMO/VERIFI/issues/2804), Facility Analysis [#2793](https://github.com/ORNL-AMO/VERIFI/issues/2793), Data Quality [#2797](https://github.com/ORNL-AMO/VERIFI/issues/2797), facility Emission Factors [#2798](https://github.com/ORNL-AMO/VERIFI/issues/2798), account Emission Factors [#2803](https://github.com/ORNL-AMO/VERIFI/issues/2803), facility Modeling [#2795](https://github.com/ORNL-AMO/VERIFI/issues/2795), and account Modeling [#2801](https://github.com/ORNL-AMO/VERIFI/issues/2801) retain issue-owned remaining acceptance; implementation is not automatic issue closure. |
 | Shared output | [#2791](https://github.com/ORNL-AMO/VERIFI/issues/2791) supplies the implemented PDF/PPTX/XLSX foundation; later reports provide their own adapters. Final cross-report output verification belongs to [#2806](https://github.com/ORNL-AMO/VERIFI/issues/2806). |
-| Performance follow-up | Account Performance [#2802](https://github.com/ORNL-AMO/VERIFI/issues/2802) retains output/presentation and issue-owned release acceptance beyond the in-app migration. |
+| Performance follow-up | Account Performance [#2802](https://github.com/ORNL-AMO/VERIFI/issues/2802) retains PowerPoint, dedicated browser printing and issue-owned release acceptance. |
 
 ## Acceptance gaps
 

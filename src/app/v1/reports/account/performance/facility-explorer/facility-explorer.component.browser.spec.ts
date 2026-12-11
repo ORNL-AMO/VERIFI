@@ -75,7 +75,7 @@ describe('Facility performance explorer in Chromium', () => {
     fixture.destroy(); expect(chart.isDisposed()).toBe(true);
   });
 
-  it.each([false, true])('pages, focuses real heatmap cells, switches metrics and downloads with fiscal=%s', async fiscal => {
+  it.each([false, true])('shows all facilities, focuses real heatmap cells, switches metrics and downloads with fiscal=%s', async fiscal => {
     await page.viewport(1200, 900);
     await TestBed.configureTestingModule({ imports: [PerformanceReportModule] }).compileComponents();
     const fixture = TestBed.createComponent(FacilityExplorerComponent), root = fixture.nativeElement as HTMLElement;
@@ -95,7 +95,11 @@ describe('Facility performance explorer in Chromium', () => {
       return echarts.getInstanceByDom(element)!;
     }
     const heatmap = await rendered('.explorer-heatmap-chart'), trend = await rendered('.explorer-trend-chart');
-    expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(10);
+    await vi.waitFor(() => expectZeroAxis(trend));
+    expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(18);
+    expect(root.querySelector('app-pagination')).toBeNull();
+    expect((heatmap.getOption() as any).yAxis[0].data).toHaveLength(18);
+    expect(heatmap.getHeight()).toBeGreaterThan(window.innerHeight);
     const labels = heatmap.getZr().storage.getDisplayList().filter(element => element.type === 'tspan'
       && /^Plant \d+$/.test((element as unknown as { style: { text: string } }).style.text));
     expect(labels.length).toBeGreaterThan(0);
@@ -103,15 +107,11 @@ describe('Facility performance explorer in Chromium', () => {
       const bounds = label.getBoundingRect(), [left] = label.transformCoordToGlobal(bounds.x, bounds.y);
       expect(left).toBeGreaterThanOrEqual(0); expect(left).toBeLessThanOrEqual(6);
     }
-    const scale = (heatmap.getOption() as any).visualMap[0];
-    await page.getByRole('button', { name: 'Next page', exact: true }).click(); fixture.detectChanges();
-    await vi.waitFor(() => expect((heatmap.getOption() as any).yAxis[0].data).toHaveLength(8));
     expect((heatmap.getOption() as any).series[1].data).toHaveLength(1);
     expect(root.querySelector('.explorer-heatmap tbody tr:last-child')!.textContent).toContain('—');
-    expect((heatmap.getOption() as any).visualMap[0]).toMatchObject({ min: scale.min, max: scale.max });
-    const [x, y] = heatmap.convertToPixel({ seriesIndex: 0 }, [1, 1]) as number[];
+    const [x, y] = heatmap.convertToPixel({ seriesIndex: 0 }, [1, 11]) as number[];
     await page.elementLocator(heatmap.getDom()).click({ position: { x, y } }); fixture.detectChanges();
-    expect(component.selected()!.id).toBe('facility-11'); expect(component.page()).toBe(2);
+    expect(component.selected()!.id).toBe('facility-11');
     await vi.waitFor(() => expect((trend.getOption() as any).series[0].id).toBe('facility-11'));
     const outline = heatmap.getZr().storage.getDisplayList().find(element => element.type === 'polygon'
       && (element as unknown as { style: { lineWidth: number; fill: string } }).style.lineWidth === 1
@@ -123,13 +123,14 @@ describe('Facility performance explorer in Chromium', () => {
     expect(outlineBounds.height).toBeCloseTo(Math.abs(secondCenter[1] - firstCenter[1]) + 1, 0);
     expect((trend.getOption() as any).series[1].lineStyle.type).toBe('dashed');
     root.querySelector<HTMLButtonElement>('.explorer-heatmap .v1-icon-btn')!.click();
-    expect(downloads[0].name).toContain('Page-2'); expect(downloads[0].name).toContain('2023');
+    expect(downloads[0].name).toContain('18-facilities'); expect(downloads[0].name).toContain('2023');
 
     const contribution = page.getByRole('button', { name: 'Contribution', exact: true });
     await contribution.click(); fixture.detectChanges();
-    expect(component.page()).toBe(1); expect(component.selected()!.id).toBe('facility-11');
+    expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(18);
+    expect(component.selected()!.id).toBe('facility-11');
     await vi.waitFor(() => expect((trend.getOption() as any).series).toHaveLength(1));
-    expect((trend.getOption() as any).series[0].markLine.data).toMatchObject([{ yAxis: 0 }]);
+    expect((trend.getOption() as any).xAxis[0].axisLine).toMatchObject({ show: true, onZero: true, lineStyle: { width: 2, type: 'solid' } });
     expect(root.querySelector('.explorer-focus tbody')!.textContent).toContain('pp');
     await page.getByRole('button', { name: /^Choose facility:/ }).click(); fixture.detectChanges();
     await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('Plant 02'); fixture.detectChanges();
@@ -144,6 +145,7 @@ describe('Facility performance explorer in Chromium', () => {
     for (const download of downloads) {
       expect(download.url).toMatch(/^data:image\/png;base64,/);
       const image = new Image(); image.src = download.url; await image.decode(); expect(image.naturalWidth).toBeGreaterThan(0);
+      if (download === downloads[0]) expect(image.naturalHeight).toBeGreaterThanOrEqual(998);
     }
     const select = root.querySelector<HTMLSelectElement>('.explorer-focus select')!;
     select.focus(); expect(document.activeElement).toBe(select);
@@ -161,6 +163,7 @@ describe('Facility performance explorer in Chromium', () => {
       for (const width of [1200, 390]) {
         await page.viewport(width, 900); fixture.detectChanges();
         await vi.waitFor(() => expect(Math.abs(trend.getWidth() - trend.getDom().clientWidth)).toBeLessThanOrEqual(1));
+        await vi.waitFor(() => expectZeroAxis(trend));
         expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
         const region = root.querySelector<HTMLElement>('.explorer-scroll')!;
         await vi.waitFor(() => expect(Math.abs(restored.getWidth() - region.clientWidth)).toBeLessThanOrEqual(1));
@@ -176,8 +179,21 @@ describe('Facility performance explorer in Chromium', () => {
     try {
       await media.send('Emulation.setEmulatedMedia', { media: 'print' }); fixture.detectChanges();
       expect(getComputedStyle(root.querySelector('.explorer-controls')!).display).toBe('none');
-      expect(getComputedStyle(root.querySelector('.explorer-focus > label')!).display).toBe('none');
+      expect(getComputedStyle(root.querySelector('.focused-facility-control')!).display).toBe('none');
+      expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(18);
     } finally { await media.send('Emulation.setEmulatedMedia', { media: '', features: [] }); }
     expect(view).toEqual(before); fixture.destroy(); expect(restored.isDisposed()).toBe(true); expect(trend.isDisposed()).toBe(true);
   });
 });
+
+function expectZeroAxis(chart: ReturnType<typeof echarts.init>): void {
+  const zero = chart.convertToPixel({ yAxisIndex: 0 }, 0) as number;
+  expect(chart.getZr().storage.getDisplayList().some(element => {
+    if (element.type !== 'line') return false;
+    const line = element as unknown as { shape: { x1: number; y1: number; x2: number; y2: number }; style: { lineWidth: number } };
+    const first = element.transformCoordToGlobal(line.shape.x1, line.shape.y1);
+    const last = element.transformCoordToGlobal(line.shape.x2, line.shape.y2);
+    return line.style.lineWidth >= 2 && Math.abs(first[1] - zero) <= 1 && Math.abs(last[1] - zero) <= 1
+      && Math.abs(last[0] - first[0]) > chart.getWidth() / 2;
+  })).toBe(true);
+}

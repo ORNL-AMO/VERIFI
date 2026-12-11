@@ -221,11 +221,16 @@ export class ReportCommandHandler {
         const options = { ...updated.performanceReportSetup };
         const inheritedSavingsCharts = options.includeSavings ?? true;
         const inheritedContributionCharts = options.includeContribution ?? true;
+        const inheritedFacilityGraphs = (options.includeFacilitySavingsChart ?? inheritedSavingsCharts)
+          || (options.includeFacilityContributionChart ?? inheritedContributionCharts);
+        const inheritedGroupGraphs = (options.includeGroupSavingsChart ?? inheritedSavingsCharts)
+          || (options.includeGroupContributionChart ?? inheritedContributionCharts);
         const booleans = ['includeOverview', 'includeFacilityPerformanceDetails', 'includeUtilityPerformanceDetails', 'includeGroupPerformanceDetails',
           'includeOverviewMetrics', 'includeOverviewContributions', 'includeOverviewWaterfall', 'includeOverviewRankedChart',
           'includeUtilityTable', 'includeUtilitySavingsChart', 'includeUtilityContributionChart',
           'includeFacilityTable', 'includeFacilitySavingsChart', 'includeFacilityContributionChart', 'includeFacilityRankings',
           'includeGroupTable', 'includeGroupSavingsChart', 'includeGroupContributionChart', 'includeGroupRankings',
+          'includeFacilityHeatmap', 'includeFacilityFocusedTrend', 'includeGroupBreakdown', 'includeGroupRankedChart',
           'groupPerformanceByYear', 'includeActual', 'includeAdjusted', 'includeContribution', 'includeSavings', 'includeTopPerformersTable'];
         for (const [key, value] of Object.entries(changes.performance)) {
           if (value === undefined) continue;
@@ -233,6 +238,16 @@ export class ReportCommandHandler {
             : booleans.includes(key) && typeof value === 'boolean';
           if (!valid) throw new WorkspaceWriteError('validation-failed', 'A Performance setting is invalid.');
           options[key] = value;
+        }
+        // Keep the formerly coupled views unchanged when a legacy trend/metric choice is edited.
+        for (const [scope, keys, inherited] of [
+          ['Facility', ['includeFacilityHeatmap', 'includeFacilityFocusedTrend'], inheritedFacilityGraphs],
+          ['Group', ['includeGroupBreakdown', 'includeGroupRankedChart'], inheritedGroupGraphs]
+        ] as const) {
+          if (['includeSavings', 'includeContribution', `include${scope}SavingsChart`, `include${scope}ContributionChart`]
+            .some(key => changes.performance[key] !== undefined)) {
+            for (const key of keys) if (options[key] === undefined) options[key] = inherited;
+          }
         }
         // Older reports used metric switches for charts too. Once those table-column switches
         // are edited, retain the previous chart choices unless the command edits them explicitly.

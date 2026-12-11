@@ -1,3 +1,6 @@
+<app-report-presentation [title]="context.report()?.name ?? 'Performance report'" [content]="reportContent" [available]="canPresent()"/>
+<ng-template #reportContent>
+<div class="performance-document">
 @let state = report.state();
 @let content = sections();
 @let summary = overview();
@@ -20,23 +23,24 @@
       @if (first && !summary) { <header class="document-title"><h2>{{ context.report()?.name }}</h2><p>{{ description() }}</p></header> }
       <section class="document-section"><h3>{{ section.title }}</h3>
         @if (section.id === 'utility' && section.showTable) {
-          <ng-container [ngTemplateOutlet]="detailTable"/>
-          <app-utility-history [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals" [groupByYear]="contentSettings().groupPerformanceByYear"/>
+          <app-utility-history [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals"/>
         }
         <div class="rankings">@for (ranking of section.rankings; track ranking.metric) {
           <app-performance-ranking [ranking]="ranking" [label]="section.title + ': ' + ranking.title"/>
         }</div>
         @for (chart of section.charts; track chart.title) { <app-performance-chart [view]="chart"/> }
-        @if (section.facilityExplorer; as explorer) { <app-facility-performance-explorer [view]="explorer"/> }
+        @if (section.facilityExplorer; as explorer) { <app-facility-performance-explorer [view]="explorer"
+          [showHeatmap]="contentSettings().includeFacilityHeatmap" [showFocusedTrend]="contentSettings().includeFacilityFocusedTrend"/> }
         @if (section.groupCharts; as groupCharts) { <app-group-performance-charts [view]="groupCharts" [pageSize]="contentSettings().numberOfTopPerformers"/> }
-        @if (section.id !== 'utility' && section.showTable) { <ng-container [ngTemplateOutlet]="detailTable"/> }
-        @if (section.id === 'facility' && section.showTable) {
-          <app-facility-details [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals" [reportYear]="section.reportYear" [fiscal]="section.fiscal"/>
+        @if (section.id === 'group' && section.showTable) {
+          <app-group-details [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals"/>
         }
-        <ng-template #detailTable>
-          <app-performance-table [label]="section.title + ' details'" [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals" [showState]="section.id === 'facility'"/>
-        </ng-template>
+        @if (section.id === 'facility' && section.showTable) {
+          <app-facility-details [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals"/>
+        }
       </section>
     </article>
   }
 }
+</div>
+</ng-template>

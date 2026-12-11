@@ -12,6 +12,9 @@ import { AccountReportWorkbenchContext } from '../../workbench/account-report-wo
 import { PerformanceReportModule } from '../performance-report.module';
 import { AccountReportsModule } from '../../account-reports.module';
 import { PerformanceReportService, PerformanceResult } from '../performance-report.service';
+import { ReportPresentationController } from '@app/v1/reports/shared/presentation/report-presentation-controller';
+import { ReportsSharedModule } from '@app/v1/reports/shared/reports-shared.module';
+import { ReportPresentationComponent } from '@app/v1/reports/shared/presentation/report-presentation/report-presentation.component';
 
 @Directive({ selector: '[appV1ECharts]', standalone: true })
 export class PerformanceChartStub {
@@ -30,8 +33,10 @@ export async function setupPerformancePresentation(category: 'energy' | 'water' 
     inputs, performance: calculatePerformanceReport(inputs, 2023), checks: [calculateAnalysisDataChecks(inputs, 2023, 'performance')],
     reviewed: false, completed: true, blocked: false, years: [2023], fingerprints: ['current'] } });
   const retry = vi.fn();
+  // Keep Present in the shared module's test scope when chart stubbing rebuilds module metadata.
+  TestBed.overrideModule(ReportsSharedModule, { add: { exports: [ReportPresentationComponent] } });
   TestBed.overrideModule(PerformanceReportModule, { remove: { imports: [EChartsChartDirective] }, add: { imports: [PerformanceChartStub] } });
-  await TestBed.configureTestingModule({ imports: [AccountReportsModule], providers: [provideRouter([]),
+  await TestBed.configureTestingModule({ imports: [AccountReportsModule], providers: [provideRouter([]), ReportPresentationController,
     { provide: AccountReportWorkbenchContext, useValue: { workspace, report: computed(() => workspace.accountReports()[0]), findings: () => [],
       accountGuid: () => 'account', guid: () => 'report', navigation: { accountReportWorkbenchRoute: () => ['/setup'] } } },
     { provide: PerformanceReportService, useValue: { state, checksRoute: () => ['/checks'], retry } }

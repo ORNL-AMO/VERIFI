@@ -11,7 +11,7 @@ describe('Searchable report facility selection', () => {
     const fixture = TestBed.createComponent(FacilitySelectComponent), control = new FormControl('', { nonNullable: true });
     fixture.componentRef.setInput('options', [{ id: 'one', label: 'Plant 1' }, { id: 'ten', label: 'Plant 10' }, { id: 'other', label: 'Headquarters' }]);
     fixture.componentRef.setInput('control', control); fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement, overlay = TestBed.inject(OverlayContainer).getContainerElement();
+    const root = fixture.nativeElement as HTMLElement, overlay = fixture.debugElement.injector.get(OverlayContainer).getContainerElement();
     const open = () => { root.querySelector<HTMLButtonElement>('button')!.click(); fixture.detectChanges(); };
     return { fixture, control, root, overlay, open };
   }

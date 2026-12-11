@@ -23,7 +23,8 @@ export class GroupChartsComponent implements AfterViewInit, OnDestroy {
   @ViewChild('ranked', { read: EChartsChartDirective }) rankedChart?: EChartsChartDirective;
   readonly metric = computed(() => this.view().metrics.includes(this.selections().metric!) ? this.selections().metric! : this.view().metrics[0] ?? 'savings');
   readonly metricLabel = computed(() => this.metric() === 'savings' ? 'Savings' : 'Contribution');
-  readonly graph = computed(() => this.selections().graph);
+  readonly graphs = computed(() => this.view().graphs ?? ['breakdown', 'ranked'] as const);
+  readonly graph = computed(() => this.graphs().includes(this.selections().graph!) ? this.selections().graph : this.graphs()[0]);
   readonly data = computed(() => groupChartData(this.view(), this.metric()));
   readonly filtered = computed(() => {
     const { search = '', direction, sort } = this.selections();

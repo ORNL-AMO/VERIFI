@@ -7,7 +7,6 @@ input, select { min-width: 0; width: 100%; }
 .v1-segmented { align-self: end; }
 .metric-switch .v1-segmented__btn { min-height: var(--v1-control-height); padding-inline: 1rem; }
 .metric-switch .v1-segmented__btn[aria-pressed=true] { background: color-mix(in srgb, var(--v1-facility) 15%, var(--v1-surface)); color: var(--v1-text); border-color: var(--v1-facility); font-weight: 700; }
-.metric-note { color: var(--v1-muted); }
 figure { margin: 2rem 0 0; min-width: 0; }
 figcaption { display: grid; grid-template-columns: minmax(0, 1fr) var(--v1-control-height); align-items: center; gap: .75rem; margin-block-end: 1.25rem; }
 h4 { grid-column: 1; margin: 0; }

@@ -4,6 +4,19 @@ import { GroupChartsComponent } from './group-charts.component';
 import { groupChartsFixture } from './group-charts.testing';
 
 describe('Group waterfall and ranking', () => {
+  it.each(['breakdown', 'ranked'] as const)('renders only the enabled %s graph and recovers unavailable selections', async graph => {
+    await setupPerformancePresentation();
+    const fixture = TestBed.createComponent(GroupChartsComponent), view = groupChartsFixture(18);
+    fixture.componentRef.setInput('view', { ...view, graphs: [graph] }); fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.graph-switch')).toBeNull();
+    expect(!!root.querySelector('.group-waterfall')).toBe(graph === 'breakdown');
+    expect(!!root.querySelector('.group-ranked')).toBe(graph === 'ranked');
+    fixture.componentInstance.form.controls.graph.setValue(graph === 'ranked' ? 'breakdown' : 'ranked'); fixture.detectChanges();
+    expect(fixture.componentInstance.graph()).toBe(graph);
+    fixture.componentRef.setInput('view', { ...view, graphs: [] }); fixture.detectChanges();
+    expect(root.querySelector('figure, .group-controls')).toBeNull();
+  });
   afterEach(() => TestBed.resetTestingModule());
   it('switches metrics, searches and pages without saving or changing totals', async () => {
     const { workspace } = await setupPerformancePresentation(), publish = vi.spyOn(workspace, 'publishCommittedPatch');

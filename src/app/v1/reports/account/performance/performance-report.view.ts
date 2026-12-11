@@ -7,7 +7,8 @@ import { AnalysisResultNumberPipe } from '@app/v1/shared/analysis-results/number
 
 export type PerformanceMetric = Exclude<keyof PerformanceReportAnnualData, 'year'>;
 export interface PerformanceRow {
-  readonly id: string; readonly name: string; readonly state?: string; readonly color?: string;
+  readonly id: string; readonly name: string; readonly color?: string;
+  readonly facilityName?: string; readonly utility?: string;
   readonly annualData: readonly PerformanceReportAnnualData[];
 }
 export interface PerformanceSection {
@@ -15,7 +16,7 @@ export interface PerformanceSection {
 }
 export interface PerformanceColumn { readonly id: string; readonly label: string; readonly group: string; readonly year: number; readonly metric: PerformanceMetric; }
 export interface PerformanceCell { readonly value?: number; readonly label: string; readonly tone?: 'positive' | 'negative'; readonly strength?: number; readonly fill?: number; }
-export interface PerformanceTableRow { readonly id: string; readonly name: string; readonly state?: string; readonly cells: readonly PerformanceCell[]; }
+export interface PerformanceTableRow { readonly id: string; readonly name: string; readonly utility?: string; readonly cells: readonly PerformanceCell[]; }
 export interface PerformanceRanking { readonly metric: PerformanceMetric; readonly title: string; readonly rows: readonly { readonly rank: number; readonly high?: string; readonly highValue: string; readonly highNumber?: number; readonly low?: string; readonly lowValue: string; readonly lowNumber?: number }[]; }
 
 const LABELS: Record<PerformanceMetric, string> = { actual: 'Actual', adjusted: 'Adjusted', savings: 'Savings', contribution: 'Contribution',
@@ -35,9 +36,10 @@ export function performanceSections(result: PerformanceReportResult, setup: Perf
   if (setup.includeUtilityPerformanceDetails) sections.push({ id: 'utility', title: 'Utility Performance', rows: result.annualUtilityData.map(item => ({
     id: item.utilityClassification, name: item.utilityClassification, annualData: item.annualData })) });
   if (setup.includeFacilityPerformanceDetails) sections.push({ id: 'facility', title: 'Facility Performance', rows: result.annualFacilityData.map(item => ({
-    id: item.facility.guid, name: owner(item.facility).name, state: owner(item.facility).state, color: owner(item.facility).color, annualData: item.annualData })) });
+    id: item.facility.guid, name: owner(item.facility).name, color: owner(item.facility).color, annualData: item.annualData })) });
   if (setup.includeGroupPerformanceDetails) sections.push({ id: 'group', title: 'Group Performance', rows: result.annualGroupData.map(item => ({
     id: `${item.facility.guid}:${item.group.idbGroupId}`, name: `${owner(item.facility).name} (${groupNames[item.group.idbGroupId] ?? 'Unavailable group'})`,
+    facilityName: owner(item.facility).name, utility: groupNames[item.group.idbGroupId] ?? 'Unavailable group',
     color: owner(item.facility).color, annualData: item.annualData })) });
   return sections;
 }
@@ -58,7 +60,7 @@ export function performanceColumns(years: readonly number[], setup: PerformanceR
 }
 
 export function performanceTableRows(section: PerformanceSection, columns: readonly PerformanceColumn[], result: PerformanceReportResult, goal: number): readonly PerformanceTableRow[] {
-  return section.rows.map(row => ({ id: row.id, name: row.name, state: row.state, cells: columns.map(column => {
+  return section.rows.map(row => ({ id: row.id, name: row.facilityName ?? row.name, utility: row.utility, cells: columns.map(column => {
     const value = row.annualData.find(item => item.year === column.year)?.[column.metric];
     const total = result.facilityTotals.find(item => item.year === column.year);
     let scale: number | undefined;
@@ -74,16 +76,15 @@ export function performanceTableRows(section: PerformanceSection, columns: reado
   }) }));
 }
 
-export function performanceTotals(section: PerformanceSection, columns: readonly PerformanceColumn[], result: PerformanceReportResult): readonly string[] {
-  return columns.map(column => section.id !== 'utility' && !['actual', 'adjusted', 'savings'].includes(column.metric) ? ''
-    : performanceValue(result.facilityTotals.find(item => item.year === column.year)?.[column.metric], column.metric));
+export function performanceTotals(columns: readonly PerformanceColumn[], result: PerformanceReportResult): readonly string[] {
+  return columns.map(column => performanceValue(result.facilityTotals.find(item => item.year === column.year)?.[column.metric], column.metric));
 }
 
 export function sortPerformanceRows(rows: readonly PerformanceTableRow[], field: string, descending: boolean): readonly PerformanceTableRow[] {
   return [...rows].sort((a, b) => {
     const index = Number(field);
-    const av = field === 'name' ? a.name : field === 'state' ? a.state ?? '' : a.cells[index]?.value;
-    const bv = field === 'name' ? b.name : field === 'state' ? b.state ?? '' : b.cells[index]?.value;
+    const av = field === 'name' ? a.name : field === 'utility' ? a.utility ?? '' : a.cells[index]?.value;
+    const bv = field === 'name' ? b.name : field === 'utility' ? b.utility ?? '' : b.cells[index]?.value;
     const validA = typeof av === 'string' || Number.isFinite(av), validB = typeof bv === 'string' || Number.isFinite(bv);
     if (!validA || !validB) return Number(validB) - Number(validA);
     const order = typeof av === 'string' && typeof bv === 'string' ? av.localeCompare(bv) : Number(av) - Number(bv);
@@ -172,6 +173,11 @@ export function performanceChartLayout(view: PerformanceChartView, width = 900,
   return { items, legendHeight, height: 360 + legendHeight };
 }
 
+export function performanceZeroAxisLine() {
+  return { show: true, onZero: true, onZeroAxisIndex: 0,
+    lineStyle: { width: 2, color: 'var(--v1-chart-annotation)', type: 'solid' as const } };
+}
+
 export function performanceChartOption(view: PerformanceChartView, width = 900, measureLabel?: (label: string) => number): V1EChartsOption {
   const layout = performanceChartLayout(view, width, measureLabel);
   return { animation: false, aria: { enabled: true }, tooltip: { trigger: 'axis', valueFormatter: value => typeof value === 'number' ? `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })} %` : '—' },
@@ -182,7 +188,7 @@ export function performanceChartOption(view: PerformanceChartView, width = 900, 
       textStyle: { width: layout.items[index].labelWidth, overflow: 'break', fontFamily: 'Arial, Helvetica, sans-serif', fontSize: 12, lineHeight: 18 },
       selected: { [item.name]: item.selected } })),
     grid: { left: 60, right: 20, top: 20, bottom: layout.legendHeight + 45, containLabel: true }, dataZoom: [{ type: 'inside', filterMode: 'none' }],
-    xAxis: { type: 'category', data: view.years.map(String), axisLabel: { hideOverlap: true } }, yAxis: { type: 'value', axisLabel: { formatter: '{value} %' } },
+    xAxis: { type: 'category', data: view.years.map(String), axisLine: performanceZeroAxisLine(), axisLabel: { hideOverlap: true } }, yAxis: { type: 'value', axisLabel: { formatter: '{value} %' } },
     series: view.series.map(item => ({ id: item.id, name: item.name, type: 'line' as const, data: [...item.values], connectNulls: false,
       ...(item.corporate ? { itemStyle: { color: 'var(--v1-text)' } } : item.color ? { itemStyle: { color: item.color } } : {}),
       lineStyle: { ...(item.corporate ? { color: 'var(--v1-text)' } : {}), width: item.corporate ? 5 : 2, type: item.corporate ? 'dotted' as const : 'solid' as const } })) };

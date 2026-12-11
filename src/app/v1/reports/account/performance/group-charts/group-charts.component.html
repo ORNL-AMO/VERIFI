@@ -1,9 +1,12 @@
 @let current = data();
 @let fields = form.controls;
+@if (graphs().length) {
+@if (graphs().length > 1) {
 <div class="graph-switch performance-graph-switch" [class.performance-graph-switch--ranked]="graph() === 'ranked'" role="group" aria-label="Group graph view">
   <button type="button" class="v1-segmented__btn" [attr.aria-pressed]="graph() === 'breakdown'" (click)="fields.graph.setValue('breakdown')">Breakdown by Group</button>
   <button type="button" class="v1-segmented__btn" [attr.aria-pressed]="graph() === 'ranked'" (click)="fields.graph.setValue('ranked')">Ranked Group</button>
 </div>
+}
 <div class="group-controls">
   @if (view().metrics.length > 1) {
     <div class="v1-segmented metric-switch" role="group" aria-label="Group graph metric">
@@ -16,7 +19,6 @@
   <label>Sort by<select class="v1-select" [formControl]="fields.sort"><option value="magnitude">Largest impact</option><option value="highest">Highest first</option><option value="lowest">Lowest first</option></select></label>
   <button type="button" class="v1-btn v1-btn--secondary" (click)="clearFilters()">Clear filters</button>
 </div>
-@if (metric() === 'savings') { <p class="metric-note">The waterfall adds saved usage in {{ view().unit }}. The ranking compares each group's savings percentage against its own adjusted baseline.</p> }
 @if (current.incomplete) { <p role="status">Some groups have unavailable values. The ranking includes only groups with valid report-year values.</p> }
 @if (!filtered().length) {
   <p role="status">No groups match these filters or have valid report-year values.</p>
@@ -38,4 +40,5 @@
     <div class="v1-sr-only"><table><caption>Ranked group values</caption><thead><tr><th scope="col">Group</th><th scope="col">{{ metricLabel() }} ({{ current.rankUnit }})</th></tr></thead><tbody>@for (row of accessibleRanks(); track row.id) { <tr><th scope="row">{{ row.label }}</th><td>{{ row.reading }}</td></tr> }</tbody></table></div>
     <app-pagination [collectionSize]="filtered().length" [pageSize]="pageSize()" [page]="page()" ariaLabel="Ranked group chart pages" (pageChange)="page.set($event)"/>
   </figure>
+}
 }

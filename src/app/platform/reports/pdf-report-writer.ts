@@ -154,7 +154,7 @@ class PdfDocumentRenderer {
     }
     const columnCount = Math.max(0, ...section.rows.map(row => row.length),
       section.headers.reduce((sum, cell) => sum + (typeof cell === 'string' ? 1 : cell.colSpan ?? 1), 0));
-    const bands = tableColumnBands(columnCount, this.options.strictAssets ? Math.max(3, Math.floor(this.contentWidth / 27)) : Math.max(2, columnCount));
+    const bands = tableColumnBands(columnCount, this.options.strictAssets ? Math.max(3, Math.floor(this.contentWidth / 27)) : Math.max(2, columnCount), section.repeatLeadingColumns);
     for (const [bandIndex, columns] of bands.entries()) {
       if (bandIndex) this.newPage();
       this.sectionTitle(section.title ? section.title + (bands.length > 1 ? ` (${bandIndex + 1}/${bands.length})` : '') : undefined);

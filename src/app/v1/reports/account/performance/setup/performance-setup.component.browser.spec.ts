@@ -1,4 +1,7 @@
-import { inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { PortalModule } from '@angular/cdk/portal';
+import { echarts } from '@app/v1/shared/charts/echarts';
+import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { TestBed } from '@angular/core/testing';
 import { page, userEvent } from 'vitest/browser';
 import { of } from 'rxjs';
@@ -20,10 +23,19 @@ import { StatusItem } from '@app/v1/status/status.models';
 import { setupAccountReportWorkbench } from '../../testing/account-report-workbench-test-setup';
 import { PerformanceReportService } from '../performance-report.service';
 import { PerformanceEditor } from '../editing/performance-editor.service';
+import { performanceContentPresetChanges } from './performance-content-options';
+
+@Component({ standalone: true, imports: [PortalModule], host: { style: 'display:contents' },
+  template: '<div class="v1-root" style="display:contents"><ng-container [cdkPortalOutlet]="modal.activePortal()"/></div>' })
+class PerformancePortalHost { readonly modal = inject(ModalPortalService); }
 
 describe('Performance Setup, checks and report in Chromium', () => {
   let database: IndexedDbTestHarness;
-  afterEach(async () => { TestBed.resetTestingModule(); await database?.destroy(); await page.viewport(1280, 720); });
+  afterEach(async () => {
+    TestBed.resetTestingModule(); vi.restoreAllMocks(); await database?.destroy();
+    if (document.fullscreenElement) await document.exitFullscreen();
+    await page.viewport(1280, 720);
+  });
   it.each([['energy', false], ['water', true]] as const)('retains %s content and shared review through the complete journey (single: %s)', async (category, single) => {
     const original = analysisReportFixture(category);
     const snapshot = { ...original, account: { ...original.account, isSingleFacilityCompany: single }, accountReports: [{ ...original.accountReports[0],
@@ -51,6 +63,13 @@ describe('Performance Setup, checks and report in Chromium', () => {
     expect(execute).not.toHaveBeenCalled(); expect(view.updateSetup).not.toHaveBeenCalled();
     expect(root.querySelector('.content-matrix thead')!.textContent).toContain('Tables');
     expect(root.querySelector('.content-matrix thead')!.textContent).toContain('Graphs');
+    expect(root.querySelectorAll('.performance-table-columns input[type=checkbox]')).toHaveLength(4);
+    expect([...root.querySelectorAll('[data-content-section]')].map(row => row.getAttribute('data-content-section'))).toEqual([
+      'utility-details', 'utility-savings', 'utility-contribution',
+      'facility-rankings', 'facility-savings', 'facility-contribution', 'facility-overview', 'facility-details',
+      'group-rankings', 'group-savings', 'group-contribution', 'group-comparisons', 'group-details'
+    ]);
+    expect(root.querySelector('app-performance-setup')!.textContent).not.toContain('Group table columns by year');
     const actual = root.querySelector<HTMLInputElement>('app-performance-setup input[type=checkbox]')!;
     actual.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
     expect(view.updateSetup).toHaveBeenCalled();
@@ -84,6 +103,32 @@ describe('Performance Setup, checks and report in Chromium', () => {
     const facilityGraph = root.querySelector<HTMLInputElement>('[data-content-section="facility-savings"] input')!;
     facilityGraph.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
     expect(editor.form.controls.performance.controls.includeFacilitySavingsChart.value).toBe(false);
+    expect(editor.form.controls.performance.controls.includeFacilityHeatmap.value).toBe(true);
+    expect(editor.form.controls.performance.controls.includeFacilityFocusedTrend.value).toBe(true);
+    for (const [id, first, second] of [
+      ['facility-overview', 'includeFacilityHeatmap', 'includeFacilityFocusedTrend'],
+      ['group-comparisons', 'includeGroupBreakdown', 'includeGroupRankedChart']
+    ] as const) {
+      const checkbox = root.querySelector<HTMLInputElement>(`[data-content-section="${id}"] input`)!;
+      expect(root.querySelectorAll(`[data-content-section="${id}"] input`)).toHaveLength(1);
+      checkbox.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
+      expect(checkbox.checked).toBe(false);
+      expect(editor.form.controls.performance.controls[first].value).toBe(false);
+      expect(editor.form.controls.performance.controls[second].value).toBe(false);
+      checkbox.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
+      expect(checkbox.checked).toBe(true);
+      expect(editor.form.controls.performance.controls[first].value).toBe(true);
+      expect(editor.form.controls.performance.controls[second].value).toBe(true);
+      for (const value of [true, false]) {
+        editor.form.controls.performance.patchValue({ [first]: value, [second]: !value }); view.harness.detectChanges(); await editor.flush();
+        expect(checkbox.indeterminate).toBe(true);
+        checkbox.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
+        expect(checkbox.indeterminate).toBe(false);
+        expect(checkbox.checked).toBe(true);
+        expect(editor.form.controls.performance.controls[first].value).toBe(true);
+        expect(editor.form.controls.performance.controls[second].value).toBe(true);
+      }
+    }
     expect(editor.form.controls.performance.controls.includeUtilitySavingsChart.value).toBe(true);
     editor.form.controls.performance.controls.includeUtilityPerformanceDetails.setValue(true); await editor.flush();
     view.status.items.set([{ id: 'warning-report', code: 'report.analysis.warning', severity: 'warning', category: 'configuration',
@@ -102,27 +147,123 @@ describe('Performance Setup, checks and report in Chromium', () => {
     await view.open('report', 'report');
     await vi.waitFor(() => { TestBed.tick(); view.harness.detectChanges(); expect(coordinator.state().value?.performance).toBeDefined(); }, { timeout: 15000 });
     expect(workbench.workbench.session()!.injector.get(PerformanceReportService)).toBe(coordinator);
-    expect(root.querySelectorAll('app-performance-table')).toHaveLength(3);
+    expect(root.querySelectorAll('app-performance-table')).toHaveLength(9);
+    const groupSection = root.querySelector('article[aria-label="Group Performance"]')!;
+    const groupDetails = groupSection.querySelector('app-group-details')!;
+    expect(groupDetails).not.toBeNull();
+    expect(groupSection.querySelectorAll('app-performance-table')).toHaveLength(3);
+    expect(groupDetails.querySelectorAll('app-performance-table')).toHaveLength(3);
+    expect([...groupDetails.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Group Performance Details']);
     expect(root.textContent).toContain(category === 'energy' ? 'MMBtu' : 'kgal');
+    await view.harness.fixture.whenStable();
+    const present = [...root.querySelectorAll<HTMLButtonElement>('footer button')].find(button => button.textContent?.trim() === 'Present')!;
+    expect(present).toBeDefined(); expect(session.runtime.presentation?.available()).toBe(true);
+    const pdf = [...root.querySelectorAll<HTMLButtonElement>('footer button')].find(button => button.textContent?.trim() === 'PDF')!;
+    expect(pdf).toBeDefined(); expect(pdf.disabled).toBe(false);
+    expect(session.runtime.output?.formats).toEqual(['pdf']);
+    expect(root.querySelector('footer')!.textContent).not.toContain('Back to reports');
+    const inlinePreview = root.querySelector<HTMLElement>('app-performance-preview')!;
+    const subsectionGap = getComputedStyle(inlinePreview.querySelector('.document-section')!).rowGap;
+    const sectionLabels = [...inlinePreview.querySelectorAll('article')].map(article => article.getAttribute('aria-label'));
+    const savedBeforePresent = structuredClone(view.store.accountReports()), resultBeforePresent = coordinator.state().value;
+    const savesBeforePresent = view.updateSetup.mock.calls.length, workersBeforePresent = execute.mock.calls.length;
+    const mount = root.parentElement!, portal = TestBed.createComponent(PerformancePortalHost); portal.autoDetectChanges();
+    mount.appendChild(root); root.appendChild(portal.nativeElement);
+    await portal.whenStable();
+    if (category === 'water') {
+      vi.spyOn(HTMLElement.prototype, 'requestFullscreen').mockRejectedValue(new Error('Denied'));
+      await page.viewport(390, 900);
+    }
+    await page.getByRole('button', { name: 'Present', exact: true }).click(); await portal.whenStable();
+    const dialog = (portal.nativeElement as HTMLElement).querySelector<HTMLElement>('.report-presentation')!;
+    expect(dialog).not.toBeNull();
+    if (category === 'energy') await vi.waitFor(() => {
+      expect(document.fullscreenElement).toBe(dialog);
+      expect(dialog.getBoundingClientRect().width).toBeCloseTo(screen.width, 0);
+    });
+    else expect(dialog.querySelector('[role=status]')!.textContent).toContain('Fullscreen is unavailable');
+    expect(inlinePreview.querySelector('article')).toBeNull();
+    expect([...dialog.querySelectorAll('article')].map(article => article.getAttribute('aria-label'))).toEqual(sectionLabels);
+    expect(getComputedStyle(dialog.querySelector('.document-section')!).rowGap).toBe(subsectionGap);
+    const chartElement = dialog.querySelector<HTMLElement>('app-performance-chart .performance-chart')!;
+    chartElement.scrollIntoView();
+    await vi.waitFor(() => expect(echarts.getInstanceByDom(chartElement)?.getWidth()).toBeGreaterThan(0));
+    const presentedChart = echarts.getInstanceByDom(chartElement)!;
+    const viewport = dialog.querySelector<HTMLElement>('.report-presentation__scroll')!;
+    const documentElement = dialog.querySelector<HTMLElement>('.report-presentation__document')!;
+    // Fullscreen resizes after entry; measure zoom only once the unzoomed document fits its viewport.
+    await vi.waitFor(() => {
+      expect(presentedChart.getOption()).toMatchObject({ xAxis: [{ axisLine: { show: true, onZero: true,
+        lineStyle: { width: 2, type: 'solid' } } }] });
+      const style = getComputedStyle(viewport);
+      const availableWidth = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const expectedWidth = Math.min(availableWidth, parseFloat(getComputedStyle(documentElement).maxWidth));
+      expect(dialog.querySelector('.report-document')!.getBoundingClientRect().width).toBeCloseTo(expectedWidth, 0);
+      expect(presentedChart.getWidth()).toBeCloseTo(chartElement.clientWidth, 0);
+    });
+    const documentWidth = dialog.querySelector('.report-document')!.getBoundingClientRect().width;
+    await page.getByRole('button', { name: 'Zoom in', exact: true }).click(); await portal.whenStable();
+    expect(dialog.querySelector('.report-document')!.getBoundingClientRect().width).toBeCloseTo(documentWidth * 1.1, 0);
+    await page.getByRole('button', { name: 'Reset zoom to 100%', exact: true }).click(); await portal.whenStable();
+    const utility = dialog.querySelector<HTMLElement>('app-utility-history')!;
+    const usageToggle = utility.querySelector<HTMLButtonElement>('.performance-usage-toggle')!;
+    const usage = utility.querySelector<HTMLElement>('.performance-usage-tables')!;
+    expect(usageToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(getComputedStyle(usage).display).toBe('none');
+    await page.elementLocator(usageToggle).click(); await portal.whenStable();
+    expect(usageToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(usage.getBoundingClientRect().height).toBeGreaterThan(0);
+    expect([...utility.querySelectorAll('.performance-detail-tables > app-performance-table caption')].map(caption => caption.textContent))
+      .toEqual(['Savings', 'Contribution']);
+    await page.elementLocator(usageToggle).click(); await portal.whenStable();
+    expect(getComputedStyle(usage).display).toBe('none');
+    const panels = [...dialog.querySelectorAll<HTMLButtonElement>('.performance-usage-toggle')];
+    expect(new Set(panels.map(button => button.getAttribute('aria-controls'))).size).toBe(3);
+    for (const selector of ['app-facility-details', 'app-group-details']) {
+      const details = dialog.querySelector(selector)!;
+      const button = details.querySelector<HTMLButtonElement>('.performance-usage-toggle')!;
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      await page.elementLocator(button).click(); await portal.whenStable();
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(details.querySelector<HTMLElement>('.performance-usage-tables')!.getBoundingClientRect().height).toBeGreaterThan(0);
+    }
+    expect(usageToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(panels.filter(button => button.getAttribute('aria-expanded') === 'true')).toHaveLength(2);
+    const picker = dialog.querySelector<HTMLButtonElement>('app-facility-performance-explorer app-performance-facility-select button')!;
+    picker.scrollIntoView(); await page.elementLocator(picker).click(); await portal.whenStable();
+    const menu = document.querySelector<HTMLElement>('.facility-menu')!;
+    expect(menu).not.toBeNull(); expect(dialog.contains(menu)).toBe(true);
+    await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('no matching facility'); await portal.whenStable();
+    expect(menu.textContent).toContain('No matching facilities');
+    await userEvent.keyboard('{Escape}'); await portal.whenStable();
+    expect(document.querySelector('.facility-menu')).toBeNull(); expect(dialog.isConnected).toBe(true);
+    await page.getByRole('button', { name: 'Close presentation', exact: true }).click(); await portal.whenStable();
+    await vi.waitFor(() => expect(document.fullscreenElement).toBeNull());
+    expect(inlinePreview.querySelectorAll('article')).toHaveLength(sectionLabels.length);
+    expect(presentedChart.isDisposed()).toBe(true); expect(document.activeElement).toBe(present);
+    expect(coordinator.state().value).toBe(resultBeforePresent); expect(view.store.accountReports()).toEqual(savedBeforePresent);
+    expect(view.updateSetup).toHaveBeenCalledTimes(savesBeforePresent); expect(execute).toHaveBeenCalledTimes(workersBeforePresent);
+    portal.destroy(); await page.viewport(1200, 900);
     const explorer = root.querySelector<HTMLElement>('app-facility-performance-explorer')!;
     expect(explorer).not.toBeNull();
     const setupSaveCount = view.updateSetup.mock.calls.length, workerCount = execute.mock.calls.length;
     const explorerMetric = explorer.querySelector<HTMLButtonElement>('.explorer-metrics button:last-child');
     if (explorerMetric) { explorerMetric.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); }
-    const search = explorer.querySelector<HTMLInputElement>('input[type=search]')!;
-    await page.elementLocator(search).fill('not a matching facility'); view.harness.detectChanges();
-    expect(explorer.textContent).toContain('No facilities match');
-    await page.elementLocator(explorer.querySelector<HTMLButtonElement>('.explorer-controls .v1-btn')!).click(); view.harness.detectChanges();
+    await page.elementLocator(explorer.querySelector<HTMLButtonElement>('app-performance-facility-select button')!).click(); view.harness.detectChanges();
+    await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('not a matching facility'); view.harness.detectChanges();
+    expect(document.querySelector('.facility-options [role=status]')!.textContent).toContain('No matching facilities');
+    expect(explorer.querySelector('.explorer-heatmap')).not.toBeNull();
+    await userEvent.keyboard('{Escape}'); view.harness.detectChanges();
     expect(explorer.querySelector('.explorer-heatmap')).not.toBeNull();
     const details = root.querySelector<HTMLElement>('app-facility-details')!;
     expect(details).not.toBeNull();
-    expect(details.querySelector('select')).toBeNull();
-    expect(details.querySelectorAll('tbody.year-group')).toHaveLength(2);
-    expect(details.querySelector('.annual-change h4')!.textContent).toContain('2023');
-    const facilitySearch = details.querySelector<HTMLInputElement>('input[type=search]')!;
-    await page.elementLocator(facilitySearch).fill('no matching facility'); view.harness.detectChanges();
-    expect(details.querySelectorAll('.facility-row')).toHaveLength(0);
-    await page.elementLocator(facilitySearch).fill(''); view.harness.detectChanges();
+    expect(details.querySelector('select, input, app-performance-facility-select')).toBeNull();
+    const facilityTables = details.querySelectorAll('app-performance-table');
+    expect(facilityTables).toHaveLength(3);
+    expect([...facilityTables].map(table => table.querySelector('[role=region]')!.getAttribute('aria-label')))
+      .toEqual(['Facility Adjusted', 'Facility Savings', 'Facility Contribution']);
+    expect(facilityTables[0].querySelector('thead')!.textContent).toContain('2022');
+    expect(facilityTables[0].querySelector('thead')!.textContent).toContain('2023');
     expect(view.updateSetup).toHaveBeenCalledTimes(setupSaveCount);
     expect(execute).toHaveBeenCalledTimes(workerCount);
     for (const classes of [[], ['v1-theme-dark'], ['v1-theme-dark', 'v1-contrast-strong']]) {
@@ -130,6 +271,7 @@ describe('Performance Setup, checks and report in Chromium', () => {
       for (const width of [1200, 390]) {
         await page.viewport(width, 900); view.harness.detectChanges();
         expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+        expectReportHierarchy(root);
         for (const region of root.querySelectorAll<HTMLElement>('app-performance-table [role=region]')) expect(region.tabIndex).toBe(0);
       }
     }
@@ -138,7 +280,75 @@ describe('Performance Setup, checks and report in Chromium', () => {
     await view.open('report', 'report');
     await vi.waitFor(() => { TestBed.tick(); view.harness.detectChanges(); expect(coordinator.state().value?.performance).toBeDefined(); }, { timeout: 15000 });
     expect(execute.mock.calls.filter(([request]) => request.operation === 'performance')).toHaveLength(calculationCount);
+    const graphPortal = TestBed.createComponent(PerformancePortalHost); graphPortal.autoDetectChanges();
+    mount.appendChild(root); root.appendChild(graphPortal.nativeElement);
+    if (category === 'energy') vi.spyOn(HTMLElement.prototype, 'requestFullscreen').mockRejectedValue(new Error('Denied'));
+    for (const [key, selector] of [
+      ['includeFacilityHeatmap', '.explorer-heatmap-chart'], ['includeFacilityFocusedTrend', '.explorer-trend-chart'],
+      ['includeGroupBreakdown', '.group-waterfall'], ['includeGroupRankedChart', '.group-ranked']
+    ] as const) {
+      await view.open('report', 'setup');
+      editor.form.controls.performance.patchValue({ ...performanceContentPresetChanges('charts'), includeOverview: false,
+        includeUtilitySavingsChart: false, includeUtilityContributionChart: false,
+        includeFacilitySavingsChart: false, includeFacilityContributionChart: false,
+        includeGroupSavingsChart: false, includeGroupContributionChart: false,
+        includeFacilityHeatmap: false, includeFacilityFocusedTrend: false, includeGroupBreakdown: false, includeGroupRankedChart: false, [key]: true });
+      await editor.flush(); await view.open('report', 'report');
+      await vi.waitFor(() => { TestBed.tick(); view.harness.detectChanges(); expect(root.querySelector(selector)).not.toBeNull(); });
+      expect(root.querySelectorAll('article.report-document')).toHaveLength(1);
+      await page.getByRole('button', { name: 'Present', exact: true }).click(); await graphPortal.whenStable();
+      const surface = (graphPortal.nativeElement as HTMLElement).querySelector<HTMLElement>('.report-presentation')!;
+      expect(surface.querySelectorAll('article.report-document')).toHaveLength(1);
+      const selectedChart = surface.querySelector<HTMLElement>(selector)!;
+      selectedChart.scrollIntoView();
+      await vi.waitFor(() => expect(echarts.getInstanceByDom(selectedChart)?.getWidth()).toBeGreaterThan(0));
+      expect(surface.querySelector('app-performance-chart, app-performance-table')).toBeNull();
+      await page.getByRole('button', { name: 'Close presentation', exact: true }).click(); await graphPortal.whenStable();
+    }
+    expect(execute.mock.calls.filter(([request]) => request.operation === 'performance')).toHaveLength(calculationCount);
+    graphPortal.destroy();
     await database.reopen();
     expect((await database.getAll(single ? 'analysisItems' : 'accountAnalysisItems'))[0]['dataCheckReviews']).toHaveLength(1);
   });
 });
+
+function expectReportHierarchy(root: HTMLElement): void {
+  const report = root.querySelector<HTMLElement>('app-performance-preview')!;
+  const sections = [...report.querySelectorAll<HTMLElement>('.document-section > h3')];
+  const typography = (heading: HTMLElement) => {
+    const style = getComputedStyle(heading);
+    return [style.fontFamily, style.fontSize, style.fontWeight, style.fontStyle, style.lineHeight, style.textAlign];
+  };
+  expect(sections.length).toBeGreaterThan(1);
+  expect(new Set(sections.map(heading => JSON.stringify(typography(heading)))).size).toBe(1);
+  expect(getComputedStyle(sections[0]).textAlign).toBe('center');
+  const headings = [...report.querySelectorAll<HTMLElement>('h4, h5')]
+    .filter(heading => !heading.closest('.explorer-heatmap'));
+  expect(headings.length).toBeGreaterThan(1);
+  expect(new Set(headings.map(heading => JSON.stringify(typography(heading)))).size).toBe(1);
+  for (const heading of headings) {
+    const style = getComputedStyle(heading);
+    expect(style.textAlign).toBe('left'); expect(style.textDecorationLine).toContain('underline');
+  }
+  const heatmapHeading = report.querySelector<HTMLElement>('.explorer-heatmap h4')!;
+  expect(getComputedStyle(heatmapHeading).textAlign).toBe('center');
+  expect(getComputedStyle(heatmapHeading).textDecorationLine).toBe('none');
+  for (const section of report.querySelectorAll('app-utility-history, app-facility-details, app-group-details')) {
+    const tables = [...section.querySelectorAll<HTMLElement>('app-performance-table')].filter(table => table.getBoundingClientRect().height > 0);
+    for (let index = 1; index < tables.length; index++) {
+      expect(tables[index].getBoundingClientRect().top - tables[index - 1].getBoundingClientRect().bottom).toBeGreaterThanOrEqual(24);
+    }
+  }
+  expect(parseFloat(getComputedStyle(heatmapHeading).fontSize)).toBeLessThan(parseFloat(getComputedStyle(headings[0]).fontSize));
+  const focused = report.querySelector<HTMLElement>('.focused-facility-control')!;
+  const trendHeading = report.querySelector<HTMLElement>('.explorer-focus figcaption')!;
+  expect(focused.getBoundingClientRect().top).toBeGreaterThanOrEqual(trendHeading.getBoundingClientRect().bottom);
+  const details = report.querySelector<HTMLElement>('app-facility-details')!;
+  expect(details.querySelector('select, input, app-performance-facility-select')).toBeNull();
+  for (const section of report.querySelectorAll('.document-section')) {
+    const children = [...section.children].filter(child => child.getBoundingClientRect().height > 0);
+    for (let index = 1; index < children.length; index++) {
+      expect(children[index].getBoundingClientRect().top - children[index - 1].getBoundingClientRect().bottom).toBeGreaterThanOrEqual(32);
+    }
+  }
+}

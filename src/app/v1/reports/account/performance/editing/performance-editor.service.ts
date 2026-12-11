@@ -12,6 +12,10 @@ export interface PerformanceDraft extends Required<Omit<PerformanceReportSetup, 
 interface PerformanceReportDraft { name: string; analysis: string | null; performance: PerformanceDraft; }
 export function performanceDraft(report?: IdbAccountReport): PerformanceDraft {
   const setup = report?.performanceReportSetup;
+  const facilityGraphs = (setup?.includeFacilitySavingsChart ?? setup?.includeSavings ?? true)
+    || (setup?.includeFacilityContributionChart ?? setup?.includeContribution ?? true);
+  const groupGraphs = (setup?.includeGroupSavingsChart ?? setup?.includeSavings ?? true)
+    || (setup?.includeGroupContributionChart ?? setup?.includeContribution ?? true);
   return { reportYear: report?.reportYear ?? null,
     includeOverview: setup?.includeOverview ?? true,
     includeOverviewMetrics: setup?.includeOverviewMetrics ?? true,
@@ -26,10 +30,14 @@ export function performanceDraft(report?: IdbAccountReport): PerformanceDraft {
     includeFacilitySavingsChart: setup?.includeFacilitySavingsChart ?? setup?.includeSavings ?? true,
     includeFacilityContributionChart: setup?.includeFacilityContributionChart ?? setup?.includeContribution ?? true,
     includeFacilityRankings: setup?.includeFacilityRankings ?? setup?.includeTopPerformersTable ?? true,
+    includeFacilityHeatmap: setup?.includeFacilityHeatmap ?? facilityGraphs,
+    includeFacilityFocusedTrend: setup?.includeFacilityFocusedTrend ?? facilityGraphs,
     includeGroupTable: setup?.includeGroupTable ?? true,
     includeGroupSavingsChart: setup?.includeGroupSavingsChart ?? setup?.includeSavings ?? true,
     includeGroupContributionChart: setup?.includeGroupContributionChart ?? setup?.includeContribution ?? true,
     includeGroupRankings: setup?.includeGroupRankings ?? setup?.includeTopPerformersTable ?? true,
+    includeGroupBreakdown: setup?.includeGroupBreakdown ?? groupGraphs,
+    includeGroupRankedChart: setup?.includeGroupRankedChart ?? groupGraphs,
     includeFacilityPerformanceDetails: setup?.includeFacilityPerformanceDetails ?? true,
     includeUtilityPerformanceDetails: setup?.includeUtilityPerformanceDetails ?? true,
     includeGroupPerformanceDetails: setup?.includeGroupPerformanceDetails ?? false,
@@ -62,10 +70,14 @@ export class PerformanceEditor {
       includeFacilitySavingsChart: new FormControl(true, { nonNullable: true }),
       includeFacilityContributionChart: new FormControl(true, { nonNullable: true }),
       includeFacilityRankings: new FormControl(true, { nonNullable: true }),
+      includeFacilityHeatmap: new FormControl(true, { nonNullable: true }),
+      includeFacilityFocusedTrend: new FormControl(true, { nonNullable: true }),
       includeGroupTable: new FormControl(true, { nonNullable: true }),
       includeGroupSavingsChart: new FormControl(true, { nonNullable: true }),
       includeGroupContributionChart: new FormControl(true, { nonNullable: true }),
       includeGroupRankings: new FormControl(true, { nonNullable: true }),
+      includeGroupBreakdown: new FormControl(true, { nonNullable: true }),
+      includeGroupRankedChart: new FormControl(true, { nonNullable: true }),
       includeFacilityPerformanceDetails: new FormControl(true, { nonNullable: true }),
       includeUtilityPerformanceDetails: new FormControl(true, { nonNullable: true }),
       includeGroupPerformanceDetails: new FormControl(false, { nonNullable: true }),

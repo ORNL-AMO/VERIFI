@@ -1,10 +1,24 @@
-import { Component, computed, effect, ElementRef, HostListener, inject, input, OnDestroy, signal, ViewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, HostListener, inject, Injectable, input, OnDestroy, signal, ViewChild } from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { FullscreenOverlayContainer, Overlay, OverlayContainer } from '@angular/cdk/overlay';
 
 export interface FacilityChoice { readonly id: string; readonly label: string; }
 
+/** Keep this picker inside the presentation's fullscreen surface and focus boundary. */
+@Injectable()
+class FacilitySelectOverlayContainer extends FullscreenOverlayContainer {
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  override getContainerElement(): HTMLElement {
+    const container = super.getContainerElement();
+    const presentation = this.element.nativeElement.closest('.report-presentation');
+    if (presentation && container.parentElement !== presentation) presentation.appendChild(container);
+    return container;
+  }
+}
+
 @Component({ selector: 'app-performance-facility-select', standalone: false,
+  providers: [Overlay, { provide: OverlayContainer, useClass: FacilitySelectOverlayContainer }],
   templateUrl: './facility-select.component.html', styleUrls: ['./facility-select.component.css'] })
 export class FacilitySelectComponent implements OnDestroy {
   readonly options = input.required<readonly FacilityChoice[]>();

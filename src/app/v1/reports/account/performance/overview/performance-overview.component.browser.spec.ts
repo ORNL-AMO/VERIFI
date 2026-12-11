@@ -1,12 +1,18 @@
 import { TestBed } from '@angular/core/testing';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import * as echarts from 'echarts/core';
 import { PerformanceReportModule } from '../performance-report.module';
 import { performanceSummaryResult, SUMMARY_CONTEXT } from '../testing/performance-summary-fixture';
 import { PerformanceOverviewComponent } from './performance-overview.component';
 
+function emulateMedia(media: '' | 'print'): Promise<void> {
+  const session = cdp() as { send(method: 'Emulation.setEmulatedMedia', params: { media: string }): Promise<void> };
+  return session.send('Emulation.setEmulatedMedia', { media });
+}
+
 describe('Performance summary charts in Chromium', () => {
   afterEach(async () => {
+    await emulateMedia('');
     vi.restoreAllMocks(); TestBed.resetTestingModule(); await page.viewport(1280, 720);
   });
 
@@ -58,7 +64,7 @@ describe('Performance summary charts in Chromium', () => {
       expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
       expect(root.querySelector('.overview-metric__value')!.textContent).toBe('1.8');
       const year = root.querySelector<HTMLSelectElement>('.overview-preview-controls select')!;
-      await page.getByRole('combobox', { name: 'Preview year', exact: true })
+      await page.getByRole('combobox', { name: 'Preview Year', exact: true })
         .selectOptions([...year.options].find(option => option.textContent?.includes('2022'))!.value);
       fixture.detectChanges();
       expect(root.querySelector('.overview-empty')!.textContent).toContain('No facilities match');
@@ -94,6 +100,13 @@ describe('Performance summary charts in Chromium', () => {
             charts.push(chart);
             await vi.waitFor(() => expect(Math.abs(chart.getWidth() - chart.getDom().clientWidth)).toBeLessThanOrEqual(1));
             expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+            const preview = root.querySelector<HTMLElement>('.overview-preview-controls')!.getBoundingClientRect();
+            const dropdown = year.getBoundingClientRect();
+            const note = root.querySelector<HTMLElement>('#performance-preview-note')!.getBoundingClientRect();
+            expect(Math.abs((dropdown.left + dropdown.right - preview.left - preview.right) / 2)).toBeLessThanOrEqual(1);
+            expect(note.top).toBeGreaterThan(dropdown.bottom);
+            expect(note.left).toBeGreaterThanOrEqual(preview.left);
+            expect(note.right).toBeLessThanOrEqual(preview.right);
             expect(Number(getComputedStyle(root.querySelector('figure h4')!).fontWeight)).toBeGreaterThanOrEqual(700);
             const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
             expect(parseFloat(getComputedStyle(year).fontSize)).toBeGreaterThanOrEqual(rootFontSize);
@@ -104,6 +117,9 @@ describe('Performance summary charts in Chromium', () => {
           }
         }
       }
+      await emulateMedia('print');
+      expect(getComputedStyle(year).display).toBe('none');
+      expect(getComputedStyle(root.querySelector('#performance-preview-note')!).display).not.toBe('none');
       expect(result).toEqual(before);
       fixture.destroy(); expect(charts.every(chart => chart.isDisposed())).toBe(true);
     }, 30_000);

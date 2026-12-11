@@ -7,7 +7,8 @@ export class PerformanceTableComponent {
   readonly columns = input.required<readonly PerformanceColumn[]>();
   readonly rows = input.required<readonly PerformanceTableRow[]>();
   readonly totals = input.required<readonly string[]>();
-  readonly showState = input(false);
+  readonly nameHeader = input('Name');
+  readonly showUtility = input(false);
   readonly sort = signal({ field: 'name', descending: false });
   readonly sorted = computed(() => sortPerformanceRows(this.rows(), this.sort().field, this.sort().descending));
   readonly headings = computed(() => {

@@ -58,7 +58,7 @@
                   <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="fields[tableKey]" (change)="updateContentGroup(group)" [attr.aria-label]="group.label + ': ' + row.label + ' table'"><span class="content-mobile-label">Table</span></label></td>
                 } @else { <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">—</td> }
                 @if (row.chart; as chartKey) {
-                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="fields[chartKey]" (change)="updateContentGroup(group)" [attr.aria-label]="group.label + ': ' + row.label + ' graph'"><span class="content-mobile-label">Graph</span></label></td>
+                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="combinedCharts[row.id] ?? fields[chartKey]" [indeterminate]="partialContentRows()[row.id] ?? false" (change)="updateContentRow(group, row)" [attr.aria-label]="group.label + ': ' + row.label + ' graph'"><span class="content-mobile-label">Graph</span></label></td>
                 } @else { <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">—</td> }
               </tr>
             }
@@ -74,7 +74,6 @@
         <legend>Table columns</legend>
         <div class="performance-column-options">
           @for (option of metrics; track option.key) { <label class="report-setup-option"><input type="checkbox" [formControl]="fields[option.key]"><span>{{ option.label }}</span></label> }
-          <label class="report-setup-option performance-year-grouping"><input type="checkbox" [formControl]="fields.groupPerformanceByYear"><span>Group table columns by year</span></label>
         </div>
       </fieldset>
       </div>

@@ -1,9 +1,9 @@
 @let overview = view();
 @let fields = form.controls;
-<div class="overview-preview-controls">
-  <label><app-ui-icon name="calendar" [size]="18"/><span>Preview year</span><select class="v1-select" [formControl]="fields.year" aria-describedby="performance-preview-note">
+<div class="overview-preview-controls" role="group" aria-label="Summary preview period">
+  <select class="v1-select" [formControl]="fields.year" aria-label="Preview Year" aria-describedby="performance-preview-note">
     @for (year of years(); track year) { <option [ngValue]="year">{{ context().fiscal ? 'FY ' : '' }}{{ year }}</option> }
-  </select></label>
+  </select>
   <p id="performance-preview-note">Summary preview only. The report year remains <strong>{{ setupYearLabel() }}</strong>, as selected in Setup.</p>
 </div>
 <div class="overview-summary-panel">

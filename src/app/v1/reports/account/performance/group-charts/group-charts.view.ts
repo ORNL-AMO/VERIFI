@@ -5,6 +5,7 @@ import { overviewPoints, PerformanceContributionStep } from '../overview/perform
 
 export type GroupChartMetric = 'savings' | 'contribution';
 export interface GroupChartsInput {
+  readonly graphs?: readonly ('breakdown' | 'ranked')[];
   readonly rows: readonly PerformanceRow[];
   readonly totals: readonly { year: number; actual: number; adjusted: number; savings: number }[];
   readonly reportYear: number;

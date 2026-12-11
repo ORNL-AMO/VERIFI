@@ -1,73 +1,70 @@
 import { TestBed } from '@angular/core/testing';
-import { PerformanceColumn, PerformanceTableRow } from '../performance-report.view';
+import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
+import { performanceColumns, PerformanceTableRow } from '../performance-report.view';
 import { setupPerformancePresentation } from '../testing/performance-presentation-test-setup';
 import { UtilityHistoryComponent } from './utility-history.component';
 
-describe('Utility history and report-year annual change', () => {
+describe('Separate utility metric tables', () => {
   afterEach(() => TestBed.resetTestingModule());
-  const columns: PerformanceColumn[] = [
-    { id: 'a', year: 2022, metric: 'savings', label: '2022', group: 'Savings' },
-    { id: 'b', year: 2023, metric: 'savings', label: '2023', group: 'Savings' },
-    { id: 'c', year: 2023, metric: 'changeInSavings', label: 'Change in Savings', group: 'Annual change' },
-    { id: 'd', year: 2023, metric: 'changeInContribution', label: 'Change in Contribution', group: 'Annual change' }
-  ];
-  const rows: PerformanceTableRow[] = [
-    { id: 'gas', name: 'Natural Gas', cells: [{ label: '1 %' }, { label: '2 %' }, { label: '1 %' }, { label: '0.4 %' }] },
-    { id: 'electricity', name: 'Electricity', cells: [{ label: '3 %' }, { label: '4 %' }, { label: '1 %' }, { label: '0.6 %' }] }
-  ];
-  const totals = ['2.5 %', '3.5 %', '1 %', '1 %'];
+  const settings = { ...analysisReportFixture().accountReports[0].performanceReportSetup,
+    includeActual: true, includeAdjusted: true, includeSavings: true, includeContribution: true };
+  const columns = performanceColumns([2022, 2023], settings, 'MMBtu', false);
+  const rows: PerformanceTableRow[] = ['Natural Gas', 'Electricity'].map(name => ({ id: name, name,
+    cells: columns.map((column, index) => ({ label: name + ':' + column.id, value: index,
+      ...(column.metric === 'actual' || column.metric === 'adjusted' ? { fill: 30 } : { tone: 'positive' as const, strength: .5 }) })) }));
+  const totals = columns.map(column => 'total:' + column.id);
 
-  it('shows every utility and corporate totals in separate history and annual-change tables without saving', async () => {
+  it('shows four sortable tables with all utilities, projected cells and corporate totals without saving', async () => {
     const { workspace } = await setupPerformancePresentation(), publish = vi.spyOn(workspace, 'publishCommittedPatch');
     const fixture = TestBed.createComponent(UtilityHistoryComponent);
     fixture.componentRef.setInput('columns', columns); fixture.componentRef.setInput('rows', rows);
     fixture.componentRef.setInput('totals', totals); fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('select')).toBeNull();
-    expect(root.querySelectorAll('table')).toHaveLength(2);
-    expect(root.querySelector('caption')!.textContent).toBe('All utilities performance by year, with corporate totals');
-    const groups = [...root.querySelectorAll('tbody.year-group')];
-    expect(groups).toHaveLength(2);
-    expect([...groups[0].querySelectorAll('th[scope=row]')].map(cell => cell.textContent)).toEqual(['Electricity', 'Natural Gas', 'Totals']);
-    expect([...groups[1].querySelectorAll('td')].map(cell => cell.textContent)).toEqual(['4 %', '2 %', '3.5 %']);
-    expect(root.querySelector('th[scope=rowgroup]')!.getAttribute('rowspan')).toBe('3');
-    expect([...root.querySelector('.utility-history-scroll')!.querySelectorAll('thead th')].map(cell => cell.textContent?.trim()))
-      .toEqual(['Year', 'Utility', 'Savings']);
-    const annual = root.querySelector('.annual-change-section')!;
-    expect(annual.querySelector('h4')!.textContent).toBe('Annual change — Report year 2023');
-    expect([...annual.querySelectorAll('thead th')].map(cell => cell.textContent)).toEqual(['Utility', 'Change in Savings', 'Change in Contribution']);
-    expect([...annual.querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(['Electricity', 'Natural Gas']);
-    expect([...annual.querySelectorAll('tbody td')].map(cell => cell.textContent)).toEqual(['1 %', '0.6 %', '1 %', '0.4 %']);
-    expect([...annual.querySelectorAll('tfoot td')].map(cell => cell.textContent)).toEqual(['1 %', '1 %']);
-    expect([...root.querySelectorAll('tbody.year-group .totals-row td')].map(cell => cell.textContent)).toEqual(['2.5 %', '3.5 %']);
+    const root = fixture.nativeElement as HTMLElement, tables = [...root.querySelectorAll('app-performance-table')];
+    root.querySelector<HTMLButtonElement>('.performance-usage-toggle')!.click(); fixture.detectChanges();
+    expect([...root.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Utility Performance Details']);
+    expect(tables.map(table => table.querySelector('[role=region]')!.getAttribute('aria-label'))).toEqual(['Actual', 'Adjusted', 'Savings', 'Contribution']);
+    const metrics = [['actual'], ['adjusted'], ['savings', 'changeInSavings'], ['contribution', 'changeInContribution']];
+    for (const [index, table] of tables.entries()) {
+      const selected = columns.flatMap((column, columnIndex) => metrics[index].includes(column.metric) ? [columnIndex] : []);
+      expect([...table.querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(['Electricity', 'Natural Gas']);
+      expect([...table.querySelectorAll('tbody tr:first-child td')].map(cell => cell.textContent)).toEqual(selected.map(column => rows[1].cells[column].label));
+      expect([...table.querySelectorAll('tfoot td')].map(cell => cell.textContent)).toEqual(selected.map(column => totals[column]));
+      expect(table.querySelector('[role=region]')!.getAttribute('tabindex')).toBe('0');
+    }
+    const savings = tables[2];
+    savings.querySelector<HTMLButtonElement>('th button')!.click(); fixture.detectChanges();
+    expect([...savings.querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(['Natural Gas', 'Electricity']);
+    expect([...tables[0].querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(['Electricity', 'Natural Gas']);
+    expect(root.querySelectorAll('td.usage')).toHaveLength(8);
+    expect(root.querySelectorAll('td.positive')).toHaveLength(12);
     fixture.componentRef.setInput('rows', rows.slice(1)); fixture.detectChanges();
-    expect(root.querySelectorAll('tbody.year-group tr')).toHaveLength(4);
-    expect(annual.querySelectorAll('tbody tr')).toHaveLength(1);
-    expect(root.querySelector('caption')!.textContent).toBe('All utilities performance by year, with corporate totals');
-    expect(root.querySelector('[role=region]')!.getAttribute('tabindex')).toBe('0');
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(4);
     expect(publish).not.toHaveBeenCalled();
-    expect(rows[0].id).toBe('gas');
+    expect(rows[0].name).toBe('Natural Gas');
   });
 
-  it('keeps report-year annual change when all yearly metrics are excluded', async () => {
+  it('retains each annual change with its metric when yearly metrics are excluded', async () => {
     await setupPerformancePresentation();
     const fixture = TestBed.createComponent(UtilityHistoryComponent);
-    fixture.componentRef.setInput('columns', columns.slice(2));
-    fixture.componentRef.setInput('rows', rows.map(row => ({ ...row, cells: row.cells.slice(2) })));
-    fixture.componentRef.setInput('totals', totals.slice(2)); fixture.detectChanges();
+    const indices = columns.flatMap((column, index) => column.group === 'Annual change' ? [index] : []);
+    fixture.componentRef.setInput('columns', indices.map(index => columns[index]));
+    fixture.componentRef.setInput('rows', rows.map(row => ({ ...row, cells: indices.map(index => row.cells[index]) })));
+    fixture.componentRef.setInput('totals', indices.map(index => totals[index])); fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelectorAll('table')).toHaveLength(1);
-    expect(root.querySelector('.utility-history-scroll')).toBeNull();
-    expect(root.querySelector('.annual-change-section')).not.toBeNull();
+    expect([...root.querySelectorAll('caption')].map(caption => caption.textContent)).toEqual(['Savings', 'Contribution']);
+    expect([...root.querySelectorAll('thead tr:last-child th:last-child')].map(heading => heading.textContent?.trim()))
+      .toEqual(['Change in Savings', 'Change in Contribution']);
     expect(root.textContent).not.toContain('Choose table columns');
+    expect(root.querySelector('.performance-usage-toggle')).toBeNull();
   });
 
-  it('handles empty utility data and excluded metric columns', async () => {
+  it('handles empty utilities and excludes tables without selected columns', async () => {
     await setupPerformancePresentation();
     const fixture = TestBed.createComponent(UtilityHistoryComponent);
     fixture.componentRef.setInput('columns', columns); fixture.componentRef.setInput('rows', []);
     fixture.componentRef.setInput('totals', []); fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('No included utility data');
+    expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(4);
+    expect(fixture.nativeElement.textContent).toContain('No included data');
     fixture.componentRef.setInput('columns', []); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('table')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Choose table columns in Setup');

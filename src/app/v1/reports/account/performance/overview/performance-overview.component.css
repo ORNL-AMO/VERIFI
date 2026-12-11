@@ -1,11 +1,9 @@
 @import '../performance-graph-switch.css';
 @import '../performance-report-headings.css';
 :host { display: block; min-width: 0; container: performance-overview / inline-size; }
-.overview-preview-controls { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: .875rem 1.5rem; margin: 1.25rem 1.25rem 0; }
-.overview-preview-controls label { display: grid; grid-template-columns: auto auto minmax(6rem, 8rem); align-items: center; gap: .625rem; min-width: 0; margin: 0; color: var(--v1-text); font-size: 1rem; font-weight: 600; }
-.overview-preview-controls label app-ui-icon { color: var(--v1-muted); }
-.overview-preview-controls select { width: 100%; min-width: 0; font-size: 1rem; font-weight: 600; }
-.overview-preview-controls p { margin: 0; color: var(--v1-muted); font-size: 1rem; line-height: 1.5; }
+.overview-preview-controls { display: grid; justify-items: center; gap: .5rem; box-sizing: border-box; width: min(calc(100% - 2.5rem), 36rem); margin: .75rem auto 0; padding: .75rem 1rem; border: 1px solid var(--v1-border); background: color-mix(in srgb, var(--v1-facility) 3%, var(--v1-surface)); text-align: center; }
+.overview-preview-controls select { justify-self: center; width: min(100%, 9rem); min-width: 0; min-height: var(--v1-control-height); font-size: 1rem; font-weight: 600; text-align: left; text-align-last: left; }
+.overview-preview-controls p { max-width: 100%; margin: 0; color: var(--v1-muted); font-size: .8125rem; line-height: 1.4; }
 .overview-preview-controls strong { color: var(--v1-text); }
 .overview-graph-controls { margin-block-start: var(--performance-subsection-gap, 3rem); padding: 2rem 1.25rem 0; border-block-start: 1px solid var(--v1-border); }
 .overview-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .875rem; margin-block-start: 1.5rem; }
@@ -40,14 +38,10 @@ figure:first-child, .overview-unavailable:first-child, app-ranked-contribution-c
 .key-swatch--total { color: var(--v1-facility); background: color-mix(in srgb, var(--v1-facility) 10%, var(--v1-surface)); }
 .overview-unavailable p { margin: .5rem 0 0; color: var(--v1-muted); font-size: .8rem; line-height: 1.5; }
 @media (max-width: 680px) {
-  .overview-preview-controls { margin: .75rem .75rem 0; }
+  .overview-preview-controls { width: min(calc(100% - 1.5rem), 36rem); }
   .overview-graph-controls { padding-inline: .75rem; }
   .overview-summary-panel { padding: .75rem; }
   figure, .overview-unavailable { padding: .65rem; }
-}
-@container performance-overview (max-width: 42rem) {
-  .overview-preview-controls { grid-template-columns: minmax(0, 1fr); gap: .875rem; }
-  .overview-preview-controls label { grid-template-columns: auto minmax(0, 1fr) minmax(6rem, 8rem); }
 }
 @container performance-summary (max-width: 40rem) {
   .overview-metrics { grid-template-columns: minmax(0, 1fr); }
@@ -56,4 +50,4 @@ figure:first-child, .overview-unavailable:first-child, app-ranked-contribution-c
   .overview-metric__reading { margin-block-start: 0; }
   .overview-metric__value { font-size: 2rem; }
 }
-@media print { .v1-icon-btn, .overview-graph-controls, .overview-preview-controls label { display: none; } .overview-metrics { break-inside: avoid; } }
+@media print { .v1-icon-btn, .overview-graph-controls, .overview-preview-controls select { display: none; } .overview-metrics { break-inside: avoid; } }

@@ -5,9 +5,71 @@ import { By } from '@angular/platform-browser';
 import { FacilityExplorerComponent } from '../facility-explorer/facility-explorer.component';
 import { GroupChartsComponent } from '../group-charts/group-charts.component';
 import { performanceSummaryResult } from '../testing/performance-summary-fixture';
+import { ReportPresentationController } from '@app/v1/reports/shared/presentation/report-presentation-controller';
+import { performanceContentPresetChanges } from '../setup/performance-content-options';
 
 describe('Performance preview', () => {
   afterEach(() => TestBed.resetTestingModule());
+  it('renders the 2.29 corporate annual-change totals in facility and group details', async () => {
+    const { workspace, state } = await setupPerformancePresentation(), saved = workspace.accountReports()[0];
+    const selected = { ...saved, performanceReportSetup: { ...saved.performanceReportSetup, includeGroupPerformanceDetails: true,
+      includeSavings: true, includeContribution: true, includeFacilityTable: true, includeGroupTable: true } };
+    workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [selected] }] });
+    state.update(current => ({ ...current, value: { ...current.value!, performance: { ...current.value!.performance!,
+      facilityTotals: current.value!.performance!.facilityTotals.map(total => ({ ...total, changeInSavings: 2.29, changeInContribution: 2.29 })) } } }));
+    const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    for (const [scope, suffix] of [['facility', 'pp'], ['group', 'pp']] as const) {
+      const tables = root.querySelectorAll(`app-${scope}-details .performance-detail-tables > app-performance-table`);
+      expect(tables).toHaveLength(2);
+      expect([...tables].map(table => table.querySelector('tfoot td:last-child')!.textContent)).toEqual([`2.29 ${suffix}`, `2.29 ${suffix}`]);
+      expect([...tables[1].querySelectorAll('tfoot td')].every(cell => !!cell.textContent?.trim())).toBe(true);
+    }
+  });
+  it.each([
+    ['includeFacilityHeatmap', '.explorer-heatmap'], ['includeFacilityFocusedTrend', '.explorer-focus'],
+    ['includeGroupBreakdown', '.group-waterfall'], ['includeGroupRankedChart', '.group-ranked']
+  ] as const)('shows %s independently when all other tables and graphs are excluded', async (key, selector) => {
+    const { workspace } = await setupPerformancePresentation(), saved = workspace.accountReports()[0];
+    const setup = { ...saved.performanceReportSetup, ...performanceContentPresetChanges('charts'), includeOverview: false,
+      includeUtilitySavingsChart: false, includeUtilityContributionChart: false,
+      includeFacilitySavingsChart: false, includeFacilityContributionChart: false,
+      includeGroupSavingsChart: false, includeGroupContributionChart: false,
+      includeFacilityHeatmap: false, includeFacilityFocusedTrend: false, includeGroupBreakdown: false, includeGroupRankedChart: false, [key]: true };
+    const selected = { ...saved, performanceReportSetup: setup };
+    workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [selected] }] });
+    const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.canPresent()).toBe(true);
+    expect(root.querySelectorAll('.report-document')).toHaveLength(1);
+    expect(root.querySelectorAll('.explorer-heatmap, .explorer-focus, .group-waterfall, .group-ranked')).toHaveLength(1);
+    expect(root.querySelector(selector)).not.toBeNull();
+    expect(root.querySelector('app-performance-chart, app-performance-table')).toBeNull();
+    const disabled = { ...saved, performanceReportSetup: { ...setup, [key]: false } };
+    workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [disabled] }] });
+    fixture.detectChanges();
+    expect(root.textContent).toContain('No report content is enabled.');
+    expect(fixture.componentInstance.canPresent()).toBe(false);
+  });
+  it('offers Present only for ready, included content and unregisters when the preview is destroyed', async () => {
+    const { workspace, state } = await setupPerformancePresentation();
+    const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges(); await fixture.whenStable();
+    const presentation = TestBed.inject(ReportPresentationController), ready = state();
+    expect(presentation.available()).toBe(true);
+    for (const readiness of ['waiting', 'loading', 'error', 'review-required'] as const) {
+      state.set({ ...ready, state: readiness }); fixture.detectChanges();
+      expect(presentation.available()).toBe(false);
+    }
+    state.set(ready); fixture.detectChanges(); expect(presentation.available()).toBe(true);
+    const saved = workspace.accountReports()[0];
+    const empty = { ...saved, performanceReportSetup: { ...saved.performanceReportSetup, includeOverview: false,
+      includeUtilityPerformanceDetails: false, includeFacilityPerformanceDetails: false, includeGroupPerformanceDetails: false } };
+    workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [empty] }] }); fixture.detectChanges();
+    expect(presentation.available()).toBe(false);
+    workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [saved] }] }); fixture.detectChanges();
+    expect(presentation.available()).toBe(true);
+    fixture.destroy(); expect(presentation.available()).toBe(false);
+  });
   it.each([undefined, 0, 1, 7, 10])('uses the saved performer count %s for ranked facility and group pages', async count => {
     const { workspace, state } = await setupPerformancePresentation();
     state.update(current => ({ ...current, value: { ...current.value!, performance: performanceSummaryResult(Array(18).fill(.1)) } }));
@@ -28,13 +90,14 @@ describe('Performance preview', () => {
     'adds Group chart comparisons independently of Summary with Savings=%s and Contribution=%s', async (savings, contribution) => {
       const { workspace } = await setupPerformancePresentation(), saved = workspace.accountReports()[0];
       const updated = { ...saved, performanceReportSetup: { ...saved.performanceReportSetup, includeGroupPerformanceDetails: true,
-        includeGroupSavingsChart: savings, includeGroupContributionChart: contribution } };
+        includeGroupSavingsChart: savings, includeGroupContributionChart: contribution,
+        includeGroupBreakdown: undefined, includeGroupRankedChart: undefined } };
       workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [updated] }] });
       const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges();
       const element = fixture.debugElement.query(By.directive(GroupChartsComponent));
       if (savings || contribution) {
         const component = element.componentInstance as GroupChartsComponent;
-        expect(component.view().metrics).toEqual([...(savings ? ['savings'] : []), ...(contribution ? ['contribution'] : [])]);
+        expect(component.view().metrics).toEqual(['savings', 'contribution']);
         const section = (fixture.nativeElement as HTMLElement).querySelector('article[aria-label="Group Performance"]')!;
         const trends = section.querySelectorAll('app-performance-chart');
         expect(trends).toHaveLength(Number(savings) + Number(contribution));
@@ -43,14 +106,44 @@ describe('Performance preview', () => {
         expect(component.data().message).toBeUndefined();
       } else expect(element).toBeNull();
     });
-  it('adds facility comparison after the original details and follows saved table visibility', async () => {
+  it('shows only the split group tables under one heading and follows saved table visibility', async () => {
+    const { workspace } = await setupPerformancePresentation(), saved = workspace.accountReports()[0];
+    const enabled = { ...saved, performanceReportSetup: { ...saved.performanceReportSetup,
+      includeGroupPerformanceDetails: true, includeGroupTable: true, includeActual: true } };
+    workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [enabled] }] });
+    const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges();
+    const section = (fixture.nativeElement as HTMLElement).querySelector('article[aria-label="Group Performance"]')!;
+    const details = section.querySelector('app-group-details')!;
+    expect(details).not.toBeNull();
+    expect(section.querySelectorAll('app-performance-table')).toHaveLength(4);
+    expect(details.querySelectorAll('app-performance-table')).toHaveLength(4);
+    expect([...details.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Group Performance Details']);
+    const root = fixture.nativeElement as HTMLElement;
+    const utility = root.querySelector<HTMLButtonElement>('app-utility-history .performance-usage-toggle')!;
+    const facility = root.querySelector<HTMLButtonElement>('app-facility-details .performance-usage-toggle')!;
+    const group = details.querySelector<HTMLButtonElement>('.performance-usage-toggle')!;
+    const savedReport = workspace.accountReports()[0];
+    facility.click(); fixture.detectChanges(); group.click(); fixture.detectChanges();
+    expect(facility.getAttribute('aria-expanded')).toBe('true'); expect(group.getAttribute('aria-expanded')).toBe('true');
+    expect(utility.getAttribute('aria-expanded')).toBe('false');
+    expect(new Set([utility, facility, group].map(button => button.getAttribute('aria-controls'))).size).toBe(3);
+    expect(workspace.accountReports()[0]).toBe(savedReport);
+    const disabled = { ...enabled, performanceReportSetup: { ...enabled.performanceReportSetup, includeGroupTable: false } };
+    workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [disabled] }] }); fixture.detectChanges();
+    expect(section.querySelector('app-group-details')).toBeNull();
+    expect(section.querySelector('app-performance-table')).toBeNull();
+    expect(section.querySelector('app-group-performance-charts')).not.toBeNull();
+  });
+  it('shows only the split facility tables without filters and follows saved table visibility', async () => {
     const { workspace } = await setupPerformancePresentation();
     const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const section = root.querySelector('article[aria-label="Facility Performance"]')!;
-    const original = section.querySelector('app-performance-table')!, details = section.querySelector('app-facility-details')!;
+    const details = section.querySelector('app-facility-details')!;
     expect(details).not.toBeNull();
-    expect(original.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section.querySelectorAll('app-performance-table')).toHaveLength(3);
+    expect(details.querySelectorAll('app-performance-table')).toHaveLength(3);
+    expect(details.querySelector('select, input, app-performance-facility-select')).toBeNull();
     expect(root.querySelectorAll('app-facility-details')).toHaveLength(1);
     const saved = workspace.accountReports()[0];
     const updated = { ...saved, performanceReportSetup: { ...saved.performanceReportSetup, includeFacilityTable: false } };
@@ -62,7 +155,8 @@ describe('Performance preview', () => {
     'adds the facility explorer after existing graphs and honors Savings=%s, Contribution=%s', async (savings, contribution) => {
       const { workspace } = await setupPerformancePresentation(), saved = workspace.accountReports()[0];
       const report = { ...saved, performanceReportSetup: { ...saved.performanceReportSetup,
-        includeFacilitySavingsChart: savings, includeFacilityContributionChart: contribution } };
+        includeFacilitySavingsChart: savings, includeFacilityContributionChart: contribution,
+        includeFacilityHeatmap: undefined, includeFacilityFocusedTrend: undefined } };
       workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [report] }] });
       const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges();
       const root = fixture.nativeElement as HTMLElement, section = root.querySelector('article[aria-label="Facility Performance"]')!;
@@ -72,7 +166,7 @@ describe('Performance preview', () => {
         expect(explorer).not.toBeNull();
         expect(charts[charts.length - 1].compareDocumentPosition(explorer!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         const component = fixture.debugElement.query(By.directive(FacilityExplorerComponent)).componentInstance as FacilityExplorerComponent;
-        expect(component.view().metrics).toEqual([...(savings ? ['savings'] : []), ...(contribution ? ['contribution'] : [])]);
+        expect(component.view().metrics).toEqual(['savings', 'contribution']);
         const year = root.querySelector<HTMLSelectElement>('app-performance-overview select')!;
         year.value = [...year.options].find(option => option.textContent?.includes('2022'))!.value;
         year.dispatchEvent(new Event('change')); fixture.detectChanges();
@@ -80,14 +174,19 @@ describe('Performance preview', () => {
       } else expect(explorer).toBeNull();
       expect(root.querySelectorAll('app-facility-performance-explorer')).toHaveLength(savings || contribution ? 1 : 0);
     });
-  it('places utility history immediately after the comparison table and follows the same content switch', async () => {
+  it('shows only the separate utility metric tables and follows the same content switch', async () => {
     const { workspace } = await setupPerformancePresentation();
     const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const section = root.querySelector('article[aria-label="Utility Performance"]')!;
-    const current = section.querySelector('app-performance-table')!, history = section.querySelector('app-utility-history')!;
+    const history = section.querySelector('app-utility-history')!;
     expect(history).not.toBeNull();
-    expect(current.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section.querySelectorAll('app-performance-table')).toHaveLength(3);
+    expect(history.querySelectorAll('app-performance-table')).toHaveLength(3);
+    expect([...history.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Utility Performance Details']);
+    expect(history.querySelector('.performance-usage-toggle')!.getAttribute('aria-expanded')).toBe('false');
+    expect(history.querySelector<HTMLElement>('.performance-usage-tables')!.hidden).toBe(true);
+    expect(root.querySelector('app-facility-details .performance-usage-toggle')!.getAttribute('aria-expanded')).toBe('false');
     const report = workspace.accountReports()[0];
     const withoutUtilityTable = { ...report, performanceReportSetup: { ...report.performanceReportSetup, includeUtilityTable: false } };
     workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [withoutUtilityTable] }] }); fixture.detectChanges();
@@ -97,7 +196,7 @@ describe('Performance preview', () => {
   it.each(['energy', 'water'] as const)('renders complete %s content and reacts to saved visibility and labels', async category => {
     const { workspace } = await setupPerformancePresentation(category);
     const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('app-performance-table')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelectorAll('app-performance-table')).toHaveLength(6);
     expect(fixture.nativeElement.textContent).toContain(category === 'energy' ? 'MMBtu' : 'kgal');
     const report = workspace.accountReports()[0];
     const updated = { ...report, performanceReportSetup: { ...report.performanceReportSetup,
@@ -109,7 +208,7 @@ describe('Performance preview', () => {
       { collection: 'accountReports', upsert: [updated] },
       { collection: 'facilities', upsert: [facility] }
     ] }); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('app-performance-table')).toHaveLength(3);
+    expect(fixture.nativeElement.querySelectorAll('app-performance-table')).toHaveLength(9);
     expect(fixture.nativeElement.textContent).toContain('Renamed plant');
     expect(fixture.nativeElement.querySelector('.rankings table')).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('Savings By');
@@ -129,7 +228,8 @@ describe('Performance preview', () => {
     const settings = { ...report.performanceReportSetup, includeOverview: true, includeOverviewMetrics: false, includeOverviewContributions: false,
       includeOverviewWaterfall: false, includeOverviewRankedChart: false, includeUtilityTable: false, includeFacilityTable: false, includeFacilityRankings: false,
       includeSavings: false, includeUtilitySavingsChart: true, includeUtilityContributionChart: false,
-      includeFacilitySavingsChart: false, includeFacilityContributionChart: false };
+      includeFacilitySavingsChart: false, includeFacilityContributionChart: false,
+      includeFacilityHeatmap: false, includeFacilityFocusedTrend: false };
     const selected = { ...report, performanceReportSetup: settings };
     workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [selected] }] });
     const fixture = TestBed.createComponent(PerformancePreviewComponent); fixture.detectChanges();

@@ -243,16 +243,36 @@ describe('account report setup transactions in Chromium', () => {
     settings.includeSavings = false; settings.includeContribution = false;
     delete settings.includeUtilitySavingsChart; delete settings.includeFacilitySavingsChart; delete settings.includeGroupSavingsChart;
     delete settings.includeUtilityContributionChart; delete settings.includeFacilityContributionChart; delete settings.includeGroupContributionChart;
+    delete settings.includeFacilityHeatmap; delete settings.includeFacilityFocusedTrend; delete settings.includeGroupBreakdown; delete settings.includeGroupRankedChart;
     const { actions } = await setup(snapshot);
     const saved = await actions.updateSetup('account-report', { performance: { includeSavings: true, includeContribution: true,
       includeOverviewContributions: false, includeFacilityTable: false, includeFacilityRankings: false } });
     expect(saved.performanceReportSetup).toMatchObject({ includeSavings: true, includeContribution: true,
       includeUtilitySavingsChart: false, includeFacilitySavingsChart: false, includeGroupSavingsChart: false,
       includeUtilityContributionChart: false, includeFacilityContributionChart: false, includeGroupContributionChart: false,
-      includeOverviewContributions: false, includeFacilityTable: false, includeFacilityRankings: false });
+      includeOverviewContributions: false, includeFacilityTable: false, includeFacilityRankings: false,
+      includeFacilityHeatmap: false, includeFacilityFocusedTrend: false, includeGroupBreakdown: false, includeGroupRankedChart: false });
     await harness.reopen();
     const stored = (await harness.getAll('accountReports')).find(report => report.guid === saved.guid)!;
     expect(stored['performanceReportSetup']).toEqual(saved.performanceReportSetup);
+  });
+  it.each([false, true])('preserves inherited additional graph visibility=%s when legacy trends change', async enabled => {
+    const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';
+    const settings = snapshot.accountReports[0].performanceReportSetup;
+    Object.assign(settings, { includeFacilitySavingsChart: enabled, includeFacilityContributionChart: false,
+      includeGroupSavingsChart: enabled, includeGroupContributionChart: false });
+    delete settings.includeFacilityHeatmap; delete settings.includeFacilityFocusedTrend; delete settings.includeGroupBreakdown; delete settings.includeGroupRankedChart;
+    const { actions } = await setup(snapshot);
+    const saved = await actions.updateSetup('account-report', { performance: { includeFacilitySavingsChart: !enabled, includeGroupSavingsChart: !enabled } });
+    expect(saved.performanceReportSetup).toMatchObject({ includeFacilityHeatmap: enabled, includeFacilityFocusedTrend: enabled,
+      includeGroupBreakdown: enabled, includeGroupRankedChart: enabled });
+    const selected = await actions.updateSetup('account-report', { performance: { includeFacilityHeatmap: false,
+      includeFacilityFocusedTrend: true, includeGroupBreakdown: false, includeGroupRankedChart: true } });
+    await harness.reopen();
+    expect((await harness.getAll('accountReports')).find(report => report.guid === saved.guid)!['performanceReportSetup']).toEqual(selected.performanceReportSetup);
+    const copy = await actions.copy(saved.guid);
+    expect(copy.performanceReportSetup).toEqual(selected.performanceReportSetup);
+    await expect(actions.updateSetup(saved.guid, { performance: { includeGroupBreakdown: 'true' } as never })).rejects.toMatchObject({ code: 'validation-failed' });
   });
   it('merges Performance options with durable settings, preserving links through copy and reopen', async () => {
     const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';

@@ -1,7 +1,22 @@
 import { JsonBackupSerializer } from './backup-serializer.service';
 import { BackupFile } from '@data/models/backup-file';
+import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
+import { BackupPreparationService } from './backup-preparation.service';
 
 describe('JsonBackupSerializer', () => {
+  it.each([false, true])('preserves Performance graph preferences through JSON preparation (explicit: %s)', explicit => {
+    const snapshot = analysisReportFixture(), backup = { ...createBackup(), account: snapshot.account,
+      facilities: [...snapshot.facilities], accountReports: [...snapshot.accountReports],
+      accountAnalysisItems: [...snapshot.accountAnalyses], facilityAnalysisItems: snapshot.facilityAnalyses.map(analysis => ({ ...analysis, groups: [] })) };
+    const setup = backup.accountReports[0].performanceReportSetup;
+    for (const key of ['includeFacilityHeatmap', 'includeFacilityFocusedTrend', 'includeGroupBreakdown', 'includeGroupRankedChart'] as const) delete setup[key];
+    if (explicit) Object.assign(setup, { includeFacilityHeatmap: false, includeFacilityFocusedTrend: true,
+      includeGroupBreakdown: false, includeGroupRankedChart: true });
+    const before = structuredClone(setup);
+    const prepared = new BackupPreparationService().prepare(JSON.parse(new JsonBackupSerializer().serialize(backup)));
+    expect(prepared.accountReports[0].performanceReportSetup).toEqual(before);
+    expect(setup).toEqual(before);
+  });
   it('uses the legacy backup field names when serializing', () => {
     const serializer = new JsonBackupSerializer();
     const backup = createBackup();

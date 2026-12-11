@@ -17,7 +17,8 @@ describe('report presentation footer action', () => {
       state: signal({ phase: 'idle', message: '' }), generate: vi.fn(), cancel: vi.fn() };
     const editor = { state: signal<ReportAutosaveState>('idle'), error: signal<string | undefined>(undefined), saving: signal(false), isDirty: signal(false),
       retry: vi.fn(), discard: vi.fn(), pauseAutosave: vi.fn(), resumeAutosave: vi.fn() } satisfies ReportWorkbenchEditor;
-    const runtime = signal({ editor, output, presentation: presentation as ReportPresentationCapability | undefined });
+    const runtime = signal({ editor, output: output as ReportOutputCapability | undefined,
+      presentation: presentation as ReportPresentationCapability | undefined, showBackToReports: true });
     const stage = signal<ReportStageId>('report');
     const workbench = { host: { stage, identity: () => undefined, state: () => 'ready', returnLink: () => ({ route: ['/reports'] }), presentation: () => ({
       breadcrumbs: [], breadcrumbLabel: 'Reports', resources: [], selectedId: 'analysis', name: 'Analysis', typeLabel: 'Analysis',
@@ -47,5 +48,14 @@ describe('report presentation footer action', () => {
     }
     stage.set('report'); runtime.set({ ...runtime(), presentation: undefined }); fixture.detectChanges();
     expect(actions().map(button => button.textContent?.trim())).toEqual(['PDF', 'PowerPoint']);
+    runtime.set({ ...runtime(), output: undefined, presentation }); fixture.detectChanges();
+    const footer = (fixture.nativeElement as HTMLElement).querySelector('footer')!;
+    expect(footer.textContent).toContain('Back to reports');
+    runtime.set({ ...runtime(), showBackToReports: false }); fixture.detectChanges();
+    expect(footer.textContent).not.toContain('Back to reports');
+    expect(actions().map(button => button.textContent?.trim())).toEqual(['Present']);
+    expect(footer.querySelector('a')!.textContent?.trim()).toBe('Back');
+    presentation.available.set(false); fixture.detectChanges();
+    expect(actions()).toHaveLength(0); expect(footer.textContent).not.toContain('Back to reports');
   });
 });

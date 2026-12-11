@@ -8,7 +8,7 @@ export function facilityDetailsFixture(groupByYear = false, unit = 'MMBtu', coun
   columns.push(...(['changeInSavings', 'changeInContribution'] as const).map(metric => ({ id: metric, metric, year: 2023, label: metric, group: 'Annual change' })));
   const value = (metric: PerformanceMetric, year: number, index: number) => metric === 'actual' ? 1000 + index + year :
     metric === 'adjusted' ? 2000 + index : metric === 'savings' ? index * 2 - (year - 2021) : index - (year - 2021) / 2;
-  const rows: PerformanceTableRow[] = Array.from({ length: count }, (_, index) => ({ id: `plant-${index}`, name: `Plant ${String(index + 1).padStart(2, '0')}`, state: index % 2 ? 'TN' : 'OH',
+  const rows: PerformanceTableRow[] = Array.from({ length: count }, (_, index) => ({ id: `plant-${index}`, name: `Plant ${String(index + 1).padStart(2, '0')}`,
     cells: columns.map(column => {
       const number = value(column.metric, column.year, index);
       return { value: number, label: `${number}${['actual', 'adjusted'].includes(column.metric) ? '' : ' %'}`,

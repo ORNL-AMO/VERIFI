@@ -19,9 +19,11 @@ import { UtilityHistoryComponent } from './utility-history/utility-history.compo
 import { FacilityExplorerComponent } from './facility-explorer/facility-explorer.component';
 import { FacilityDetailsComponent } from './facility-details/facility-details.component';
 import { GroupChartsComponent } from './group-charts/group-charts.component';
+import { GroupDetailsComponent } from './group-details/group-details.component';
+import { DetailTablesComponent } from './detail-tables/detail-tables.component';
 import { OverlayModule } from '@angular/cdk/overlay';
 import { FacilitySelectComponent } from './facility-select/facility-select.component';
 
-@NgModule({ declarations: [PerformanceSetupComponent, PerformanceDataChecksComponent, PerformancePreviewComponent, PerformanceTableComponent, PerformanceChartComponent, PerformanceRankingComponent, PerformanceOverviewComponent, RankedContributionChartComponent, UtilityHistoryComponent, FacilityExplorerComponent, FacilityDetailsComponent, GroupChartsComponent, FacilitySelectComponent],
+@NgModule({ declarations: [PerformanceSetupComponent, PerformanceDataChecksComponent, PerformancePreviewComponent, PerformanceTableComponent, PerformanceChartComponent, PerformanceRankingComponent, PerformanceOverviewComponent, RankedContributionChartComponent, UtilityHistoryComponent, FacilityExplorerComponent, FacilityDetailsComponent, GroupChartsComponent, GroupDetailsComponent, DetailTablesComponent, FacilitySelectComponent],
   imports: [CommonModule, ReactiveFormsModule, RouterModule, OverlayModule, EChartsChartDirective, IconComponent, PaginationComponent, ReportsSharedModule, AccountReportSharedModule] })
 export class PerformanceReportModule { }

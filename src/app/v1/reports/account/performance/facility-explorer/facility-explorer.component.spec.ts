@@ -5,6 +5,15 @@ import { FacilityExplorerComponent } from './facility-explorer.component';
 import { facilityExplorerFixture } from './facility-explorer.testing';
 
 describe('Facility performance explorer', () => {
+  it.each([[true, false], [false, true], [false, false]])('independently includes the heatmap=%s and focused trend=%s', async (heatmap, trend) => {
+    const { fixture, root } = await setup();
+    fixture.componentRef.setInput('showHeatmap', heatmap); fixture.componentRef.setInput('showFocusedTrend', trend); fixture.detectChanges();
+    expect(!!root.querySelector('.explorer-heatmap')).toBe(heatmap);
+    expect(!!root.querySelector('.explorer-search')).toBe(heatmap);
+    expect(!!root.querySelector('.explorer-focus')).toBe(trend);
+    expect(!!root.querySelector('.focused-facility-control')).toBe(trend);
+    if (heatmap && !trend) expect(root.querySelector('[role=img]')!.getAttribute('aria-label')).not.toContain('dropdown below');
+  });
   afterEach(() => { vi.restoreAllMocks(); TestBed.resetTestingModule(); });
   async function setup() {
     const { workspace } = await setupPerformancePresentation(), publish = vi.spyOn(workspace, 'publishCommittedPatch');
@@ -14,20 +23,18 @@ describe('Facility performance explorer', () => {
     return { fixture, component: fixture.componentInstance, root: fixture.nativeElement as HTMLElement, view, before, publish };
   }
 
-  it('pages 10 facilities, focuses a clicked row without resetting the page, and switches metrics without saving', async () => {
+  it('shows all facilities, focuses rows beyond the former page limit and switches metrics without saving', async () => {
     const { fixture, component, root, view, before, publish } = await setup();
-    expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(10);
+    expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(18);
+    expect(root.querySelector('app-pagination')).toBeNull();
+    expect(component.heatmapHeight()).toBe(998);
     expect(component.selected()!.id).toBe('facility-0');
-    root.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click(); fixture.detectChanges();
-    expect(component.page()).toBe(2);
-    expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(8);
     fixture.debugElement.query(By.directive(PerformanceChartStub)).injector.get(PerformanceChartStub)
-      .chartPointClicked.emit({ componentType: 'series', value: [1, 1, 16] }); fixture.detectChanges();
-    expect(component.selected()!.id).toBe('facility-11');
-    expect(component.page()).toBe(2);
+      .chartPointClicked.emit({ componentType: 'series', value: [1, 17, 16] }); fixture.detectChanges();
+    expect(component.selected()!.id).toBe('facility-17');
     component.form.controls.metric.setValue('contribution'); fixture.detectChanges();
-    expect(component.page()).toBe(1);
-    expect(component.selected()!.id).toBe('facility-11');
+    expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(18);
+    expect(component.selected()!.id).toBe('facility-17');
     expect(root.querySelector('.explorer-heatmap tbody')!.textContent).toContain('pp');
     expect(root.querySelector('.explorer-focus tbody')!.textContent).not.toContain('Corporate savings');
     expect(view).toEqual(before); expect(publish).not.toHaveBeenCalled();
@@ -51,16 +58,15 @@ describe('Facility performance explorer', () => {
     expect(component.selected()!.id).toBe('facility-17');
   });
 
-  it('does not reserve scrolling space for large labels on another page or outside the search', async () => {
+  it('measures labels across all facilities and excludes labels outside the filter', async () => {
     const { fixture, component, view } = await setup();
     const withLargeValue = { ...view, rows: view.rows.map((row, index) => ({ ...row,
       annualData: row.annualData.map(annual => ({ ...annual, savings: index === 17 ? 1234567890123.45 : annual.savings })) })) };
+    const originalWidth = component.heatmapWidth();
     fixture.componentRef.setInput('view', withLargeValue); fixture.detectChanges();
-    const firstPageWidth = component.heatmapWidth();
-    component.page.set(2); fixture.detectChanges();
-    expect(component.heatmapWidth()).toBeGreaterThan(firstPageWidth);
+    expect(component.heatmapWidth()).toBeGreaterThan(originalWidth);
     component.form.controls.search.setValue('facility-0'); fixture.detectChanges();
-    expect(component.heatmapWidth()).toBeLessThanOrEqual(firstPageWidth);
+    expect(component.heatmapWidth()).toBeLessThanOrEqual(originalWidth);
   });
 
   it('honors enabled metrics, recovers removed selections, and renders empty data without stale charts', async () => {

@@ -8,60 +8,67 @@ import { PerformanceRankingComponent } from '../ranking/performance-ranking.comp
 describe('Facility details in Chromium', () => {
   afterEach(async () => { TestBed.resetTestingModule(); await page.viewport(1280, 720); });
 
-  it.each(['MMBtu', 'kgal'])('shows all years and facilities with keyboard search and contained tables with %s', async unit => {
+  it.each(['MMBtu', 'kgal'])('shows all facilities in four sortable metric tables without filters with %s', async unit => {
     await page.viewport(1200, 900);
     await TestBed.configureTestingModule({ imports: [PerformanceReportModule] }).compileComponents();
     const fixture = TestBed.createComponent(FacilityDetailsComponent), root = fixture.nativeElement as HTMLElement;
     root.classList.add('v1-root'); Object.assign(root.style, { display: 'block', width: '100%', height: 'auto', overflow: 'visible' });
-    const original = facilityDetailsFixture(false, unit, 18);
-    const data = { ...original, rows: original.rows.map(row => ({ ...row, name: `${row.name} — Manufacturing campus with a long facility name` })) };
+    const original = facilityDetailsFixture(unit === 'kgal', unit, 18);
+    const data = { ...original, rows: original.rows.map(row => ({ ...row, name: row.name + ' — Manufacturing campus with a long facility name' })) };
     const before = structuredClone(data);
-    for (const [key, value] of Object.entries({ ...data, reportYear: 2023, fiscal: unit === 'kgal' })) fixture.componentRef.setInput(key, value);
+    for (const [key, value] of Object.entries(data)) fixture.componentRef.setInput(key, value);
     fixture.detectChanges();
-    expect(root.querySelectorAll('.facility-row')).toHaveLength(54);
-    expect(root.querySelectorAll('.annual-change tbody tr')).toHaveLength(18);
-    const region = root.querySelector<HTMLElement>('[role=region]')!;
-    expect(region.scrollWidth).toBeLessThanOrEqual(region.clientWidth + 1);
-    expect(root.querySelectorAll('tbody.year-group')).toHaveLength(3);
-    expect(root.querySelector('select')).toBeNull();
-    await page.getByRole('button', { name: /^Choose facility:/ }).click(); fixture.detectChanges();
-    await page.getByRole('searchbox', { name: 'Search facilities', exact: true }).fill('Plant 02'); fixture.detectChanges();
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}'); fixture.detectChanges();
-    expect(root.querySelectorAll('.facility-row')).toHaveLength(3);
-    expect(root.querySelectorAll('.annual-change tbody tr')).toHaveLength(1);
-    await page.getByRole('button', { name: /^Choose facility:/ }).click(); fixture.detectChanges();
-    await page.getByRole('button', { name: 'All facilities', exact: true }).click(); fixture.detectChanges();
-    expect(root.querySelectorAll('.facility-row')).toHaveLength(54);
-    expect(root.querySelector('.annual-change h4')!.textContent).toContain('2023');
+    const tables = [...root.querySelectorAll<HTMLElement>('app-performance-table')];
+    const toggle = root.querySelector<HTMLButtonElement>('.performance-usage-toggle')!;
+    const usage = root.querySelector<HTMLElement>('.performance-usage-tables')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false'); expect(getComputedStyle(usage).display).toBe('none');
+    expect(tables[2].getBoundingClientRect().height).toBeGreaterThan(0);
+    expect(tables[3].getBoundingClientRect().height).toBeGreaterThan(0);
+    toggle.focus(); await userEvent.keyboard(' '); fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect([...root.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Facility Performance Details']);
+    expect(tables).toHaveLength(4);
+    expect(root.querySelector('select, input, app-performance-facility-select')).toBeNull();
+    expect(tables.map(table => table.querySelectorAll('tbody tr').length)).toEqual([18, 18, 18, 18]);
+    expect(tables.map(table => table.querySelectorAll('thead tr:last-child th').length)).toEqual([4, 4, 5, 5]);
+    expect([...root.querySelectorAll('thead th')].map(cell => cell.textContent?.trim())).not.toContain('State');
+    expect(tables[0].querySelector('thead')!.textContent).toContain('Actual (' + unit + ')');
+    expect(tables[3].querySelector('thead')!.textContent).toContain('Contribution (pp)');
+    expect(tables[3].querySelector('tbody')!.textContent).toContain('pp');
+    const totals = tables.map(table => table.querySelector('tfoot')!.textContent);
+    const nameSort = tables[2].querySelector<HTMLButtonElement>('thead tr:last-child th:first-child button')!;
+    nameSort.focus(); await userEvent.keyboard(' '); fixture.detectChanges();
+    expect(tables[2].querySelector('tbody th')!.textContent).toContain('Plant 18');
+    expect(tables[0].querySelector('tbody th')!.textContent).toContain('Plant 01');
+    expect(tables.map(table => table.querySelector('tfoot')!.textContent)).toEqual(totals);
     for (const theme of [[], ['v1-theme-dark'], ['v1-theme-dark', 'v1-contrast-strong']]) {
       root.className = ['v1-root', ...theme].join(' ');
       expect(getComputedStyle(root.querySelector('td.negative')!).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
       for (const width of [1200, 390]) {
         await page.viewport(width, 900); fixture.detectChanges();
         expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
-        for (const scroll of root.querySelectorAll<HTMLElement>('.table-scroll')) {
-          expect(scroll.scrollHeight).toBeLessThanOrEqual(scroll.clientHeight + 1);
-          expect(getComputedStyle(scroll).maxHeight).toBe('none');
+        for (const [index, table] of tables.entries()) {
+          const region = table.querySelector<HTMLElement>('[role=region]')!;
+          expect(region.scrollHeight).toBeLessThanOrEqual(region.clientHeight + 1);
+          expect(getComputedStyle(region).maxHeight).toBe('none');
+          region.focus(); expect(document.activeElement).toBe(region);
+          expect(region.getAttribute('aria-label')).toBeTruthy();
+          if (index > 0) expect(table.getBoundingClientRect().top - tables[index - 1].getBoundingClientRect().bottom).toBeGreaterThanOrEqual(24);
         }
       }
-      await page.getByRole('button', { name: /^Choose facility:/ }).click(); fixture.detectChanges();
-      const popup = document.querySelector<HTMLElement>('.facility-menu')!;
-      await vi.waitFor(() => {
-        const bounds = popup.getBoundingClientRect();
-        expect(bounds.left).toBeGreaterThanOrEqual(0); expect(bounds.right).toBeLessThanOrEqual(390);
-        expect(popup.closest('.v1-root')!.getBoundingClientRect().height).toBeCloseTo(bounds.height, 0);
-      });
-      expect(popup.closest('.v1-root')!.classList.contains('v1-theme-dark')).toBe(theme.includes('v1-theme-dark'));
-      await userEvent.keyboard('{Escape}'); fixture.detectChanges();
-      expect(document.querySelector('.facility-menu')).toBeNull();
     }
+    const region = tables[0].querySelector<HTMLElement>('[role=region]')!;
     expect(region.scrollWidth).toBeGreaterThan(region.clientWidth);
     region.scrollLeft = region.scrollWidth; expect(region.scrollLeft).toBeGreaterThan(0);
     const media = cdp() as { send(command: string, parameters: Record<string, unknown>): Promise<void> };
+    toggle.focus(); await userEvent.keyboard('{Enter}'); fixture.detectChanges();
+    expect(getComputedStyle(usage).display).toBe('none');
     try {
       await media.send('Emulation.setEmulatedMedia', { media: 'print' });
-      expect(getComputedStyle(root.querySelector('.details-controls')!).display).toBe('none');
-      expect(getComputedStyle(region).overflowX).toBe('visible');
+      expect(root.querySelectorAll('table')).toHaveLength(4);
+      expect(root.querySelectorAll('tbody tr')).toHaveLength(72);
+      expect(getComputedStyle(usage).display).toBe('grid');
+      expect(getComputedStyle(toggle).display).toBe('none');
     } finally { await media.send('Emulation.setEmulatedMedia', { media: '' }); }
     expect(data).toEqual(before); fixture.destroy();
   });

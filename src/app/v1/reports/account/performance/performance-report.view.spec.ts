@@ -2,9 +2,28 @@ import { buildAnalysisReportInputs } from '@domain/reports/analysis-report-input
 import { calculatePerformanceReport } from '@domain/reports/performance-report-calculation';
 import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
 import { performanceDraft } from './editing/performance-editor.service';
-import { performanceChart, performanceChartOption, performanceColumns, performanceRankings, performanceSections, performanceTableRows, performanceValue, sortPerformanceRows, PerformanceSection } from './performance-report.view';
+import { performanceChart, performanceChartOption, performanceColumns, performanceRankings, performanceSections, performanceTableRows, performanceTotals, performanceValue, sortPerformanceRows, PerformanceSection } from './performance-report.view';
 
 describe('Performance report projections', () => {
+  it('shows corporate contribution and 2.29 annual-change totals instead of blank cells', () => {
+    const { setup, result: original } = fixture();
+    const result = { ...original, facilityTotals: original.facilityTotals.map(total => ({ ...total,
+      contribution: total.year === 2023 ? 12.29 : 10, savings: total.year === 2023 ? 12.29 : 10,
+      changeInSavings: total.year === 2023 ? 2.29 : 0, changeInContribution: total.year === 2023 ? 2.29 : 0 })) };
+    const before = structuredClone(result);
+    for (const grouped of [false, true]) {
+      const columns = performanceColumns([2022, 2023], { ...setup, includeContribution: true, groupPerformanceByYear: grouped }, 'MMBtu', grouped);
+      const totals = performanceTotals(columns, result);
+      for (const metric of ['changeInSavings', 'changeInContribution'] as const) expect(totals[columns.findIndex(column => column.metric === metric)]).toBe('2.29 %');
+      expect(totals[columns.findIndex(column => column.metric === 'contribution' && column.year === 2023)]).toBe('12.29 %');
+      expect(totals[columns.findIndex(column => column.metric === 'contribution' && column.year === 2022)]).toBe('10 %');
+      expect(performanceTotals(columns, { ...result, facilityTotals: [] }).every(value => value === '—')).toBe(true);
+      const zero = { ...result, facilityTotals: result.facilityTotals.map(total => ({ ...total, changeInSavings: 0, changeInContribution: 0 })) };
+      const zeroTotals = performanceTotals(columns, zero);
+      expect(zeroTotals[columns.findIndex(column => column.metric === 'changeInSavings')]).toBe('0 %');
+    }
+    expect(result).toEqual(before);
+  });
   function fixture() {
     const snapshot = analysisReportFixture(), setup = snapshot.accountReports[0].performanceReportSetup;
     const result = calculatePerformanceReport(buildAnalysisReportInputs(snapshot, 'account-analysis'), 2023);
@@ -24,6 +43,10 @@ describe('Performance report projections', () => {
     expect(sections.map(item => item.id)).toEqual(['utility', 'facility', 'group']);
     expect(sections[1].rows[0].name).toBe('Current facility');
     expect(sections[2].rows[0].name).toBe('Current facility (Current group)');
+    const columns = performanceColumns([2023], setup, 'MMBtu', false);
+    const tableRows = performanceTableRows(sections[2], columns, result, 25);
+    expect(tableRows[0]).toMatchObject({ name: 'Current facility', utility: 'Current group' });
+    expect(performanceTableRows(performanceSections(result, setup, [], {})[2], columns, result, 25)[0].utility).toBe('Unavailable group');
     expect(performanceSections(result, { ...setup, includeUtilityPerformanceDetails: false, includeFacilityPerformanceDetails: false, includeGroupPerformanceDetails: false }, [], {})).toEqual([]);
   });
   it('groups by year or metric, preserves values, sorts copies and represents unavailable values', () => {
@@ -56,6 +79,8 @@ describe('Performance report projections', () => {
     const all = performanceChart(section, result, { ...setup, numberOfTopPerformers: 10 }, 'contribution');
     expect(all.series.every(item => item.selected)).toBe(true);
     const options = performanceChartOption(zero);
+    expect(options.xAxis).toMatchObject({ axisLine: { show: true, onZero: true, onZeroAxisIndex: 0,
+      lineStyle: { width: 2, color: 'var(--v1-chart-annotation)', type: 'solid' } } });
     expect(options.legend).toEqual(expect.arrayContaining([
       expect.objectContaining({ data: ['Plant A'], selected: { 'Plant A': false } }),
       expect.objectContaining({ data: ['Corporate'], selected: { Corporate: true } })

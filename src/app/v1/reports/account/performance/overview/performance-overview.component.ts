@@ -27,7 +27,7 @@ export class PerformanceOverviewComponent implements OnDestroy {
   private reportYear?: number;
   @ViewChild(EChartsChartDirective) chart?: EChartsChartDirective;
   readonly years = computed(() => [...new Set(this.result().facilityTotals.map(row => row.year))]
-    .filter(year => Number.isInteger(year) && year >= this.context().baselineYear && year <= this.result().reportYear).sort((a, b) => b - a));
+    .filter(year => Number.isInteger(year) && year >= this.context().baselineYear && year <= this.result().reportYear).sort((a, b) => a - b));
   readonly selectedYear = computed(() => {
     const year = this.selections().year;
     return year !== null && this.years().includes(year) ? year : this.result().reportYear;

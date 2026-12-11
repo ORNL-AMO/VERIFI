@@ -10,7 +10,6 @@ export interface PerformanceOverviewMetric {
   readonly label: string;
   readonly value: string;
   readonly unit: string;
-  readonly detail: string;
   readonly tone: OverviewTone;
 }
 export interface PerformanceContributionStep {
@@ -24,7 +23,6 @@ export interface PerformanceContributionStep {
 }
 export interface PerformanceOverviewView {
   readonly period: string;
-  readonly takeaway: string;
   readonly metrics: readonly PerformanceOverviewMetric[];
   readonly steps: readonly PerformanceContributionStep[];
   readonly waterfallMessage?: string;
@@ -46,20 +44,15 @@ export function performanceOverview(result: PerformanceReportResult, facilities:
   const savings = finite(current?.savings), priorSavings = finite(previous?.savings);
   const usage = current && finite(current.adjusted) !== undefined && finite(current.actual) !== undefined ? finite(current.adjusted - current.actual) : undefined;
   const change = savings !== undefined && priorSavings !== undefined ? finite(savings - priorSavings) : undefined;
-  const changeTone = tone(change), period = (year: number) => `${context.fiscal ? 'FY ' : ''}${year}`;
-  const takeaway = savings === undefined ? 'Report-year savings are unavailable.' : Math.abs(savings) < .005
-    ? 'Actual usage matched the adjusted baseline to the displayed precision.'
-    : `Actual usage was ${overviewPoints(Math.abs(savings))}% ${savings > 0 ? 'below' : 'above'} the adjusted baseline.`;
+  const period = (year: number) => `${context.fiscal ? 'FY ' : ''}${year}`;
   return {
-    period: `${period(year)} · ${context.water ? 'Water' : 'Source energy'} performance`, takeaway,
+    period: `${period(year)} · ${context.water ? 'Water' : 'Source energy'} performance`,
     metrics: [
       { id: 'savings', label: 'Corporate savings', value: savings === undefined ? '—' : overviewPoints(savings), unit: '%',
-        detail: 'Compared with the adjusted baseline', tone: tone(savings) },
+        tone: tone(savings) },
       { id: 'usage', label: 'Net usage saved', value: usageNumber.transform(usage), unit: context.unit,
-        detail: 'Adjusted baseline minus actual usage', tone: tone(usage, .00001) },
-      { id: 'change', label: 'Change from prior year', value: change === undefined ? '—' : overviewPoints(change, true), unit: 'pp', tone: changeTone,
-        detail: change === undefined ? year === context.baselineYear ? 'No prior year in report' : 'Prior-year comparison unavailable'
-          : `${changeTone === 'positive' ? 'Improved' : changeTone === 'negative' ? 'Declined' : 'Unchanged'} vs ${period(year - 1)}` }
+        tone: tone(usage, .00001) },
+      { id: 'change', label: 'Change from prior year', value: change === undefined ? '—' : overviewPoints(change, true), unit: 'pp', tone: tone(change) }
     ],
     ...contributionWaterfall(result, facilities, savings, year)
   };
