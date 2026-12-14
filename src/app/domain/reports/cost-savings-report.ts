@@ -153,7 +153,10 @@ export function calculateCostSavingsReport(request: CostSavingsRequest): CostSav
       const original = settings.groupUnits?.[groupId], rate = convertedRates[year][groupId];
       const meter = inputs.meters.find(item => item.groupId === groupId);
       if (original != null && original !== unit && rate != null && meter) {
-        convertedRates[year][groupId] = convertConsumptionRate(meter, rate, unit, analysis.analysisCategory);
+        const conversion = new ConvertValue(1, unit, original);
+        convertedRates[year][groupId] = conversion.hasError
+          ? convertConsumptionRate(meter, rate, unit, analysis.analysisCategory)
+          : rate * conversion.convertedValue;
       }
     }
   }

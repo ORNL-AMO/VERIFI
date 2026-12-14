@@ -7,6 +7,38 @@ import { blendedCostSavingsRate, calculateBlendedCostSavingsRate, calculateCostS
 import { costSavingsReportFixture } from './testing/cost-savings-report-fixture';
 
 describe('Cost Savings calculation compatibility', () => {
+  it.each([
+    ['energy', 'kWh', .00682425644, false], ['energy', 'kWh', .00682425644, true],
+    ['water', 'gal', .002, false], ['water', 'gal', .002, true]
+  ] as const)('preserves saved %s rates when analysis units become %s (rate %s; reversed meters %s)', (category, unit, convertedRate, reverse) => {
+    const { request } = costSavingsReportFixture(category);
+    const first = request.inputs.meters[0];
+    const meters = [{ ...first, startingUnit: unit }, { ...first, guid: 'second' }];
+    const input = { ...request, inputs: { ...request.inputs, meters: reverse ? meters.reverse() : meters,
+      meterData: [...request.inputs.meterData, ...request.inputs.meterData.map(row => ({ ...row, guid: 'second-' + row.guid, meterId: 'second' }))] } };
+    const saved = structuredClone(input.settings);
+    const before = calculateCostSavingsReport(input);
+    if (category === 'energy') input.inputs.analysis.energyUnit = unit;
+    else input.inputs.analysis.waterUnit = unit;
+    const after = calculateCostSavingsReport(input);
+    expect(after.unit).toBe(unit);
+    expect(after.convertedRates[2023].group).toBeCloseTo(convertedRate, 10);
+    for (const key of ['costSavingsTable', 'cumulativeCostSavingsTable', 'estimatedEnergyCostTable', 'expectedEnergyCostTable',
+      'monthlyCostSavingsTable', 'cumulativeMonthlyCostSavingsTable', 'estimatedMonthlyEnergyCostTable', 'expectedMonthlyEnergyCostTable'] as const) {
+      for (const period of Object.keys(before.tables[key])) {
+        expect(after.tables[key][period].group).toBeCloseTo(before.tables[key][period].group, 6);
+      }
+    }
+    expect(input.settings).toEqual(saved);
+  });
+
+  it('retains heat-capacity conversion for saved physical fuel-unit rates', () => {
+    const { request } = costSavingsReportFixture();
+    Object.assign(request.inputs.meters[0], { source: 'Natural Gas', startingUnit: 'ft3', energyUnit: 'MMBtu', heatCapacity: .001 });
+    request.settings.groupUnits.group = 'ft3';
+    expect(calculateCostSavingsReport(request).convertedRates[2023].group).toBeCloseTo(2000, 8);
+  });
+
   it.each(['energy', 'water'] as const)('preserves %s annual/monthly savings and independent cutoff rules', category => {
     const { request } = costSavingsReportFixture(category);
     request.settings.endMonth = 0;
