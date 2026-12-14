@@ -14,6 +14,7 @@ export interface SavingsDocument {
   readonly previewSubtitle: string;
   readonly unit: string;
   readonly category: 'energy' | 'water';
+  readonly introduction?: string;
   readonly sections: readonly SavingsSection[];
   readonly modelIssues?: readonly SavingsModelIssues[];
 }
@@ -28,6 +29,9 @@ export interface SavingsModelIssues {
 export interface SavingsSection {
   readonly id: string;
   readonly title: string;
+  readonly description?: string;
+  readonly hideTitle?: boolean;
+  readonly groupRelatedContent?: boolean;
   readonly entries: readonly SavingsEntry[];
 }
 
@@ -39,13 +43,29 @@ export interface SavingsDataTable {
   readonly id: string;
   readonly title: string;
   readonly headers: readonly string[];
+  readonly units?: readonly string[];
+  /** Stable group identities travel with rows when the displayed order changes. */
+  readonly rowGroupKeys?: readonly (string | number)[];
   readonly rows: readonly (readonly string[])[];
   readonly headerGroups?: readonly { readonly label: string; readonly span: number }[];
   readonly sortValues?: readonly (readonly (string | number | null)[])[];
   readonly cellStyles?: readonly (readonly SavingsDataCellStyle[])[];
   readonly totalsRow?: boolean;
+  readonly shadedColumns?: readonly number[];
   /** PDF-specific column blocks; preview and PowerPoint retain the combined table. */
   readonly pdfBlocks?: readonly { readonly title: string; readonly columns: readonly number[] }[];
+}
+
+/** Opt-in grouping preserves each independently selected table/chart and its export identity. */
+export function savingsEntryGroups(section: SavingsSection): readonly { id: string; title?: string; entries: SavingsEntry[] }[] {
+  const groups: { id: string; title?: string; entries: SavingsEntry[] }[] = [];
+  for (const entry of section.entries) {
+    const title = section.groupRelatedContent && entry.kind !== 'notice' ? entry.title : undefined;
+    const previous = groups.at(-1);
+    if (title && previous?.title === title) previous.entries.push(entry);
+    else groups.push({ id: entry.id, title, entries: [entry] });
+  }
+  return groups;
 }
 
 export interface SavingsDataCellStyle {

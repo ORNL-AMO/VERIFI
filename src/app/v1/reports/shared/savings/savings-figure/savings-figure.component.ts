@@ -5,6 +5,7 @@ import { SavingsChart, savingsChartOption } from '../savings-charts';
 export class SavingsFigureComponent {
   readonly chart = input.required<SavingsChart>();
   readonly figureId = input.required<string>();
+  readonly showHeading = input(true);
   readonly option = computed(() => savingsChartOption(this.chart()));
   readonly dataSeries = computed(() => [...this.chart().series, ...(this.chart().bands ?? [])]);
 }

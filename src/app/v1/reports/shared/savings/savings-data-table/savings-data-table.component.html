@@ -2,7 +2,7 @@
 @let ordering = sort();
 @let orderedRows = rows();
 <section>
-  <h4 class="savings-subheading">{{ data.title }}</h4>
+  @if (showHeading()) { <h4 class="savings-subheading">{{ data.title }}</h4> }
   <div class="performance-scroll" role="region" tabindex="0" [attr.aria-label]="data.title">
     <table>
       <caption class="visually-hidden">{{ data.title }}</caption>
@@ -13,18 +13,22 @@
           }</tr>
         }
         <tr>@for (header of data.headers; track $index; let column = $index) {
-          <th scope="col" [attr.aria-sort]="ordering.column === column ? (ordering.ascending ? 'ascending' : 'descending') : null">
+          <th scope="col" [class.period-total-column]="data.shadedColumns?.includes(column)" [attr.aria-sort]="ordering.column === column ? (ordering.ascending ? 'ascending' : 'descending') : null">
             <button type="button" (click)="sortBy(column)">{{ header }}<span aria-hidden="true">{{ ordering.column === column ? (ordering.ascending ? ' ▲' : ' ▼') : '' }}</span></button>
           </th>
         }</tr>
+        @if (data.units; as units) {
+          <tr class="unit-headers">@for (unit of units; track $index) { <th scope="col">{{ unit }}</th> }</tr>
+        }
       </thead>
       <tbody>@for (row of orderedRows; track row) {
         @if (!row.total) {
-          <tr>@for (cell of row.cells; track $index; let column = $index) {
+          <tr [class.year-divider]="row.startsGroup">@for (cell of row.cells; track $index; let column = $index) {
             @let style = row.styles[column];
-            @if ($first) { <th scope="row">{{ cell }}</th> }
+            @if ($first) { <th scope="row" [class.period-total-column]="data.shadedColumns?.includes(column)">{{ cell }}</th> }
             @else {
               <td [style.background-image]="style?.background ? 'linear-gradient(' + style.background + ', ' + style.background + ')' : null"
+                [class.period-total-column]="data.shadedColumns?.includes(column)"
                 [class.fill-cell]="style?.fill != null"
                 [class.shaded-cell]="!!style?.background"
                 [style.background-size]="style?.fill != null ? style.fill + '% 100%' : null">{{ cell }}</td>

@@ -1,7 +1,7 @@
 @let figure = chart();
 @let series = dataSeries();
 <figure [attr.aria-labelledby]="figureId()">
-  <figcaption class="savings-subheading" [id]="figureId()">{{ figure.title }}</figcaption>
+  <figcaption class="savings-subheading" [class.visually-hidden]="!showHeading()" [id]="figureId()">{{ figure.title }}</figcaption>
   <div class="savings-chart" [appV1ECharts]="option()" [deferUntilVisible]="true" role="img"
     [attr.aria-labelledby]="figureId()"></div>
   <div class="visually-hidden">

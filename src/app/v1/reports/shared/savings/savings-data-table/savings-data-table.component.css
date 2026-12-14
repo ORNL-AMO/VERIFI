@@ -1,11 +1,14 @@
 @import '../savings-subheading.css';
 :host { display: block; min-width: 0; }
-.performance-scroll { overflow: auto; max-width: 100%; }
-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
-th, td { border: 1px solid var(--v1-border); padding: .5rem; text-align: center; white-space: nowrap; }
+.performance-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; min-width: 0; padding-bottom: 1px; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; border-top: 1px solid var(--v1-border); border-left: 1px solid var(--v1-border); font-size: .875rem; }
+th, td { border-right: 1px solid var(--v1-border); border-bottom: 1px solid var(--v1-border); padding: .5rem; text-align: center; white-space: nowrap; }
+.period-total-column { background: var(--v1-content-block); font-weight: 700; }
 th:first-child { text-align: left; }
 thead, tfoot { background: var(--v1-surface-muted); }
 .metric-groups th { text-align: center; border-bottom-width: 2px; }
+.unit-headers th { font-weight: 500; font-style: italic; background: var(--v1-surface); }
+.year-divider > * { border-top: 3px solid var(--v1-muted); }
 tfoot { border-top: 2px solid var(--v1-border); }
 button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 button > span { font-size: .65em; vertical-align: .12em; }

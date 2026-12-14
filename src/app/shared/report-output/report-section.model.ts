@@ -28,6 +28,10 @@ export interface TableSection extends BaseSection {
     columnWidths?: number[];
     /** Keep columns together; rows may continue vertically. */
     fitColumns?: boolean;
+    /** Zero-based source columns emphasized across every horizontal band. */
+    shadedColumns?: readonly number[];
+    /** Source row indexes that begin a new group, including across horizontal bands. */
+    rowDividers?: readonly number[];
     equation?: ReportEquation;
 }
 
