@@ -1,0 +1,7 @@
+:host { display: block; min-width: 0; container: home-overview-layout / inline-size; }
+.home-goals-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}

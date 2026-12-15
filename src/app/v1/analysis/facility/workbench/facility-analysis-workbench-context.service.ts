@@ -18,6 +18,14 @@ export class FacilityAnalysisWorkbenchContext {
   readonly meterGroups = this.workspace.facilityMeterGroups;
   readonly analysisGuid = computed(() => this.routeParams().get('analysisGuid') ?? '');
   readonly analysis = computed(() => this.analyses().find(item => item.guid === this.analysisGuid()));
+  readonly isActiveForReporting = computed(() => {
+    const facility = this.facility();
+    const analysis = this.analysis();
+    if (!facility || !analysis) return false;
+    return analysis.analysisCategory === 'water'
+      ? facility.selectedWaterAnalysisId === analysis.guid
+      : facility.selectedEnergyAnalysisId === analysis.guid;
+  });
   readonly findings = computed(() => {
     const analysisGuid = this.analysisGuid();
     return this.status.items().filter(item =>

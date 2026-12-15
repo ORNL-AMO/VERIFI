@@ -29,7 +29,7 @@ export class DataQualityReportSetupComponent {
   readonly entries = computed(() => this.inventories.entries().filter(entry => entry.scope === 'facility'
     && entry.facility.guid === this.context.report()?.facilityId && ['energy', 'water'].includes(entry.card.analysis.analysisCategory)));
   readonly analysisCards = computed(() => this.entries()
-    .map(entry => reportAnalysisSelectionCard(entry.card.analysis.guid, entry.card.analysis, entry.card.status, this.inventories.statusState())));
+    .map(entry => reportAnalysisSelectionCard(entry.card.analysis.guid, entry.card.analysis, entry.card.status, this.inventories.statusState(), entry.card.isActiveForReporting)));
   readonly showTypeFilter = computed(() => new Set(this.analysisCards().map(card => card.categoryValue)).size > 1);
   readonly meterChoices = computed(() => this.sourceChoices('meter'));
   readonly predictorChoices = computed(() => this.sourceChoices('predictor'));

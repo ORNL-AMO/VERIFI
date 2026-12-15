@@ -9,7 +9,7 @@ describe('ImportMappingLaneComponent', () => {
     fixture = TestBed.createComponent(ImportMappingLaneComponent);
     fixture.componentRef.setInput('type', 'meter');
     fixture.componentRef.setInput('lane', {
-      id: 'facility-1', facilityId: 'facility-1', label: 'Main Plant', description: 'Meter columns assigned here.',
+      id: 'facility-1', facilityId: 'facility-1', label: 'Main Plant',
       color: '#1f77b4', unmapped: false, cards: [], totalCount: 0
     });
     fixture.componentRef.setInput('destinations', []);

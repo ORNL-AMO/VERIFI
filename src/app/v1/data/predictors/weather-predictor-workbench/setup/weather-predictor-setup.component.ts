@@ -227,7 +227,10 @@ export class WeatherPredictorSetupComponent implements HasUnsavedChanges, OnDest
   }
 
   hasUnsavedChanges(): boolean { return this.dirty(); }
-  canSubmit(): boolean { return this.canEdit() && this.form.valid && this.removedPredictors().length === 0; }
+  canSubmit(): boolean {
+    return this.canEdit() && this.form.valid && this.removedPredictors().length === 0
+      && (this.isCreation() || (!!this.savedSnapshot && !weatherSetupEqual(this.savedSnapshot, this.formSnapshot())));
+  }
   isNavigationBlocked(): boolean { return this.workflow.busy() || this.committing() || this.deleting(); }
   discardChanges(): void {
     this.initialize(this.context.group(), this.workspace.defaultWeatherRange());
@@ -287,7 +290,7 @@ export class WeatherPredictorSetupComponent implements HasUnsavedChanges, OnDest
     this.definitionForm(draftId)?.controls.baseTemperature.setValue(value === '' ? null : Number(value));
   }
 
-  async saveAndUpdateReadings(): Promise<void> {
+  async reviewSetupChanges(): Promise<void> {
     const draft = this.buildDraft();
     const template = this.saveChangesConfirmModal;
     if (!draft || !template || !this.canSubmit()) return;
@@ -323,7 +326,7 @@ export class WeatherPredictorSetupComponent implements HasUnsavedChanges, OnDest
     }
   }
 
-  async confirmSaveAndUpdateReadings(): Promise<void> {
+  async confirmSetupChanges(): Promise<void> {
     const preview = this.preview();
     const facility = this.workspace.facility();
     if (!preview || !facility || this.committing() || this.saveCompleted()) return;
@@ -541,6 +544,7 @@ export class WeatherPredictorSetupComponent implements HasUnsavedChanges, OnDest
       sourceGroupKey: this.context.group()?.routeKey,
       station,
       range,
+      onlyRecalculateChangedDefinitions: true,
       definitions: this.definitions().map(({ draftId: _draftId, ...definition }) => definition)
     };
   }

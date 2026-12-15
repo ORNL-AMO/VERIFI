@@ -11,7 +11,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NavigationCancel, Router, RouterOutlet, provideRouter } from '@angular/router';
 import { filter, firstValueFrom } from 'rxjs';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { LocalStorageService } from 'ngx-webstorage';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
@@ -238,6 +238,80 @@ describe('energy uses browser journeys', () => {
     await expect.element(dialog).not.toBeInTheDocument();
     expect(view.router.url).toBe(inventoryUrl);
     view.fixture.destroy();
+  });
+
+  it('sorts, pages, selects, prints, and restores the Energy Uses portfolio table', async () => {
+    await page.viewport(720, 850);
+    const view = setup();
+    const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
+    const rows = () => [...view.root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
+    const names = () => rows().map(row => row.querySelector('th')?.textContent?.trim());
+    const topLink = () => rows()[0].querySelector<HTMLAnchorElement>('th a')!;
+    try {
+      view.store.publish({ ...view.snapshot, energyUseEquipment: [...view.snapshot.energyUseEquipment,
+        energyUseItem({ guid: 'orphan', energyUseGroupId: 'missing-group' }),
+        energyUseItem({ guid: 'fan-49', name: 'Fan 49', equipmentType: 'Fan', energyUseGroupId: 'group-49', facilityId: 'facility-b' })] });
+      await view.router.navigateByUrl(inventoryUrl);
+      await settle(view);
+      await page.getByRole('combobox', { name: 'Detail level' }).selectOptions('table');
+      await settle(view);
+      const region = page.getByRole('region', { name: 'Energy Uses table', exact: true });
+      const toggleSelection = page.getByRole('button', { name: 'Select groups', exact: true });
+      await toggleSelection.click(); await settle(view);
+      const orphan = rows().find(row => row.querySelector('th')?.textContent?.trim() === 'Group unavailable')!;
+      expect(orphan.querySelector('input')?.disabled).toBe(true);
+      expect(orphan.querySelector('button')).toBeNull();
+      await toggleSelection.click(); await settle(view);
+
+      const pageSize = page.getByRole('combobox', { name: 'Items per page', exact: true });
+      await pageSize.selectOptions(pageSize.getByRole('option', { name: '12', exact: true }));
+      const sort = region.getByRole('button', { name: 'Group', exact: true }).element() as HTMLButtonElement;
+      sort.focus(); await userEvent.keyboard('{Enter}'); await settle(view);
+      await userEvent.keyboard(' '); await settle(view);
+      expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+      expect(rows()).toHaveLength(12);
+      expect(names()[0]).toBe('Pump 49');
+      const categoryIcons = [...rows()[0].querySelectorAll('[role="img"]')];
+      expect(categoryIcons.map(icon => icon.getAttribute('aria-label'))).toEqual(['Fan', 'Pump']);
+      expect(categoryIcons.map(icon => icon.getAttribute('title'))).toEqual(['Fan', 'Pump']);
+
+      await toggleSelection.click(); await settle(view);
+      await region.getByRole('checkbox', { name: 'Select Pump 49, South plant', exact: true }).click();
+      await page.getByRole('button', { name: 'Next', exact: true }).click(); await settle(view);
+      expect(names()[0]).toBe('Pump 37');
+      await region.getByRole('checkbox', { name: 'Select Pump 37, North plant', exact: true }).click(); await settle(view);
+      expect(view.inventory().selection.selected()).toHaveLength(2);
+      await region.getByRole('button', { name: 'Delete group: Pump 37, North plant', exact: true }).click(); await settle(view);
+      expect(page.getByRole('dialog', { name: 'Delete group?', exact: true }).element().textContent).toContain('Pump 37: 1 item');
+      await userEvent.keyboard('{Escape}'); await settle(view);
+      expect(view.actions.deleteGroups).not.toHaveBeenCalled();
+      await page.getByRole('button', { name: 'Cancel selection', exact: true }).click(); await settle(view);
+
+      await client.send('Emulation.setEmulatedMedia', { media: 'print' });
+      const print = view.root.querySelector<HTMLElement>('.inventory-table-print')!;
+      const printedNames = [...print.querySelectorAll('tbody th')].map(cell => cell.textContent?.trim());
+      expect(printedNames).toHaveLength(51);
+      expect(printedNames[0]).toBe('Pump 49');
+      expect(printedNames.at(-1)).toBe('Group unavailable');
+      expect(print.querySelector('tbody tr')?.textContent).toContain('Fan, Pump');
+      expect(print.querySelector('a, button, input')).toBeNull();
+      expect(print.scrollWidth).toBeLessThanOrEqual(print.clientWidth + 1);
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+
+      topLink().focus(); await userEvent.keyboard('{Enter}'); await settle(view);
+      expect(view.router.url).toBe(`${groupUrl('group-37')}/items/energy-37`);
+      TestBed.inject(Location).back();
+      await vi.waitFor(() => expect(view.router.url).toBe(inventoryUrl));
+      await settle(view);
+      expect(view.inventory().inventory.detail()).toBe('table');
+      expect(view.inventory().inventory.pageSizeControl.value).toBe(12);
+      expect(names()[0]).toBe('Pump 37');
+      await vi.waitFor(() => expect(document.activeElement).toBe(topLink()));
+    } finally {
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+      view.fixture.destroy();
+      await page.viewport(1200, 850);
+    }
   });
 
   it('exports committed annual rows from the inventory regardless of filters, with keyboard focus return', async () => {

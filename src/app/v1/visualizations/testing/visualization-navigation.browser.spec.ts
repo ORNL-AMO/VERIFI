@@ -13,7 +13,7 @@ import type { VisualizationReferenceIssue } from '@domain/visualizations/visuali
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { SavedVisualizationCommands } from '@data/account-workspace/saved-visualization-commands.service';
 import type { VisualizationCommand, VisualizationCommandOutcome } from '@data/account-workspace/visualization-commands.models';
-import { getNewIdbSavedVisualization } from '@data/models/idbModels/savedVisualization';
+import { getNewIdbSavedVisualization, IdbSavedVisualization } from '@data/models/idbModels/savedVisualization';
 import { readSavedVisualization } from '@data/visualizations/saved-visualization-record';
 import { decodeVisualizationDefinition } from '@domain/visualizations/visualization-validation';
 import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
@@ -108,6 +108,8 @@ function setup(options: { singleFacility?: boolean; readyChart?: boolean } = {})
     { provide: SessionStorageService, useValue: { retrieve: () => null, store: vi.fn() } },
     { provide: LocalStorageService, useValue: { retrieve: () => null, store: vi.fn() } },
     { provide: SavedVisualizationCommands, useValue: { prepareCreate, submit,
+      prepareDelete: (record: Readonly<IdbSavedVisualization>) => ({ kind: 'delete', guid: record.guid, accountGuid: record.accountId, expectedRevision: record.revision }),
+      dependencies: () => ({ widgets: [], unreadableDashboardGuids: [] }),
       recover: vi.fn(async (_accountGuid, guid) => { const record = store.savedVisualizations().find(item => item.guid === guid); return record ? readSavedVisualization(record) : undefined; }) } }
   ] });
   router = TestBed.inject(Router); router.setUpLocationChangeListener();
@@ -179,6 +181,27 @@ function creationDialog(test: ReturnType<typeof setup>): HTMLElement {
 }
 
 describe('visualization routed journeys in Chromium', () => {
+  it('lets keyboard users cancel bulk deletion, keeps their selection, and protects the active review from navigation', async () => {
+    const test = setup();
+    try {
+      await test.navigate(`${base}/dashboard`);
+      await activate(test, 'Select visualizations');
+      const card = test.root.querySelector<HTMLInputElement>('.portfolio-tile__selection')!;
+      card.focus(); await userEvent.keyboard(' '); test.fixture.detectChanges();
+      expect(card.checked).toBe(true);
+      await activate(test, 'Delete selected');
+      await waitForDialog(test);
+      expect(await test.navigate('/outside')).toBe(false);
+      await userEvent.keyboard('{Escape}'); test.fixture.detectChanges(); await test.fixture.whenStable();
+      await vi.waitFor(() => {
+        expect(test.modal.activePortal()).toBeNull();
+        expect(document.activeElement).toBe(namedButton(test.root, 'Delete selected'));
+      });
+      expect(card.checked).toBe(true);
+      expect(await test.navigate('/outside')).toBe(true);
+    } finally { test.destroy(); }
+  });
+
   it('uses calendarized data automatically and retains combined item controls', async () => {
     const test = setup();
     try {

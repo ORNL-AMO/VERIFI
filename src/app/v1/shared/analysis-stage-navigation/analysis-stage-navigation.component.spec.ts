@@ -28,7 +28,7 @@ describe('AnalysisStageNavigationComponent', () => {
     expect(icons.map(icon => icon.componentInstance.name)).toEqual(Array(10).fill('badgeAlert'));
   });
 
-  it.each(['vertical', 'horizontal'] as const)('preserves warning completion and disabled-stage descriptions in %s layout', layout => {
+  it.each(['vertical', 'horizontal'] as const)('keeps completion and shows warning details only in the workbench (%s layout)', layout => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(AnalysisStageNavigationComponent);
     fixture.componentRef.setInput('layout', layout);
@@ -45,14 +45,20 @@ describe('AnalysisStageNavigationComponent', () => {
     expect(rows[1].querySelector('[aria-disabled="true"]')).not.toBeNull();
     for (const row of rows) {
       expect(row.textContent).toContain('Complete');
-      expect(row.textContent).toContain('1 issue: 0 errors, 1 warning');
-      expect(row.querySelector('.v1-status-attention [aria-hidden="true"]')?.textContent).toBe(layout === 'vertical' ? '1' : '!');
+      if (layout === 'horizontal') {
+        expect(row.textContent).toContain('1 issue: 0 errors, 1 warning');
+        expect(row.querySelector('.v1-status-attention [aria-hidden="true"]')?.textContent).toBe('!');
+      } else {
+        expect(row.querySelector('app-status-attention')).toBeNull();
+        expect(row.textContent).not.toContain('1 issue');
+      }
     }
   });
 
   it.each([true, false])('keeps the complete issue breakdown when a blocking marker suppresses the badge (canOpen=%s)', canOpen => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(AnalysisStageNavigationComponent);
+    fixture.componentRef.setInput('layout', 'horizontal');
     fixture.componentRef.setInput('ariaLabel', 'Analysis progress');
     fixture.componentRef.setInput('stages', [{
       id: 'setup', label: 'Setup', icon: 'settings', route: ['/setup'],

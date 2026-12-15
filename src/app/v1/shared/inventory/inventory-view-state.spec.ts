@@ -68,6 +68,27 @@ describe('account inventory session state', () => {
     state.selectPage(1); state.setTileDetail({ guid: '27', level: 'detailed' }); state.detailControl.setValue('summary'); fixture.detectChanges();
     expect(state.page()).toBe(1); expect(state.detail()).toBe('summary'); expect(state.overrides()).toEqual({});
   });
+  it('resets and restores pagination and keeps the same items when changing display mode', () => {
+    const fixture = setup(), host = fixture.componentInstance, state = host.state;
+    state.selectPage(2);
+    state.pageSizeControl.setValue(12);
+    expect(state.page()).toBe(0);
+    expect(state.pages()).toBe(5);
+    state.selectPage(4);
+    fixture.destroy();
+
+    const restored = TestBed.createComponent(InventoryStateHost); restored.detectChanges();
+    const view = restored.componentInstance.state;
+    expect(view.pageSizeControl.value).toBe(12);
+    expect(view.start()).toBe(49);
+    expect(view.end()).toBe(60);
+    expect(view.visibleIds()).toHaveLength(12);
+
+    const visibleIds = view.visibleIds();
+    view.detailControl.setValue('table'); restored.detectChanges();
+    expect(view.page()).toBe(4);
+    expect(view.visibleIds()).toEqual(visibleIds);
+  });
   it('isolates account/screens and restores page and overrides before the return position is ready', () => {
     const fixture = setup(), host = fixture.componentInstance, state = host.state;
     state.selectPage(2); state.setTileDetail({ guid: '50', level: 'detailed' }); state.detailControl.setValue('summary'); state.setTileDetail({ guid: '50', level: 'detailed' });

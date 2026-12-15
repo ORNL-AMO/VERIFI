@@ -2,6 +2,16 @@ import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-w
 import type { HomeWidget } from './home-dashboard';
 import { homeUtilityMeters, homeUtilityMetric, homeUtilityResolved, type HomeUtilityEvidence, type HomeUtilityWidget } from './home-utilities';
 export interface HomeZipCoordinate {readonly ZIP: string; readonly LAT: string; readonly LNG: string}
+export function homeMapZipLookup(coordinates: readonly HomeZipCoordinate[]): ReadonlyMap<string, readonly HomeZipCoordinate[]> {
+  const lookup = new Map<string, HomeZipCoordinate[]>();
+  for (const coordinate of coordinates) {
+    const key = String(coordinate.ZIP).trim().padStart(5, '0');
+    const entries = lookup.get(key) ?? [];
+    entries.push(coordinate);
+    lookup.set(key, entries);
+  }
+  return lookup;
+}
 export function homeMapUtilityWidget(widget: Extract<HomeWidget, {kind: 'map'}>): HomeUtilityWidget {return {...widget, kind: 'summary', settings: {measure: widget.settings.measure, period: 'utility-window'}};}
 export function homeMapCoordinate(country: string | undefined, zip: string | number | undefined, coordinates: readonly HomeZipCoordinate[] | ReadonlyMap<string, readonly HomeZipCoordinate[]>) {
   if (country !== 'US') return {message: 'Bundled ZIP coordinates cover recorded US locations only.'};
@@ -16,8 +26,7 @@ export function homeMapCoordinate(country: string | undefined, zip: string | num
 /** Every facility remains in every applicable unit/direction table, including unavailable values/coordinates. */
 export function homeMapPanels(snapshot: AccountWorkspaceSnapshot, measure: Extract<HomeWidget, {kind: 'map'}>['settings']['measure'], evidence: HomeUtilityEvidence,
   range: {start: string; end: string} | undefined, coordinates: readonly HomeZipCoordinate[]) {
-  const lookup = new Map<string, HomeZipCoordinate[]>();
-  for (const coordinate of coordinates) {const key = String(coordinate.ZIP).trim().padStart(5, '0'); const entries = lookup.get(key) ?? []; entries.push(coordinate); lookup.set(key, entries);}
+  const lookup = homeMapZipLookup(coordinates);
   const meters = homeUtilityMeters(snapshot, {kind: 'account', guid: snapshot.account.guid}, measure);
   const metadata = evidence.flatMap(entry => homeUtilityResolved(entry.result)?.series ?? []);
   const units = [...new Set(metadata.map(series => series.unit))];

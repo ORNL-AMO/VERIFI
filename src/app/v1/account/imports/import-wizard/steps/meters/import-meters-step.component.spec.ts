@@ -16,7 +16,7 @@ describe('ImportMetersStepComponent', () => {
     const { fixture } = renderImportStep(ImportMetersStepComponent, state);
     const text = fixture.nativeElement.textContent;
 
-    ['Facility', 'Meter', 'Is valid?', 'Source', 'Units', 'Group', 'Calendarization', 'New / Existing', 'Include']
+    ['Facility', 'Meter', 'Is valid?', 'Source', 'Units', 'Group', 'Calendarization', 'New / Existing', 'Import']
       .forEach(label => expect(text).toContain(label));
     expect(text).toContain('Main Plant');
     expect(text).toContain('Electricity');
@@ -31,18 +31,43 @@ describe('ImportMetersStepComponent', () => {
     expect(state.meterState.toggleAllCalendarization).toHaveBeenCalled();
   });
 
+  it('shows mixed meter selections and toggles the whole Import column', () => {
+    const state = createImportWizardStateStub();
+    state.draft.update(draft => ({
+      ...draft, meters: [...draft.meters, { ...draft.meters[0], guid: 'skipped-meter', skipImport: true }]
+    }));
+    state.meterState.setAllIncluded.mockImplementation(included => state.draft.update(draft => ({
+      ...draft, meters: draft.meters.map(meter => ({ ...meter, skipImport: !included }))
+    })));
+    const { fixture } = renderImportStep(ImportMetersStepComponent, state);
+    const root: HTMLElement = fixture.nativeElement;
+    const all = root.querySelector<HTMLInputElement>('thead input[aria-label="Import all meters"]')!;
+    const rows = root.querySelectorAll<HTMLInputElement>('tbody input[aria-label^="Import "]');
+
+    expect(all.indeterminate).toBe(true);
+    expect(Array.from(rows, row => row.checked)).toEqual([true, false]);
+    all.click();
+    fixture.detectChanges();
+    expect(state.meterState.setAllIncluded).toHaveBeenLastCalledWith(true);
+    expect(all.indeterminate).toBe(false);
+    expect(Array.from(rows, row => row.checked)).toEqual([true, true]);
+
+    all.click();
+    fixture.detectChanges();
+    expect(state.meterState.setAllIncluded).toHaveBeenLastCalledWith(false);
+    expect(Array.from(rows, row => row.checked)).toEqual([false, false]);
+  });
+
   it('allows an invalid row to be excluded and exposes the empty state', () => {
     const state = createImportWizardStateStub();
     state.meterState.invalid.mockReturnValue(true);
     const { fixture } = renderImportStep(ImportMetersStepComponent, state);
 
     const element = fixture.nativeElement as HTMLElement;
-    const include = element.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    const include = element.querySelector<HTMLInputElement>('tbody input[aria-label="Import Electricity"]');
     include.checked = false;
     include.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(include.classList.contains('meter-review-checkbox')).toBe(true);
-    expect(include.classList.contains('form-check-input')).toBe(false);
     expect(state.meterState.toggleIncluded).toHaveBeenCalledWith(0, false);
 
     state.draft.update(draft => ({ ...draft, meters: [] }));

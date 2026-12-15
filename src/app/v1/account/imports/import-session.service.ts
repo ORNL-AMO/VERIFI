@@ -3,7 +3,9 @@ import { ImportCommitSummary, ImportFileDraft, ImportOriginContext } from '@data
 
 @Injectable({ providedIn: 'root' })
 export class ImportSessionService {
+  private accountGuid: string | undefined;
   private readonly draftsState = signal<ImportFileDraft[]>([]);
+  private readonly startedDraftIds = new Set<string>();
   private readonly originState = signal<ImportOriginContext>({});
   private readonly pendingState = signal(false);
   private readonly summariesState = signal<Readonly<Record<string, ImportCommitSummary>>>({});
@@ -16,6 +18,14 @@ export class ImportSessionService {
   readonly navigationBlocked = computed(() => this.pending() || !!this.recoveryDraft());
   readonly hasUnsavedChanges = computed(() => this.draftsState().some(draft => draft.status !== 'completed'));
 
+  enterAccount(accountGuid: string): boolean {
+    if (this.accountGuid === accountGuid) return true;
+    if (this.navigationBlocked()) return false;
+    this.clear();
+    this.accountGuid = accountGuid;
+    return true;
+  }
+
   begin(origin: ImportOriginContext): void {
     if (!this.draftsState().some(draft => draft.status !== 'completed')) this.originState.set(origin);
   }
@@ -24,14 +34,32 @@ export class ImportSessionService {
     this.draftsState.update(current => [...current, ...drafts]);
   }
 
+  reprocessCompletedDraft(
+    id: string,
+    createDraft: (file: ImportFileDraft['file'], workbook: ImportFileDraft['workbook']) => ImportFileDraft
+  ): ImportFileDraft | undefined {
+    const completed = this.draft(id);
+    if (completed?.status !== 'completed' || this.navigationBlocked()) return undefined;
+    const draft = createDraft(completed.file, completed.workbook);
+    this.addDrafts([draft]);
+    return draft;
+  }
+
   draft(id: string): ImportFileDraft | undefined {
     return this.draftsState().find(draft => draft.id === id);
+  }
+
+  startDraft(id: string): boolean {
+    if (this.startedDraftIds.has(id)) return false;
+    this.startedDraftIds.add(id);
+    return true;
   }
 
   /** Remove the queue entry only; imported records are never deleted here. */
   removeDraft(id: string): boolean {
     const draft = this.draft(id);
     if (!draft || this.navigationBlocked() || draft.status === 'importing') return false;
+    this.startedDraftIds.delete(id);
     this.draftsState.update(drafts => drafts.filter(value => value.id !== id));
     this.summariesState.update(current => {
       const summaries = { ...current };
@@ -70,6 +98,7 @@ export class ImportSessionService {
   }
 
   clear(): void {
+    this.startedDraftIds.clear();
     this.draftsState.set([]);
     this.summariesState.set({});
     this.originState.set({});

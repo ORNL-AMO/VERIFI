@@ -29,16 +29,52 @@ describe('AccountAnalysisActionsService', () => {
   });
 
   it('rejects unavailable categories and creates one selection per current facility', async () => {
-    const { service, analysisHandler } = setup([]);
+    const { service } = setup([]);
     await expect(service.createAnalysis('energy')).rejects.toThrow('facility energy analysis');
 
-    const available = setup([{ guid: 'facility-analysis-a', analysisCategory: 'energy' }]);
-    analysisHandler.addAccountAnalysis.mockClear();
-    const created = await available.service.createAnalysis('energy');
+    const available = setup([
+      { guid: 'reporting-energy', accountId: account.guid, facilityId: 'facility-a', analysisCategory: 'energy', baselineYear: 2022, energyIsSource: true }
+    ], [], [{ ...facilities[0], accountId: account.guid, selectedEnergyAnalysisId: 'reporting-energy' }, facilities[1]]);
+    const created = await available.service.createAnalysis('energy', '  Portfolio energy  ');
+    expect(created.name).toBe('Portfolio energy');
     expect(created.facilityAnalysisItems).toEqual([
       { facilityId: 'facility-a', analysisItemId: undefined },
       { facilityId: 'facility-b', analysisItemId: undefined }
     ]);
+  });
+
+  it.each([
+    ['energy', 'reporting-energy', 'alternate-energy'],
+    ['water', 'reporting-water', 'alternate-water']
+  ] as const)('uses only compatible %s reporting selections when opted in', async (category, reportingGuid, alternateGuid) => {
+    const primary = {
+      guid: 'facility-a', accountId: account.guid, selectedEnergyAnalysisId: 'reporting-energy', selectedWaterAnalysisId: 'reporting-water'
+    };
+    const otherFacilities = [
+      { ...primary, guid: 'facility-b', selectedEnergyAnalysisId: 'alternate-energy', selectedWaterAnalysisId: 'alternate-water' },
+      { ...primary, guid: 'facility-c', selectedEnergyAnalysisId: 'stale-guid', selectedWaterAnalysisId: 'stale-guid' },
+      { ...primary, guid: 'facility-d', selectedEnergyAnalysisId: 'foreign-analysis', selectedWaterAnalysisId: 'foreign-analysis' },
+      { ...primary, guid: 'facility-e' },
+      { guid: 'facility-f', accountId: account.guid },
+      { ...primary, guid: 'foreign-facility', accountId: 'other-account' }
+    ];
+    const energy = { guid: 'reporting-energy', accountId: account.guid, facilityId: primary.guid, analysisCategory: 'energy', baselineYear: 2022, energyIsSource: true };
+    const water = { ...energy, guid: 'reporting-water', analysisCategory: 'water', baselineYear: 2021, energyIsSource: false };
+    const compatible = category === 'energy' ? energy : water;
+    const { service, analysisHandler } = setup([
+      energy, water,
+      { ...compatible, guid: alternateGuid, facilityId: 'facility-b', baselineYear: 2020 },
+      { ...compatible, guid: 'foreign-analysis', facilityId: 'facility-d', accountId: 'other-account' }
+    ], [], [primary, ...otherFacilities]);
+
+    await service.createAnalysis(category, 'Portfolio analysis', true);
+
+    expect(analysisHandler.addAccountAnalysis).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      facilityAnalysisItems: [
+        { facilityId: primary.guid, analysisItemId: reportingGuid },
+        ...otherFacilities.slice(0, -1).map(facility => ({ facilityId: facility.guid, analysisItemId: undefined }))
+      ]
+    }), account.guid);
   });
 
   it('copies facility selections without sharing nested references', async () => {
@@ -54,7 +90,7 @@ describe('AccountAnalysisActionsService', () => {
     expect(analysisHandler.addAccountAnalysis).toHaveBeenCalled();
   });
 
-  function setup(facilityAnalyses: any[], analyses: any[] = []) {
+  function setup(facilityAnalyses: any[], analyses: any[] = [], workspaceFacilities = facilities) {
     const analysisHandler = {
       addAccountAnalysis: vi.fn(async (analysis: any) => analysis),
       deleteAccountAnalysisAtomic: vi.fn(async () => undefined)
@@ -70,7 +106,7 @@ describe('AccountAnalysisActionsService', () => {
         {
           provide: AccountWorkspaceStore,
           useValue: {
-            account: signal(account), facilities: signal(facilities), facilityAnalyses: signal(facilityAnalyses),
+            account: signal(account), facilities: signal(workspaceFacilities), facilityAnalyses: signal(facilityAnalyses),
             accountAnalyses: signal(analyses), canWrite: signal(true), hasPending: signal(false)
           }
         },

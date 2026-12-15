@@ -1,9 +1,29 @@
-import { Component, ElementRef, Injector, NgZone, OnDestroy, afterNextRender, effect, inject, untracked } from '@angular/core';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { Component, ElementRef, HostListener, InjectionToken, Injector, NgZone, OnDestroy, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, NavigationSkipped, NavigationSkippedCode, ResolveEnd, Router, type Navigation, type Params } from '@angular/router';
+import { map } from 'rxjs';
 import { CommandNotificationBridgeService } from '@app/v1/shared/notifications/command-notification-bridge.service';
 import { VisualizationImportNotificationBridgeService } from '@app/v1/shared/notifications/visualization-import-notification-bridge.service';
+import { HomeContext } from '@app/v1/home/context/home-context.service';
+import { homeScreenLinks } from '@app/v1/home/navigation/home-screen-links';
 import { WorkspaceNavigationService } from '../workspace-navigation.service';
-import { WorkspaceLayoutService, WorkspacePanel } from '../workspace-layout.service';
+import { SECTION_NAV_OVERLAY_MAX_WIDTH, WorkspaceLayoutService, WorkspacePanel } from '../workspace-layout.service';
 import { PanelResizeIntent } from '../panel-resize-handle/panel-resize-handle.component';
+import { dataInventoryLinks, settingsNavLinks } from '../section-nav/models';
+
+const SECTION_NAV_OVERLAY_QUERY = `(max-width: ${SECTION_NAV_OVERLAY_MAX_WIDTH}px)`;
+const SECTION_NAV_FOCUS_HANDOFF = new InjectionToken<WeakSet<Navigation>>('Section navigation focus handoff', {
+  providedIn: 'root', factory: () => new WeakSet()
+});
+
+interface SectionTabLink {
+  readonly id: string;
+  readonly label: string;
+  readonly route: readonly string[];
+  readonly queryParams?: Params;
+  readonly current?: 'page' | 'location';
+}
 
 @Component({
   selector: 'app-workspace-shell',
@@ -17,6 +37,15 @@ export class WorkspaceShellComponent implements OnDestroy {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly zone = inject(NgZone);
   private readonly injector = inject(Injector);
+  private readonly breakpoints = inject(BreakpointObserver);
+  private readonly router = inject(Router);
+  private readonly focusHandoff = inject(SECTION_NAV_FOCUS_HANDOFF);
+  private readonly primaryRail = viewChild('primaryRail', { read: ElementRef<HTMLElement> });
+  private readonly sectionNavToggle = viewChild<ElementRef<HTMLButtonElement>>('sectionNavToggle');
+  private readonly sectionNav = viewChild('sectionNav', { read: ElementRef<HTMLElement> });
+  private readonly sectionTabBar = viewChild<ElementRef<HTMLElement>>('sectionTabBar');
+  private readonly workspaceContent = viewChild<ElementRef<HTMLElement>>('workspaceContent');
+  private readonly sectionNavOpen = signal(false);
   private workspace?: HTMLElement;
   private content?: HTMLElement;
   private view?: Window;
@@ -29,16 +58,119 @@ export class WorkspaceShellComponent implements OnDestroy {
   private destroyed = false;
   readonly navigation = inject(WorkspaceNavigationService);
   readonly layout = inject(WorkspaceLayoutService);
+  readonly narrowNavigation = toSignal(
+    this.breakpoints.observe(SECTION_NAV_OVERLAY_QUERY).pipe(map(state => state.matches)),
+    { initialValue: this.breakpoints.isMatched(SECTION_NAV_OVERLAY_QUERY) }
+  );
+  private readonly activeSectionLabel = computed(() => {
+    const activeSection = this.navigation.activeSection();
+    return this.navigation.sections().find(section => section.id === activeSection)?.label ?? 'Section';
+  });
+  readonly sectionNavLabel = computed(() => `${this.activeSectionLabel()} menu`);
+  readonly sectionTabsLabel = computed(() => `${this.activeSectionLabel()} sections`);
+  readonly sectionTabs = computed<readonly SectionTabLink[]>(() => {
+    if (!this.narrowNavigation()) return [];
+    switch (this.navigation.activeSection()) {
+      case 'data': return dataInventoryLinks(this.navigation).map(link => ({
+        ...link, current: link.active ? 'page' : link.selected ? 'location' : undefined
+      }));
+      case 'settings': return settingsNavLinks(this.navigation).filter(link => !link.menuOnly).map(link => ({
+        ...link, current: link.active ? 'page' : undefined
+      }));
+      case 'home': return homeScreenLinks(untracked(() => this.injector.get(HomeContext))).map(link => ({
+        ...link, id: link.path, current: link.active ? 'page' : undefined
+      }));
+      default: return [];
+    }
+  });
+  readonly showSectionMenu = computed(() => this.narrowNavigation()
+    && (this.navigation.activeSection() !== 'home' || !this.sectionTabs().length || this.navigation.hasSingleSiteRecovery()));
+  readonly sectionNavOverlayVisible = computed(() => this.showSectionMenu() && this.sectionNavOpen());
 
   constructor() {
     effect(() => {
       const open = this.navigation.isSupportPanelOpen();
       untracked(() => this.layout.setSupportOpen(open));
     });
+    effect(() => {
+      if (this.sectionNavOpen() && !this.showSectionMenu()) this.sectionNavOpen.set(false);
+    });
+    afterRenderEffect(() => {
+      const tabBar = this.sectionTabBar()?.nativeElement;
+      if (tabBar && this.sectionTabs().some(tab => tab.current)) {
+        tabBar.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+    this.router.events.pipe(takeUntilDestroyed()).subscribe(event => {
+      if (event instanceof ResolveEnd) this.rememberSectionFocus();
+      if (event instanceof NavigationEnd || (event instanceof NavigationSkipped && event.code === NavigationSkippedCode.IgnoredSameUrlNavigation)) {
+        this.closeSectionNavAfterNavigation();
+      }
+    });
     afterNextRender(() => this.zone.runOutsideAngular(() => {
       this.observeFooterClearance();
       this.observePanelLayout();
     }));
+  }
+
+  toggleSectionNav(): void {
+    this.sectionNavOpen.update(open => !open);
+  }
+
+  closeSectionNav(restoreFocus = false): void {
+    if (!this.sectionNavOverlayVisible()) return;
+    this.sectionNavOpen.set(false);
+    if (restoreFocus) this.sectionNavToggle()?.nativeElement.focus();
+  }
+
+  onSectionNavEscape(event: Event): void {
+    if (!this.sectionNavOverlayVisible() || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.closeSectionNav(true);
+  }
+
+  @HostListener('document:click', ['$event'])
+  onSectionNavOutsideClick(event: MouseEvent): void {
+    if (!this.sectionNavOverlayVisible()) return;
+    const [target] = event.composedPath();
+    if (!(target instanceof Element) || this.isInsideSectionNav(target)) return;
+    // Rail and tab routes dismiss the menu only after the navigation succeeds.
+    if (this.primaryRail()?.nativeElement.contains(target) || this.sectionTabBar()?.nativeElement.contains(target)) return;
+    // Shell-level route confirmation dialogs sit outside both of these regions.
+    if (this.element.nativeElement.contains(target) || target.closest('app-shell-header')) {
+      this.closeSectionNav();
+    }
+  }
+
+  private rememberSectionFocus(): void {
+    const navigation = this.router.currentNavigation();
+    const active = this.element.nativeElement.ownerDocument.activeElement;
+    if (!navigation || !active) return;
+    if ((this.sectionNavOpen() && this.isInsideSectionNav(active)) || this.sectionTabBar()?.nativeElement.contains(active)) {
+      // Account and facility routes can replace this shell before NavigationEnd.
+      this.focusHandoff.add(navigation);
+    }
+  }
+
+  private closeSectionNavAfterNavigation(): void {
+    const document = this.element.nativeElement.ownerDocument;
+    const active = document.activeElement;
+    const focusWasInMenu = this.sectionNavOpen() && active && this.isInsideSectionNav(active);
+    this.sectionNavOpen.set(false);
+    const navigation = this.router.currentNavigation();
+    const handoff = navigation && this.focusHandoff.delete(navigation);
+    if (focusWasInMenu) {
+      this.workspaceContent()?.nativeElement.focus({ preventScroll: true });
+    } else if (handoff && active === document.body) {
+      afterNextRender(() => {
+        if (document.activeElement === document.body) this.workspaceContent()?.nativeElement.focus({ preventScroll: true });
+      }, { injector: this.injector });
+    }
+  }
+
+  private isInsideSectionNav(node: Node): boolean {
+    return !!(this.sectionNavToggle()?.nativeElement.contains(node) || this.sectionNav()?.nativeElement.contains(node));
   }
 
   resizePanel(panel: WorkspacePanel, intent: PanelResizeIntent): void {

@@ -14,6 +14,7 @@ import { getNewIdbFacility } from '@data/models/idbModels/facility';
 import { getNewIdbHomeDashboard } from '@data/models/idbModels/homeDashboard';
 import { homeAccountOwner, homeDefinition } from '@domain/home/testing/home-fixtures';
 import { WorkspaceContextService } from '@app/v1/shell/workspace-context.service';
+import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
 import { HomeModule } from '../home.module';
 
@@ -32,6 +33,11 @@ export function setupHome() {
   TestBed.configureTestingModule({ imports: [HomeModule], providers: [provideRouter([]),
     { provide: AccountWorkspaceService, useValue: { reloadActiveWorkspace: async () => 'published' } },
     { provide: WorkspaceContextService, useValue: { routeState: route } },
+    { provide: WorkspaceNavigationService, useValue: {
+      homeIcon: () => route().contextMode === 'facility' ? 'facility' : 'account',
+      isSingleSiteWorkspace: () => false,
+      changeFacilityScope: async () => false
+    } },
     { provide: SavedVisualizationCommands, useFactory: () => new SavedVisualizationCommands({} as WorkspaceCommandBoundary, {} as VisualizationCommandHandler, TestBed.inject(AccountWorkspaceStore)) },
     { provide: HomeCommands, useFactory: () => new HomeCommands({} as WorkspaceCommandBoundary, {} as HomeCommandHandler, TestBed.inject(AccountWorkspaceStore)) }
   ] });

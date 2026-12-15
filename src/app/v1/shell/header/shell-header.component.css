@@ -23,6 +23,7 @@
   display: inline-flex;
   gap: .35rem;
   align-items: center;
+  flex-shrink: 0;
   min-height: 2.35rem;
   padding: 0;
   border: 0;
@@ -69,6 +70,8 @@
   display: flex;
   gap: .45rem;
   align-items: center;
+  flex-shrink: 0;
+  margin-inline-start: auto;
 }
 
 .v1-settings {
@@ -237,15 +240,6 @@
   }
 }
 
-@media (max-width: 820px) {
-  .v1-workspace__header { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .55rem .75rem; align-items: center; }
-  .v1-workspace__brand { grid-column: 1; grid-row: 1; }
-  .v1-workspace__actions { grid-column: 2; grid-row: 1; justify-content: flex-end; }
-  .v1-workspace__context { grid-column: 1 / -1; grid-row: 2; width: 100%; padding-inline-start: 0; border-inline-start: 0; }
-  .v1-workspace__account-link { max-width: 50%; }
-  .v1-workspace__spacer { display: none; }
-}
-
 .v1-header-backup { position: relative; flex: 0 0 auto; }
 /* Shared v1-btn supplies alignment, border, radius, focus and disabled behavior. */
 .v1-header-backup__button {
@@ -284,12 +278,40 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-@media (max-width: 820px) {
-  .v1-header-backup__full, .v1-header-backup__text small { display: none; }
-  .v1-header-backup__compact { display: inline; }
-  .v1-header-backup__tooltip { left: 0; right: auto; }
-}
 
 .v1-workspace__single-identity { display: inline-flex; align-items: center; gap: var(--v1-space-2); min-width: 0; font-size: 1.1rem; font-weight: 750; line-height: 1.2; }
 .v1-workspace__single-identity > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v1-workspace__single-identity app-ui-icon { flex: 0 0 auto; }
+
+@media (max-width: 820px) {
+  .v1-workspace__header { gap: .6rem; min-height: 0; padding-block: .5rem; }
+  .v1-workspace__brand strong { font-size: 1.4rem; }
+  .v1-workspace__context { gap: .3rem; padding-inline-start: .45rem; }
+  .v1-workspace__account-link { min-width: 2.35rem; max-width: 50%; gap: .3rem; padding-inline: .2rem; }
+  .v1-workspace__account-link,
+  .v1-workspace__single-identity { font-size: .95rem; }
+  .v1-settings { position: static; }
+  .v1-settings__menu { right: .85rem; }
+  .v1-header-backup__full, .v1-header-backup__text small { display: none; }
+  .v1-header-backup__compact { display: inline; }
+  .v1-header-backup__tooltip { width: max-content; max-width: min(20rem, 60vw); }
+}
+
+@media (max-width: 35rem) {
+  .v1-workspace__header { gap: .4rem; padding-inline: .55rem; }
+  .v1-workspace__brand span { display: none; }
+  .v1-workspace__context { padding-inline-start: 0; border-inline-start: 0; }
+  .v1-workspace__actions { gap: .25rem; }
+  .v1-header-backup__button { justify-content: center; width: var(--v1-control-height); min-height: var(--v1-control-height); padding: 0; }
+  .v1-header-backup__text { display: none; }
+  .v1-settings__menu { right: .55rem; }
+}
+
+@media (max-width: 24rem) {
+  .v1-workspace__header { --v1-control-height: 2rem; }
+  .v1-workspace__brand strong { font-size: 1.2rem; }
+  .v1-workspace__account-link { min-width: 2rem; padding-inline: .1rem; }
+  .v1-workspace__account-icon { flex-basis: 1.7rem; height: 1.7rem; }
+  .v1-workspace__account-link > span,
+  .v1-workspace__context-divider { display: none; }
+}

@@ -1,6 +1,10 @@
 import { ACCOUNT_REPORT_TYPES, FACILITY_REPORT_TYPES, reportDefinition, reportTypeChoices, reportTypePresentation } from './report-catalog';
 
 describe('report catalog', () => {
+  it('labels the implemented betterClimate saved type Emissions without analysis checks or output assumptions', () => {
+    expect(reportDefinition('account', 'betterClimate')).toMatchObject({ label: 'Emissions', contentImplemented: true,
+      requiresOtherImpacts: true, hasDataChecks: false, supportsAnalysisReturn: false });
+  });
   it('enables account Performance with Data Checks and analysis return', () => {
     expect(reportDefinition('account', 'performance')).toMatchObject({ contentImplemented: true, hasDataChecks: true, supportsAnalysisReturn: true });
   });

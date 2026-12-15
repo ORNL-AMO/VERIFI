@@ -8,8 +8,21 @@ import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { calendarizedMeter, facility, group, meter, monthlyData, reading, account } from '@app/v1/data/meters/facility-meters.testing';
 import { evaluateWorkspaceStatus, isOlderThanThreshold } from './status.evaluator';
 import { StatusRuleCode } from './status.models';
+import { getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
 
 describe('v1 workspace status evaluator', () => {
+  it('keeps status available and uses numeric names saved by spreadsheet imports', () => {
+    const result = evaluate(snapshot({
+      facilities: [facility({ name: 1001 as unknown as string })],
+      meters: [meter({ name: 204 as unknown as string })],
+      meterData: [],
+      predictors: []
+    }));
+
+    expect(result.findings.find(finding => finding.code === 'facility.predictors.missing')?.entity.name).toBe('1001');
+    expect(result.findings.find(finding => finding.code === 'meter.data.missing')?.entity.name).toBe('204');
+  });
+
   it('applies inherited and overridden weather gap settings without suppressing source changes or confirmed missing data', () => {
     const baseline = snapshot({ predictors: [predictor({ predictorType: 'Weather', weatherDataType: 'HDD' })] });
     const gap = predictorData({ weatherDataWarning: true, weatherSourceEvidence: { longestGapMinutes: 1080, missingSource: false } });
@@ -30,6 +43,28 @@ describe('v1 workspace status evaluator', () => {
     expect(warns(overridden(17), gap)).toBe(true);
     expect(warns(overridden(18), gap)).toBe(false);
   });
+  it('derives Emissions selection readiness from current owned sources without altering saved references', () => {
+    const value = snapshot();
+    const report = { ...getNewIdbAccountReport(value.account, [...value.facilities], [...value.meterGroups]),
+      guid: 'emissions', reportType: 'betterClimate' as const, baselineYear: 2022, reportYear: 2022 };
+    report.betterClimateReportSetup.selectMeterData = true;
+    const selected = { ...value, accountReports: [report] };
+    const saved = structuredClone(report);
+    expect(entityCodes(evaluate(selected), report.guid)).not.toContain('report.data.incomplete');
+    expect(entityCodes(evaluate({ ...selected, meterGroups: [] }), report.guid)).toContain('report.data.incomplete');
+    expect(report).toEqual(saved);
+  });
+  it('defaults an Emissions report with omitted setup without changing the saved record', () => {
+    const value = snapshot();
+    const report = { ...getNewIdbAccountReport(value.account, [...value.facilities], [...value.meterGroups]),
+      guid: 'emissions', reportType: 'betterClimate' as const, baselineYear: 2022, reportYear: 2022 };
+    delete (report as Partial<IdbAccountReport>).betterClimateReportSetup;
+    const selected = { ...value, accountReports: [report] }, before = structuredClone(selected);
+    expect(entityCodes(evaluate(selected), report.guid)).not.toContain('report.data.incomplete');
+    expect(entityCodes(evaluate({ ...selected, meters: [] }), report.guid)).toContain('report.data.incomplete');
+    expect(selected).toEqual(before);
+  });
+
   it('derives Data Quality selection readiness from owned records rather than a stale saved missingSelection flag', () => {
     const report = { ...getNewIdbFacilityReport('facility-a', 'account-a', 'dataQuality', []), guid: 'quality-report' };
     report.dataQualityReportSettings = { ...report.dataQualityReportSettings,
@@ -268,16 +303,44 @@ describe('v1 workspace status evaluator', () => {
     expect(entityCodes(result, 'predictor-a')).not.toContain('predictor.quality.outlier');
   });
 
-  it('allows a facility report baseline year and rejects earlier years or a foreign-facility analysis', () => {
+  it.each(['analysis', 'savings'] as const)('allows a facility %s report baseline year and rejects earlier years or a foreign-facility analysis', type => {
     const analysis = facilityAnalysis('analysis-a', [], { baselineYear: 2022 });
-    const report = getNewIdbFacilityReport('facility-a', 'account-a', 'analysis', []);
+    const report = getNewIdbFacilityReport('facility-a', 'account-a', type, []);
     report.analysisItemId = analysis.guid;
     report.analysisReportSettings.reportYear = 2022;
+    report.savingsReportSettings.endMonth = 11;
+    report.savingsReportSettings.endYear = 2022;
     expect(entityCodes(evaluate(snapshot({ facilityAnalyses: [analysis], facilityReports: [report] })), report.guid)).not.toContain('report.dates.invalid');
     report.analysisReportSettings.reportYear = 2021;
+    report.savingsReportSettings.endYear = 2021;
     expect(entityCodes(evaluate(snapshot({ facilityAnalyses: [analysis], facilityReports: [report] })), report.guid)).toContain('report.dates.invalid');
     const foreign = { ...analysis, facilityId: 'other-facility' };
     expect(entityCodes(evaluate(snapshot({ facilityAnalyses: [foreign], facilityReports: [report] })), report.guid)).toContain('report.analysis.invalid');
+  });
+
+  it('keeps account Savings inventory period errors aligned with Setup', () => {
+    const value = snapshot();
+    const linked = { guid: 'savings-analysis', accountId: value.account.guid, baselineYear: 2022, name: 'Savings', facilityAnalysisItems: [] } as unknown as IdbAccountAnalysisItem;
+    const report = { ...getNewIdbAccountReport(value.account, [...value.facilities], []), reportType: 'accountSavings' as const, endMonth: 11, endYear: 2023 };
+    report.accountSavingsReportSetup.analysisItemId = linked.guid;
+    const input = { ...value, accountAnalyses: [linked], accountReports: [report] };
+    expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.dates.invalid');
+    report.endYear = 2022;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.dates.invalid');
+    report.endYear = 2023; report.endMonth = 12;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.configuration.invalid');
+  });
+  it('flags a Savings month before the start of its fiscal baseline year', () => {
+    const analysis = facilityAnalysis('analysis-a', [], { baselineYear: 2022 });
+    const report = getNewIdbFacilityReport('facility-a', 'account-a', 'savings', []);
+    report.analysisItemId = analysis.guid;
+    report.savingsReportSettings.endYear = 2022;
+    const input = snapshot({ facilities: [facility({ fiscalYear: 'nonCalendarYear', fiscalYearMonth: 9, fiscalYearCalendarEnd: false })],
+      facilityAnalyses: [analysis], facilityReports: [report] });
+    report.savingsReportSettings.endMonth = 5;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.dates.invalid');
+    report.savingsReportSettings.endMonth = 9;
+    expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.dates.invalid');
   });
 
   it('reports analysis, account-analysis, and report setup errors', () => {
@@ -344,6 +407,24 @@ describe('v1 workspace status evaluator', () => {
 
     expect(analysisFinding?.evidence.reasons).toEqual(expect.arrayContaining(['bankingError']));
     expect(groupFinding?.evidence.reasons).toContain('bankingSourceGroupUnavailable');
+  });
+
+  it('uses readable analysis group labels while keeping finding IDs stable', () => {
+    const groupGuid = 'a19k703xy';
+    const analysis = facilityAnalysis('analysis-a', [analysisGroup({ idbGroupId: groupGuid })], { name: 'Boiler performance' });
+    const meterGroup = group({ guid: groupGuid, name: 'Steam' });
+    const input = snapshot({ facilityAnalyses: [analysis], meterGroups: [meterGroup] });
+    const finding = (value: AccountWorkspaceSnapshot) => evaluate(value).findings.find(
+      item => item.entity.kind === 'analysis-group' && item.code === 'analysis-group.setup.invalid'
+    )!;
+
+    const named = finding(input);
+    expect(named.entity.name).toBe('Boiler performance · Steam');
+    for (const meterGroups of [[], [{ ...meterGroup, name: groupGuid }], [{ ...meterGroup, facilityId: 'other-facility' }]]) {
+      const fallback = finding({ ...input, meterGroups });
+      expect(fallback.entity.name).toBe('Boiler performance · Meter group 1');
+      expect(fallback.id).toBe(named.id);
+    }
   });
 
   it('propagates an invalid banking dependency without duplicating the consumer finding', () => {

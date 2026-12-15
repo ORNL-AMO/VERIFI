@@ -11,8 +11,7 @@ import { CustomGridFactorsComponent } from '@app/v1/data/custom-database/custom-
 import { CustomFuelsComponent } from '@app/v1/data/custom-database/custom-fuels/custom-fuels.component';
 import { CustomGwpsComponent } from '@app/v1/data/custom-database/custom-gwps/custom-gwps.component';
 import { flushPendingChangesGuard, unsavedChangesGuard, protectedNavigationPreflightGuard } from '@app/v1/shared/navigation/unsaved-changes.guard';
-import { homeDefaultGuard, homeLeaveGuard } from '@app/v1/home/home-navigation.guards';
-import { HomeDashboardComponent } from '@app/v1/home/dashboard/dashboard.component';
+import { HOME_ROUTE } from '@app/v1/home/home.routes';
 import { DataInventoryComponent } from '@app/v1/data/inventory/data-inventory.component';
 import { EnergyUsesInventoryComponent } from '@app/v1/data/energy-uses/inventory/energy-uses-inventory.component';
 import { FacilitiesInventoryComponent } from '@app/v1/data/facilities/inventory/facilities-inventory.component';
@@ -43,6 +42,7 @@ import { MeterGroupWorkbenchYearlyDataComponent } from '@app/v1/data/meters/mete
 import { MeterGroupWorkbenchComponent } from '@app/v1/data/meters/meter-group-workbench/meter-group-workbench.component';
 import { MeterGroupingComponent } from '@app/v1/data/meters/meter-grouping/meter-grouping.component';
 import { PredictorWorkbenchComponent } from '@app/v1/data/predictors/predictor-workbench/predictor-workbench.component';
+import { PredictorWorkbenchDataComponent } from '@app/v1/data/predictors/predictor-workbench/data/predictor-workbench-data.component';
 import { PredictorWorkbenchQualityReportComponent } from '@app/v1/data/predictors/predictor-workbench/quality-report/predictor-workbench-quality-report.component';
 import { PredictorWorkbenchReadingsComponent } from '@app/v1/data/predictors/predictor-workbench/readings/predictor-workbench-readings.component';
 import { PredictorWorkbenchSettingsComponent } from '@app/v1/data/predictors/predictor-workbench/settings/predictor-workbench-settings.component';
@@ -59,7 +59,7 @@ import { PortfolioTransitionSettingsComponent } from '@app/v1/facility/settings/
 import { FacilitySettingsProfileComponent } from '@app/v1/facility/settings/profile/facility-settings-profile.component';
 import { FacilitySettingsDataValidationComponent } from '@app/v1/facility/settings/data-validation/facility-settings-data-validation.component';
 import { FacilitySettingsUnitsComponent } from '@app/v1/facility/settings/units/facility-settings-units.component';
-import { accountHomeCanonicalGuard, facilityHomeCanonicalGuard, singleSiteAccountRedirectGuard, singleFacilityBackupCanonicalGuard } from '@app/v1/routing/canonical-route.guards';
+import { singleSiteAccountRedirectGuard, singleFacilityBackupCanonicalGuard } from '@app/v1/routing/canonical-route.guards';
 import { ShellComponent } from '@app/v1/shell/shell.component';
 import { WorkspaceShellComponent } from '@app/v1/shell/workspace-shell/workspace-shell.component';
 import { WelcomeComponent } from '@app/v1/welcome/welcome.component';
@@ -121,15 +121,8 @@ export const V1Routes: Routes = [
         canActivate: [protectedNavigationPreflightGuard, accountGuidReadyGuard],
         canActivateChild: [singleSiteAccountRedirectGuard, inventoryScopeChangeGuard],
         children: [
-          { path: '', pathMatch: 'full', redirectTo: 'home/overview' },
-          { path: 'home', pathMatch: 'full', redirectTo: 'home/overview' },
-          { path: 'home/dashboard/:dashboardGuid', component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' },
-          { path: 'home/built-in/:template/:version', component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' },
-          {
-            path: 'home/:detail',
-            component: HomeDashboardComponent,
-            canActivate: [protectedNavigationPreflightGuard, accountHomeCanonicalGuard, homeDefaultGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always'
-          },
+          { path: '', pathMatch: 'full', redirectTo: 'home' },
+          HOME_ROUTE,
           { path: 'data/portfolio/analyses', pathMatch: 'full', redirectTo: 'analysis/dashboard' },
           { path: 'data/portfolio/reports', pathMatch: 'full', redirectTo: 'reports/dashboard' },
           {
@@ -240,7 +233,7 @@ export const V1Routes: Routes = [
           {
             path: 'reports', children: ACCOUNT_REPORT_ROUTES
           },
-          { path: '**', redirectTo: 'home/overview' }
+          { path: '**', redirectTo: 'home' }
         ]
       },
       {
@@ -250,15 +243,8 @@ export const V1Routes: Routes = [
         children: [
           { path: 'visualization/workbench/:visualizationGuid', canActivate: [visualizationFacilityEntryGuard], children: [] },
           { path: 'visualization', canActivate: [visualizationFacilityEntryGuard], children: [{ path: '**', children: [] }] },
-          { path: '', pathMatch: 'full', redirectTo: 'home/overview' },
-          { path: 'home', pathMatch: 'full', redirectTo: 'home/overview' },
-          { path: 'home/dashboard/:dashboardGuid', component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' },
-          { path: 'home/built-in/:template/:version', component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' },
-          {
-            path: 'home/:detail',
-            component: HomeDashboardComponent,
-            canActivate: [protectedNavigationPreflightGuard, facilityHomeCanonicalGuard, homeDefaultGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always'
-          },
+          { path: '', pathMatch: 'full', redirectTo: 'home' },
+          HOME_ROUTE,
           {
             path: 'data',
             children: [
@@ -334,6 +320,8 @@ export const V1Routes: Routes = [
                               { path: '', pathMatch: 'full', redirectTo: '../../setup' },
                               { path: 'settings', pathMatch: 'full', redirectTo: '../../setup' },
                               { path: 'readings', pathMatch: 'full', redirectTo: '../../readings' },
+                              { path: 'monthly-chart', component: PredictorWorkbenchDataComponent, data: { weatherTab: 'data', predictorTab: 'monthly-chart' } },
+                              { path: 'yearly', component: PredictorWorkbenchDataComponent, data: { weatherTab: 'data', predictorTab: 'yearly' } },
                               {
                                 path: 'quality',
                                 pathMatch: 'full',
@@ -355,6 +343,8 @@ export const V1Routes: Routes = [
                       { path: '', pathMatch: 'full', redirectTo: 'settings' },
                       { path: 'settings', component: PredictorWorkbenchSettingsComponent, canDeactivate: [unsavedChangesGuard], runGuardsAndResolvers: 'paramsChange', data: { predictorTab: 'settings' } },
                       { path: 'readings', component: PredictorWorkbenchReadingsComponent, canDeactivate: [unsavedChangesGuard], runGuardsAndResolvers: 'paramsChange', data: { predictorTab: 'readings' } },
+                      { path: 'monthly-chart', component: PredictorWorkbenchDataComponent, data: { predictorTab: 'monthly-chart' } },
+                      { path: 'yearly', component: PredictorWorkbenchDataComponent, data: { predictorTab: 'yearly' } },
                       {
                         path: 'quality',
                         component: PredictorWorkbenchQualityReportComponent,
@@ -436,7 +426,7 @@ export const V1Routes: Routes = [
             ]
           },
           { path: 'reports', children: FACILITY_REPORT_ROUTES },
-          { path: '**', redirectTo: 'home/overview' }
+          { path: '**', redirectTo: 'home' }
         ]
       },
       { path: '**', redirectTo: '' }

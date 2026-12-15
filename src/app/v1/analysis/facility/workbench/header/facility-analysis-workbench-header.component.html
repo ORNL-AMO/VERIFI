@@ -1,6 +1,8 @@
 @if (context.facility(); as facility) {
   @if (context.analysis(); as analysis) {
     @let displayedAnalysis = autosave.draft() || analysis;
+    @let isWater = displayedAnalysis.analysisCategory === 'water';
+    @let activeForReporting = context.isActiveForReporting();
     @let outcomes = resultDisplay();
     <header class="v1-data-workbench-header v1-analysis-workbench__header">
       <div class="v1-data-workbench-title-row">
@@ -38,8 +40,19 @@
               @case ('error') { <app-ui-icon name="warning"></app-ui-icon> Save failed. }
             }
           </span>
-          <span class="v1-chip">{{ displayedAnalysis.analysisCategory === 'water' ? 'Water' : 'Energy' }}</span>
-          <span class="v1-chip v1-chip--{{ context.hasBlockingErrors() ? 'danger' : 'success' }}">
+          <span class="v1-chip gap-1" [class.v1-chip--info]="activeForReporting"
+            [ngbTooltip]="activeForReporting
+              ? 'This analysis is active for reporting.'
+              : 'This analysis is exploratory. To make it active for reporting, open Used By and select Set Active for Reporting.'"
+            tabindex="0" placement="bottom" container="body" [closeDelay]="350">
+            <app-ui-icon [name]="activeForReporting ? 'target' : 'exploratoryAnalysis'"/>
+            {{ activeForReporting ? 'Active' : 'Exploratory' }}
+          </span>
+          <span class="v1-chip gap-1">
+            <app-ui-icon [name]="isWater ? 'droplet' : 'energy'"/>
+            {{ isWater ? 'Water' : 'Energy' }}
+          </span>
+          <span class="v1-chip gap-1 v1-chip--{{ context.hasBlockingErrors() ? 'danger' : 'success' }}">
             <app-ui-icon [name]="context.hasBlockingErrors() ? 'warning' : 'success'"></app-ui-icon>
             {{ context.hasBlockingErrors() ? 'Needs attention' : 'No Issues' }}
           </span>

@@ -1,4 +1,4 @@
-import { HomeReturnService } from '@app/v1/home/home-return.service';
+import { HomeReturnService } from '@app/v1/home/navigation/home-return.service';
 import { Injectable, inject, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { visualizationDashboardRoute, visualizationWorkbenchRoute } from '@app/v1/routing/workspace-route';

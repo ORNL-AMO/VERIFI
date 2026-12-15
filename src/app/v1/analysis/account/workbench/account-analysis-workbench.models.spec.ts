@@ -66,7 +66,8 @@ describe('account analysis workbench models', () => {
       buildAccountAnalysisWorkbenchStages('account-a', 'analysis-a'),
       'select-items',
       readiness,
-      [warning]
+      [warning],
+      { includeAttention: true }
     ).find(stage => stage.id === 'select-items')).toMatchObject({
       available: true,
       completed: true,

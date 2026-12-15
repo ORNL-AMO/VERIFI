@@ -14,6 +14,7 @@ import { columnTargetLabel, ImportColumnCardView, IMPORT_COLUMN_TARGETS } from '
 })
 export class ImportColumnCardComponent {
   @Input({ required: true }) card!: ImportColumnCardView;
+  @Input() previewContainer: HTMLElement | 'parent' = 'parent';
   @Input() selected = false;
   @Output() selectedChange = new EventEmitter<boolean>();
   @Output() moveRequested = new EventEmitter<ColumnTarget>();

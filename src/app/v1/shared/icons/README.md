@@ -109,6 +109,19 @@ the report page with a linear CO₂ molecule: a solid carbon center, outlined
 oxygen atoms, and double bonds. Its source is
 [`emissions-factors-report.svg`](../../../../assets/icons/emissions-factors-report.svg).
 
+The account Emissions report uses `emissionsReport`, combining the report page
+with a planet in [`emissions-report.svg`](../../../../assets/icons/emissions-report.svg).
+The saved report type remains `betterClimate`; the planet distinguishes the
+Emissions report from the Emission Factors report’s CO₂ molecule.
+
+Account and facility Savings reports share `savingsReport`, combining the report
+page with expected and actual energy-use lines and a shaded savings gap. Its
+source is [`savings-report.svg`](../../../../assets/icons/savings-report.svg).
+
+The facility Data Quality report uses `dataQualityReport`, pairing the report
+page with a magnifying glass examining data rows. Its source is
+[`data-quality-report.svg`](../../../../assets/icons/data-quality-report.svg).
+
 Use `reportIcon(report)` when preparing report cards, sidebar entries, switcher
 options, linked-report rows, or workflow stages. It returns the current `report`
 page icon when the report has no custom icon, its saved type is unrecognized, or

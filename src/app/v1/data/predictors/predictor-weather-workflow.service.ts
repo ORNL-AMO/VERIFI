@@ -10,8 +10,8 @@ import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { WeatherStation } from '@data/models/degreeDays';
 import { HourlyWeatherDataService } from '@platform/weather/hourly-weather-data.service';
-import { WeatherMonthRange } from '@platform/weather/hourly-weather-data.models';
-import { Subject, firstValueFrom, takeUntil } from 'rxjs';
+import { HourlyWeatherReading, WeatherMonth, WeatherMonthRange, weatherMonthValue } from '@platform/weather/hourly-weather-data.models';
+import { Subject, firstValueFrom, takeUntil, timer } from 'rxjs';
 import {
   PredictorWeatherWorkflowState,
   WeatherMaintenancePreview,
@@ -27,12 +27,23 @@ import {
   buildWeatherStationMonthCalculation,
   buildWeatherGenerationPreview,
   buildWeatherMaintenancePreview,
-  buildWeatherStationSelectionPreview,
   buildWeatherStationGroupPreview,
   weatherSourceRangeThroughPresent,
   weatherRangeForReadings
 } from './models';
 import { WeatherPredictorActionsService } from './weather-predictor-actions.service';
+import { weatherStationSelectionPreviewSteps } from './models/weather-generation.models';
+import { weatherStationDefinitionNeedsReadings } from './models/weather-reconciliation.models';
+import type { PortfolioWeatherUpdatePreview, WeatherUpdateStation } from './models/weather-readings-update.models';
+import { validateWeatherMonthRange } from './models/weather-range.models';
+
+const STATION_PREVIEW_MONTHS_PER_BATCH = 6;
+
+export interface WeatherStationSelectionResult {
+  readonly preview: WeatherStationSelectionPreview;
+  readonly hourlyReadings: readonly HourlyWeatherReading[];
+  readonly gapHours: number | null;
+}
 
 @Injectable()
 export class PredictorWeatherWorkflowService implements OnDestroy {
@@ -126,16 +137,16 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
       this.fail('Select an account and facility before managing weather predictors.');
       return undefined;
     }
-    const currentIds = new Set(currentPredictors.map(predictor => predictor.guid));
+    const currentByGuid = new Map(currentPredictors.map(predictor => [predictor.guid, predictor]));
     const conflict = this.workspace.facilityPredictors().find(predictor =>
       predictor.predictorType === 'Weather'
       && predictor.weatherStationId === draft.station.ID
-      && !currentIds.has(predictor.guid));
+      && !currentByGuid.has(predictor.guid));
     if (conflict) {
       this.fail('That weather station already has a workbench. Open the existing station instead.');
       return undefined;
     }
-    if (draft.definitions.length === 0) {
+    if (!draft.definitions.some(definition => weatherStationDefinitionNeedsReadings(draft, definition, currentByGuid.get(definition.predictorGuid ?? '')))) {
       return this.withReviewedAnalyses(buildWeatherStationGroupPreview(
         draft,
         currentPredictors,
@@ -164,33 +175,109 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
     );
   }
 
+  async previewPortfolioReadings(targets: readonly WeatherUpdateStation[], range: WeatherMonthRange): Promise<PortfolioWeatherUpdatePreview | undefined> {
+    const account = this.workspace.account();
+    const revision = this.workspace.revision();
+    const rangeError = validateWeatherMonthRange(range);
+    if (!account || !targets.length || rangeError) {
+      this.fail(rangeError || 'Select at least one weather station in this account.');
+      return undefined;
+    }
+    const facilities = new Map(this.workspace.facilities().filter(facility => facility.accountId === account.guid)
+      .map(facility => [facility.guid, facility]));
+    const predictors = this.workspace.predictors().filter(predictor => predictor.accountId === account.guid && predictor.predictorType === 'Weather');
+    const readings = this.workspace.predictorData().filter(reading => reading.accountId === account.guid
+      && weatherMonthValue(reading) >= weatherMonthValue(range.start) && weatherMonthValue(reading) <= weatherMonthValue(range.end));
+    const targetsByStation = new Map<string, WeatherUpdateStation[]>();
+    for (const target of targets) {
+      if (!target.stationId.trim() || !facilities.has(target.facilityGuid)) {
+        this.fail('A selected weather station is no longer available. Review your station selection.');
+        return undefined;
+      }
+      const matches = targetsByStation.get(target.stationId) ?? [];
+      matches.push(target);
+      targetsByStation.set(target.stationId, matches);
+    }
+
+    const stations: PortfolioWeatherUpdatePreview['stations'][number][] = [];
+    for (const [stationId, matches] of targetsByStation) {
+      const preview = await this.loadPreview(stationId, range, `Loading hourly weather data for ${matches[0].stationName}…`,
+        async (hourly, waitForNextBatch) => {
+          const stationPreviews: PortfolioWeatherUpdatePreview['stations'][number][] = [];
+          for (const target of matches) {
+            const included = predictors.filter(predictor => predictor.facilityId === target.facilityGuid && predictor.weatherStationId === stationId);
+            if (!included.length) throw new Error(`${target.stationName} is no longer configured at ${target.facilityName}.`);
+            const gapHours = effectiveWeatherGapHours(account, facilities.get(target.facilityGuid));
+            const add: IdbPredictorData[] = [];
+            const update: IdbPredictorData[] = [];
+            const warningMonths = new Set<string>();
+            for (const predictor of included) {
+              if (!await waitForNextBatch()) return undefined;
+              const maintenance = buildWeatherMaintenancePreview(predictor,
+                readings.filter(reading => reading.facilityId === target.facilityGuid && reading.predictorId === predictor.guid),
+                { range, sourceCheck: 'all' }, hourly, revision, 'maintenance', predictor, gapHours);
+              add.push(...maintenance.add);
+              update.push(...maintenance.update);
+              for (const row of maintenance.rows) {
+                if (row.sourceWarning) warningMonths.add(row.key);
+              }
+            }
+            stationPreviews.push({ target, predictorGuids: included.map(predictor => predictor.guid), add, update, warningMonths: warningMonths.size });
+          }
+          return stationPreviews;
+        });
+      if (!preview) {
+        const error = this.state().error;
+        if (error) this.fail(`${matches[0].stationName}. ${error}`);
+        return undefined;
+      }
+      if (this.destroyed || this.workspace.account()?.guid !== account.guid || this.workspace.revision() !== revision) return undefined;
+      stations.push(...preview);
+    }
+    return { accountGuid: account.guid, workspaceRevision: revision, range, stations };
+  }
+
   async previewStationSelection(
     station: WeatherStation,
     range: WeatherMonthRange,
     definitions: readonly WeatherPredictorDefinition[]
-  ): Promise<WeatherStationSelectionPreview | undefined> {
+  ): Promise<WeatherStationSelectionResult | undefined> {
     return this.loadPreview(
       station.ID,
       range,
-      'Loading predictor data for this station…',
-      hourly => buildWeatherStationSelectionPreview(station, range, definitions, hourly, this.gapHours())
+      'Loading hourly weather data for this station…',
+      async (hourly, waitForNextBatch, sourceDate) => {
+        const gapHours = this.gapHours();
+        const steps = weatherStationSelectionPreviewSteps(station, range, definitions, hourly, gapHours, sourceDate);
+        let step = steps.next();
+        for (let completedMonths = 1; !step.done; completedMonths++) {
+          if (completedMonths % STATION_PREVIEW_MONTHS_PER_BATCH === 0 && !await waitForNextBatch()) {
+            return undefined;
+          }
+          step = steps.next();
+        }
+        return { preview: step.value, hourlyReadings: hourly, gapHours };
+      }
     );
   }
 
   async calculateStationMonth(
     predictors: readonly IdbPredictor[],
-    month: WeatherMonthRange['start']
-  ): Promise<readonly WeatherStationMonthCalculationValue[] | undefined> {
+    month: WeatherMonth
+  ): Promise<{ values: readonly WeatherStationMonthCalculationValue[]; hourlyReadings: readonly HourlyWeatherReading[] } | undefined> {
     const stationId = predictors[0]?.weatherStationId?.trim();
     if (!stationId) {
-      this.fail('This weather station is unavailable. Choose a station in Setup before adding a month.');
+      this.fail('This weather station is unavailable. Choose a station in Setup to calculate its readings.');
       return undefined;
     }
     return this.loadPreview(
       stationId,
       { start: month, end: month },
       'Calculating values from station data…',
-      hourly => buildWeatherStationMonthCalculation(predictors, month, hourly, this.gapHours())
+      hourly => ({
+        values: buildWeatherStationMonthCalculation(predictors, month, hourly, this.gapHours()),
+        hourlyReadings: hourly
+      })
     );
   }
 
@@ -261,6 +348,10 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
     await this.commit('Saving weather station predictors…', () => this.actions.applyWeatherStationGroup(preview));
   }
 
+  async commitPortfolioReadings(preview: PortfolioWeatherUpdatePreview): Promise<void> {
+    await this.commit('Saving weather readings…', () => this.actions.applyPortfolioWeatherReadings(preview));
+  }
+
   async commitSettings(preview: WeatherMaintenancePreview): Promise<void> {
     await this.commit('Saving settings and recalculated readings…', () => this.actions.applyWeatherSettings(preview));
   }
@@ -282,7 +373,11 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
     stationId: string,
     range: WeatherMonthRange,
     loadingMessage: string,
-    build: (hourly: Parameters<typeof buildWeatherGenerationPreview>[1]) => T
+    build: (
+      hourly: readonly HourlyWeatherReading[],
+      waitForNextBatch: () => Promise<boolean>,
+      sourceDate: Date
+    ) => T | Promise<T | undefined>
   ): Promise<T | undefined> {
     this.cancelActiveRequest();
     const token = ++this.requestToken;
@@ -291,7 +386,8 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
     this.cancellation = cancellation;
     this.state.set({ status: 'loading', message: loadingMessage });
     try {
-      const sourceRange = weatherSourceRangeThroughPresent(range);
+      const sourceDate = new Date();
+      const sourceRange = weatherSourceRangeThroughPresent(range, sourceDate);
       const hourly = sourceRange
         ? await firstValueFrom(
           this.hourlyWeather.load({ stationId, range: sourceRange }).pipe(takeUntil(cancellation)),
@@ -301,9 +397,13 @@ export class PredictorWeatherWorkflowService implements OnDestroy {
       if (!this.acceptRequest(token, scope) || !hourly) return undefined;
       if (sourceRange && hourly.length === 0) throw new Error('No hourly weather data is available for the requested range.');
       this.state.set({ status: 'calculating', message: 'Calculating monthly weather values…' });
-      await Promise.resolve();
-      const preview = build(hourly);
-      if (!this.acceptRequest(token, scope)) return undefined;
+      const waitForNextBatch = async () => {
+        await firstValueFrom(timer(0).pipe(takeUntil(cancellation)), { defaultValue: undefined });
+        return this.acceptRequest(token, scope);
+      };
+      if (!await waitForNextBatch()) return undefined;
+      const preview = await build(hourly, waitForNextBatch, sourceDate);
+      if (preview === undefined || !this.acceptRequest(token, scope)) return undefined;
       this.state.set({ status: 'preview-ready', message: 'Review the calculated changes before applying them.' });
       return preview;
     } catch (error) {

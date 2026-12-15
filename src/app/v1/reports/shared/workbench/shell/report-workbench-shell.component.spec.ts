@@ -18,7 +18,7 @@ describe('report presentation footer action', () => {
     const editor = { state: signal<ReportAutosaveState>('idle'), error: signal<string | undefined>(undefined), saving: signal(false), isDirty: signal(false),
       retry: vi.fn(), discard: vi.fn(), pauseAutosave: vi.fn(), resumeAutosave: vi.fn() } satisfies ReportWorkbenchEditor;
     const runtime = signal({ editor, output: output as ReportOutputCapability | undefined,
-      presentation: presentation as ReportPresentationCapability | undefined, showBackToReports: true });
+      presentation: presentation as ReportPresentationCapability | undefined, showReturnAction: true, showBackToReports: true });
     const stage = signal<ReportStageId>('report');
     const workbench = { host: { stage, identity: () => undefined, state: () => 'ready', returnLink: () => ({ route: ['/reports'] }), presentation: () => ({
       breadcrumbs: [], breadcrumbLabel: 'Reports', resources: [], selectedId: 'analysis', name: 'Analysis', typeLabel: 'Analysis',
@@ -50,6 +50,11 @@ describe('report presentation footer action', () => {
     expect(actions().map(button => button.textContent?.trim())).toEqual(['PDF', 'PowerPoint']);
     runtime.set({ ...runtime(), output: undefined, presentation }); fixture.detectChanges();
     const footer = (fixture.nativeElement as HTMLElement).querySelector('footer')!;
+    expect(footer.textContent).toContain('Back to reports');
+    runtime.set({ ...runtime(), showReturnAction: false }); fixture.detectChanges();
+    expect(footer.textContent).not.toContain('Back to reports');
+    expect(actions().map(button => button.textContent?.trim())).toEqual(['Present']);
+    runtime.set({ ...runtime(), showReturnAction: true }); fixture.detectChanges();
     expect(footer.textContent).toContain('Back to reports');
     runtime.set({ ...runtime(), showBackToReports: false }); fixture.detectChanges();
     expect(footer.textContent).not.toContain('Back to reports');

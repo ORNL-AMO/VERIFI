@@ -1,4 +1,6 @@
+import { AccountSavingsReportModule } from './savings/account-savings-report.module';
 import { AccountEmissionFactorsReportModule } from './emission-factors/emission-factors-report.module';
+import { EmissionsReportModule } from './emissions/emissions-report.module';
 import { CommonModule } from '@angular/common';
 import { NgModule } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -13,5 +15,5 @@ import { AccountReportWorkbenchComponent } from './workbench/account-report-work
 import { AccountReportSetupComponent } from './workbench/setup/account-report-setup.component';
 
 @NgModule({ declarations: [AccountReportWorkbenchComponent, AccountReportSetupComponent],
-  imports: [CommonModule, ReactiveFormsModule, RouterModule, ReportsSharedModule, ReportsInventoryModule, AccountReportSharedModule, BetterPlantsReportModule, AccountEmissionFactorsReportModule, AccountModelingReportModule, PerformanceReportModule] })
+  imports: [AccountSavingsReportModule, CommonModule, ReactiveFormsModule, RouterModule, ReportsSharedModule, ReportsInventoryModule, AccountReportSharedModule, BetterPlantsReportModule, AccountEmissionFactorsReportModule, AccountModelingReportModule, EmissionsReportModule, PerformanceReportModule] })
 export class AccountReportsModule { }

@@ -72,7 +72,11 @@ describe('Facility performance explorer in Chromium', () => {
       root.className = ['v1-root', ...theme].join(' ');
       for (const width of [390, 900]) {
         await page.viewport(width, 900); fixture.detectChanges();
-        await vi.waitFor(() => expect(root.querySelector('.explorer-pinned-names')).not.toBeNull());
+        await vi.waitFor(() => {
+          fixture.detectChanges();
+          expect(root.querySelector('.explorer-pinned-names')).not.toBeNull();
+          expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+        });
         const names = root.querySelector<HTMLElement>('.explorer-pinned-names')!;
         const changes = root.querySelector<HTMLElement>('.explorer-pinned-change')!;
         scroll.scrollLeft = 0;

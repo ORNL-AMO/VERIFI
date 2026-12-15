@@ -3,6 +3,7 @@ import { ActivatedRouteSnapshot, CanActivateFn, Router, RouterStateSnapshot } fr
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { weatherStationRouteKey } from './models';
+import { isPredictorDataTab } from './models/predictor-workbench.models';
 
 export const predictorCanonicalRouteGuard: CanActivateFn = (
   route: ActivatedRouteSnapshot,
@@ -20,6 +21,9 @@ export const predictorCanonicalRouteGuard: CanActivateFn = (
 
   const requestedTab = state.url.split(/[?#]/, 1)[0].split('/').filter(Boolean).at(-1);
   const groupKey = weatherStationRouteKey(predictor);
+  if (isPredictorDataTab(requestedTab)) {
+    return router.createUrlTree(navigation.facilityWeatherPredictorDataRoute(facility.guid, groupKey, predictor.guid, requestedTab));
+  }
   const destination = requestedTab === 'quality'
     ? navigation.facilityWeatherPredictorQualityRoute(facility.guid, groupKey, predictor.guid)
     : navigation.facilityWeatherPredictorRoute(

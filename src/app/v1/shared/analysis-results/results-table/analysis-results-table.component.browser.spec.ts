@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { page, userEvent } from 'vitest/browser';
+import { page, server, userEvent } from 'vitest/browser';
 import { textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
 import { AnalysisResultsTableComponent } from './analysis-results-table.component';
 import { AnalysisResultsTableModule } from './analysis-results-table.module';
@@ -10,12 +10,13 @@ describe('Shared Analysis table styles in Chromium', () => {
     const fixture = TestBed.createComponent(AnalysisResultsTableComponent);
     fixture.componentRef.setInput('view', {
       headers: [{ id: 'actual', label: 'Actual Energy', section: 'use' },
-        { id: 'savings', label: 'Savings', section: 'improvement' }],
+        { id: 'savings', label: 'Total Savings % Improvement', section: 'improvement' }],
       rows: [{ key: '2025', label: '2025', markers: [], cells: [{ value: 1234.5 }, { value: 20 }] }]
     });
     fixture.componentRef.setInput('period', 'annual');
     fixture.componentRef.setInput('caption', 'Annual energy results');
     fixture.componentRef.setInput('unit', 'MMBtu');
+    fixture.componentRef.setInput('sort', { id: 'period', direction: 'ascending' });
     const root = fixture.nativeElement as HTMLElement;
     try {
       for (const [width, theme] of [[1400, ''], [390, 'v1-theme-dark'], [390, 'v1-theme-dark v1-contrast-strong']] as const) {
@@ -27,8 +28,16 @@ describe('Shared Analysis table styles in Chromium', () => {
         expect(getComputedStyle(cell).whiteSpace).toBe('nowrap');
         expect(getComputedStyle(cell).paddingLeft).not.toBe('0px');
         expect(getComputedStyle(heading).textTransform).toBe('uppercase');
+        const metricHeadings = Array.from(root.querySelectorAll<HTMLElement>('thead tr:last-child th')).slice(1);
+        for (const metric of metricHeadings) {
+          expect(getComputedStyle(metric).verticalAlign).toBe('bottom');
+          const button = metric.querySelector('button')!;
+          expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(metric.getBoundingClientRect().right);
+        }
         expect(textContrast(cell, region)).toBeGreaterThanOrEqual(4.5);
         expect(region.scrollHeight).toBeLessThanOrEqual(region.clientHeight + 1);
+        const directory = server.config.env['VERIFI_EXPORT_ARTIFACT_DIR'] as string | undefined;
+        if (directory) await page.screenshot({ path: directory + '/savings-header-' + width + '-' + theme.replaceAll(' ', '-') + '.png' });
         if (width === 390) {
           expect(region.scrollWidth).toBeGreaterThan(region.clientWidth);
           region.focus(); await userEvent.keyboard('{ArrowRight}');

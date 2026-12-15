@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { getNewIdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { BrowseStateService } from '@app/v1/shared/navigation/browse-state/browse-state.service';
 import { EnergyUsesModule } from '../energy-uses.module';
@@ -8,7 +9,7 @@ import { EnergyUsesWorkspaceService } from '../energy-uses-workspace.service';
 import { EnergyUsesInventoryComponent } from './energy-uses-inventory.component';
 import { buildEnergyUseGroups } from './energy-use-group.models';
 import { buildEnergyUseInventory } from './energy-use-inventory.models';
-import { energyUseFacility, energyUseGroup, energyUseItem } from '../energy-uses.testing';
+import { energyUseFacility, energyUseGroup, energyUseItem, energyUseSource } from '../energy-uses.testing';
 
 describe('energy uses inventory', () => {
   function setup() {
@@ -50,6 +51,41 @@ describe('energy uses inventory', () => {
     state.set('ready'); component.filtersForm.controls.search.setValue('missing'); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('No energy-use groups match');
     component.clearFilters(); entries.set([]); groups.set([]); fixture.detectChanges(); fixture.detectChanges(); expect(fixture.nativeElement.innerHTML).toContain('No energy-use groups');
+  });
+  it('sorts numeric counts and saved years across the filtered group projection', () => {
+    const { fixture, component, entries, groups } = setup();
+    const facilities = [energyUseFacility()];
+    const savedGroups = [energyUseGroup({ guid: 'large', name: 'Large group' }),
+      energyUseGroup({ guid: 'small', name: 'Small group' }), energyUseGroup({ guid: 'empty', name: 'Empty group' })];
+    const linkedMeterGroup = getNewIdbUtilityMeterGroup('Energy', 'Main electricity', 'facility-a', 'account-a');
+    const large = Array.from({ length: 10 }, (_, index) => energyUseItem({ guid: `large-${index}`, energyUseGroupId: 'large' }));
+    const small = Array.from({ length: 2 }, (_, index) => energyUseItem({ guid: `small-${index}`, energyUseGroupId: 'small', equipmentType: 'Fan',
+      utilityMeterGroupIds: [linkedMeterGroup.guid], utilityData: [energyUseSource({ energySource: 'Natural Gas',
+        energyUse: [{ year: 2026, energyUse: 0, overrideEnergyUse: true, energyUseUnit: 'kWh' }] })] }));
+    entries.set(buildEnergyUseInventory('account-a', facilities, [...large, ...small], savedGroups, [linkedMeterGroup]));
+    groups.set(buildEnergyUseGroups('account-a', facilities, savedGroups, entries()));
+    fixture.detectChanges();
+
+    const names = () => component.tiles().map(tile => tile.name);
+    component.sortColumn('items');
+    expect(names()).toEqual(['Empty group', 'Small group', 'Large group']);
+    expect(component.tiles().map(tile => tile.energyUseGroupSnapshot?.items.length)).toEqual([0, 2, 10]);
+    component.sortColumn('items');
+    expect(names()).toEqual(['Large group', 'Small group', 'Empty group']);
+    component.sortColumn('year');
+    expect(names()).toEqual(['Large group', 'Small group', 'Empty group']);
+    component.sortColumn('year');
+    expect(names()).toEqual(['Small group', 'Large group', 'Empty group']);
+    expect(component.tiles()[0].energyUseGroupSnapshot).toMatchObject({
+      categories: ['Fan'], sources: ['Natural Gas'], years: [2026],
+      meterGroups: [{ label: 'Main electricity', route: expect.arrayContaining(['meter-grouping', linkedMeterGroup.guid]) }]
+    });
+    const unresolvedMeterGroup = component.tiles()[1].energyUseGroupSnapshot?.meterGroups?.[0];
+    expect(unresolvedMeterGroup?.label).toBe('Meter group unavailable');
+    expect(unresolvedMeterGroup?.route).toBeUndefined();
+
+    component.filtersForm.controls.category.setValue('Fan');
+    expect(names()).toEqual(['Small group']);
   });
   it('reports rejected navigation', async () => {
     const { fixture, component } = setup();

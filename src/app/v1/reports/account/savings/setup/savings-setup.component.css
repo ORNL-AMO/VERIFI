@@ -1,0 +1,32 @@
+@import '../../../shared/workbench/report-workbench-stage.css';
+@import '../../../shared/editing/report-setup.css';
+@import '../../../shared/editing/report-content.css';
+
+:host { display: block; min-width: 0; }
+.savings-period { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; }
+.savings-period > p { grid-column: 1 / -1; }
+.content-matrix { max-width: 52rem; }
+.content-matrix .content-options-row > td { padding: .85rem .5rem 1.1rem; }
+.performance-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 2rem;
+  margin-inline-start: 1.5rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--v1-border);
+  background: var(--v1-surface-muted);
+}
+.performance-options fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.performance-options legend { float: none; width: 100%; margin: 0 0 .65rem; color: var(--v1-text); font-size: 1rem; font-weight: 600; }
+.performance-metric-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+.performance-performer-count { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; align-items: center; gap: .75rem; }
+.performance-performer-count label { margin: 0; font-size: 1rem; line-height: 1.5; }
+@container report-content (max-width: 44rem) {
+  .content-matrix tr.content-options-row { display: block; padding: 0; }
+  .content-matrix .content-options-row > td { display: block; padding-inline: .25rem; }
+  .performance-options { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .performance-performer-count { max-width: 25rem; }
+}
+@container report-content (max-width: 28rem) {
+  .performance-options { margin-inline-start: .75rem; padding: .85rem; }
+}

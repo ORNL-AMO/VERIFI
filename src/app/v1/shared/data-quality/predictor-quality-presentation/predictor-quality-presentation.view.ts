@@ -62,8 +62,13 @@ export function predictorQualityChartRows(
   }));
 }
 
+export function hasInspectableWeatherMarkers(report: PredictorDataQualityReport): boolean {
+  return report.predictor.predictorType === 'Weather' && !!report.predictor.weatherStationId?.trim()
+    && report.chartRows.some(row => row.weatherWarning || row.weatherChanged);
+}
+
 export function predictorQualityChartOption(
-  report: PredictorDataQualityReport, showExpectedRangeLabel = true
+  report: PredictorDataQualityReport, showExpectedRangeLabel = true, inspectWeather = false
 ): V1EChartsOption | undefined {
   if (!report.hasUsableData || !report.chartRows.length) return undefined;
   const rows = report.chartRows;
@@ -71,10 +76,12 @@ export function predictorQualityChartOption(
   const lineData = rows.map(row => [row.sortValue, row.value]);
   const outlierData = rows.filter(row => row.outlier)
     .map(row => ({ name: row.dateLabel, value: [row.sortValue, row.value] }));
-  const weatherWarningData = rows.filter(row => row.weatherWarning)
-    .map(row => ({ name: row.dateLabel, value: [row.sortValue, row.value] }));
-  const weatherChangedData = rows.filter(row => row.weatherChanged)
-    .map(row => ({ name: row.dateLabel, value: [row.sortValue, row.value] }));
+  const weatherMarker = (row: typeof rows[number]) => ({
+    name: row.dateLabel, value: [row.sortValue, row.value],
+    ...(inspectWeather ? { inspectMonth: row.sortValue } : {})
+  });
+  const weatherWarningData = rows.filter(row => row.weatherWarning).map(weatherMarker);
+  const weatherChangedData = rows.filter(row => row.weatherChanged).map(weatherMarker);
   const missingMarkerValue = missingMonthMarkerValue(report.statistics);
   const missingData = report.missingMonths.map(month => ({
     name: month.monthLabel,
@@ -100,14 +107,17 @@ export function predictorQualityChartOption(
   }
   if (weatherWarningData.length > 0) {
     series.push({
-      name: 'Weather warnings', type: 'scatter', data: weatherWarningData, symbol: 'triangle', symbolSize: 15,
-      itemStyle: { color: 'var(--v1-warning)', borderColor: '#ffffff', borderWidth: 2 }, z: 4
+      name: 'Weather warnings', type: 'scatter', data: weatherWarningData,
+      symbol: inspectWeather ? 'emptyCircle' : 'triangle', symbolSize: 15,
+      itemStyle: { color: 'var(--v1-warning)', borderColor: '#ffffff', borderWidth: 2 },
+      ...(inspectWeather ? { cursor: 'pointer' } : {}), z: inspectWeather ? 6 : 4
     });
   }
   if (weatherChangedData.length > 0) {
     series.push({
       name: 'Revised weather data', type: 'scatter', data: weatherChangedData, symbol: 'pin', symbolSize: 18,
-      itemStyle: { color: 'var(--v1-chart-series-3)', borderColor: '#ffffff', borderWidth: 2 }, z: 4
+      itemStyle: { color: 'var(--v1-chart-series-3)', borderColor: '#ffffff', borderWidth: 2 },
+      ...(inspectWeather ? { cursor: 'pointer' } : {}), z: inspectWeather ? 6 : 4
     });
   }
   if (missingData.length > 0) {

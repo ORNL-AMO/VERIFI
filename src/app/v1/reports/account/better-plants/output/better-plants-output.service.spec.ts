@@ -61,11 +61,12 @@ describe('Better Plants output capability', () => {
   });
 
   it.each(['energy', 'water'] as const)('builds a direct portrait %s PDF from the same prepared form', async category => {
-    const { service, download } = setup(category);
+    const { service, download, snapshot } = setup(category);
     await service.output.generate('pdf');
     expect(download).toHaveBeenCalledOnce();
     const artifact = download.mock.calls[0][0], content = new TextDecoder('latin1').decode(await artifactBytes(artifact.blob));
-    expect(artifact.mimeType).toBe('application/pdf'); expect(artifact.fileName).toMatch(/\.pdf$/);
+    expect(artifact.mimeType).toBe('application/pdf');
+    expect(artifact.fileName).toBe(snapshot.account.name + ' - ' + snapshot.accountReports[0].name + '.pdf');
     expect(content.startsWith('%PDF-')).toBe(true);
     expect(content).toMatch(/\/MediaBox \[0 0 612(?:\.0*)? 792(?:\.0*)?\]/);
     expect((content.match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThanOrEqual(2);

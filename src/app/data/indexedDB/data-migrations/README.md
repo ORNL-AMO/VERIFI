@@ -83,7 +83,7 @@ Replace `N` with numeric literals in the real migration and use the repository's
 
 [`../../backup/backup-preparation.service.ts`](../../backup/backup-preparation.service.ts) clones an external backup, validates its envelope and version, defaults supported missing collections, runs the same registry, and validates core GUID relationships before import code can remap GUIDs, delete replacement data, or write records.
 
-Keep `BackupFile.dataVersion` optional because supported legacy backups are unversioned and are treated as version zero. New account and facility exports must always write `CURRENT_DATA_VERSION`. Never mutate the parsed backup object during preparation or GUID remapping.
+Keep `BackupFile.dataVersion` optional because supported legacy backups are unversioned and are treated as version zero. Full account and facility exports use `CURRENT_DATA_VERSION`. The temporary production account export has an explicit target shape and version described in the [backup workflow](../../../../../docs/data-access-and-workspace.md#backup-workflows-and-services). Never mutate the parsed backup object during preparation or GUID remapping.
 
 ## Required tests
 

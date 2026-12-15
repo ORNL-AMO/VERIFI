@@ -73,6 +73,14 @@ describe('shared report analysis selection', () => {
     fixture.componentRef.setInput('resetKey', 'report-b'); fixture.detectChanges();
     expect(component.form.getRawValue()).toEqual({ category: 'all', baselineYear: null });
   });
+  it('shows active reporting and omits the all-data-valid status chip', () => {
+    const { fixture, root } = setup();
+    fixture.componentRef.setInput('cards', [reportAnalysisSelectionCard('energy', { name: 'Energy analysis', analysisCategory: 'energy', baselineYear: 2022 }, 'ready', 'ready', true)]);
+    fixture.detectChanges();
+    expect(root.querySelector('.report-analysis-card__active')?.textContent).toContain('Active for reporting');
+    expect(root.querySelector('.report-analysis-card__status')).toBeNull();
+    expect(root.textContent).not.toContain('All data valid');
+  });
   it.each(['ready', 'evaluating', 'error'] as const)('projects current %s validation into the established status badge', evaluation => {
     const { fixture, root } = setup();
     fixture.componentRef.setInput('cards', [reportAnalysisSelectionCard('energy', { name: 'Energy analysis', analysisCategory: 'energy', baselineYear: 2022 }, 'warning', evaluation)]); fixture.detectChanges();

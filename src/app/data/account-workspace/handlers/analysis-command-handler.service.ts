@@ -2,7 +2,7 @@
  * Handler for facility-analysis, account-analysis, and predictor-analysis commands.
  */
 import { Injectable } from '@angular/core';
-import { facilityReportAnalysisGuid } from '../analysis-usage.models';
+import { AnalysisDeletionPreview, AnalysisDeletionTarget, analysisDeletionPreview } from '../analysis-deletion';
 import { firstValueFrom } from 'rxjs';
 import { AccountAnalysisDbService } from '@data/indexedDB/account-analysis-db.service';
 import { AnalysisDbService } from '@data/indexedDB/analysis-db.service';
@@ -19,7 +19,7 @@ import {
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { IdbFacilityReport } from '@data/models/idbModels/facilityReport';
 import { IdbAccount } from '@data/models/idbModels/account';
-import { accountReportReferencesAnalysis, IdbAccountReport } from '@data/models/idbModels/accountReport';
+import { IdbAccountReport } from '@data/models/idbModels/accountReport';
 import {
   buildSingleFacilityAnalysisPair,
   singleFacilityAnalysisPairCandidates,
@@ -273,106 +273,8 @@ export class AnalysisCommandHandler {
   }
 
   async deleteFacilityAnalysisAtomic(command: DeleteFacilityAnalysisCommand): Promise<DeleteFacilityAnalysisResult> {
-    return this.transactions.runTransaction(
-      ['accounts', 'analysisItems', 'accountAnalysisItems', 'accountReports', 'facilities', 'facilityReports'],
-      'readwrite',
-      async transaction => {
-        const analyses = await transaction.getAllByIndex<IdbAnalysisItem>('analysisItems', 'accountId', command.accountGuid);
-        const analysis = analyses.find(item => item.guid === command.analysisGuid);
-        if (!analysis || analysis.facilityId !== command.facilityGuid || analysis.id === undefined) {
-          throw new WorkspaceWriteError('validation-failed', 'The analysis is missing or does not belong to the selected facility.');
-        }
-        this.assertOwnership(analysis.accountId, command.accountGuid, 'facility analysis');
-
-        const reports = await transaction.getAllByIndex<IdbFacilityReport>('facilityReports', 'accountId', command.accountGuid);
-        const linkedReports = reports.filter(report => facilityReportAnalysisGuid(report) === analysis.guid);
-        if (linkedReports.length) {
-          throw new WorkspaceWriteError('validation-failed', `Remove this analysis from ${linkedReports.length} linked facility report(s) before deleting it.`);
-        }
-        const bankingConsumers = analyses.filter(item => item.guid !== analysis.guid && item.bankedAnalysisItemId === analysis.guid);
-        if (bankingConsumers.length) {
-          throw new WorkspaceWriteError('validation-failed', `Remove this analysis from ${bankingConsumers.length} banking workflow(s) before deleting it.`);
-        }
-
-        const facilities = await transaction.getAllByIndex<IdbFacility>('facilities', 'accountId', command.accountGuid);
-        const facility = facilities.find(item => item.guid === command.facilityGuid);
-        if (!facility || facility.id === undefined) {
-          throw new WorkspaceWriteError('validation-failed', 'The selected facility could not be found.');
-        }
-        const accountAnalyses = await transaction.getAllByIndex<IdbAccountAnalysisItem>('accountAnalysisItems', 'accountId', command.accountGuid);
-        const accounts = await transaction.getAll<IdbAccount>('accounts');
-        const account = accounts.find(item => item.guid === command.accountGuid);
-        if (!account || account.id === undefined) {
-          throw new WorkspaceWriteError('validation-failed', 'The selected account could not be found.');
-        }
-        const isSingleFacility = account.isSingleFacilityCompany === true && facilities.length === 1;
-        const pairedAccountAnalyses = isSingleFacility
-          ? singleFacilityAnalysisPairCandidates(accountAnalyses, facility.guid, analysis.guid)
-          : [];
-        if (pairedAccountAnalyses.length) {
-          const accountReports = await transaction.getAllByIndex<IdbAccountReport>('accountReports', 'accountId', command.accountGuid);
-          const linkedAccountReports = accountReports.filter(report => pairedAccountAnalyses.some(pair =>
-            accountReportReferencesAnalysis(report, pair.guid)
-          ));
-          if (linkedAccountReports.length) {
-            throw new WorkspaceWriteError(
-              'validation-failed',
-              `Remove the paired account analysis from ${linkedAccountReports.length} linked account report(s) before deleting it.`
-            );
-          }
-        }
-        const now = new Date();
-        let clearedAccountAnalysisCount = 0;
-        for (const item of accountAnalyses) {
-          if (pairedAccountAnalyses.some(pair => pair.guid === item.guid)) continue;
-          let changed = false;
-          const links = (item.facilityAnalysisItems ?? []).map(link => {
-            if (link.facilityId === facility.guid && link.analysisItemId === analysis.guid) {
-              changed = true;
-              return { ...link, analysisItemId: undefined };
-            }
-            return { ...link };
-          });
-          if (changed) {
-            clearedAccountAnalysisCount += 1;
-            await transaction.put('accountAnalysisItems', { ...item, facilityAnalysisItems: links, modifiedDate: now });
-          }
-        }
-
-        for (const pair of pairedAccountAnalyses) {
-          if (pair.id !== undefined) await transaction.deleteByKey('accountAnalysisItems', pair.id);
-        }
-
-        const clearedActiveSelection = facility.selectedEnergyAnalysisId === analysis.guid
-          || facility.selectedWaterAnalysisId === analysis.guid;
-        if (clearedActiveSelection) {
-          await transaction.put('facilities', {
-            ...facility,
-            selectedEnergyAnalysisId: facility.selectedEnergyAnalysisId === analysis.guid ? undefined : facility.selectedEnergyAnalysisId,
-            selectedWaterAnalysisId: facility.selectedWaterAnalysisId === analysis.guid ? undefined : facility.selectedWaterAnalysisId,
-            modifiedDate: now
-          });
-        }
-        const pairedGuids = new Set(pairedAccountAnalyses.map(item => item.guid));
-        if (pairedGuids.has(account.selectedEnergyAnalysisId) || pairedGuids.has(account.selectedWaterAnalysisId)) {
-          await transaction.put('accounts', {
-            ...account,
-            selectedEnergyAnalysisId: pairedGuids.has(account.selectedEnergyAnalysisId)
-              ? undefined : account.selectedEnergyAnalysisId,
-            selectedWaterAnalysisId: pairedGuids.has(account.selectedWaterAnalysisId)
-              ? undefined : account.selectedWaterAnalysisId,
-            modifiedDate: now
-          });
-        }
-        await transaction.deleteByKey('analysisItems', analysis.id);
-        return {
-          deletedAnalysis: analysis,
-          clearedAccountAnalysisCount,
-          clearedActiveSelection,
-          deletedAccountAnalysisCount: pairedAccountAnalyses.length
-        };
-      }
-    );
+    const result = await this.deleteAnalysisTargets(command.accountGuid, [{ ...command, scope: 'facility' }]);
+    return result.facility[0];
   }
 
   // ---------------------------------------------------------------------------
@@ -573,47 +475,133 @@ export class AnalysisCommandHandler {
   }
 
   async deleteAccountAnalysisAtomic(command: DeleteAccountAnalysisCommand): Promise<DeleteAccountAnalysisResult> {
+    const result = await this.deleteAnalysisTargets(command.accountGuid, [{ ...command, scope: 'account' }]);
+    return result.account[0];
+  }
+
+  async deleteReviewedAnalysesAtomic(accountGuid: string, reviewed: readonly AnalysisDeletionPreview[]): Promise<void> {
+    if (!reviewed.length) {
+      throw new WorkspaceWriteError('validation-failed', 'Select at least one analysis to delete.');
+    }
+    await this.deleteAnalysisTargets(accountGuid, reviewed, reviewed);
+  }
+
+  private deleteAnalysisTargets(
+    accountGuid: string,
+    targets: readonly AnalysisDeletionTarget[],
+    reviewed?: readonly AnalysisDeletionPreview[]
+  ) {
+    const hasFacilityTargets = targets.some(target => target.scope === 'facility');
+    const needsFacilities = hasFacilityTargets || !!reviewed;
     return this.transactions.runTransaction(
-      ['accountAnalysisItems', 'accountReports', 'accounts'],
+      ['accountAnalysisItems', 'accountReports', 'accounts',
+        ...(needsFacilities ? ['facilities' as const] : []),
+        ...(hasFacilityTargets ? ['analysisItems', 'facilityReports'] as const : [])],
       'readwrite',
       async transaction => {
-        const analyses = await transaction.getAllByIndex<IdbAccountAnalysisItem>(
-          'accountAnalysisItems', 'accountId', command.accountGuid
-        );
-        const analysis = analyses.find(item => item.guid === command.analysisGuid);
-        if (!analysis || analysis.id === undefined) {
-          throw new WorkspaceWriteError('validation-failed', 'The account analysis is missing or does not belong to the selected account.');
-        }
-        this.assertOwnership(analysis.accountId, command.accountGuid, 'account analysis');
-
-        const reports = await transaction.getAllByIndex<IdbAccountReport>('accountReports', 'accountId', command.accountGuid);
-        const linkedReports = reports.filter(report => accountReportReferencesAnalysis(report, analysis.guid));
-        if (linkedReports.length) {
-          throw new WorkspaceWriteError(
-            'validation-failed',
-            `Remove this analysis from ${linkedReports.length} linked account report(s) before deleting it.`
-          );
-        }
-
-        const accounts = await transaction.getAll<IdbAccount>('accounts');
-        const account = accounts.find(item => item.guid === command.accountGuid);
+        const [accounts, accountAnalyses, accountReports, facilities, facilityAnalyses, facilityReports] = await Promise.all([
+          transaction.getAll<IdbAccount>('accounts'),
+          transaction.getAllByIndex<IdbAccountAnalysisItem>('accountAnalysisItems', 'accountId', accountGuid),
+          transaction.getAllByIndex<IdbAccountReport>('accountReports', 'accountId', accountGuid),
+          needsFacilities ? transaction.getAllByIndex<IdbFacility>('facilities', 'accountId', accountGuid) : [],
+          hasFacilityTargets ? transaction.getAllByIndex<IdbAnalysisItem>('analysisItems', 'accountId', accountGuid) : [],
+          hasFacilityTargets ? transaction.getAllByIndex<IdbFacilityReport>('facilityReports', 'accountId', accountGuid) : []
+        ]);
+        const account = accounts.find(item => item.guid === accountGuid);
         if (!account || account.id === undefined) {
           throw new WorkspaceWriteError('validation-failed', 'The selected account could not be found.');
         }
-        const clearedActiveSelection = account.selectedEnergyAnalysisId === analysis.guid
-          || account.selectedWaterAnalysisId === analysis.guid;
-        if (clearedActiveSelection) {
+        const snapshot = { account, facilities, facilityAnalyses, accountAnalyses, facilityReports, accountReports };
+        const facilityRemovals = new Map<string, { facilityGuid: string; id: number }>();
+        const accountRemovals = new Set<string>();
+        const facilityResults: DeleteFacilityAnalysisResult[] = [];
+        const accountResults: DeleteAccountAnalysisResult[] = [];
+
+        // Check every target against the original data, including banking consumers also selected for deletion.
+        for (const [index, target] of targets.entries()) {
+          const preview = analysisDeletionPreview(snapshot, target.scope, target.analysisGuid);
+          if (target.scope === 'account' && reviewed && account.isSingleFacilityCompany === true && facilities.length === 1) {
+            throw new WorkspaceWriteError('validation-failed', 'Paired account analyses must be deleted through their facility analysis.');
+          }
+          if (!preview || preview.recordId === undefined || (target.scope === 'facility'
+            && (preview.scope !== 'facility' || preview.facilityGuid !== target.facilityGuid))) {
+            throw new WorkspaceWriteError('validation-failed', `The ${target.scope} analysis is missing or does not belong to the selected ${target.scope}.`);
+          }
+          if (preview.blockedReason) {
+            throw new WorkspaceWriteError('validation-failed', reviewed ? `${preview.analysisName}: ${preview.blockedReason}` : preview.blockedReason);
+          }
+          if (reviewed && JSON.stringify(preview) !== JSON.stringify(reviewed[index])) {
+            throw new WorkspaceWriteError('stale-workspace', 'The selected analyses changed. Review the deletion again.');
+          }
+
+          if (preview.scope === 'account') {
+            const analysis = accountAnalyses.find(item => item.guid === preview.analysisGuid);
+            if (!analysis || accountRemovals.has(analysis.guid)) {
+              throw new WorkspaceWriteError('validation-failed', 'Each account analysis may only be selected once.');
+            }
+            accountRemovals.add(analysis.guid);
+            accountResults.push({ deletedAnalysis: analysis, clearedActiveSelection: preview.clearsActiveSelection });
+          } else {
+            const analysis = facilityAnalyses.find(item => item.guid === preview.analysisGuid);
+            const facility = facilities.find(item => item.guid === preview.facilityGuid);
+            if (!facility || facility.id === undefined) {
+              throw new WorkspaceWriteError('validation-failed', 'The selected facility could not be found.');
+            }
+            if (!analysis || facilityRemovals.has(analysis.guid)) {
+              throw new WorkspaceWriteError('validation-failed', 'Each facility analysis may only be selected once.');
+            }
+            facilityRemovals.set(analysis.guid, { facilityGuid: facility.guid, id: preview.recordId });
+            preview.pairedAccountAnalysisGuids.forEach(guid => accountRemovals.add(guid));
+            facilityResults.push({
+              deletedAnalysis: analysis,
+              clearedAccountAnalysisCount: preview.linkedAccountAnalyses.length,
+              clearedActiveSelection: facility.selectedEnergyAnalysisId === analysis.guid || facility.selectedWaterAnalysisId === analysis.guid,
+              deletedAccountAnalysisCount: preview.pairedAccountAnalysisGuids.length
+            });
+          }
+        }
+
+        const now = new Date();
+        const removesFacilityAnalysis = (facilityGuid: string, analysisGuid: string | undefined) =>
+          analysisGuid !== undefined && facilityRemovals.get(analysisGuid)?.facilityGuid === facilityGuid;
+        for (const item of accountAnalyses) {
+          if (accountRemovals.has(item.guid)) {
+            if (item.id === undefined) {
+              throw new WorkspaceWriteError('validation-failed', 'The account analysis is missing its storage key.');
+            }
+            await transaction.deleteByKey('accountAnalysisItems', item.id);
+          } else if (item.facilityAnalysisItems?.some(link => removesFacilityAnalysis(link.facilityId, link.analysisItemId))) {
+            const links = item.facilityAnalysisItems.map(link => removesFacilityAnalysis(link.facilityId, link.analysisItemId)
+              ? { ...link, analysisItemId: undefined } : link);
+            await transaction.put('accountAnalysisItems', { ...item, facilityAnalysisItems: links, modifiedDate: now });
+          }
+        }
+        for (const facility of facilities) {
+          const clearEnergy = removesFacilityAnalysis(facility.guid, facility.selectedEnergyAnalysisId);
+          const clearWater = removesFacilityAnalysis(facility.guid, facility.selectedWaterAnalysisId);
+          if (clearEnergy || clearWater) {
+            await transaction.put('facilities', {
+              ...facility,
+              selectedEnergyAnalysisId: clearEnergy ? undefined : facility.selectedEnergyAnalysisId,
+              selectedWaterAnalysisId: clearWater ? undefined : facility.selectedWaterAnalysisId,
+              modifiedDate: now
+            });
+          }
+        }
+        const clearAccountEnergy = accountRemovals.has(account.selectedEnergyAnalysisId);
+        const clearAccountWater = accountRemovals.has(account.selectedWaterAnalysisId);
+        if (clearAccountEnergy || clearAccountWater) {
           await transaction.put('accounts', {
             ...account,
-            selectedEnergyAnalysisId: account.selectedEnergyAnalysisId === analysis.guid
-              ? undefined : account.selectedEnergyAnalysisId,
-            selectedWaterAnalysisId: account.selectedWaterAnalysisId === analysis.guid
-              ? undefined : account.selectedWaterAnalysisId,
-            modifiedDate: new Date()
+            selectedEnergyAnalysisId: clearAccountEnergy ? undefined : account.selectedEnergyAnalysisId,
+            selectedWaterAnalysisId: clearAccountWater ? undefined : account.selectedWaterAnalysisId,
+            modifiedDate: now
           });
         }
-        await transaction.deleteByKey('accountAnalysisItems', analysis.id);
-        return { deletedAnalysis: analysis, clearedActiveSelection };
+        for (const { id } of facilityRemovals.values()) {
+          await transaction.deleteByKey('analysisItems', id);
+        }
+        return { facility: facilityResults, account: accountResults };
       }
     );
   }

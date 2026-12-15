@@ -35,7 +35,8 @@ export async function setupFacilityScopeNavigation(url = '/v1/workspace/account/
         { path: 'reports/dashboard', component: ScopeDestination, runGuardsAndResolvers: 'paramsOrQueryParamsChange' },
         { path: 'analysis/workbench/:guid/setup', component: ScopeDestination, canDeactivate: [() => canLeave()] },
         { path: 'settings/:detail', component: ScopeDestination },
-        { path: 'imports/upload', component: ScopeDestination }
+        { path: 'imports/upload', component: ScopeDestination },
+        { path: 'imports/file/:fileId/:step', component: ScopeDestination }
       ] },
       { path: 'v1/workspace/facility/:facilityGuid/data/meters/:guid/settings', component: ScopeDestination, canDeactivate: [() => canLeave()] },
       { path: 'v1/workspace/facility/:facilityGuid/analysis/workbench/:guid/:stage', component: ScopeDestination, canDeactivate: [() => canLeave()] },

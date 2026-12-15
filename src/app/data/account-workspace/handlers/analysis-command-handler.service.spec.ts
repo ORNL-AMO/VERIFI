@@ -52,10 +52,11 @@ describe('AnalysisCommandHandler', () => {
     const { handler, transactions } = createHandler();
     const context = {
       getAllByIndex: vi.fn()
-        .mockResolvedValueOnce([{ id: 3, guid: 'a-1', accountId: ACCOUNT, facilityId: FACILITY }])
+        .mockResolvedValueOnce([{ id: 5, guid: 'aa-1', accountId: ACCOUNT, facilityAnalysisItems: [{ facilityId: FACILITY, analysisItemId: 'a-1' }] }])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: 4, guid: FACILITY, accountId: ACCOUNT, selectedEnergyAnalysisId: 'a-1' }])
-        .mockResolvedValueOnce([{ id: 5, accountId: ACCOUNT, facilityAnalysisItems: [{ facilityId: FACILITY, analysisItemId: 'a-1' }] }]),
+        .mockResolvedValueOnce([{ id: 3, guid: 'a-1', accountId: ACCOUNT, facilityId: FACILITY }])
+        .mockResolvedValueOnce([]),
       getAll: vi.fn().mockResolvedValue([{ id: 1, guid: ACCOUNT, isSingleFacilityCompany: false }]),
       put: vi.fn().mockResolvedValue(undefined),
       deleteByKey: vi.fn().mockResolvedValue(undefined)
@@ -123,10 +124,10 @@ describe('AnalysisCommandHandler', () => {
     };
     const context = {
       getAllByIndex: vi.fn()
-        .mockResolvedValueOnce([{ id: 3, guid: 'a-1', accountId: ACCOUNT, facilityId: FACILITY }])
+        .mockResolvedValueOnce([pair])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: 4, guid: FACILITY, accountId: ACCOUNT, selectedEnergyAnalysisId: 'a-1' }])
-        .mockResolvedValueOnce([pair])
+        .mockResolvedValueOnce([{ id: 3, guid: 'a-1', accountId: ACCOUNT, facilityId: FACILITY }])
         .mockResolvedValueOnce([]),
       getAll: vi.fn().mockResolvedValue([{
         id: 1, guid: ACCOUNT, isSingleFacilityCompany: true, selectedEnergyAnalysisId: pair.guid
@@ -157,14 +158,14 @@ describe('AnalysisCommandHandler', () => {
     };
     const context = {
       getAllByIndex: vi.fn()
-        .mockResolvedValueOnce([{ id: 3, guid: 'a-1', accountId: ACCOUNT, facilityId: FACILITY }])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ id: 4, guid: FACILITY, accountId: ACCOUNT }])
         .mockResolvedValueOnce([pair])
         .mockResolvedValueOnce([{
           reportType: 'performance',
           performanceReportSetup: { analysisItemId: pair.guid }
-        }]),
+        }])
+        .mockResolvedValueOnce([{ id: 4, guid: FACILITY, accountId: ACCOUNT }])
+        .mockResolvedValueOnce([{ id: 3, guid: 'a-1', accountId: ACCOUNT, facilityId: FACILITY }])
+        .mockResolvedValueOnce([]),
       getAll: vi.fn().mockResolvedValue([{
         id: 1, guid: ACCOUNT, isSingleFacilityCompany: true
       }]),
@@ -184,7 +185,12 @@ describe('AnalysisCommandHandler', () => {
   it('blocks atomic deletion when reports or banking analyses depend on it', async () => {
     const { handler, transactions } = createHandler();
     const operationWith = (analyses: any[], reports: any[]) => {
-      const context = { getAllByIndex: vi.fn().mockResolvedValueOnce(analyses).mockResolvedValueOnce(reports) };
+      const context = {
+        getAll: vi.fn().mockResolvedValue([{ id: 1, guid: ACCOUNT }]),
+        getAllByIndex: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([])
+          .mockResolvedValueOnce([{ id: 4, guid: FACILITY, accountId: ACCOUNT }])
+          .mockResolvedValueOnce(analyses).mockResolvedValueOnce(reports)
+      };
       transactions.runTransaction.mockImplementationOnce(async (_stores, _mode, operation) => operation(context));
     };
     const target = { id: 3, guid: 'a-1', accountId: ACCOUNT, facilityId: FACILITY };
@@ -366,6 +372,7 @@ describe('AnalysisCommandHandler', () => {
     for (const [reportType, setupName] of reportSetups) {
       const { handler, transactions } = createHandler();
       const context = {
+        getAll: vi.fn().mockResolvedValue([{ id: 1, guid: ACCOUNT }]),
         getAllByIndex: vi.fn()
           .mockResolvedValueOnce([{ id: 8, guid: 'aa-1', accountId: ACCOUNT }])
           .mockResolvedValueOnce([{ reportType, [setupName]: { analysisItemId: 'aa-1' } }])

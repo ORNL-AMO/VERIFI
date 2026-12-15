@@ -1,0 +1,75 @@
+@let period = periodLabel();
+<section class="facility-map" aria-labelledby="home-facility-map-title" [attr.aria-describedby]="period ? 'home-facility-map-period' : null">
+  <header class="facility-map__header">
+    <h2 id="home-facility-map-title"><app-ui-icon name="location"/>Facility map</h2>
+    @let measure = metric();
+    <div class="facility-map__context">
+      <span class="facility-map__metric">{{ measure.label }}@if (measure.unit) { · {{ measure.unit }} }</span>
+      @if (period) {
+        <span class="facility-map__period" id="home-facility-map-period">{{ period }}</span>
+      }
+    </div>
+  </header>
+
+  @if (view(); as geography) {
+    @for (area of [geography]; track area.key) {
+      <div #mapCanvas class="facility-map__canvas" role="group" tabindex="0" aria-label="Facility locations and selected utility totals"
+        aria-describedby="home-facility-map-keys" (keydown)="mapKey($event)">
+        <div class="facility-map__chart" aria-hidden="true" [appV1ECharts]="area.option" (geoViewportChanged)="projectMarkers($event)"></div>
+        @for (marker of area.markers; track marker.guid) {
+          <a class="facility-map__marker" [class.facility-map__marker--missing]="marker.missing"
+            [class.facility-map__marker--selected]="marker.selected" [routerLink]="marker.route" [attr.aria-current]="marker.selected ? 'page' : null"
+            [attr.aria-label]="marker.label" [attr.aria-description]="marker.place" [style.left.px]="marker.x" [style.top.px]="marker.y"
+            [style.--facility-marker-size.px]="marker.size" (pointerenter)="hovered.set(marker.guid)" (pointerleave)="hovered.set(undefined)"
+            (focus)="focused.set(marker.guid)" (blur)="focused.set(undefined)">
+            <app-ui-icon name="facility" [size]="marker.iconSize"/>
+          </a>
+        }
+        <div class="facility-map__controls" role="group" aria-label="Map controls">
+          <button type="button" class="v1-icon-btn" aria-label="Zoom in" title="Zoom in" (click)="zoom(true)"><app-ui-icon name="zoomIn"/></button>
+          <button type="button" class="v1-icon-btn" aria-label="Zoom out" title="Zoom out" (click)="zoom(false)"><app-ui-icon name="zoomOut"/></button>
+          <button type="button" class="v1-icon-btn" aria-label="Fit facilities" title="Fit facilities" (click)="resetView()"><app-ui-icon name="target"/></button>
+        </div>
+        @if (area.tooltip; as facility) {
+          <div class="facility-map__tooltip" role="tooltip" aria-hidden="true">
+            <strong>{{ facility.name }}</strong>
+            <small>@if (facility.selected) { Current facility · }{{ facility.place }}</small>
+            <dl><dt>{{ facility.metric }}</dt><dd>{{ facility.formatted }}</dd></dl>
+            @if (facility.partial) { <small>Partial coverage</small> }
+          </div>
+        }
+      </div>
+      <span id="home-facility-map-keys" class="visually-hidden">Use the arrow keys to pan, plus and minus to zoom, and Home to fit all facilities.</span>
+    }
+    <footer>
+      <span>Icon size shows the selected total</span>
+      @if (geography.unmapped) { <span>{{ geography.unmapped }} without a U.S. ZIP location</span> }
+      @else { <span class="facility-map__hint">Drag to pan · Ctrl + scroll to zoom</span> }
+    </footer>
+    @if (peerTotalsFailed()) {
+      <div class="facility-map__message" role="status">Other facility totals could not be calculated.
+        <button type="button" class="v1-btn v1-btn--quiet v1-btn--sm" (click)="retryPeerTotals.emit()">Retry totals</button>
+      </div>
+    }
+    @if (geography.sharedLocations.length) {
+      <details class="facility-map__shared-locations">
+        <summary>Facilities sharing a map location</summary>
+        @for (facilities of geography.sharedLocations; track facilities[0].guid) {
+          <ul>
+            @for (facility of facilities; track facility.guid) {
+              <li><a [routerLink]="facility.route" [attr.aria-current]="facility.guid === selectedFacilityGuid() ? 'page' : null">{{ facility.name }}</a></li>
+            }
+          </ul>
+        }
+      </details>
+    }
+  } @else if (map() === 'error') {
+    <div class="facility-map__message" role="status">Map locations could not be loaded.
+      <button type="button" class="v1-btn v1-btn--quiet v1-btn--sm" (click)="retry()">Retry map</button>
+    </div>
+  } @else if (map()) {
+    <p class="facility-map__message">No facilities have a mappable U.S. ZIP code.</p>
+  } @else {
+    <p class="facility-map__message" role="status"><app-ui-icon name="loading" spin/>Loading facility locations…</p>
+  }
+</section>

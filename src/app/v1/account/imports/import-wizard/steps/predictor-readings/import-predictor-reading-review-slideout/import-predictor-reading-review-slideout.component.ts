@@ -30,8 +30,8 @@ export class ImportPredictorReadingReviewSlideoutComponent {
   readonly sortField = signal<ComparisonSortField>('month');
   readonly sortDirection = signal<ImportComparisonSortDirection>('desc');
   readonly title = computed(() => this.mode() === 'comparisons'
-    ? `Compare predictor readings: ${this.row().predictor.name}`
-    : `Review invalid readings: ${this.row().predictor.name}`);
+    ? `Compare predictor readings: ${this.row().displayName}`
+    : `Review invalid readings: ${this.row().displayName}`);
   readonly description = computed(() => this.mode() === 'comparisons'
     ? 'Compare uploaded values with the readings currently saved for the same months.'
     : 'Invalid readings must be excluded before this upload can continue.');

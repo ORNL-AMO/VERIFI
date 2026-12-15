@@ -21,6 +21,7 @@ describe('meter reading snapshots',()=>{
     const original=structuredClone(data), result=snapshot(data);
     expect(result.readingCount).toBe(4);expect(result.rangeLabel).toBe('Jan 2024 – Aug 2026');
     expect(result.recentReadings.map(reading=>reading.guid)).toEqual(['duplicate','r8','r12']);
+    expect(result.firstReading).toEqual({ dateLabel: 'Jan 1, 2024', dateKey: '2024-01-01' });
     expect(result.recentReadings[0]).toMatchObject({dateLabel:'Aug 1, 2026',dateKey:'2026-08-01',tone:'neutral',valueLabel:'0 kWh'});
     expect(data).toEqual(original);
   });
@@ -87,6 +88,10 @@ describe('meter reading snapshots',()=>{
     expect(empty.group).toEqual({label:'Meter group',value:'Not assigned',route:undefined});
     const invalid=snapshot([row(13),row(0),row(1,{year:NaN})]);
     expect(invalid).toMatchObject({readingCount:3,rangeLabel:'Reading dates unavailable',invalidDateCount:3,recentReadings:[]});
+    expect(empty.firstReading).toBeUndefined();
+    expect(invalid.firstReading).toBeUndefined();
+    expect(snapshot([row(2,{day:31}),row(3,{day:22}),row(3,{day:9})]).firstReading)
+      .toEqual({ dateLabel: 'Mar 9, 2026', dateKey: '2026-03-09' });
     expect(snapshot([row(2,{day:31}),row(2,{day:0})])).toMatchObject({invalidDateCount:2,recentReadings:[]});
     expect(snapshot([row(1)]).rangeLabel).toBe('Jan 2026');
   });

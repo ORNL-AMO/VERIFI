@@ -6,12 +6,14 @@ import { By } from '@angular/platform-browser';
 import { Location } from '@angular/common';
 import { NavigationCancel, NavigationEnd, NavigationStart, Router, RouterOutlet, provideRouter } from '@angular/router';
 import { BehaviorSubject, filter, firstValueFrom, take } from 'rxjs';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { LocalStorageService } from 'ngx-webstorage';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
-import { getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
+import { getNewIdbAccountReport, type IdbAccountReport } from '@data/models/idbModels/accountReport';
+import { getNewIdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
+import { getNewIdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { ReportsInventoryComponent } from './reports-inventory.component';
@@ -39,6 +41,7 @@ import { dbConfig } from '@data/indexedDB/_dbConfig';
 import { singleFacilityAnalysisPairGuard } from '@app/v1/analysis/single-facility-analysis-pair.guard';
 import { SingleFacilityAnalysisPairService } from '@app/v1/analysis/single-facility-analysis-pair.service';
 import { presentFinding } from '@app/v1/status/status.catalog';
+import { resolveReportStatusItem } from '@app/v1/status/report-status-destination';
 import { makeFinding, StatusItem } from '@app/v1/status/status.models';
 import { getNewAnalysisGroup } from '@data/models/idbModels/analysisItem';
 import { ReportAnalysisReturnService } from '../shared/analysis-inspection/report-analysis-return.service';
@@ -50,9 +53,9 @@ class ReportsBrowserHost { readonly modal = inject(ModalPortalService); }
 class StatusAnalysisTarget { readonly reportReturn = inject(ReportAnalysisReturnService); }
 function setup(count = 30, realStatus = false, existingStore?: AccountWorkspaceStore, providers: Provider[] = []) {
   const store = existingStore ?? new AccountWorkspaceStore();
-  const report = { ...getNewIdbAccountReport(reportAccount, [reportFacility], []), guid: 'account-report', id: 4, name: 'Saved account report', reportType: 'analysis' as const, reportYear: 2024 };
+  const report: IdbAccountReport = { ...getNewIdbAccountReport(reportAccount, [reportFacility], []), guid: 'account-report', id: 4, name: 'Saved account report', reportType: 'analysis', reportYear: 2024 };
   if (!existingStore) store.publish({ ...reportSnapshot(Array.from({ length: count }, (_, i) => reportFixture({ guid: `report-${i}`, id: i + 10, name: `Report ${String(i).padStart(2, '0')}` }))), accountReports: [report] }, { facility: reportFacility });
-  const accountActions = { updateName: vi.fn(async () => report), create: vi.fn(), copy: vi.fn(), delete: vi.fn(),
+  const accountActions = { updateName: vi.fn(async (_guid: string, _name: string) => report), create: vi.fn(), copy: vi.fn(), delete: vi.fn(),
     updateSetup: vi.fn(async (guid: string, changes: AccountReportSetupChanges) => {
       const latest = store.accountReports().find(item => item.guid === guid)!;
       const key = accountReportAnalysisSetupKey(latest.reportType);
@@ -92,6 +95,162 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<voi
   fixture.detectChanges();
 }
 describe('report inventory browser journeys and presentation', () => {
+  it('preserves keyboard focus after report table actions end in the dashboard', async () => {
+    const view = setup(1);
+    view.accountActions.updateName.mockImplementation(async (guid, name) => {
+      const report = { ...view.store.accountReports().find(item => item.guid === guid)!, name };
+      view.store.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [report] }] });
+      return report;
+    });
+    let rejectCopy: (reason: Error) => void;
+    view.accountActions.copy.mockImplementation(() => new Promise((_, reject) => { rejectCopy = reject; }));
+    view.accountActions.delete.mockImplementation(async () => {
+      view.store.publishCommittedPatch({ collections: [{ collection: 'accountReports', deleteIds: [4] }] });
+    });
+    try {
+      await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+      await page.getByRole('combobox', { name: 'Detail level', exact: true }).selectOptions('table');
+      const table = page.getByRole('region', { name: 'Reports table', exact: true });
+      const heading = page.getByRole('heading', { name: 'Reports', exact: true });
+      const rename = table.getByRole('button', { name: 'Rename report: Saved account report', exact: true });
+      (rename.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
+      const editor = page.getByRole('dialog', { name: 'Rename report', exact: true });
+      await expect.element(editor.getByRole('textbox', { name: 'Report name', exact: true })).toHaveFocus();
+      await userEvent.keyboard('{Escape}');
+      await expect.element(editor).not.toBeInTheDocument();
+      await expect.element(rename).toHaveFocus();
+
+      (rename.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
+      await editor.getByRole('textbox', { name: 'Report name', exact: true }).fill('Discard this name');
+      await userEvent.keyboard('{Escape}');
+      const discard = page.getByRole('dialog', { name: 'Discard report edits?', exact: true });
+      await discard.getByRole('button', { name: 'Discard edits', exact: true }).click();
+      await expect.element(discard).not.toBeInTheDocument();
+      await expect.element(editor).not.toBeInTheDocument();
+      await vi.waitFor(() => expect([rename.element(), heading.element()]).toContain(document.activeElement));
+      expect(view.accountActions.updateName).not.toHaveBeenCalled();
+
+      const copy = table.getByRole('button', { name: 'Copy report: Saved account report', exact: true });
+      (copy.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
+      await expect.element(copy).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.keyboard('{Enter}');
+      expect(view.accountActions.copy).toHaveBeenCalledExactlyOnceWith('account-report');
+      rejectCopy!(new Error('The copy could not be saved.'));
+      await expect.element(page.getByRole('alert')).toHaveTextContent('The copy could not be saved.');
+      await expect.element(copy).toHaveFocus();
+
+      const search = page.getByRole('searchbox', { name: 'Find report, owner, type, analysis, or period', exact: true });
+      await search.fill('Saved account report');
+      (rename.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
+      await editor.getByRole('textbox', { name: 'Report name', exact: true }).fill('Updated report');
+      await editor.getByRole('button', { name: 'Save name', exact: true }).click();
+      await expect.element(heading).toHaveFocus();
+      await expect.element(table).not.toBeInTheDocument();
+      await search.fill('');
+
+      const remove = table.getByRole('button', { name: 'Delete report: Updated report', exact: true }).element() as HTMLButtonElement;
+      remove.focus(); await userEvent.keyboard('{Enter}');
+      const dialog = page.getByRole('dialog', { name: 'Delete report?', exact: true });
+      const confirm = dialog.getByRole('button', { name: 'Delete report', exact: true }).element() as HTMLButtonElement;
+      confirm.focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      expect(view.accountActions.delete).toHaveBeenCalledWith('account-report');
+      await expect.element(dialog).not.toBeInTheDocument();
+      await expect.element(table.getByRole('link', { name: 'Updated report', exact: true })).not.toBeInTheDocument();
+      await expect.element(heading).toHaveFocus();
+    } finally { view.fixture.destroy(); }
+  });
+
+  it('sorts, selects, prints and restores the Reports table', async () => {
+    await page.viewport(1440, 850);
+    const view = setup(14);
+    const client = cdp() as { send(command: string, parameters: unknown): Promise<void> };
+    const table = page.getByRole('region', { name: 'Reports table', exact: true });
+    const detail = page.getByRole('combobox', { name: 'Detail level', exact: true });
+    const rows = () => [...view.root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
+    const names = () => rows().map(row => row.querySelector('th')?.textContent?.trim());
+    const actionTops = () => [...rows()[0].querySelectorAll('[data-browse-control^="action-"]')].map(button => button.getBoundingClientRect().top);
+    const accountLink = () => table.getByRole('link', { name: 'Saved account report', exact: true }).element() as HTMLAnchorElement;
+    const snapshot = view.store.snapshot()!;
+    view.store.publish({ ...snapshot, facilityReports: snapshot.facilityReports.map(report =>
+      report.guid === 'report-1' ? { ...report, facilityReportType: 'overview' } : report) });
+    const analysisReport = { kind: 'facility-report' as const, guid: 'report-0', accountGuid: 'account-a', facilityGuid: reportFacility.guid, name: 'Report 00' };
+    const overviewReport = { ...analysisReport, guid: 'report-1', name: 'Report 01' };
+    const resolve = (finding: ReturnType<typeof makeFinding>) => resolveReportStatusItem(presentFinding(finding), view.store.snapshot());
+    const analysisFindings = [
+      resolve(makeFinding('report.analysis.invalid', 'error', 'readiness', analysisReport)),
+      resolve(makeFinding('report.configuration.invalid', 'error', 'configuration', analysisReport, { reasons: ['missingReportYear'] }))
+    ];
+    const dateFinding = resolve(makeFinding('report.dates.invalid', 'error', 'configuration', overviewReport, { reasons: ['invalidDateRange'] }));
+    const unavailableReason = 'Report date settings are pending migration.';
+    view.findingItems.set([...analysisFindings, dateFinding]);
+    try {
+      await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+      await detail.selectOptions('table'); await settle(view.fixture);
+      expect(names()[0]).toBe('Saved account report');
+      expect(rows()[0].textContent).toContain('2024');
+      const sort = table.getByRole('button', { name: 'Report', exact: true }).element() as HTMLButtonElement;
+      sort.focus(); await userEvent.keyboard('{Enter}'); await settle(view.fixture);
+      expect(sort.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+      expect(names()[0]).toBe('Report 00');
+      expect(rows()[0].textContent).toContain('Setup incomplete');
+      for (const finding of analysisFindings) {
+        expect(rows()[0].textContent).toContain(finding.title);
+        expect(rows()[0].textContent).toContain(finding.description);
+        await expect.element(table.getByRole('link', { name: new RegExp('^' + finding.actionLabel + ' for Report 00') })).toBeVisible();
+      }
+      await expect.element(table.getByText(unavailableReason, { exact: true })).toBeVisible();
+      expect(actionTops()).toHaveLength(3);
+      expect(new Set(actionTops()).size).toBe(1);
+      await table.getByRole('button', { name: /^Delete report: Report 00/ }).click();
+      const dialog = page.getByRole('dialog', { name: 'Delete report?', exact: true });
+      await expect.element(dialog.getByText('Report 00', { exact: true })).toBeVisible();
+      await userEvent.keyboard('{Escape}');
+      await expect.element(dialog).not.toBeInTheDocument();
+
+      const size = page.getByRole('combobox', { name: 'Items per page', exact: true });
+      await size.selectOptions(size.getByRole('option', { name: '12', exact: true })); await settle(view.fixture);
+      expect(rows()).toHaveLength(12);
+      await page.getByRole('button', { name: 'Select reports', exact: true }).click();
+      await table.getByRole('checkbox', { name: /^Select Report 00/ }).click();
+      const pagination = page.getByRole('navigation', { name: 'Inventory pages' });
+      await pagination.getByRole('button', { name: 'Next', exact: true }).click();
+      await expect.element(page.getByRole('group', { name: 'Report selection actions' }).getByRole('status')).toHaveTextContent('1 selected');
+      expect(names()).toEqual(['Report 12', 'Report 13', 'Saved account report']);
+      await page.getByRole('button', { name: 'Cancel selection', exact: true }).click();
+
+      await page.viewport(720, 850);
+      await client.send('Emulation.setEmulatedMedia', { media: 'print' });
+      const print = view.root.querySelector<HTMLElement>('.inventory-table-print')!;
+      expect(getComputedStyle(print).display).toBe('block');
+      expect(print.querySelectorAll('tbody tr')).toHaveLength(15);
+      expect(print.querySelector('tbody th')?.textContent?.trim()).toBe('Report 00');
+      for (const finding of analysisFindings) expect(print.textContent).toContain(finding.description);
+      expect(print.textContent).toContain(unavailableReason);
+      expect(print.querySelector('a, input, button')).toBeNull();
+      expect(print.scrollWidth).toBeLessThanOrEqual(print.clientWidth + 1);
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+
+      await page.viewport(390, 850);
+      expect(view.root.scrollWidth).toBeLessThanOrEqual(view.root.clientWidth + 1);
+      expect(new Set(actionTops()).size).toBe(1);
+      const destination = accountLink().getAttribute('href');
+      accountLink().focus(); await userEvent.keyboard('{Enter}');
+      await vi.waitFor(() => expect(view.router.url).toBe(destination));
+      TestBed.inject(Location).back();
+      await vi.waitFor(() => expect(view.router.url).toBe(dashboardUrl)); await settle(view.fixture);
+      expect(names()).toEqual(['Report 12', 'Report 13', 'Saved account report']);
+      await vi.waitFor(() => expect(document.activeElement).toBe(accountLink()));
+
+      await table.getByRole('link', { name: 'Filter by facility ' + reportFacility.name, exact: true }).first().click();
+      await vi.waitFor(() => expect(view.router.url).toBe(dashboardUrl + '?facility=' + reportFacility.guid));
+      await expect.element(table.getByRole('link', { name: 'Saved account report', exact: true })).not.toBeInTheDocument();
+    } finally {
+      await client.send('Emulation.setEmulatedMedia', { media: '' });
+      view.fixture.destroy();
+      await page.viewport(1280, 900);
+    }
+  });
+
   it('presents combined single-facility formats through a guarded workbench and browser Back', async () => {
     const view = setup(2);
     view.store.publish({ ...view.store.snapshot()!, account: { ...view.store.account()!, isSingleFacilityCompany: true } });
@@ -122,6 +281,145 @@ describe('report inventory browser journeys and presentation', () => {
   });
   let database: IndexedDbTestHarness | undefined;
   afterEach(async () => { await database?.destroy(); database = undefined; });
+
+  it('keeps checked reports across pages and limits Select all to the filtered facility inventory', async () => {
+    await page.viewport(1280, 900);
+    const view = setup(30);
+    const toggle = page.getByRole('button', { name: 'Select reports', exact: true });
+    const selectAll = page.getByRole('button', { name: 'Select all', exact: true });
+    const actions = page.getByRole('group', { name: 'Report selection actions' });
+    const firstReport = page.getByRole('checkbox', { name: /Select account report: Saved account report/ });
+    try {
+      await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+      await toggle.click();
+      await firstReport.click();
+      const pagination = page.getByRole('navigation', { name: 'Inventory pages' });
+      await pagination.getByRole('button', { name: 'Next', exact: true }).click();
+      await expect.element(actions.getByRole('status')).toHaveTextContent('1 selected');
+      await selectAll.click();
+      await expect.element(actions.getByRole('status')).toHaveTextContent('31 selected');
+      await pagination.getByRole('button', { name: 'Previous', exact: true }).click();
+      await expect.element(firstReport).toBeChecked();
+
+      const search = page.getByRole('searchbox', { name: 'Find report, owner, type, analysis, or period' });
+      await search.fill('Report 0');
+      await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
+      await toggle.click();
+      await selectAll.click();
+      await expect.element(actions.getByRole('status')).toHaveTextContent('10 selected');
+      await page.getByRole('button', { name: 'Delete selected', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Delete selected reports?' });
+      await expect.element(dialog.getByText('Report 00', { exact: true })).toBeVisible();
+      expect(dialog.query()?.textContent).not.toContain('Saved account report');
+      await userEvent.keyboard('{Escape}');
+      await expect.element(dialog).not.toBeInTheDocument();
+      await expect.element(page.getByRole('button', { name: 'Delete selected', exact: true })).toHaveFocus();
+      await expect.element(actions.getByRole('status')).toHaveTextContent('10 selected');
+
+      const facilityUrl = `${dashboardUrl}?facility=${reportFacility.guid}`;
+      expect(await view.router.navigateByUrl(facilityUrl)).toBe(true);
+      await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
+      await search.fill('');
+      await toggle.click();
+      await selectAll.click();
+      await expect.element(actions.getByRole('status')).toHaveTextContent('30 selected');
+      await page.getByRole('button', { name: 'Cancel selection', exact: true }).click();
+      await expect.element(actions).not.toBeInTheDocument();
+      await expect.element(toggle).toHaveFocus();
+    } finally { view.fixture.destroy(); }
+  });
+
+  it.each(['unchanged', 'changed after review', 'publication failed'] as const)(
+    'deletes reviewed account and facility reports atomically: %s', async scenario => {
+      await page.viewport(1280, 900);
+      const snapshot = accountReportSnapshot(true);
+      const [accountReport] = snapshot.accountReports;
+      const facilityReport = reportFixture({ guid: accountReport.guid, name: 'Saved facility report', analysisItemId: snapshot.facilityAnalyses[0].guid });
+      const untouched = reportFixture({ id: 11, guid: 'keep', name: 'Keep this copy' });
+      const reports = [facilityReport, untouched];
+      const meter = { ...getNewIdbUtilityMeter(reportFacility.guid, snapshot.account.guid, true, 'MMBtu'), id: 1 };
+      const reading = { ...getNewIdbUtilityMeterData(meter, []), id: 1 };
+      const db = database = await IndexedDbTestHarness.create('report-bulk-delete');
+      await db.seed({
+        accounts: [snapshot.account], facilities: snapshot.facilities,
+        accountReports: [{ ...accountReport }], facilityReports: reports.map(report => ({ ...report })),
+        analysisItems: snapshot.facilityAnalyses.map(analysis => ({ ...analysis })),
+        accountAnalysisItems: snapshot.accountAnalyses.map(analysis => ({ ...analysis })),
+        utilityMeter: [meter], utilityMeterData: [reading]
+      });
+      const store = new AccountWorkspaceStore();
+      store.publish({ ...snapshot, facilityReports: reports, meters: [meter], meterData: [reading] });
+      const access = new IndexedDbAccessService(db.dbService);
+      const transactions = new IndexedDbTransactionService(indexedDB, { default: { ...dbConfig, name: db.databaseName } });
+      const handler = new ReportCommandHandler(new FacilityReportsDbService(db.dbService, access), new AccountReportDbService(db.dbService, access), store, transactions);
+      const persist = vi.spyOn(handler, 'deleteReviewedReportsAtomic');
+      const reloadActiveWorkspace = vi.fn(async (committed = false) => {
+        store.beginLoad(false);
+        const [accountReports, facilityReports] = await Promise.all([
+          firstValueFrom(db.dbService.getAll<typeof accountReport>('accountReports')),
+          firstValueFrom(db.dbService.getAll<typeof facilityReport>('facilityReports'))
+        ]);
+        const refreshed = { ...snapshot, accountReports, facilityReports, meters: [meter], meterData: [reading] };
+        if (committed) store.publishCommitted(refreshed, {});
+        else store.publish(refreshed);
+        return 'published' as const;
+      });
+      if (scenario === 'publication failed') reloadActiveWorkspace.mockRejectedValueOnce(new Error('Reload interrupted'));
+      TestBed.resetTestingModule();
+      const view = setup(0, false, store, [
+        { provide: AccountWorkspaceService, useValue: { reloadActiveWorkspace } }, { provide: ReportCommandHandler, useValue: handler }
+      ]);
+      try {
+        await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+        await page.getByRole('searchbox').fill('Saved');
+        await page.getByRole('button', { name: 'Select reports', exact: true }).click();
+        await page.getByRole('button', { name: 'Select all', exact: true }).click();
+        await page.getByRole('button', { name: 'Delete selected', exact: true }).click();
+        const dialog = page.getByRole('dialog', { name: 'Delete selected reports?' });
+        await expect.element(dialog.getByText(/account report · Account A/)).toBeVisible();
+        await expect.element(dialog.getByText(/facility report · Facility A/)).toBeVisible();
+        expect(await view.router.navigateByUrl(`${dashboardUrl}?facility=${reportFacility.guid}`)).toBe(false);
+
+        const includeEnergySection = !facilityReport.dataOverviewReportSettings.includeEnergySection;
+        if (scenario === 'changed after review') {
+          await transactions.runTransaction(['facilityReports'], 'readwrite', tx => tx.put('facilityReports', {
+            ...facilityReport, dataOverviewReportSettings: { ...facilityReport.dataOverviewReportSettings, includeEnergySection }
+          }));
+        }
+        await dialog.getByRole('button', { name: 'Delete selected', exact: true }).click();
+
+        if (scenario === 'changed after review') {
+          await expect.element(page.getByRole('alert')).toHaveTextContent('No reports were deleted. The inventory was refreshed.');
+          expect(reloadActiveWorkspace.mock.calls).toEqual([[false]]);
+          expect(store.facilityReports()[0].dataOverviewReportSettings.includeEnergySection).toBe(includeEnergySection);
+          expect((await db.getAll('accountReports')).map(report => report.guid)).toEqual([accountReport.guid]);
+          expect((await db.getAll('facilityReports')).map(report => report.guid)).toEqual([facilityReport.guid, untouched.guid]);
+        } else {
+          if (scenario === 'publication failed') {
+            const refresh = page.getByRole('dialog', { name: 'Refresh reports' });
+            await expect.element(refresh).toHaveTextContent('The reports were deleted.');
+            expect(refresh.query()?.querySelectorAll('button')).toHaveLength(1);
+            expect(view.root.querySelector('button.v1-modal-backdrop')).toBeNull();
+            await userEvent.keyboard('{Escape}');
+            await expect.element(refresh).toBeVisible();
+            expect(await db.getAll('accountReports')).toEqual([]);
+            await refresh.getByRole('button', { name: 'Retry refresh' }).click();
+          }
+          await expect.element(page.getByRole('heading', { name: 'No reports match these filters' })).toBeVisible();
+          expect(store.accountReports()).toEqual([]);
+          expect((await db.getAll('facilityReports')).map(report => report.guid)).toEqual([untouched.guid]);
+          expect(await db.getAll('accountReports')).toEqual([]);
+          expect(reloadActiveWorkspace.mock.calls).toEqual(scenario === 'publication failed' ? [[true], [true]] : [[true]]);
+        }
+        expect(persist).toHaveBeenCalledOnce();
+        expect(await db.getAll('analysisItems')).toEqual(snapshot.facilityAnalyses);
+        expect(await db.getAll('accountAnalysisItems')).toEqual(snapshot.accountAnalyses);
+        expect(await db.getAll('utilityMeterData')).toEqual([reading]);
+        await expect.element(page.getByRole('group', { name: 'Report selection actions' })).not.toBeInTheDocument();
+      } finally { view.fixture.destroy(); }
+    }
+  );
+
   it.each(['account', 'facility'] as const)('creates a durable %s report through cards and reopens it', async scope => {
     await page.viewport(1280, 900);
     const snapshot = accountReportSnapshot();
@@ -204,7 +502,7 @@ describe('report inventory browser journeys and presentation', () => {
     await page.getByRole('button', { name: 'Cancel', exact: true }).click(); await settle(view.fixture);
     expect(page.getByRole('dialog', { name: 'Discard report edits?', exact: true }).element().textContent).toContain('Discard report edits?');
     await page.getByRole('button', { name: 'Discard edits', exact: true }).click(); await settle(view.fixture);
-    expect((document.activeElement as HTMLElement).textContent).toContain('Add report');
+    await expect.element(page.getByRole('button', { name: 'Add report', exact: true })).toHaveFocus();
     view.fixture.destroy(); await page.viewport(1280, 900);
   });
   it('confirms deletion from invalid Setup, returns to Reports, and preserves other reports and source analyses in IndexedDB', async () => {

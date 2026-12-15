@@ -18,8 +18,9 @@ export class PerformanceSetupComponent {
   readonly editor = inject(PerformanceEditor);
   readonly form = this.editor.form.controls.performance;
   readonly counts = Array.from({ length: 11 }, (_, index) => index);
-  readonly contentGroups = PERFORMANCE_CONTENT_GROUPS;
-  readonly contentPresets = PERFORMANCE_CONTENT_PRESETS;
+  // Keep these as live reads when the setup is initialized from a shared lazy bundle.
+  get contentGroups(): typeof PERFORMANCE_CONTENT_GROUPS { return PERFORMANCE_CONTENT_GROUPS; }
+  get contentPresets(): typeof PERFORMANCE_CONTENT_PRESETS { return PERFORMANCE_CONTENT_PRESETS; }
   private readonly linkedRows = this.contentGroups.flatMap(group => group.rows.filter(row => row.linkedChart));
   readonly combinedCharts: Partial<Record<string, FormControl<boolean>>> = Object.fromEntries(this.linkedRows.map(row =>
     [row.id, new FormControl(false, { nonNullable: true })]));

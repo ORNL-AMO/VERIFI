@@ -1,0 +1,14 @@
+@import '../../../shared/document/report-document-surface.css';
+:host { display: block; min-width: 0; padding-block-start: 1.25rem; }
+.document-title h2 { font-weight: 800; overflow-wrap: anywhere; }
+.document-title { padding-bottom: 0; }
+.document-section { padding: clamp(1rem, 2.5vw, 1.75rem); border-bottom: 0; }
+.document-section .v1-alert { display: block; text-align: center; }
+.section-heading { margin: 0 0 1.5rem; font-size: 1.3rem; line-height: 1.4; font-weight: 800; text-align: center; overflow-wrap: anywhere; }
+.section-tables { display: grid; gap: 1.25rem; min-width: 0; }
+figure { min-width: 0; margin: 1.5rem 0 0; }
+.chart-heading { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem; align-items: center; gap: .5rem; margin-bottom: .75rem; font-size: 1.05rem; font-weight: 700; }
+.chart-heading__title { grid-column: 2; text-align: center; }
+.report-chart { width: 100%; height: 25rem; min-width: 0; }
+.facility-summary { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--v1-border); }
+.basis-note { margin: 1.25rem 0 0; }

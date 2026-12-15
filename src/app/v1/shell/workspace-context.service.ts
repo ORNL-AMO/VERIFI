@@ -86,6 +86,11 @@ export class WorkspaceContextService {
     const facility = this.facilities().find(item => item.guid === state.facilityGuid && item.accountId === this.workspace.account()?.guid);
     if (facility) return { kind: 'facility', facilityGuid: facility.guid };
     if (this.isSingleSiteWorkspace()) return { kind: 'facility', facilityGuid: this.singleFacilityContext()!.guid };
+    if (state.section === 'imports' && this.workspace.status() === 'ready' && state.accountGuid === this.workspace.account()?.guid) {
+      const facilityGuid = this.router.parseUrl(this.currentUrl()).queryParamMap.get('facilityGuid');
+      return facilityGuid && this.facilities().some(item => item.guid === facilityGuid && item.accountId === state.accountGuid)
+        ? { kind: 'facility', facilityGuid } : ALL_FACILITIES;
+    }
     return this.inventoryScope();
   });
   readonly headerFacility = computed(() => {
@@ -104,7 +109,6 @@ export class WorkspaceContextService {
   readonly contextEnergyUseGroups = computed(() => this.workspace.energyUseGroups().filter(item => this.inContext(item.accountId, item.facilityId)));
   readonly contextEnergyUses = computed(() => this.workspace.energyUseEquipment().filter(item => this.inContext(item.accountId, item.facilityId)));
   readonly contextPredictors = computed(() => this.workspace.predictors().filter(item => this.inContext(item.accountId, item.facilityId)));
-  readonly contextPredictorData = computed(() => this.workspace.predictorData().filter(item => this.inContext(item.accountId, item.facilityId)));
   readonly contextAnalyses = computed(() => this.workspace.facilityAnalyses().filter(item => this.inContext(item.accountId, item.facilityId)));
   readonly contextReports = computed(() => this.workspace.facilityReports().filter(item => this.inContext(item.accountId, item.facilityId)));
   /** Named counts are independent of which summary rows the support panel displays. */

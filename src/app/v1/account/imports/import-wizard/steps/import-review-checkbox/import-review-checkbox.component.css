@@ -1,0 +1,5 @@
+:host { display: inline-block; }
+label { display: inline-grid; width: 2rem; min-height: 2rem; place-items: center; margin: 0; cursor: pointer; }
+.bulk-control { display: inline-flex; width: auto; min-height: 0; gap: .4rem; white-space: nowrap; }
+input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--v1-action); cursor: pointer; }
+input:focus-visible { outline: 3px solid var(--v1-focus); outline-offset: 2px; }

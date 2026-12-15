@@ -38,7 +38,6 @@ export class ModelingReportOutputController {
       formats: this.excel ? ['pdf', 'pptx', 'xlsx'] : ['pdf', 'pptx'], source: this.source, flush: () => this.report.editor.flush(),
       build: async (format, snapshot, context) => {
         context.progress('Building report…');
-        const name = `${snapshot.name} — ${snapshot.scopeName} — Modeling — ${snapshot.view.reportYear}`;
         if (format === 'xlsx' && this.excel) {
           context.progress('Building the executive summary workbook…');
           return reportArtifact(await this.excel(modelingReportWorkbook(snapshot.view), context.signal),
@@ -58,12 +57,12 @@ export class ModelingReportOutputController {
           return reportArtifact(await this.pdf.build(document, {
             signal: context.signal, strictAssets: true, orientation: 'landscape', format: 'a4',
             onProgress: (completed, total) => context.progress('Building report…', completed, total)
-          }), name, 'pdf');
+          }), snapshot.name, 'pdf', snapshot.scopeName);
         }
         if (format === 'pptx') return reportArtifact(await this.ppt.build(modelingPptDocument(snapshot, provider), {
           signal: context.signal, strictAssets: true, layout: 'wide', minimumTableFontSize: 12,
           onProgress: (completed, total) => context.progress('Building report…', completed, total)
-        }), name, 'pptx');
+        }), snapshot.name, 'pptx', snapshot.scopeName);
         throw new Error('This report does not support that export format.');
       }
     });

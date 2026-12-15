@@ -32,7 +32,13 @@ describe('Performance report projections', () => {
   }
   it('uses factory defaults for absent legacy options while preserving false and zero', () => {
     const { snapshot, setup } = fixture();
-    expect(performanceDraft()).toEqual({ ...setup, reportYear: null, analysisItemId: undefined });
+    const { analysisItemId: _analysisId, ...legacyDefaults } = setup;
+    expect(performanceDraft()).toEqual({ ...legacyDefaults, reportYear: null,
+      includeFacilityActualTable: true, includeFacilityAdjustedTable: true,
+      includeFacilitySavingsHeatmap: true, includeFacilityContributionHeatmap: true,
+      includeUtilityActualTable: false, includeUtilityAdjustedTable: true, includeUtilitySavingsTable: true, includeUtilityContributionTable: true,
+      includeGroupActualTable: false, includeGroupAdjustedTable: true, includeGroupSavingsTable: true, includeGroupContributionTable: true });
+    expect(performanceDraft()).not.toHaveProperty('analysisItemId');
     Object.assign(setup, { includeSavings: false, numberOfTopPerformers: 0 });
     expect(performanceDraft(snapshot.accountReports[0])).toMatchObject({ includeSavings: false, numberOfTopPerformers: 0 });
   });

@@ -83,7 +83,8 @@ export function buildAccountAnalysisWorkbenchStageNavigation(
   stages: readonly AccountAnalysisWorkbenchStage[],
   activeStageId: AccountAnalysisWorkbenchStageId,
   readiness: AccountAnalysisWorkbenchReadiness,
-  findings: readonly StatusItem[]
+  findings: readonly StatusItem[],
+  { includeAttention = false }: { includeAttention?: boolean } = {}
 ): readonly AccountAnalysisWorkbenchStageNavigation[] {
   return stages.map(stage => {
     const available = stage.id === 'setup'
@@ -96,7 +97,7 @@ export function buildAccountAnalysisWorkbenchStageNavigation(
         ? readiness.selectionsComplete
         : false;
     const stageFindings = findingsForAccountAnalysisStage(stage.id, findings);
-    const attention = summarizeStatusAttention(stageFindings);
+    const attention = includeAttention ? summarizeStatusAttention(stageFindings) : undefined;
     return {
       ...stage,
       current: stage.id === activeStageId,
@@ -104,7 +105,7 @@ export function buildAccountAnalysisWorkbenchStageNavigation(
       hasBlockingErrors: stageFindings.some(finding => finding.severity === 'error'),
       available,
       canOpen: available,
-      attention: attention.total > 0 ? attention : undefined
+      attention: attention && attention.total > 0 ? attention : undefined
     };
   });
 }

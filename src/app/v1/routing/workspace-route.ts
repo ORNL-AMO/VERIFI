@@ -2,13 +2,15 @@ import { HOME_STARTERS } from '@domain/home/home-dashboard';
 import type { HomeOwner, HomeDashboardReference } from '@domain/home/home-dashboard';
 import type { NavigationMotion } from '@app/v1/shared/navigation/navigation-motion/navigation-motion.directive';
 import type { ReportStageId } from '@app/v1/reports/shared/workbench/report-workbench.models';
+import { homeScreenForPath, type HomeScreenPath } from '@app/v1/home/home-screens';
 
 export type ContextMode = 'account' | 'facility';
 export type WorkspaceRouteMotion = NavigationMotion;
 export type SectionId = 'home' | 'data' | 'visualization' | 'analysis' | 'reports' | 'settings' | 'imports';
 export type FacilityMeterRouteTab = 'settings' | 'readings' | 'bill-inspection' | 'monthly' | 'monthly-chart' | 'yearly' | 'quality';
 export type FacilityMeterGroupRouteTab = 'monthly-table' | 'monthly-chart' | 'yearly';
-export type FacilityPredictorRouteTab = 'settings' | 'readings' | 'quality';
+export type PredictorDataTab = 'monthly-chart' | 'yearly';
+export type FacilityPredictorRouteTab = 'settings' | 'readings' | 'quality' | PredictorDataTab;
 export type FacilityWeatherPredictorRouteTab = 'setup' | 'readings' | 'quality';
 export type FacilityAnalysisRouteTab = 'setup' | 'used-by';
 export type FacilityAnalysisGroupRouteTab = 'setup' | 'banking' | 'regression' | 'annual' | 'monthly-table' | 'monthly-chart';
@@ -35,6 +37,7 @@ export interface RouteState {
   readonly visualizationGuid?: string;
   readonly homeDashboardGuid?: string;
   readonly homeBuiltIn?: Extract<HomeDashboardReference, { kind: 'built-in' }>;
+  readonly homeScreen?: HomeScreenPath;
   readonly reportStage?: 'setup' | 'data-checks' | 'report';
   readonly analysisGuid?: string;
   readonly analysisGroupGuid?: string;
@@ -89,11 +92,15 @@ export function visualizationWorkbenchRoute(accountGuid: string, visualizationGu
 export function homeOwnerRoute(owner: HomeOwner): string[] {
   return owner.kind === 'account' ? accountRoute(owner.guid) : facilityRoute(owner.guid);
 }
+export function homeScreenRoute(owner: HomeOwner, path: HomeScreenPath): string[] {
+  const base = homeOwnerRoute(owner);
+  return path ? [...base, path] : base;
+}
 export function homeDashboardRoute(owner: HomeOwner, dashboardGuid: string): string[] {
-  return [...homeOwnerRoute(owner).slice(0, -1), 'dashboard', dashboardGuid];
+  return [...homeOwnerRoute(owner), 'dashboard', dashboardGuid];
 }
 export function homeBuiltInRoute(owner: HomeOwner, template: string, version: number): string[] {
-  return [...homeOwnerRoute(owner).slice(0, -1), 'built-in', template, String(version)];
+  return [...homeOwnerRoute(owner), 'built-in', template, String(version)];
 }
 function homeBuiltInReference(parts: readonly string[]): Extract<HomeDashboardReference, { kind: 'built-in' }> | undefined {
   const template = parts[5], version = Number(parts[6]);
@@ -103,7 +110,7 @@ function homeBuiltInReference(parts: readonly string[]): Extract<HomeDashboardRe
 }
 
 export function accountRoute(accountGuid: string): Array<string> {
-  return ['/v1', 'workspace', 'account', accountGuid, 'home', 'overview'];
+  return ['/v1', 'workspace', 'account', accountGuid, 'home'];
 }
 
 export function accountSettingsRoute(accountGuid: string, detail = 'profile'): Array<string> {
@@ -155,7 +162,7 @@ export function accountAnalysisResultsRoute(
 }
 
 export function facilityRoute(facilityGuid: string): Array<string> {
-  return ['/v1', 'workspace', 'facility', facilityGuid, 'home', 'overview'];
+  return ['/v1', 'workspace', 'facility', facilityGuid, 'home'];
 }
 
 export function facilityDataToolRoute(facilityGuid: string, detail: string): Array<string> {
@@ -241,6 +248,15 @@ export function facilityWeatherPredictorQualityRoute(
   ];
 }
 
+export function facilityWeatherPredictorDataRoute(
+  facilityGuid: string,
+  groupKey: string,
+  predictorGuid: string,
+  tab: PredictorDataTab
+): string[] {
+  return ['/v1', 'workspace', 'facility', facilityGuid, 'data', 'predictors', 'weather', groupKey, 'outputs', predictorGuid, tab];
+}
+
 export function facilitySettingsRoute(facilityGuid: string, detail = 'profile'): string[] {
   return ['/v1', 'workspace', 'facility', facilityGuid, 'settings', detail];
 }
@@ -261,6 +277,8 @@ export function parseWorkspaceRoute(url: string): RouteState {
       detail: 'overview'
     };
   }
+  const homeScreen = routeParts[3] === 'home' && routeParts.length <= 5
+    ? homeScreenForPath(routeParts[4] ?? '')?.path : undefined;
   if (routeParts[1] === 'facility') {
     const section = normalizeSection(routeParts[3]);
     const detail = routeParts[4] || DEFAULT_FACILITY_DETAILS[section];
@@ -288,6 +306,7 @@ export function parseWorkspaceRoute(url: string): RouteState {
       detail,
       homeDashboardGuid: section === 'home' && detail === 'dashboard' && routeParts[5] ? safeDecodeRoutePart(routeParts[5]) : undefined,
       homeBuiltIn: homeBuiltInReference(routeParts),
+      homeScreen,
       visualizationGuid: section === 'visualization' && detail === 'workbench' && routeParts[5] ? safeDecodeRoutePart(routeParts[5]) : undefined,
       reportGuid: section === 'reports' && detail === 'workbench' && routeParts[5] ? safeDecodeRoutePart(routeParts[5]) : undefined,
       reportStage: section === 'reports' && detail === 'workbench' && routeParts[5]
@@ -347,6 +366,7 @@ export function parseWorkspaceRoute(url: string): RouteState {
     detail: routeParts[4] || DEFAULT_DETAILS[section],
     homeDashboardGuid: section === 'home' && routeParts[4] === 'dashboard' && routeParts[5] ? safeDecodeRoutePart(routeParts[5]) : undefined,
     homeBuiltIn: homeBuiltInReference(routeParts),
+    homeScreen,
     visualizationGuid: section === 'visualization' && routeParts[4] === 'workbench' && routeParts[5] ? safeDecodeRoutePart(routeParts[5]) : undefined,
     reportGuid: section === 'reports' && routeParts[4] === 'workbench' && routeParts[5] ? safeDecodeRoutePart(routeParts[5]) : undefined,
     reportStage: section === 'reports' && routeParts[4] === 'workbench' && routeParts[5]

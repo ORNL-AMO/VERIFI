@@ -1,0 +1,13 @@
+.savings-subheading {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--v1-text);
+  font-family: inherit;
+  font-size: var(--savings-subheading-size);
+  font-weight: var(--savings-heading-weight);
+  letter-spacing: normal;
+  line-height: var(--savings-heading-line-height);
+  text-decoration: underline var(--v1-muted);
+  text-underline-offset: .18em;
+}

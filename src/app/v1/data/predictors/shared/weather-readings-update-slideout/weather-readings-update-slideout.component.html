@@ -1,0 +1,162 @@
+@let currentStep = step();
+@let locked = lockedStation();
+@let chosenFacilities = selectedFacilities();
+@let chosenStations = selectedStations();
+@let counts = summary();
+@let rangeError = validationError();
+<app-workspace-slideout title="Update Weather Readings" [saving]="closeBlocked()" [hasFooter]="true"
+  [initialFocus]="currentStep === 'dates' ? '#weather-update-start-month' : '#weather-update-step'"
+  [focusFallback]="focusFallback()" (closed)="closed.emit()">
+  @if (locked || currentStep !== 'facilities') {
+    <div class="creation-selections" aria-label="Weather update selections">
+      @if (locked) {
+        <div class="creation-selection"><app-ui-icon name="cloudRain"/><span>{{ locked }}</span><app-ui-icon name="check"/></div>
+      } @else {
+        <button type="button" class="creation-selection" [disabled]="busy() || completed()" (click)="goTo('facilities')">
+          <app-ui-icon name="facility"/><span>{{ chosenFacilities.length }} {{ chosenFacilities.length === 1 ? 'facility' : 'facilities' }} selected</span><app-ui-icon name="edit"/>
+        </button>
+        @if (currentStep !== 'stations') {
+          <button type="button" class="creation-selection" [disabled]="busy() || completed()" (click)="goTo('stations')">
+            <app-ui-icon name="cloudRain"/><span>{{ chosenStations.length }} {{ chosenStations.length === 1 ? 'station' : 'stations' }} selected</span><app-ui-icon name="edit"/>
+          </button>
+        }
+      }
+      @if (counts) {
+        <button type="button" class="creation-selection" [disabled]="busy() || completed()" (click)="goTo('dates')">
+          <app-ui-icon name="calendar"/><span>{{ rangeLabel() }}</span><app-ui-icon [name]="completed() ? 'check' : 'edit'"/>
+        </button>
+      }
+    </div>
+  }
+  <div class="weather-update-content">
+    @switch (currentStep) {
+      @case ('facilities') {
+        <div class="weather-update-selection-heading">
+          <h3 id="weather-update-step" #stepHeading tabindex="-1">Select facilities</h3>
+          <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!canAct() || !facilities().length" (click)="toggleAllFacilities()">
+            {{ allFacilitiesSelected() ? 'Clear All' : 'Select All' }}
+          </button>
+        </div>
+        <div class="creation-choices">
+          @for (facility of facilities(); track facility.guid) {
+            @let selected = selectedFacilityKeys().has(facility.guid);
+            <button type="button" class="creation-choice weather-update-choice" [disabled]="!canAct()" [attr.aria-pressed]="selected"
+              (click)="toggleFacility(facility.guid)">
+              <span class="weather-update-choice__checkbox" aria-hidden="true">
+                @if (selected) { <app-ui-icon name="check" [size]="14"/> }
+              </span>
+              <app-ui-icon name="facility" [size]="26"/><strong>{{ facility.name }}</strong>
+              <span class="creation-choice__description">{{ facility.stations.length }} {{ facility.stations.length === 1 ? 'weather station' : 'weather stations' }}</span>
+            </button>
+          } @empty {
+            <p role="status">No facilities have configured weather stations.</p>
+          }
+        </div>
+      }
+      @case ('stations') {
+        <div class="weather-update-selection-heading">
+          <h3 id="weather-update-step" #stepHeading tabindex="-1">Select weather stations</h3>
+          <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!canAct() || !availableStations().length" (click)="toggleAllStations()">
+            {{ allStationsSelected() ? 'Clear All' : 'Select All' }}
+          </button>
+        </div>
+        @for (facility of chosenFacilities; track facility.guid) {
+          <fieldset class="weather-update-stations">
+            <legend>{{ facility.name }}</legend>
+            <div class="creation-choices">
+              @for (station of facility.stations; track station.key) {
+                @let selected = selectedStationKeys().has(station.key);
+                <button type="button" class="creation-choice weather-update-choice" [disabled]="!canAct()" [attr.aria-pressed]="selected"
+                  (click)="toggleStation(station.key)">
+                  <span class="weather-update-choice__checkbox" aria-hidden="true">
+                    @if (selected) { <app-ui-icon name="check" [size]="14"/> }
+                  </span>
+                  <app-ui-icon name="cloudRain" [size]="26"/><strong>{{ station.stationName }}</strong>
+                </button>
+              }
+            </div>
+          </fieldset>
+        }
+      }
+      @case ('dates') {
+        <h3 id="weather-update-step" #stepHeading tabindex="-1">Choose a date range</h3>
+        @if (!locked) { <p>The same date range applies to every selected station. Readings outside these dates are kept.</p> }
+        <app-editor-conflict-review [conflicts]="conflicts()" [disabled]="!canAct()" (resolved)="conflictsResolved.emit($event)"/>
+        <div class="weather-update-range-fields">
+          <div class="weather-update-range-control">
+            <label class="weather-update-range-heading" for="weather-update-start-month">Start month</label>
+            <input #startMonth id="weather-update-start-month" class="v1-input" type="month" required [formControl]="rangeForm().controls.startMonth"
+              [attr.aria-invalid]="rangeError ? 'true' : null" [attr.aria-describedby]="rangeError ? 'weather-update-range-error' : null">
+          </div>
+          <div class="weather-update-range-control">
+            <div class="weather-update-range-heading">
+              <label for="weather-update-end-month">End month</label>
+              <button type="button" class="weather-update-set-latest" title="Use the previous calendar month"
+                [disabled]="!canEditDates()" (click)="setLatest()">Set latest</button>
+            </div>
+            <input id="weather-update-end-month" class="v1-input" type="month" required [formControl]="rangeForm().controls.endMonth"
+              [attr.aria-invalid]="rangeError ? 'true' : null" [attr.aria-describedby]="rangeError ? 'weather-update-range-error' : null">
+          </div>
+        </div>
+        @if (rangeError) { <p id="weather-update-range-error" class="weather-update-range-error" role="status">{{ rangeError }}</p> }
+        @if (futureMonths() > 0) {
+          <div class="v1-alert v1-alert--warning" role="status"><app-ui-icon name="warning"/>
+            <span>{{ futureMonths() }} future {{ futureMonths() === 1 ? 'month' : 'months' }} will be saved as 0. Run the update again when weather data becomes available.</span>
+          </div>
+        }
+      }
+      @default {
+        @if (counts) {
+          <h3 id="weather-update-step" #stepHeading tabindex="-1">{{ completed() ? 'Weather readings updated.' : 'Review calculated changes' }}</h3>
+          <dl class="weather-update-summary">
+            <div><dt>Readings added</dt><dd>{{ counts.added }}</dd></div>
+            <div><dt>Readings updated</dt><dd>{{ counts.updated }}</dd></div>
+            @if (locked) { <div><dt>Readings removed</dt><dd>{{ counts.removed }}</dd></div> }
+            <div><dt>{{ locked ? 'Warning months' : 'Station months with warnings' }}</dt><dd>{{ counts.warningMonths }}</dd></div>
+          </dl>
+          @if (counts.removed > 0 && !completed()) {
+            <div class="v1-alert v1-alert--warning"><app-ui-icon name="warning"/><span>Readings outside the selected range will be permanently removed.</span></div>
+          }
+          @if (counts.stations; as stations) {
+            <div class="weather-update-table">
+              <table aria-label="Weather reading changes by station">
+                <thead><tr><th scope="col">Facility and station</th><th scope="col">Added</th><th scope="col">Updated</th><th scope="col">Warning months</th></tr></thead>
+                <tbody>
+                  @for (station of stations; track station.key) {
+                    <tr><th scope="row">{{ station.stationName }} <small>{{ station.facilityName }}</small></th>
+                      <td>{{ station.added }}</td><td>{{ station.updated }}</td><td>{{ station.warningMonths }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        }
+      }
+    }
+    @if (busy()) {
+      <div class="v1-alert v1-alert--info" role="status"><app-ui-icon name="loading" spin/><span>{{ progress() || (counts ? 'Saving weather readings…' : 'Preparing the reading update…') }}</span></div>
+    }
+    @if (error(); as message) { <div class="v1-alert v1-alert--danger" role="alert"><app-ui-icon name="warning"/><span>{{ message }}</span></div> }
+  </div>
+  <div slideoutFooter class="creation-draft-actions">
+    @if (completed()) {
+      <button type="button" class="v1-btn v1-btn--action" (click)="closed.emit()">Done</button>
+    } @else {
+      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="closeBlocked()" (click)="closed.emit()">Cancel</button>
+      @switch (currentStep) {
+        @case ('facilities') {
+          <button type="button" class="v1-btn v1-btn--action" [disabled]="!canAct() || !chosenFacilities.length" (click)="goTo('stations')">Continue to stations</button>
+        }
+        @case ('stations') {
+          <button type="button" class="v1-btn v1-btn--action" [disabled]="!canAct() || !chosenStations.length" (click)="goTo('dates')">Continue to dates</button>
+        }
+        @case ('dates') {
+          <button type="button" class="v1-btn v1-btn--action" [disabled]="!canReview() || (!locked && !chosenStations.length)" (click)="requestReview()">Review updates</button>
+        }
+        @case ('review') {
+          <button type="button" class="v1-btn v1-btn--action" [disabled]="!canAct()" (click)="confirmed.emit()">Confirm update</button>
+        }
+      }
+    }
+  </div>
+</app-workspace-slideout>

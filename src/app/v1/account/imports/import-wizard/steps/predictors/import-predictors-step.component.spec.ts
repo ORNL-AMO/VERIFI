@@ -6,7 +6,7 @@ describe('ImportPredictorsStepComponent', () => {
     const { fixture } = renderImportStep(ImportPredictorsStepComponent);
     const text = fixture.nativeElement.textContent;
 
-    ['Facility', 'Predictor', 'Type', 'Units', 'Production', 'Is valid?', 'New / Existing', 'Include']
+    ['Facility', 'Predictor', 'Type', 'Units', 'Production', 'Is valid?', 'New / Existing', 'Import']
       .forEach(label => expect(text).toContain(label));
     expect(text).toContain('Main Plant');
     expect(text).toContain('Standard');
@@ -18,12 +18,9 @@ describe('ImportPredictorsStepComponent', () => {
     const state = createImportWizardStateStub();
     const { fixture } = renderImportStep(ImportPredictorsStepComponent, state);
     const element = fixture.nativeElement as HTMLElement;
-    const checkboxes = element.querySelectorAll<HTMLInputElement>('.predictor-review-checkbox');
-
-    checkboxes[0].checked = false;
-    checkboxes[0].dispatchEvent(new Event('change'));
-    checkboxes[1].click();
-    checkboxes[2].click();
+    element.querySelector<HTMLInputElement>('thead input[aria-label="Import all predictors"]')!.click();
+    element.querySelector<HTMLInputElement>('.predictor-review-production input')!.click();
+    element.querySelector<HTMLInputElement>('tbody input[aria-label="Import Production"]')!.click();
 
     expect(state.predictorState.setAllIncluded).toHaveBeenCalledWith(false);
     expect(state.predictorState.setProduction).toHaveBeenCalled();

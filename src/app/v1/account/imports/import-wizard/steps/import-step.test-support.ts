@@ -1,5 +1,6 @@
 import { computed, signal, Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormControl } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { buildImportMeterReadingReview } from '@data/import/meter-reading-import-review';
 import { getImportPredictorIssues, isImportPredictorValid } from '@data/import/predictor-import-review';
@@ -107,6 +108,7 @@ export function createImportWizardStateStub() {
   const meterRows = computed(() => draft().meters.map((meter, index) => ({
     index,
     meter,
+    displayName: meter.name || 'Unnamed meter',
     facilityName: draft().importFacilities.find(facility => facility.guid === meter.facilityId)?.name ?? 'Unknown facility',
     valid: !meterInvalid(index),
     unitLabel: meter.scope === 2 ? meter.vehicleCollectionUnit : meter.startingUnit,
@@ -119,7 +121,7 @@ export function createImportWizardStateStub() {
     currentReadings: workspaceMeterData(),
     excludedReadingIds: draft().excludedMeterReadingIds,
     skipExistingMeterIds: draft().skipExistingReadingsMeterIds
-  }).map(row => ({ ...row, primaryUnitLabel: row.primaryUnit })));
+  }).map(row => ({ ...row, displayName: meterRows()[row.meterIndex].displayName, primaryUnitLabel: row.primaryUnit })));
   const importedMeterReadingCount = computed(() => meterReadingRows().reduce((total, row) =>
     total + row.newReadings.count + row.invalidReadings.count + row.existingReadings.count, 0));
   const invalidMeterReadingCount = computed(() => meterReadingRows().reduce((total, row) =>
@@ -135,6 +137,8 @@ export function createImportWizardStateStub() {
     draft,
     workspace,
     rows: meterRows,
+    allIncluded: computed(() => draft().meters.length > 0 && draft().meters.every(meter => !meter.skipImport)),
+    someIncluded: computed(() => draft().meters.some(meter => !meter.skipImport)),
     readingRows: meterReadingRows,
     importedReadingCount: importedMeterReadingCount,
     invalidReadingCount: invalidMeterReadingCount,
@@ -143,6 +147,7 @@ export function createImportWizardStateStub() {
     someExistingReadingsKept: someExistingMeterReadingsKept,
     invalid: meterInvalid,
     toggleIncluded: vi.fn(),
+    setAllIncluded: vi.fn(),
     setGroup: vi.fn(),
     autoGroup: vi.fn(),
     setCalendarization: vi.fn(),
@@ -158,6 +163,7 @@ export function createImportWizardStateStub() {
   const predictorRows = computed(() => draft().predictors.map((predictor, index) => ({
     index,
     predictor,
+    displayName: predictor.name || 'Unnamed predictor',
     facilityName: draft().importFacilities.find(facility => facility.guid === predictor.facilityId)?.name ?? 'Unknown facility',
     valid: isImportPredictorValid(predictor),
     issues: getImportPredictorIssues(predictor),
@@ -176,7 +182,7 @@ export function createImportWizardStateStub() {
     currentReadings: workspacePredictorData(),
     excludedReadingIds: draft().excludedPredictorReadingIds,
     skipExistingPredictorIds: draft().skipExistingPredictorIds
-  }));
+  }).map(row => ({ ...row, displayName: predictorRows()[row.predictorIndex].displayName })));
   const importedPredictorReadingCount = computed(() => predictorReadingRows().reduce((total, row) =>
     total + row.newReadings.count + row.invalidReadings.count + row.existingReadings.count, 0));
   const invalidPredictorReadingCount = computed(() => predictorReadingRows().reduce((total, row) =>
@@ -236,11 +242,11 @@ export function createImportWizardStateStub() {
       facilityId: undefined
     };
     const unmappedLane = {
-      id: 'unmapped', facilityId: undefined, label: 'Unmapped', description: `Assign every ${type} column to a facility.`,
+      id: 'unmapped', facilityId: undefined, label: 'Unmapped',
       color: 'var(--v1-danger)', unmapped: true, cards: [card], totalCount: 1
     };
     const facilityLane = {
-      id: 'facility-1', facilityId: 'facility-1', label: 'Main Plant', description: `${type} columns assigned here.`,
+      id: 'facility-1', facilityId: 'facility-1', label: 'Main Plant',
       color: '#1f77b4', unmapped: false, cards: [], totalCount: 0
     };
     return {
@@ -262,12 +268,11 @@ export function createImportWizardStateStub() {
     workspace,
     session: { pending: signal(false) },
     setFootprintEquipmentMapping: vi.fn<ImportWizardStateService['setFootprintEquipmentMapping']>(() => true),
-    newFacilityName: signal(''),
+    newFacilityName: new FormControl('', { nonNullable: true }),
     worksheetNames: signal(['Visible']),
     allColumns: signal([{ id: 'column-1', value: 'Date' }]),
     selectedColumnIds: signal<readonly string[]>([]),
     columnAnnouncement: signal(''),
-    selectedColumnCount: signal(0),
     columnStepStatus: signal({
       ready: true,
       hasDataColumn: true,
@@ -282,25 +287,24 @@ export function createImportWizardStateStub() {
     }),
     columnContinueMessage: signal<string | undefined>(undefined),
     selectedMappingItemIds: signal<readonly string[]>([]),
-    selectedMappingItemCount: signal(0),
     mappingAnnouncement: signal(''),
     columnLanes: signal([
       {
-        target: 'Worksheet Columns', label: 'Not imported', description: 'Columns here will not be uploaded.',
+        target: 'Worksheet Columns', label: 'Not imported',
         icon: 'viewHidden', cards: [], totalCount: 0
       },
       {
-        target: 'Date', label: 'Date', description: 'Choose the single date column.', icon: 'calendar',
+        target: 'Date', label: 'Date', icon: 'calendar',
         cards: [{ id: 'column-1', header: 'Date', index: 0, target: 'Date', likelyDate: true }],
         totalCount: 1
       },
       {
-        target: 'Meters', label: 'Meters', description: 'Utility readings.', icon: 'meter',
+        target: 'Meters', label: 'Meters', icon: 'meter',
         cards: [{ id: 'column-2', header: 'Electricity', index: 1, target: 'Meters', likelyDate: false }],
         totalCount: 1
       },
       {
-        target: 'Predictors', label: 'Predictors', description: 'Relevant variables.', icon: 'predictor',
+        target: 'Predictors', label: 'Predictors', icon: 'predictor',
         cards: [], totalCount: 0
       }
     ]),
@@ -311,10 +315,10 @@ export function createImportWizardStateStub() {
     setGeneralWorkbookFacility: vi.fn(),
     moveColumns: vi.fn(),
     setColumnSelected: vi.fn(),
-    moveSelectedColumns: vi.fn(),
+    setColumnsSelected: vi.fn(),
     setMappingItemSelected: vi.fn(),
+    setMappingItemsSelected: vi.fn(),
     moveFacilityMappingItems: vi.fn(),
-    moveSelectedFacilityMappingItems: vi.fn(),
     addFacility: vi.fn(),
     setFootprintFacility: vi.fn<ImportWizardStateService['setFootprintFacility']>()
   };

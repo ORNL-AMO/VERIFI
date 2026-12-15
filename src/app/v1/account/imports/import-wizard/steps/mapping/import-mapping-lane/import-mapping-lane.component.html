@@ -1,47 +1,61 @@
+@let currentLane = lane();
 <section
   class="import-drag-lane import-mapping-lane"
-  [class.import-mapping-lane--unmapped]="lane.unmapped"
-  [style.--import-lane-color]="lane.color"
+  [class.import-mapping-lane--unmapped]="currentLane.unmapped"
+  [style.--import-lane-color]="currentLane.color"
   [attr.aria-labelledby]="dropListId + '-title'">
   <header>
     <div class="import-drag-lane__heading">
-      <app-ui-icon [name]="lane.unmapped ? 'warning' : 'facility'"></app-ui-icon>
-      <div>
-        <h2 [id]="dropListId + '-title'">{{ lane.label }}</h2>
-        <p>{{ lane.description }}</p>
-      </div>
+      <app-ui-icon [name]="currentLane.unmapped ? 'warning' : 'facility'"></app-ui-icon>
+      <h2 [id]="dropListId + '-title'">{{ currentLane.label }}</h2>
     </div>
     <div class="import-drag-lane__actions">
-      <span class="v1-badge">{{ lane.totalCount }}</span>
+      <span class="v1-badge">
+        @if (currentLane.cards.length !== currentLane.totalCount) { {{ currentLane.cards.length }} / }
+        {{ currentLane.totalCount }}
+      </span>
       <button
         type="button"
         class="v1-btn v1-btn--secondary v1-btn--sm"
         [disabled]="!selectedCount"
-        [attr.aria-label]="'Move selected columns to ' + lane.label"
-        (click)="moveSelectedRequested.emit(lane.facilityId)">
+        [attr.aria-label]="'Move selected columns to ' + currentLane.label"
+        (click)="moveSelectedRequested.emit(currentLane.facilityId)">
         Move here
       </button>
     </div>
   </header>
 
+  @if (currentLane.unmapped) {
+    <div class="import-drag-lane__tools">
+      @if (filterControl; as filter) {
+        <input type="search" class="v1-input" [formControl]="filter" aria-label="Filter unmapped columns" placeholder="Filter columns">
+      }
+      <label class="import-drag-lane__select-all">
+        <input type="checkbox" [formControl]="selectAll" [indeterminate]="someSelected()" aria-label="Select all unmapped columns">
+        Select all
+      </label>
+    </div>
+  }
+
   <div
     class="import-drag-lane__dropzone"
     cdkDropList
     [id]="dropListId"
-    [cdkDropListData]="lane.cards"
+    [cdkDropListData]="currentLane.cards"
     [cdkDropListConnectedTo]="connectedDropListIds"
     [cdkDropListSortingDisabled]="true"
     (cdkDropListDropped)="drop($event)"
     role="list"
-    [attr.aria-label]="lane.label + ' columns'">
-    @if (!lane.cards.length) {
-      <p class="import-drag-lane__empty">Drop columns here.</p>
+    [attr.aria-label]="currentLane.label + ' columns'">
+    @if (!currentLane.cards.length) {
+      <p class="import-drag-lane__empty">{{ currentLane.totalCount ? 'No matching columns.' : 'Drop columns here.' }}</p>
     } @else {
-      @for (card of lane.cards; track card.id) {
+      @for (card of currentLane.cards; track card.id) {
         <app-import-mapping-card
           [card]="card"
+          [previewContainer]="previewContainer"
           [destinations]="destinations"
-          [selected]="selected(card.id)"
+          [selected]="selectedIdSet().has(card.id)"
           (selectedChange)="selectionChanged.emit({ itemId: card.id, selected: $event })"
           (moveRequested)="moveRequested.emit({ itemId: card.id, facilityId: $event })">
         </app-import-mapping-card>

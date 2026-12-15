@@ -44,9 +44,13 @@ export class DataInventoryComponent implements OnDestroy {
   private readonly meterDrawerContext = signal<string | undefined>(undefined);
 
   @ViewChild('createPredictorDrawer') private readonly createPredictorDrawer!: TemplateRef<unknown>;
+  @ViewChild('weatherReadingsUpdateDrawer') private readonly weatherReadingsUpdateDrawer!: TemplateRef<unknown>;
   private readonly predictorDrawerContext = signal<string | undefined>(undefined);
+  private readonly weatherReadingsUpdateContext = signal<string | undefined>(undefined);
   private readonly facilityDrawerContext = signal<string | undefined>(undefined);
   readonly isCreatePredictorDrawerOpen = signal(false);
+  readonly isWeatherReadingsUpdateOpen = computed(() => this.weatherReadingsUpdateContext() !== undefined
+    && this.weatherReadingsUpdateContext() === this.creationContext());
   readonly isPredictors = computed(() => this.activeContent() === 'predictors');
 
   readonly account = this.workspace.account;
@@ -102,10 +106,15 @@ export class DataInventoryComponent implements OnDestroy {
 
   constructor() {
     const unregister = inject(UnsavedChangesService).register(() => false, () => {},
-      () => this.isCreateFacilityDrawerOpen() || this.isCreateMeterDrawerOpen() || this.isCreatePredictorDrawerOpen());
+      () => this.isCreateFacilityDrawerOpen() || this.isCreateMeterDrawerOpen() || this.isCreatePredictorDrawerOpen()
+        || this.isWeatherReadingsUpdateOpen());
     inject(DestroyRef).onDestroy(unregister);
     effect(() => {
       if (this.isCreatePredictorDrawerOpen() && this.creationContext() !== this.predictorDrawerContext()) this.closeCreatePredictorDrawer();
+    });
+    effect(() => {
+      const context = this.weatherReadingsUpdateContext();
+      if (context && context !== this.creationContext()) this.closeWeatherReadingsUpdate();
     });
     effect(() => {
       if (this.isCreateMeterDrawerOpen()
@@ -145,6 +154,18 @@ export class DataInventoryComponent implements OnDestroy {
     this.isCreatePredictorDrawerOpen.set(true); this.modalPortal.show(new TemplatePortal(this.createPredictorDrawer, this.viewContainerRef));
   }
   closeCreatePredictorDrawer(): void { this.isCreatePredictorDrawerOpen.set(false); this.modalPortal.hide(); }
+
+  openWeatherReadingsUpdate(): void {
+    if (!this.isPredictors() || !this.canWrite() || this.hasPending() || !this.totals().facilities) return;
+    this.weatherReadingsUpdateContext.set(this.creationContext());
+    this.modalPortal.show(new TemplatePortal(this.weatherReadingsUpdateDrawer, this.viewContainerRef));
+  }
+
+  closeWeatherReadingsUpdate(): void {
+    this.weatherReadingsUpdateContext.set(undefined);
+    this.modalPortal.hide();
+  }
+
   async openCreatedPredictor(predictor: IdbPredictor): Promise<void> {
     const context = this.predictorDrawerContext();
     if (!this.isCurrentCreation(context) || !this.isCreatePredictorDrawerOpen() || predictor.accountId !== this.account()?.guid) return;

@@ -1,25 +1,36 @@
 import type { ReportInventoryFilters } from '@app/v1/reports/inventory/report-inventory.models';
+import type { ReportBrowseSort } from '@app/v1/reports/inventory/report-table-sort.view';
 import type { EnergyUseInventoryFilters } from '@app/v1/data/energy-uses/inventory/energy-use-inventory.models';
+import type { EnergyUseBrowseSort } from '@app/v1/data/energy-uses/inventory/energy-use-table-sort.view';
 import { DestroyRef, Injectable, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { PredictorInventoryFilters } from '@app/v1/data/predictors/inventory/predictor-inventory.models';
-import type { FacilitySort, FacilityStatusFilter } from '@app/v1/data/facilities/inventory/facility-inventory.view';
-import type { MeterInventorySort, MeterInventoryStatusFilter } from '@app/v1/data/meters/inventory/meter-inventory.view';
+import type { PredictorBrowseSort } from '@app/v1/data/predictors/inventory/predictor-table-sort.view';
+import type { FacilityStatusFilter } from '@app/v1/data/facilities/inventory/facility-inventory.view';
+import type { FacilityBrowseSort } from '@app/v1/data/facilities/inventory/facility-table-sort.view';
+import type { AnalysisBrowseSort } from '@app/v1/analysis/inventory/analysis-table-sort.view';
+import type { MeterInventoryStatusFilter } from '@app/v1/data/meters/inventory/meter-inventory.view';
+import type { MeterBrowseSort } from '@app/v1/data/meters/inventory/meter-table-sort.view';
 import { InventoryView } from '@app/v1/shared/inventory/inventory.models';
 import type { VisualizationSourceKind } from '@domain/visualizations/visualization-definition';
 
 export interface BrowseFilters {
   visualizations: { search: string; scope: 'all' | 'portfolio' | 'facility'; sourceKind: 'all' | VisualizationSourceKind; status: 'all' | 'setup-required' | 'repair-required' | 'unsupported' | 'configured'; sort: 'modified' | 'name' | 'attention' };
-  'energy-uses': EnergyUseInventoryFilters;
-  reports: ReportInventoryFilters;
-  analyses: { search: string; scope: 'all' | 'account' | 'facility'; category: 'all' | 'energy' | 'water'; status: 'all' | 'ready' | 'warning' | 'error' | 'active'; sort: 'account-first' | 'attention' | 'modified' | 'name' | 'baseline' };
-  predictors: PredictorInventoryFilters;
-  facilities: { search: string; status: FacilityStatusFilter; sort: FacilitySort };
-  meters: { search: string; status: MeterInventoryStatusFilter; sort: MeterInventorySort };
+  'energy-uses': Omit<EnergyUseInventoryFilters, 'sort'> & { sort: EnergyUseBrowseSort };
+  reports: Omit<ReportInventoryFilters, 'sort'> & { sort: ReportBrowseSort };
+  analyses: { search: string; scope: 'all' | 'account' | 'facility'; category: 'all' | 'energy' | 'water'; status: 'all' | 'ready' | 'warning' | 'error' | 'active'; sort: AnalysisBrowseSort };
+  predictors: Omit<PredictorInventoryFilters, 'sort'> & { sort: PredictorBrowseSort };
+  facilities: { search: string; status: FacilityStatusFilter; sort: FacilityBrowseSort };
+  meters: { search: string; status: MeterInventoryStatusFilter; sort: MeterBrowseSort };
 }
 export type BrowseKind = keyof BrowseFilters;
 export interface BrowseKey<K extends BrowseKind = BrowseKind> { readonly kind: K; readonly accountGuid: string; readonly facilityGuid?: string; readonly energyUseGroupGuid?: string; }
-export interface BrowsePosition { readonly scrollTop: number; readonly focusId?: string; }
+export interface BrowsePosition {
+  readonly scrollTop: number;
+  readonly scrollLeft?: number;
+  readonly focusId?: string;
+  readonly focusControl?: string;
+}
 export type InventoryBrowseKind = 'facilities' | 'meters' | 'predictors' | 'energy-uses' | 'analyses' | 'reports' | 'visualizations';
 
 /** UI-only journey state. Nothing is written to storage or domain records. */

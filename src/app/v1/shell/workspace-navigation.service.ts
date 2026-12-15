@@ -30,6 +30,7 @@ export class WorkspaceNavigationService {
 
   readonly sections = computed(() => WORKSPACE_SECTIONS.map(section => ({
     ...section,
+    icon: section.id === 'home' ? this.homeIcon() : section.icon,
     enabled: section.id === 'settings' || section.id === 'data' || section.id === 'analysis' || section.id === 'reports' || section.id === 'imports' || section.id === 'visualization'
       ? this.isWorkspaceRoute()
       : section.enabled
@@ -80,12 +81,12 @@ export class WorkspaceNavigationService {
   readonly inventoryScopeQuery = this.context.inventoryScopeQuery;
   readonly effectiveScope = this.context.effectiveScope;
   readonly contextFacility = this.context.contextFacility;
+  readonly homeIcon = computed(() => this.contextFacility() ? 'facility' : 'account');
   readonly contextMeters = this.context.contextMeters;
   readonly contextMeterGroups = this.context.contextMeterGroups;
   readonly contextEnergyUseGroups = this.context.contextEnergyUseGroups;
   readonly contextEnergyUses = this.context.contextEnergyUses;
   readonly contextPredictors = this.context.contextPredictors;
-  readonly contextPredictorData = this.context.contextPredictorData;
   readonly contextAnalyses = this.context.contextAnalyses;
   readonly contextReports = this.context.contextReports;
   readonly contextCounts = this.context.contextCounts;
@@ -174,6 +175,10 @@ export class WorkspaceNavigationService {
     if (scope.kind === 'facility' && !this.facilities().some(item => item.guid === scope.facilityGuid && item.accountId === account.guid)) return false;
     const state = this.routeState();
     const facilityGuid = scope.kind === 'facility' ? scope.facilityGuid : undefined;
+    if (!dataInventory && state.section === 'imports') {
+      const { queryParams } = this.router.parseUrl(this.currentUrl());
+      return this.navigateScopeDestination([], { ...queryParams, facilityGuid: facilityGuid ?? null }, true);
+    }
     let route: string[];
     let query = facilityScopeQuery(scope);
     if (dataInventory) {
@@ -200,7 +205,7 @@ export class WorkspaceNavigationService {
     return this.navigateScopeDestination(route, query);
   }
 
-  private async navigateScopeDestination(route: string[], queryParams?: Params): Promise<boolean> {
+  private async navigateScopeDestination(route: string[], queryParams?: Params, keepUploadDrafts = false): Promise<boolean> {
     if (this.scopeChangePending() || this.workspace.hasPending()) return false;
     this.scopeChangePending.set(true);
     this.contextNavigationError.set('');
@@ -210,7 +215,9 @@ export class WorkspaceNavigationService {
       if (!(this.activeSection() === 'reports' && this.activeDetail() === 'workbench')
         && !await this.unsavedChanges.flushPendingChanges()) return false;
       // Query-only transitions can reuse the component without running its leave guard.
-      if (this.activeDetail() !== 'workbench' && !this.activeMeterGuid() && !this.activePredictorGuid()
+      if (keepUploadDrafts) {
+        if (this.unsavedChanges.isNavigationBlocked()) return false;
+      } else if (this.activeDetail() !== 'workbench' && !this.activeMeterGuid() && !this.activePredictorGuid()
         && !this.activeWeatherPredictorGroupKey() && !this.activeMeterGroupGuid() && !this.activeEnergyUseGuid() && !this.activeEnergyUseGroupGuid()) {
         if (!this.unsavedChanges.confirmDiscard()) return false;
       }
@@ -304,7 +311,9 @@ export class WorkspaceNavigationService {
   async openSection(sectionId: SectionId): Promise<void> {
     const account = this.account();
     if (account && sectionId === 'imports') {
-      await this.navigateScopeDestination(this.accountImportsRoute(account.guid), this.uploadQuery());
+      const inUpload = this.activeSection() === 'imports';
+      const query = inUpload ? this.router.parseUrl(this.currentUrl()).queryParams : this.uploadQuery();
+      await this.navigateScopeDestination(this.accountImportsRoute(account.guid), query, inUpload);
       return;
     }
     if (account && sectionId === 'settings') {
@@ -352,6 +361,7 @@ export class WorkspaceNavigationService {
   readonly facilityWeatherPredictorCreateRoute = routes.facilityWeatherPredictorCreateRoute;
   readonly facilityWeatherPredictorRoute = routes.facilityWeatherPredictorRoute;
   readonly facilityWeatherPredictorQualityRoute = routes.facilityWeatherPredictorQualityRoute;
+  readonly facilityWeatherPredictorDataRoute = routes.facilityWeatherPredictorDataRoute;
 
   facilitySettingsRoute(facilityGuid: string, detail = 'profile'): Array<string> {
     if (detail === 'backup' && this.singleFacilityContext()?.guid === facilityGuid) return this.accountSettingsRoute(this.workspace.account()!.guid, 'backup');

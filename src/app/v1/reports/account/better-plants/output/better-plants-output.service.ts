@@ -55,7 +55,7 @@ export class BetterPlantsOutputService {
       const images = await this.assets.images(context.signal);
       context.progress('Building the Better Plants PDF…');
       const blob = await composeBetterPlantsPdf(snapshot.document, images, context.signal);
-      return reportArtifact(blob, snapshot.document.name, format);
+      return reportArtifact(blob, snapshot.document.name, format, snapshot.workbook.account.name);
     }
     if (format === 'xlsx') {
       context.progress('Loading the Better Plants Excel template…');

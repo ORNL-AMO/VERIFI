@@ -80,8 +80,12 @@ export class UnsavedChangesService {
     return [...this.registrations].some(registration => registration.isDirty());
   }
 
+  isNavigationBlocked(): boolean {
+    return [...this.registrations].some(registration => registration.isBlocked());
+  }
+
   confirmDiscard(forcePrompt = false): boolean {
-    if ([...this.registrations].some(registration => registration.isBlocked())) {
+    if (this.isNavigationBlocked()) {
       return false;
     }
     if (!forcePrompt && !this.hasUnsavedChanges()) {

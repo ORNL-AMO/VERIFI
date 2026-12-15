@@ -27,6 +27,14 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
         let energyIsSource: boolean = accountOrFacility.energyIsSource;
         let calanderizedenergyUnit: string = getConsumptionUnit(meter, accountOrFacility);
         let meterData: Array<IdbUtilityMeterData> = allMeterData.filter(meterData => { return meterData.meterId == meter.guid });
+        // Conversion and bill allocation can turn missing amounts into a numeric zero.
+        const coverageField = ['Water Intake', 'Water Discharge'].includes(meter.source) ? 'totalVolume' : 'totalEnergyUse';
+        const dateKey = (reading: IdbUtilityMeterData) => getDateFromMeterData(reading).getTime();
+        const dateCounts = _.countBy(meterData, dateKey);
+        const validReadings = new Set(meterData.filter(reading => {
+            const amount = reading[coverageField];
+            return Number.isFinite(amount) && (meter.canBeNegative || amount >= 0) && dateCounts[dateKey(reading)] === 1;
+        }).map(reading => reading.guid));
         let neededUnits: string;
         if (calanderizationOptions) {
             energyIsSource = calanderizationOptions.energyIsSource;
@@ -35,7 +43,7 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
         let convertedMeterData: Array<IdbUtilityMeterData> = convertMeterData(meter, meterData, accountOrFacility, energyIsSource, neededUnits);
 
 
-        let calanderizedMeter: Array<MonthlyData> = calanderizeMeterData(meter, convertedMeterData, energyIsSource, calanderizedenergyUnit, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, assessmentReportVersion, customGWPs);
+        let calanderizedMeter: Array<MonthlyData> = calanderizeMeterData(meter, convertedMeterData, energyIsSource, calanderizedenergyUnit, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, assessmentReportVersion, customGWPs, validReadings);
         let showConsumption: boolean;
         if (meter.source != 'Electricity') {
             showConsumption = calanderizedMeter.find(cMeter => { return cMeter.energyConsumption != cMeter.energyUse }) != undefined;
@@ -99,7 +107,8 @@ function calanderizeMeterData(meter: IdbUtilityMeter, meterData: Array<IdbUtilit
     customFuels: Array<IdbCustomFuel>,
     facilities: Array<IdbFacility>,
     assessmentReportVersion: AssessmentReportVersion,
-    customGWPs: Array<IdbCustomGWP>): Array<MonthlyData> {
+    customGWPs: Array<IdbCustomGWP>,
+    validReadings: ReadonlySet<string>): Array<MonthlyData> {
 
     meterData = meterData.map(data => {
         if (isNaN(data.totalCost) == true) {
@@ -110,11 +119,11 @@ function calanderizeMeterData(meter: IdbUtilityMeter, meterData: Array<IdbUtilit
 
     if (meter.meterReadingDataApplication == 'fullMonth' || !meter.meterReadingDataApplication) {
         //used as default
-        return calanderizeMeterDataFullMonth(meter, meterData, energyIsSource, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, calanderizedEnergyUnit, assessmentReportVersion, customGWPs);
+        return calanderizeMeterDataFullMonth(meter, meterData, energyIsSource, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, calanderizedEnergyUnit, assessmentReportVersion, customGWPs, validReadings);
     } else if (meter.meterReadingDataApplication == 'backward') {
-        return calanderizeMeterDataBackwards(meter, meterData, energyIsSource, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, calanderizedEnergyUnit, assessmentReportVersion, customGWPs);
+        return calanderizeMeterDataBackwards(meter, meterData, energyIsSource, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, calanderizedEnergyUnit, assessmentReportVersion, customGWPs, validReadings);
     } else if (meter.meterReadingDataApplication == 'fullYear') {
-        return calanderizeFullYear(meter, meterData, energyIsSource, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, calanderizedEnergyUnit, assessmentReportVersion, customGWPs);
+        return calanderizeFullYear(meter, meterData, energyIsSource, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, calanderizedEnergyUnit, assessmentReportVersion, customGWPs, validReadings);
     }
 }
 
@@ -126,7 +135,8 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
     facilities: Array<IdbFacility>,
     energyUnit: string,
     assessmentReportVersion: AssessmentReportVersion,
-    customGWPs: Array<IdbCustomGWP>): Array<MonthlyData> {
+    customGWPs: Array<IdbCustomGWP>,
+    validReadings: ReadonlySet<string>): Array<MonthlyData> {
     let calanderizeData: Array<MonthlyData> = new Array();
     //unique year months
     let uniqYearMonths: Array<{ year: number, month: number }> = getMonthsArray(meterData);
@@ -156,14 +166,18 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
                 totalEmissions: getZeroEmissionsResults()
             }
 
+            let hasMeterData = false;
             if (nextMonthsReading) {
                 if (currentMonthsReadings.length == 1) {
                     //1. current month has 1 bill
                     let currentMonthReading: IdbUtilityMeterData = currentMonthsReadings[0];
-                    totals = getBillPeriodTotal(previousMonthReading, currentMonthReading, nextMonthsReading, meter, energyIsSource, co2Emissions, customFuels, facilities, energyUnit, assessmentReportVersion, customGWPs);
+                    const billPeriod = getBillPeriodTotal(previousMonthReading, currentMonthReading, nextMonthsReading, meter, energyIsSource, co2Emissions, customFuels, facilities, energyUnit, assessmentReportVersion, customGWPs, validReadings);
+                    totals = billPeriod;
+                    hasMeterData = billPeriod.hasMeterData;
                 } else if (currentMonthsReadings.length > 1) {
                     //2. current month has multiple bills
                     let readingSummaries: Array<CalanderizedReadingSummary> = new Array();
+                    hasMeterData = true;
                     for (let readingIndex = 0; readingIndex < currentMonthsReadings.length; readingIndex++) {
                         let currentMonthReading: IdbUtilityMeterData;
                         let nextReading: IdbUtilityMeterData;
@@ -179,8 +193,9 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
                             currentMonthReading = currentMonthsReadings[readingIndex];
                             nextReading = currentMonthsReadings[readingIndex + 1];
                         }
-                        let tmpReadingSummaries: Array<CalanderizedReadingSummary> = getBillPeriodTotal(previousMonthReading, currentMonthReading, nextReading, meter, energyIsSource, co2Emissions, customFuels, facilities, energyUnit, assessmentReportVersion, customGWPs).readingSummaries;
-                        readingSummaries = readingSummaries.concat(tmpReadingSummaries);
+                        const billPeriod = getBillPeriodTotal(previousMonthReading, currentMonthReading, nextReading, meter, energyIsSource, co2Emissions, customFuels, facilities, energyUnit, assessmentReportVersion, customGWPs, validReadings);
+                        readingSummaries = readingSummaries.concat(billPeriod.readingSummaries);
+                        hasMeterData = hasMeterData && billPeriod.hasMeterData;
                     }
                     readingSummaries = _.uniqWith(readingSummaries, _.isEqual)
                     let summaryConsumption: number = _.sumBy(readingSummaries, (summary) => { return summary.consumption })
@@ -197,6 +212,7 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
                     let previousBillDate: Date = getDateFromMeterData(previousMonthReading);
                     let nextBillDate: Date = getDateFromMeterData(nextMonthsReading);
                     let daysBetween: number = daysBetweenDates(previousBillDate, nextBillDate);
+                    hasMeterData = daysBetween > 0 && validReadings.has(nextMonthsReading.guid);
                     //find per day energy use
                     let energyUsePerDay: number = nextMonthsReading.totalEnergyUse / daysBetween;
                     let energyCostPerDay: number = nextMonthsReading.totalCost / daysBetween;
@@ -287,6 +303,7 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
                 energyUse: totals.totalEnergyUse,
                 energyCost: totals.totalCost,
                 date: new Date(year, month),
+                hasMeterData,
                 readingType: readingType,
                 ...totals.totalEmissions
             });
@@ -308,12 +325,14 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
     facilities: Array<IdbFacility>,
     energyUnit: string,
     assessmentReportVersion: AssessmentReportVersion,
-    customGWPs: Array<IdbCustomGWP>): {
+    customGWPs: Array<IdbCustomGWP>,
+    validReadings: ReadonlySet<string>): {
         totalConsumption: number,
         totalEnergyUse: number,
         totalCost: number,
         totalEmissions: EmissionsResults,
-        readingSummaries: Array<CalanderizedReadingSummary>
+        readingSummaries: Array<CalanderizedReadingSummary>,
+        hasMeterData: boolean
     } {
     let totalEnergyUse: number = 0;
     let totalConsumption: number = 0;
@@ -402,11 +421,15 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
     }
     //cost
     totalCost = costForCurrent + costForNext;
+    const allocatedAmount = meter.source === 'Water Intake' || meter.source === 'Water Discharge' ? totalConsumption : totalEnergyUse;
     return {
         totalConsumption: totalConsumption,
         totalCost: totalCost,
         totalEnergyUse: totalEnergyUse,
         totalEmissions: combineEmissionsResults([emissionsForCurrent, emissionsForNext]),
+        hasMeterData: daysFromPrevious > 0 && daysFromNext > 0 && Number.isFinite(allocatedAmount)
+            && validReadings.has(currentReading.guid)
+            && (daysTillNext === 0 || validReadings.has(nextReading.guid)),
         readingSummaries: [
             {
                 readDate: getDateFromMeterData(currentReading),
@@ -433,7 +456,8 @@ function calanderizeMeterDataFullMonth(meter: IdbUtilityMeter, meterData: Array<
     facilities: Array<IdbFacility>,
     energyUnit: string,
     assessmentReportVersion: AssessmentReportVersion,
-    customGWPs: Array<IdbCustomGWP>): Array<MonthlyData> {
+    customGWPs: Array<IdbCustomGWP>,
+    validReadings: ReadonlySet<string>): Array<MonthlyData> {
     let calanderizeData: Array<MonthlyData> = new Array();
 
     let uniqYearMonths: Array<{ year: number, month: number }> = getMonthsArray(meterData);
@@ -513,6 +537,7 @@ function calanderizeMeterDataFullMonth(meter: IdbUtilityMeter, meterData: Array<
                 energyUse: totalEnergyUse,
                 energyCost: totalCost,
                 date: new Date(year, month),
+                hasMeterData: currentMonthsReadings.length === 1 && validReadings.has(currentMonthsReadings[0].guid),
                 readingType: readingType,
                 ...totalEmissions
             });
@@ -528,7 +553,8 @@ function calanderizeFullYear(meter: IdbUtilityMeter, meterData: Array<IdbUtility
     facilities: Array<IdbFacility>,
     energyUnit: string,
     assessmentReportVersion: AssessmentReportVersion,
-    customGWPs: Array<IdbCustomGWP>): Array<MonthlyData> {
+    customGWPs: Array<IdbCustomGWP>,
+    validReadings: ReadonlySet<string>): Array<MonthlyData> {
     let calanderizeData: Array<MonthlyData> = new Array();
     let orderedMeterData: Array<IdbUtilityMeterData> = _.orderBy(meterData, (data: IdbUtilityMeterData) => { return getDateFromMeterData(data) });
     let years: Array<number> = orderedMeterData.map(mData => { return mData.year })
@@ -537,6 +563,7 @@ function calanderizeFullYear(meter: IdbUtilityMeter, meterData: Array<IdbUtility
         let currentYearData: Array<IdbUtilityMeterData> = orderedMeterData.filter(mData => {
             return mData.year == year
         });
+        const hasMeterData = currentYearData.every(reading => validReadings.has(reading.guid));
 
         let monthlyEnergyUse: number = _.sumBy(currentYearData, (yearData: IdbUtilityMeterData) => { return yearData.totalEnergyUse }) / 12;
         let monthlyCost: number = _.sumBy(currentYearData, (yearData: IdbUtilityMeterData) => { return yearData.totalCost }) / 12;
@@ -603,6 +630,7 @@ function calanderizeFullYear(meter: IdbUtilityMeter, meterData: Array<IdbUtility
                 energyUse: monthlyEnergyUse,
                 energyCost: monthlyCost,
                 date: new Date(year, month.monthNumValue),
+                hasMeterData,
                 readingType: readingType,
                 ...emissions
             });

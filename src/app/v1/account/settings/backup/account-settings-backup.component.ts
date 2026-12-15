@@ -1,13 +1,14 @@
-import { Component, DestroyRef, Injector, afterNextRender, TemplateRef, ViewChild, ViewContainerRef, effect, inject, untracked } from '@angular/core';
+import { Component, DestroyRef, Injector, afterNextRender, TemplateRef, ViewChild, ViewContainerRef, effect, inject, signal, untracked } from '@angular/core';
 import { FormControl, FormGroup } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TemplatePortal } from '@angular/cdk/portal';
 import { BackupSettingsForm } from '@shared/settings-forms/settings-form.models';
 import { BackupExportCoordinator } from '@data/backup/backup-export-coordinator.service';
+import { PRODUCTION_BACKUP_RELEASE } from '@data/backup/production-account-backup';
 import { IdbAccount } from '@data/models/idbModels/account';
 import { AutomaticBackupStatus, AutomaticBackupsService } from '@platform/electron/automatic-backups.service';
 import { ElectronBackupFileGateway } from '@platform/electron/electron-backup-file.gateway';
-import { ManualBackupDownloadService, ManualBackupRequest } from '@app/v1/shared/backup/manual-backup-download.service';
+import { ManualBackupDownloadService, ManualBackupRequest, ProductionBackupReview } from '@app/v1/shared/backup/manual-backup-download.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { AccountSettingsDetailBase } from '../account-settings-detail.base';
@@ -34,6 +35,11 @@ export class AccountSettingsBackupComponent extends AccountSettingsDetailBase {
   readonly automaticBackupSaving = toSignal(this.automaticBackups.saving, { initialValue: false });
 
   @ViewChild('backupConfirmModal') private readonly backupConfirmModal!: TemplateRef<unknown>;
+  @ViewChild('productionBackupModal') private readonly productionBackupModal!: TemplateRef<unknown>;
+
+  private finishProductionReview?: (confirmed: boolean) => void;
+  readonly productionReview = signal<ProductionBackupReview | null>(null);
+  readonly productionRelease = PRODUCTION_BACKUP_RELEASE;
 
   form: BackupSettingsForm;
   showBackupConfirm = false;
@@ -45,6 +51,7 @@ export class AccountSettingsBackupComponent extends AccountSettingsDetailBase {
   readonly isBackingUp = this.backups.preparing;
 
   override ngOnDestroy(): void {
+    this.finishProductionReview?.(false);
     super.ngOnDestroy();
     this.showBackupConfirm = false;
     this.modalPortal.hide();
@@ -131,6 +138,40 @@ export class AccountSettingsBackupComponent extends AccountSettingsDetailBase {
     if (this.destroyRef.destroyed) return;
     const opener = this.backupOpener;
     afterNextRender(() => { if (opener?.isConnected) opener.focus(); }, { injector: this.injector });
+  }
+
+  async exportForProduction(): Promise<void> {
+    const account = this.account();
+    if (!account || !this.backups.available()) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    await this.backups.download({
+      scope: 'account', accountGuid: account.guid, format: 'json',
+      confirmProduction: (review, signal) => this.reviewProductionExport(review, signal)
+    });
+    if (this.destroyRef.destroyed) return;
+    afterNextRender(() => { if (opener?.isConnected) opener.focus(); }, { injector: this.injector });
+  }
+
+  completeProductionReview(confirmed: boolean): void {
+    this.finishProductionReview?.(confirmed);
+  }
+
+  private reviewProductionExport(review: ProductionBackupReview, signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted || this.destroyRef.destroyed) return Promise.resolve(false);
+    return new Promise(resolve => {
+      const portal = new TemplatePortal(this.productionBackupModal, this.viewContainerRef);
+      const abort = () => this.completeProductionReview(false);
+      this.finishProductionReview = confirmed => {
+        signal.removeEventListener('abort', abort);
+        this.finishProductionReview = undefined;
+        this.productionReview.set(null);
+        if (this.modalPortal.activePortal() === portal) this.modalPortal.hide();
+        resolve(confirmed);
+      };
+      signal.addEventListener('abort', abort, { once: true });
+      this.productionReview.set(review);
+      this.modalPortal.show(portal, { blockWorkspace: true });
+    });
   }
 
   async chooseAutomaticBackupLocation(): Promise<void> {

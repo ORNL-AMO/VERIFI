@@ -32,10 +32,11 @@ export class ImportUploadComponent implements OnInit, OnDestroy, HasUnsavedChang
   readonly workspace = inject(AccountWorkspaceStore);
   readonly failures = signal<UploadFailure[]>([]);
   readonly readingFiles = signal(false);
+  readonly openingDraft = signal(false);
   readonly dragActive = signal(false);
   readonly sessionLost = signal(false);
   readonly queueAnnouncement = signal('');
-  readonly queueLocked = computed(() => this.isNavigationBlocked());
+  readonly queueLocked = computed(() => this.isNavigationBlocked() || this.openingDraft());
   readonly statusLabels: Record<ImportFileStatus, string> = {
     queued: 'Queued',
     ready: 'Ready to process',
@@ -50,9 +51,8 @@ export class ImportUploadComponent implements OnInit, OnDestroy, HasUnsavedChang
 
   ngOnInit(): void {
     this.sessionLost.set(this.route.snapshot.queryParamMap.get('sessionLost') === '1');
-    const facilityGuid = this.route.snapshot.queryParamMap.get('facilityGuid') ?? undefined;
     const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') ?? undefined;
-    this.session.begin({ facilityGuid, returnUrl });
+    this.session.begin({ returnUrl });
     this.unregisterUnsaved = this.unsaved.register(
       () => this.hasUnsavedChanges(),
       () => this.session.clear(),
@@ -107,7 +107,7 @@ export class ImportUploadComponent implements OnInit, OnDestroy, HasUnsavedChang
   }
 
   private async processFiles(files: File[]): Promise<void> {
-    if (!files.length || this.isNavigationBlocked()) return;
+    if (!files.length || this.queueLocked()) return;
     this.readingFiles.set(true);
     const failures: UploadFailure[] = [];
     try {
@@ -115,11 +115,6 @@ export class ImportUploadComponent implements OnInit, OnDestroy, HasUnsavedChang
         try {
           if (!/\.(xlsx|xls|xlsm)$/i.test(file.name)) throw new Error('Choose an .xlsx, .xls, or .xlsm workbook.');
           const draft = await this.parser.readFile(file);
-          const originFacility = this.session.origin().facilityGuid;
-          if (originFacility && draft.importFacilities.some(facility => facility.guid === originFacility)) {
-            draft.selectedFacilityId = originFacility;
-            if (draft.kind === 'footprint-tool') this.parser.applyFootprintFacility(draft, originFacility);
-          }
           this.session.addDrafts([draft]);
         } catch (error) {
           failures.push({ name: file.name, message: error instanceof Error ? error.message : String(error) });
@@ -137,7 +132,7 @@ export class ImportUploadComponent implements OnInit, OnDestroy, HasUnsavedChang
   }
 
   removeDraft(id: string): void {
-    if (this.isNavigationBlocked()) return;
+    if (this.queueLocked()) return;
     const index = this.session.drafts().findIndex(draft => draft.id === id);
     const draft = this.session.draft(id);
     if (!draft || !this.session.removeDraft(id)) return;
@@ -149,12 +144,29 @@ export class ImportUploadComponent implements OnInit, OnDestroy, HasUnsavedChang
     }, { injector: this.injector });
   }
 
-  openDraft(id: string): void {
+  async openDraft(id: string): Promise<void> {
     const draft = this.session.draft(id);
     const accountGuid = this.workspace.account()?.guid;
     const recovery = this.session.recoveryDraft();
-    if (this.session.pending() || recovery && recovery.id !== id) return;
-    if (!draft || !accountGuid || draft.status === 'invalid') return;
-    void this.router.navigate(['/v1/workspace/account', accountGuid, 'imports', 'file', id, recovery ? 'review' : stepsForDraft(draft)[0].id]);
+    if (this.readingFiles() || this.openingDraft() || this.session.pending() || recovery && recovery.id !== id) return;
+    if (!draft || !accountGuid || draft.status === 'invalid' || draft.status === 'importing') return;
+    this.openingDraft.set(true);
+    try {
+      const attempt = draft.status === 'completed'
+        ? this.session.reprocessCompletedDraft(id, (file, workbook) => this.parser.createDraft(file, workbook))
+        : draft;
+      if (!attempt) return;
+      const step = recovery ? 'review' : stepsForDraft(attempt)[0].id;
+      await this.router.navigate(['/v1/workspace/account', accountGuid, 'imports', 'file', attempt.id, step], {
+        queryParamsHandling: 'merge',
+        queryParams: { sessionLost: null }
+      });
+    } catch (error) {
+      this.failures.update(failures => [...failures.filter(failure => failure.name !== draft.name), {
+        name: draft.name, message: error instanceof Error ? error.message : String(error)
+      }]);
+    } finally {
+      this.openingDraft.set(false);
+    }
   }
 }

@@ -46,7 +46,7 @@ describe('Modeling export lifecycle', () => {
     expect(build.mock.calls[0][1]).toMatchObject(format === 'pdf' ? { strictAssets: true, orientation: 'landscape', format: 'a4' }
       : { strictAssets: true, layout: 'wide', minimumTableFontSize: 12 });
     expect(view.download).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ blob: format === 'pdf' ? view.blob : view.pptBlob,
-      fileName: `Saved- Modeling- — Plant A — Modeling — 2024.${format}` }), expect.any(AbortSignal));
+      fileName: `Plant A - Saved- Modeling-.${format}` }), expect.any(AbortSignal));
     expect(view.output.state().message).toContain('Download started');
   });
 

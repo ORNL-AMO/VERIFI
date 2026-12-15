@@ -2,6 +2,7 @@ import { Component, Directive, EventEmitter, Input, Output, signal } from '@angu
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { vi } from 'vitest';
+import { HourlyWeatherReading } from '@platform/weather/hourly-weather-data.models';
 import { WeatherStationLookupService } from '@platform/weather/weather-station-lookup.service';
 import {
   EChartsChartDirective,
@@ -9,8 +10,8 @@ import {
   V1EChartsPointClickEvent
 } from '@app/v1/shared/charts/echarts-chart.directive';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
-import { WeatherStationSelectionPreview } from '../../models';
-import { PredictorWeatherWorkflowService } from '../../predictor-weather-workflow.service';
+import { PredictorWeatherWorkflowState, WeatherStationSelectionPreview } from '../../models';
+import { PredictorWeatherWorkflowService, WeatherStationSelectionResult } from '../../predictor-weather-workflow.service';
 import { WeatherSourceReadingsSlideoutComponent } from '../weather-source-readings/weather-source-readings-slideout.component';
 import {
   WeatherStationSelectorComponent,
@@ -77,7 +78,11 @@ describe('WeatherStationSelectorComponent', () => {
     const location = { place_id: 1, display_name: 'Oak Ridge, TN, United States', addresstype: 'city', lat: '36', lon: '-84' };
     const secondLocation = { place_id: 2, display_name: 'Oak Ridge, NC, United States', addresstype: 'village', lat: '36.1', lon: '-80' };
     const station = { ID: 'station-a', name: 'Oak Ridge', distanceFrom: 2, ratingPercent: 98 };
-    const previewStationSelection = vi.fn(async () => stationPreview(station as any, 2));
+    const january = { time: new Date(2026, 0, 3), dry_bulb_temp: 50 };
+    const february = { time: new Date(2026, 1, 1), dry_bulb_temp: 45 };
+    const previewStationSelection = vi.fn(async () => ({
+      preview: stationPreview(station as any, 2), hourlyReadings: [january, february], gapHours: 24
+    }));
     configureTestingModule({
       imports: [WeatherStationSelectorComponent],
       providers: [
@@ -136,6 +141,8 @@ describe('WeatherStationSelectorComponent', () => {
     expect(sourceReadings).not.toBeNull();
     expect(sourceReadings.componentInstance.embedded).toBe(true);
     expect(sourceReadings.componentInstance.month).toEqual({ year: 2026, month: 1 });
+    expect(sourceReadings.componentInstance.hourlyReadings).toEqual([january]);
+    expect(sourceReadings.componentInstance.sourceGapHours).toBe(24);
     expect(sourceReadings.componentInstance.predictor).toEqual(expect.objectContaining({
       name: 'HDD 60', weatherDataType: 'HDD', weatherStationId: 'station-a'
     }));
@@ -165,6 +172,48 @@ describe('WeatherStationSelectorComponent', () => {
 
     expect(selected).toHaveBeenCalledWith(station);
     expect(fixture.componentInstance.selectorOpen()).toBe(false);
+  });
+
+  it('announces preview phases and lets users cancel without accepting a late result', async () => {
+    const location = { place_id: 1, display_name: 'Oak Ridge', addresstype: 'city', lat: '36', lon: '-84' };
+    const station = stationPreview({ ID: 'station-a', name: 'Oak Ridge', distanceFrom: 2, ratingPercent: 98 }, 1).station;
+    const state = signal<PredictorWeatherWorkflowState>({ status: 'idle', message: '' });
+    let resolve!: (result: WeatherStationSelectionResult) => void;
+    const previewStationSelection = vi.fn(() => {
+      state.set({ status: 'loading', message: 'Loading hourly weather data for this station…' });
+      return new Promise<WeatherStationSelectionResult>(done => { resolve = done; });
+    });
+    const provider = workflowProvider(previewStationSelection, state);
+    configureTestingModule({ imports: [WeatherStationSelectorComponent], providers: [
+      { provide: WeatherStationLookupService, useValue: { findStations: vi.fn(async () => [station]) } }, provider
+    ] });
+    const fixture = TestBed.createComponent(WeatherStationSelectorComponent);
+    fixture.componentRef.setInput('previewRange', stationPreview(station, 1).range);
+    fixture.componentRef.setInput('previewDefinitions', [{ weatherDataType: 'HDD', name: 'HDD 60', baseTemperature: 60 }]);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.openSelector();
+    await component.chooseLocation(location);
+    const pending = component.selectStation(station);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const status = () => root.querySelector('.weather-station-selector__preview [role="status"]')?.textContent;
+    expect(status()).toContain('Loading hourly weather data');
+    state.set({ status: 'calculating', message: 'Calculating monthly weather values…' });
+    fixture.detectChanges();
+    expect(status()).toContain('Calculating monthly weather values');
+
+    const cancel = root.querySelector<HTMLButtonElement>('.weather-station-selector__chosen-station button')!;
+    expect(cancel.textContent).toContain('Cancel preview');
+    expect(cancel.disabled).toBe(false);
+    provider.useValue.reset.mockClear();
+    cancel.click();
+    resolve({ preview: stationPreview(station, 1), hourlyReadings: [], gapHours: 48 });
+    await pending;
+    fixture.detectChanges();
+    expect(provider.useValue.reset).toHaveBeenCalledOnce();
+    expect(root.querySelector('[aria-label="Weather station results"]')).not.toBeNull();
+    expect(root.querySelector('.weather-station-selector__preview-chart')).toBeNull();
   });
 
   it('lets the user return to the location list before selecting a station', async () => {
@@ -226,7 +275,7 @@ describe('WeatherStationSelectorComponent', () => {
     expect(tooltip).not.toContain('12.345');
   });
 
-  it('ignores clicks on monthly points without source warnings', () => {
+  it('ignores clicks on monthly points without source warnings', async () => {
     const preview = stationPreview({ ID: 'station-a', name: 'Oak Ridge' } as any, 0);
     const option = buildStationPreviewChartOption(preview) as unknown as { series: Array<{ name: string }> };
     expect(option.series.at(-1)?.name).toBe('Weather source warnings');
@@ -237,12 +286,14 @@ describe('WeatherStationSelectorComponent', () => {
         { provide: WeatherStationLookupService, useValue: {
           searchLocations: vi.fn(), findStations: vi.fn(), getStation: vi.fn()
         } },
-        workflowProvider()
+        workflowProvider(vi.fn(async () => ({ preview, hourlyReadings: [], gapHours: 48 })))
       ]
     });
     const fixture = TestBed.createComponent(WeatherStationSelectorComponent);
-    fixture.componentInstance.candidateStation.set({ ID: 'station-a', name: 'Oak Ridge' } as any);
-    fixture.componentInstance.stationPreview.set(preview);
+    fixture.componentRef.setInput('previewRange', preview.range);
+    fixture.componentRef.setInput('previewDefinitions', [{ weatherDataType: 'HDD', name: 'HDD 60', baseTemperature: 60 }]);
+    fixture.detectChanges();
+    await fixture.componentInstance.selectStation(preview.station);
     fixture.componentInstance.inspectPreviewPoint({ componentType: 'series', seriesIndex: 0, dataIndex: 0 });
 
     expect(fixture.componentInstance.sourceInspection()).toBeUndefined();
@@ -265,6 +316,8 @@ class WeatherSourceReadingsSlideoutStubComponent {
   @Input({ required: true }) month!: unknown;
   @Input({ required: true }) monthLabel = '';
   @Input() embedded = false;
+  @Input() hourlyReadings?: readonly HourlyWeatherReading[];
+  @Input() sourceGapHours?: number | null;
   @Output() readonly closed = new EventEmitter<void>();
 }
 
@@ -276,11 +329,11 @@ function configureTestingModule(config: Parameters<typeof TestBed.configureTesti
   });
 }
 
-function workflowProvider(previewStationSelection = vi.fn()) {
+function workflowProvider(previewStationSelection = vi.fn(), state = signal<PredictorWeatherWorkflowState>({ status: 'idle', message: '' })) {
   return {
     provide: PredictorWeatherWorkflowService,
     useValue: {
-      state: signal({ status: 'idle', message: '' }),
+      state,
       busy: signal(false),
       previewStationSelection,
       reset: vi.fn()

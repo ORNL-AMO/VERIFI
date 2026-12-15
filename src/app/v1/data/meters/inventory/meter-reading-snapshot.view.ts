@@ -45,9 +45,10 @@ function meterSnapshot(view: MeterSnapshotEntry, readings: readonly IdbUtilityMe
     .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1)
       || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   const dated = readings.flatMap(reading => {
-    const date = readingDate(reading);
+    const date = savedMeterReadingDate(reading);
     return date ? [{ reading, date }] : [];
   }).sort((a, b) => b.date.getTime() - a.date.getTime() || a.reading.guid.localeCompare(b.reading.guid));
+  const first = dated.at(-1);
   const annotations = readingAnnotations(view, readings, active);
   const recentReadings: InventoryRecentReading[] = dated.slice(0, 3).map(({ reading, date }) => {
     const findings = annotations.get(reading) ?? [];
@@ -56,10 +57,10 @@ function meterSnapshot(view: MeterSnapshotEntry, readings: readonly IdbUtilityMe
       : tone === 'danger' ? 'Has errors' : tone === 'warning' ? 'Has warnings' : undefined;
     const icon = view.evaluation === 'error' ? 'info' : view.evaluation !== 'ready' ? 'loading'
       : tone === 'danger' ? 'danger' : tone === 'warning' ? 'warning' : undefined;
-    const dateLabel = dateFormatter.format(date);
+    const dateDisplay = readingDateDisplay(reading, date);
     const value = readingValue(view, reading);
-    return { guid: reading.guid, dateKey: readingDateKey(reading), dateLabel, tone, statusLabel, icon, ...value,
-      description: `${dateLabel}. ${value.quantityLabel}: ${value.valueLabel}${statusLabel ? `. ${statusLabel}` : ''}${findings.length ? `. ${findings.map(finding => finding.title).join('; ')}` : ''}` };
+    return { guid: reading.guid, ...dateDisplay, tone, statusLabel, icon, ...value,
+      description: `${dateDisplay.dateLabel}. ${value.quantityLabel}: ${value.valueLabel}${statusLabel ? `. ${statusLabel}` : ''}${findings.length ? `. ${findings.map(finding => finding.title).join('; ')}` : ''}` };
   });
   const facts: InventoryTileFact[] = [
     ...(view.meter.source === 'Other Fuels' ? [{ label: 'Fuel', value: view.card.fuelLabel?.trim() || 'Not set' }] : [])
@@ -70,6 +71,7 @@ function meterSnapshot(view: MeterSnapshotEntry, readings: readonly IdbUtilityMe
       : keys[0] === latest ? monthLabel(latest) : `${monthLabel(keys[0])} – ${monthLabel(latest)}`,
     invalidDateCount: readings.length - dated.length,
     readingsLink: { label: 'Open readings', route: navigation.facilityMeterRoute(view.facility.guid, view.meter.guid, 'readings') },
+    firstReading: first && readingDateDisplay(first.reading, first.date),
     recentReadings, facts,
     group: { label: 'Meter group', value: view.card.group ? view.card.group.name?.trim() || 'Untitled group' : 'Not assigned',
       route: view.card.group ? navigation.facilityMeterGroupRoute(view.facility.guid, view.card.group.guid, 'monthly-table') : undefined },
@@ -126,10 +128,13 @@ function evidenceStrings(finding: StatusItem, key: string): readonly string[] {
   const value = finding.evidence[key];
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
+function readingDateDisplay(reading: IdbUtilityMeterData, date: Date): Pick<InventoryRecentReading, 'dateKey' | 'dateLabel'> {
+  return { dateKey: readingDateKey(reading).padStart(10, '0'), dateLabel: dateFormatter.format(date) };
+}
 function readingDateKey(reading: IdbUtilityMeterData): string {
   return `${reading.year}-${String(reading.month).padStart(2, '0')}-${String(reading.day).padStart(2, '0')}`;
 }
-function readingDate(reading: IdbUtilityMeterData): Date | undefined {
+export function savedMeterReadingDate(reading: IdbUtilityMeterData): Date | undefined {
   if (monthIndex(reading.year, reading.month) === undefined || !Number.isInteger(reading.day)) return undefined;
   const date = new Date(reading.year, reading.month - 1, reading.day);
   return date.getFullYear() === reading.year && date.getMonth() === reading.month - 1 && date.getDate() === reading.day ? date : undefined;

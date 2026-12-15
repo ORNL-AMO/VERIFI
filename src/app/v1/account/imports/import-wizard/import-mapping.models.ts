@@ -11,7 +11,6 @@ export interface ImportMappingLaneView {
   readonly id: string;
   readonly facilityId?: string;
   readonly label: string;
-  readonly description: string;
   readonly color: string;
   readonly unmapped: boolean;
   readonly cards: readonly ImportMappingCardView[];

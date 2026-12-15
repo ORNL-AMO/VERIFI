@@ -55,7 +55,7 @@ describe('report return from analysis', () => {
   });
 
   it.each([
-    ['analysis', true], ['overview', false], ['emissionFactors', false], ['savings', false],
+    ['analysis', true], ['overview', false], ['emissionFactors', false], ['savings', true],
     ['modeling', true], ['costSavings', false], ['dataQuality', true]
   ] as const)('resolves facility %s returns only when that workflow supports analysis inspection', (type, supported) => {
     const snapshot = accountReportSnapshot();

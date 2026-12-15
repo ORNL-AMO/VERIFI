@@ -1,6 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
-import { buildAnalysisWorkbenchStageAttention, buildAnalysisWorkbenchStageNavigation, buildAnalysisWorkbenchStages } from '@app/v1/analysis/facility/workbench/facility-analysis-workbench.models';
+import { buildAnalysisWorkbenchStageNavigation, buildAnalysisWorkbenchStages } from '@app/v1/analysis/facility/workbench/facility-analysis-workbench.models';
 import {
   accountAnalysisWorkbenchReadiness,
   buildAccountAnalysisWorkbenchStageNavigation,
@@ -9,7 +9,6 @@ import {
 import { buildFacilitySelectionItems } from '@app/v1/analysis/account/workbench/select-facility-items/account-analysis-facility-selection.models';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { WorkspaceNavigationService } from '../../workspace-navigation.service';
-import { analysisCategories } from '@app/v1/shared/analysis-category/analysis-category-presentation';
 
 import type { AnalysisNavigationStage } from '@app/v1/shared/analysis-stage-navigation/analysis-stage-navigation.component';
 import { buildAnalysisNavGroups } from '../models';
@@ -41,7 +40,6 @@ export class AnalysisNavComponent {
       (item.entity.kind === 'facility-analysis' && item.entity.guid === analysisGuid)
       || (item.entity.kind === 'analysis-group' && item.entity.guid.startsWith(`${analysisGuid}:`))
     );
-    const attention = buildAnalysisWorkbenchStageAttention(stages, analysisGuid, findings);
     return {
       guid: analysis.guid,
       name: analysis.name || 'Untitled analysis',
@@ -52,7 +50,7 @@ export class AnalysisNavComponent {
         findings,
         false,
         this.status.state() === 'ready'
-      ).map(stage => ({ ...stage, attention: this.status.state() === 'ready' ? attention[stage.id] : undefined }))
+      )
     };
   });
   readonly activeAccountAnalysisNavigation = computed<AnalysisNavigation | undefined>(() => {
@@ -87,7 +85,7 @@ export class AnalysisNavComponent {
         this.navigation.activeAccountAnalysisStageScope() ?? 'setup',
         readiness,
         findings
-      ).map(stage => ({ ...stage, attention: this.status.state() === 'ready' ? stage.attention : undefined }))
+      )
     };
   });
 
@@ -104,8 +102,7 @@ export class AnalysisNavComponent {
       return facility ? buildAnalysisNavGroups(this.navigation.contextAnalyses(), facility, active,
         guid => this.navigation.facilityAnalysisWorkbenchRoute(facility.guid, guid)) : [];
     }
-    const showCategory = analysisCategories(this.workspace.meters(), [...this.workspace.accountAnalyses(), ...this.workspace.facilityAnalyses()]).length > 1;
     return account ? buildAnalysisNavGroups(this.workspace.accountAnalyses(), account, active,
-      guid => this.navigation.accountAnalysisWorkbenchRoute(account.guid, guid), showCategory, 'account') : [];
+      guid => this.navigation.accountAnalysisWorkbenchRoute(account.guid, guid), 'account') : [];
   });
 }

@@ -7,7 +7,7 @@ const facility = ['/v1', 'workspace', 'facility', 'facility-a'];
 
 describe('pure workspace routes', () => {
   it.each([
-    ['account Home', () => routes.accountRoute('account-a'), [...account, 'home', 'overview']],
+    ['account Home', () => routes.accountRoute('account-a'), [...account, 'home']],
     ['account Settings', () => routes.accountSettingsRoute('account-a', 'units'), [...account, 'settings', 'units']],
     ['account Data', () => routes.accountDataRoute('account-a'), [...account, 'data', 'portfolio']],
     ['Meters inventory', () => routes.accountPortfolioRoute('account-a', 'meters'), [...account, 'data', 'portfolio', 'meters']],
@@ -20,7 +20,7 @@ describe('pure workspace routes', () => {
     ['account Analysis', () => routes.accountAnalysisRoute('account-a'), [...account, 'analysis', 'dashboard']],
     ['account analysis default', () => routes.accountAnalysisWorkbenchRoute('account-a', 'analysis-a'), [...account, 'analysis', 'workbench', 'analysis-a', 'setup']],
     ['account analysis Results', () => routes.accountAnalysisResultsRoute('account-a', 'analysis-a', 'facility-contributions'), [...account, 'analysis', 'workbench', 'analysis-a', 'results', 'facility-contributions']],
-    ['facility Home', () => routes.facilityRoute('facility-a'), [...facility, 'home', 'overview']],
+    ['facility Home', () => routes.facilityRoute('facility-a'), [...facility, 'home']],
     ['facility Data tool', () => routes.facilityDataToolRoute('facility-a', 'meter-grouping'), [...facility, 'data', 'meter-grouping']],
     ['facility Settings', () => routes.facilitySettingsRoute('facility-a', 'goals'), [...facility, 'settings', 'goals']],
     ['explicit facility Backup', () => routes.facilitySettingsRoute('facility-a', 'backup'), [...facility, 'settings', 'backup']],
@@ -70,9 +70,12 @@ describe('pure workspace routes', () => {
     expect(routes.facilityScopeQuery({ kind: 'facility', facilityGuid: 'facility-b' })).toEqual({ facility: 'facility-b' });
   });
 
-  it('depends only on pure domain route vocabulary, without shell/workspace implementations', () => {
+  it('depends only on pure route vocabulary, without shell/workspace implementations', () => {
     const source = readFileSync(join(__dirname, 'workspace-route.ts'), 'utf8');
-    expect(source.match(/^import(?! type\b).*$/gm) ?? []).toEqual(["import { HOME_STARTERS } from '@domain/home/home-dashboard';"]);
+    expect(source.match(/^import(?! type\b).*$/gm) ?? []).toEqual([
+      "import { HOME_STARTERS } from '@domain/home/home-dashboard';",
+      "import { homeScreenForPath, type HomeScreenPath } from '@app/v1/home/home-screens';"
+    ]);
     expect(source).not.toMatch(/\.service['"]|\binject\s*\(|@Injectable/);
   });
 });

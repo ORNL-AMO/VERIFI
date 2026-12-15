@@ -1,0 +1,8 @@
+@import '../savings-subheading.css';
+
+.table-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .75rem; margin-block-end: .65rem; }
+.table-heading label { display: flex; align-items: center; gap: .5rem; }
+.table-heading select { width: auto; }
+.table-note { margin: .65rem 0 0; color: var(--v1-muted); }
+.table-note-marker { color: var(--v1-danger); font-weight: 700; }
+app-pagination { display: block; margin-block: .6rem; }

@@ -7,7 +7,6 @@ import { RouterModule } from '@angular/router';
 import { IconsModule } from '@app/v1/shared/icons/icons.module';
 import { ImportStepperComponent } from '@app/v1/account/imports/import-stepper/import-stepper.component';
 import { AnalysisStageNavigationComponent } from '@app/v1/shared/analysis-stage-navigation/analysis-stage-navigation.component';
-import { StatusAttentionComponent } from '@app/v1/shared/status/status-attention/status-attention.component';
 import { SectionNavComponent } from './section-nav.component';
 import { WorkspaceContextComponent } from './workspace-context/workspace-context.component';
 import { SettingsNavComponent } from './settings-nav/settings-nav.component';
@@ -19,7 +18,7 @@ import { RecentItemsNavComponent } from './recent-items-nav/recent-items-nav.com
 
 @NgModule({
   declarations: [ReportsNavComponent, SectionNavComponent, WorkspaceContextComponent, SettingsNavComponent, DataNavComponent, ImportsNavComponent, AnalysisNavComponent, ResourceNavGroupComponent, RecentItemsNavComponent],
-  imports: [HomeModule, CommonModule, ReactiveFormsModule, RouterModule, IconsModule, ImportStepperComponent, AnalysisStageNavigationComponent, StatusAttentionComponent],
+  imports: [HomeModule, CommonModule, ReactiveFormsModule, RouterModule, IconsModule, ImportStepperComponent, AnalysisStageNavigationComponent],
   exports: [SectionNavComponent]
 })
 export class SectionNavModule { }

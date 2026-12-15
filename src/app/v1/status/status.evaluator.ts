@@ -4,6 +4,7 @@ import { CalanderizedMeter, MonthlyData } from '@data/models/calanderization';
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { AnalysisGroup, JStatRegressionModel } from '@data/models/analysis';
 import { IdbAccount } from '@data/models/idbModels/account';
+import { resolveEmissionsReportSetup } from '@data/models/idbModels/accountReport';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { IdbCustomFuel } from '@data/models/idbModels/customFuel';
 import { IdbFacility } from '@data/models/idbModels/facility';
@@ -15,12 +16,14 @@ import { AnalysisSetupErrors, GroupAnalysisErrors } from '@data/models/validatio
 import { getStatistics } from '@domain/calculations/data-quality/meter-data-quality';
 import { getPredictorDataQualityOutliers } from '@domain/calculations/data-quality/predictor-data-quality';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
+import { resolveEmissionsSelection, validEmissionsYear } from '@domain/reports/emissions/emissions-report-selection';
 import { getDataQualityReportSettings } from '@data/models/idbModels/facilityReport';
 import { getLatestCompleteAnalysisYear, getYearsWithFullData } from '@domain/calculations/shared-calculations/calculationsHelpers';
 import { getAccountAnalysisSetupErrors } from '@domain/calculations/status-check-calculations/validation/accountAnalysisValidation';
 import { getAccountReportErrors } from '@domain/calculations/status-check-calculations/validation/accountReportValidation';
 import { getAnalysisSetupErrors } from '@domain/calculations/status-check-calculations/validation/analysisValidation';
 import { getFacilityReportErrors } from '@domain/calculations/status-check-calculations/validation/facilityReportValidation';
+import { savingsPeriodEndsBeforeBaseline, validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import {
   checkDateRangeValidity,
   checkTwelveMonthSelection,
@@ -37,6 +40,7 @@ import {
   evaluateBankingSource
 } from '@shared/shared-analysis/banking-configuration';
 import { StatusEntityRef, StatusEvaluation, StatusFinding, makeFinding } from './status.models';
+import { statusDisplayName } from './status-labels';
 import { DataStalenessMonths } from './status.settings';
 
 /** Executable implementation of docs/v1-data-validation-rules.md. */
@@ -286,6 +290,7 @@ function evaluateFacilityAnalyses(
   const facilityErrors = new Map<string, AnalysisSetupErrors>();
   const facilityWarnings = new Set<string>();
   const allCalendarized = [...calendarizedMeters];
+  const meterGroups = new Map(snapshot.meterGroups.map(group => [group.guid, group]));
   for (const analysis of snapshot.facilityAnalyses) {
     const facility = snapshot.facilities.find(item => item.guid === analysis.facilityId);
     if (!facility) continue;
@@ -294,7 +299,7 @@ function evaluateFacilityAnalyses(
     const facilityPredictorData = predictorDataByFacility.get(facility.guid) ?? [];
     const groupErrors: GroupAnalysisErrors[] = [];
     let groupWarning = false;
-    for (const group of analysis.groups) {
+    for (const [index, group] of analysis.groups.entries()) {
       const bankingLatestCompleteYears: BankingLatestCompleteYears = analysis.hasBanking && group.applyBanking
         && group.analysisType !== 'skip' && group.analysisType !== 'skipAnalysis' ? {
         consumer: latestCompleteGroupYear(analysis, group, snapshot, calendarizedMeters),
@@ -311,7 +316,10 @@ function evaluateFacilityAnalyses(
       );
       groupErrors.push(errors);
       if (group.analysisType === 'skip' || group.analysisType === 'skipAnalysis') continue;
-      const entity = analysisGroupEntity(analysis, group, facility);
+      const meterGroup = meterGroups.get(group.idbGroupId);
+      const name = meterGroup?.facilityId === facility.guid ? meterGroup.name : undefined;
+      const groupName = statusDisplayName(name, group.idbGroupId, `Meter group ${index + 1}`);
+      const entity = analysisGroupEntity(analysis, group, facility, groupName);
       const bankingSourceGroupInvalid = bankingSourceGroupIssue(
         analysis,
         group,
@@ -452,12 +460,14 @@ function evaluateReports(
         meters: snapshot.meters, predictors: snapshot.predictors }).valid
     } } : report;
     const errors = getFacilityReportErrors(evaluatedReport, [...facilityAnalysisErrors.values()]);
-    if (report.facilityReportType === 'analysis') {
+    if (report.facilityReportType === 'analysis' || report.facilityReportType === 'savings') {
       const linked = snapshot.facilityAnalyses.find(item => item.accountId === snapshot.account.guid
         && item.facilityId === facility.guid && item.guid === report.analysisItemId);
+      const reportYear = report.analysisReportSettings?.reportYear;
       errors.analysisHasErrors ||= !linked;
-      errors.baselineAfterReportYear = !!linked && validNumber(linked.baselineYear)
-        && validNumber(report.analysisReportSettings.reportYear) && report.analysisReportSettings.reportYear < linked.baselineYear;
+      errors.baselineAfterReportYear = !!linked && (report.facilityReportType === 'savings'
+        ? savingsPeriodEndsBeforeBaseline(facility, linked, report.savingsReportSettings)
+        : validNumber(linked.baselineYear) && validNumber(reportYear) && reportYear < linked.baselineYear);
       errors.hasErrors ||= errors.analysisHasErrors || errors.baselineAfterReportYear;
     }
     const validType = ['analysis', 'overview', 'emissionFactors', 'savings', 'modeling', 'costSavings', 'dataQuality'].includes(report.facilityReportType);
@@ -469,7 +479,20 @@ function evaluateReports(
     }
   }
   for (const report of snapshot.accountReports) {
-    const errors = getAccountReportErrors(report, [...accountAnalysisErrors.values()]);
+    const errors = { ...getAccountReportErrors(report, [...accountAnalysisErrors.values()]), missingSelection: false };
+    if (report.reportType === 'betterClimate') {
+      errors.missingBaselineYear = !validEmissionsYear(report.baselineYear);
+      errors.missingReportYear = !validEmissionsYear(report.reportYear);
+      errors.missingSelection = !resolveEmissionsSelection(report.accountId, resolveEmissionsReportSetup(report.betterClimateReportSetup),
+        snapshot.facilities, snapshot.meterGroups, snapshot.meters).meters.length;
+      errors.hasErrors ||= errors.missingBaselineYear || errors.missingReportYear || errors.missingSelection;
+    }
+    if (report.reportType === 'accountSavings') {
+      const linked = snapshot.accountAnalyses.find(item => item.guid === report.accountSavingsReportSetup?.analysisItemId && item.accountId === report.accountId);
+      errors.missingEndDate = !validSavingsEndMonth(report.endMonth) || !validSavingsEndYear(report.endYear);
+      errors.invalidDateRange ||= !!linked && (report.endYear <= linked.baselineYear || savingsPeriodEndsBeforeBaseline(snapshot.account, linked, report));
+      errors.hasErrors ||= errors.missingEndDate || errors.invalidDateRange;
+    }
     const validType = ['betterPlants', 'dataOverview', 'performance', 'betterClimate', 'analysis', 'accountEmissionFactors', 'accountSavings'].includes(report.reportType);
     const reportErrors = validType ? errors : { ...errors, hasErrors: true, missingReportType: true };
     const entity = accountReportEntity(report, snapshot.account);
@@ -843,12 +866,15 @@ function validNumber(value: unknown): value is number { return typeof value === 
 function monthValue(date: Date): number { return date.getFullYear() * 12 + date.getMonth(); }
 function monthKey(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`; }
 
-function accountEntity(account: IdbAccount): StatusEntityRef { return { kind: 'account', guid: account.guid, name: account.name || 'Untitled account', accountGuid: account.guid }; }
-function facilityEntity(account: IdbAccount, facility: IdbFacility): StatusEntityRef { return { kind: 'facility', guid: facility.guid, name: facility.name || 'Untitled facility', accountGuid: account.guid, facilityGuid: facility.guid }; }
-function meterEntity(meter: IdbUtilityMeter): StatusEntityRef { return { kind: 'meter', guid: meter.guid, name: meter.name || 'Untitled meter', accountGuid: meter.accountId, facilityGuid: meter.facilityId }; }
-function predictorEntity(predictor: IdbPredictor): StatusEntityRef { return { kind: 'predictor', guid: predictor.guid, name: predictor.name || 'Untitled predictor', accountGuid: predictor.accountId, facilityGuid: predictor.facilityId }; }
-function facilityAnalysisEntity(analysis: any, facility: IdbFacility): StatusEntityRef { return { kind: 'facility-analysis', guid: analysis.guid, name: analysis.name || 'Untitled analysis', accountGuid: analysis.accountId, facilityGuid: facility.guid }; }
-function accountAnalysisEntity(analysis: any, account: IdbAccount): StatusEntityRef { return { kind: 'account-analysis', guid: analysis.guid, name: analysis.name || 'Untitled analysis', accountGuid: account.guid }; }
-function analysisGroupEntity(analysis: IdbAnalysisItem, group: AnalysisGroup, facility: IdbFacility): StatusEntityRef { return { kind: 'analysis-group', guid: `${analysis.guid}:${group.idbGroupId}`, name: `Analysis group ${group.idbGroupId}`, accountGuid: analysis.accountId, facilityGuid: facility.guid }; }
-function facilityReportEntity(report: any, facility: IdbFacility): StatusEntityRef { return { kind: 'facility-report', guid: report.guid, name: report.name || 'Untitled report', accountGuid: report.accountId, facilityGuid: facility.guid }; }
-function accountReportEntity(report: any, account: IdbAccount): StatusEntityRef { return { kind: 'account-report', guid: report.guid, name: report.name || 'Untitled report', accountGuid: account.guid }; }
+function accountEntity(account: IdbAccount): StatusEntityRef { return { kind: 'account', guid: account.guid, name: statusDisplayName(account.name, account.guid, 'Untitled account'), accountGuid: account.guid }; }
+function facilityEntity(account: IdbAccount, facility: IdbFacility): StatusEntityRef { return { kind: 'facility', guid: facility.guid, name: statusDisplayName(facility.name, facility.guid, 'Untitled facility'), accountGuid: account.guid, facilityGuid: facility.guid }; }
+function meterEntity(meter: IdbUtilityMeter): StatusEntityRef { return { kind: 'meter', guid: meter.guid, name: statusDisplayName(meter.name, meter.guid, 'Untitled meter'), accountGuid: meter.accountId, facilityGuid: meter.facilityId }; }
+function predictorEntity(predictor: IdbPredictor): StatusEntityRef { return { kind: 'predictor', guid: predictor.guid, name: statusDisplayName(predictor.name, predictor.guid, 'Untitled predictor'), accountGuid: predictor.accountId, facilityGuid: predictor.facilityId }; }
+function facilityAnalysisEntity(analysis: any, facility: IdbFacility): StatusEntityRef { return { kind: 'facility-analysis', guid: analysis.guid, name: statusDisplayName(analysis.name, analysis.guid, 'Untitled analysis'), accountGuid: analysis.accountId, facilityGuid: facility.guid }; }
+function accountAnalysisEntity(analysis: any, account: IdbAccount): StatusEntityRef { return { kind: 'account-analysis', guid: analysis.guid, name: statusDisplayName(analysis.name, analysis.guid, 'Untitled analysis'), accountGuid: account.guid }; }
+function analysisGroupEntity(analysis: IdbAnalysisItem, group: AnalysisGroup, facility: IdbFacility, groupName: string): StatusEntityRef {
+  const analysisName = statusDisplayName(analysis.name, analysis.guid, 'Untitled analysis');
+  return { kind: 'analysis-group', guid: `${analysis.guid}:${group.idbGroupId}`, name: `${analysisName} · ${groupName}`, accountGuid: analysis.accountId, facilityGuid: facility.guid };
+}
+function facilityReportEntity(report: any, facility: IdbFacility): StatusEntityRef { return { kind: 'facility-report', guid: report.guid, name: statusDisplayName(report.name, report.guid, 'Untitled report'), accountGuid: report.accountId, facilityGuid: facility.guid }; }
+function accountReportEntity(report: any, account: IdbAccount): StatusEntityRef { return { kind: 'account-report', guid: report.guid, name: statusDisplayName(report.name, report.guid, 'Untitled report'), accountGuid: account.guid }; }

@@ -1,0 +1,28 @@
+:host { display: block; min-width: 0; }
+.inventory-table-scroll {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius);
+  background: var(--v1-surface);
+}
+.inventory-table-scroll:focus-visible { outline: 2px solid var(--v1-focus); outline-offset: -2px; }
+table { width: 100%; border-collapse: collapse; color: var(--v1-text); font-size: .9rem; }
+thead th {
+  padding: .6rem .7rem;
+  border-bottom: 1px solid var(--v1-divider);
+  background: var(--v1-content-block);
+  color: var(--v1-muted);
+  text-align: left;
+}
+.inventory-table-sort { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.inventory-table-sort-indicator { margin-inline-start: .2em; }
+.inventory-table-sort:focus-visible { outline: 2px solid var(--v1-focus); outline-offset: 2px; }
+.inventory-table-sort:hover, [aria-sort] .inventory-table-sort { color: var(--v1-link); }
+.inventory-table-print { display: none; }
+@media print {
+  .inventory-table-scroll { display: none; }
+  .inventory-table-print { display: block; }
+}

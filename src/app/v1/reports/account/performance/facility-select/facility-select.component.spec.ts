@@ -35,6 +35,12 @@ describe('Searchable report facility selection', () => {
     const { fixture, root, overlay, open } = await setup(); open();
     const input = overlay.querySelector<HTMLInputElement>('input')!;
     expect(document.activeElement).toBe(input);
+    for (const key of ['Home', 'End']) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      input.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(input);
+    }
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(document.activeElement).toBe(overlay.querySelector('.facility-option'));
     document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));

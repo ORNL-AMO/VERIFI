@@ -1,0 +1,4 @@
+<label [class.bulk-control]="label()">
+  <input type="checkbox" [formControl]="control" [indeterminate]="indeterminate()" [attr.aria-label]="accessibleName()">
+  @if (label()) { <span>{{ label() }}</span> }
+</label>

@@ -18,6 +18,7 @@ export class BrowsePositionDirective implements OnDestroy {
   private restored = false;
   private pendingRestore?: AfterRenderRef;
   private focusedId?: string;
+  private focusedControl?: string;
   private destroyed = false;
   private departurePosition?: BrowsePosition;
   private returnHighlight?: Animation;
@@ -41,7 +42,7 @@ export class BrowsePositionDirective implements OnDestroy {
       if (event instanceof NavigationStart) {
         this.stopStickyRestore();
         // Removing a routed view can clamp its scroll pane before ngOnDestroy.
-        this.departurePosition = { scrollTop: this.scrollRoot().scrollTop, focusId: this.focusedId };
+        this.departurePosition = this.capturePosition();
         this.save();
       } else if (event instanceof NavigationCancel || event instanceof NavigationError) {
         this.departurePosition = undefined;
@@ -59,7 +60,8 @@ export class BrowsePositionDirective implements OnDestroy {
         if (JSON.stringify(key) !== JSON.stringify(this.key)) {
           this.cancelPendingRestore();
           this.stopStickyRestore();
-          this.stopHighlight(); this.save(); this.key = key; this.departurePosition = undefined; this.restored = false; this.focusedId = undefined;
+          this.stopHighlight(); this.save(); this.key = key; this.departurePosition = undefined; this.restored = false;
+          this.focusedId = undefined; this.focusedControl = undefined;
         }
         if (!key || !ready) { this.cancelPendingRestore(); return; }
         if (this.restored || this.pendingRestore) return;
@@ -69,8 +71,9 @@ export class BrowsePositionDirective implements OnDestroy {
           const saved = this.store.readPosition(key);
           const scope = this.host.closest('.v1-account-portfolio') ?? this.host;
           const heading = this.browseHeading() ?? scope.querySelector<HTMLElement>('h1') ?? this.host.closest('.v1-facility-meters')?.querySelector<HTMLElement>('h1');
-          const target = saved?.focusId ? [...this.host.querySelectorAll<HTMLElement>('[data-browse-id]')]
-            .find(element => element.dataset['browseId'] === saved.focusId && element.getClientRects().length > 0) : undefined;
+          const candidates = saved?.focusId ? [...this.host.querySelectorAll<HTMLElement>('[data-browse-id]')]
+            .filter(element => element.dataset['browseId'] === saved.focusId && !element.matches(':disabled') && element.getClientRects().length > 0) : [];
+          const target = (saved?.focusControl ? candidates.find(element => element.dataset['browseControl'] === saved.focusControl) : undefined) ?? candidates[0];
           // Restoring a scrolled account page closes its header gap on the following observer cycle.
           // Reapply the saved offset once after that resize; user input always cancels this correction.
           const sticky = this.browseRestoreStickyGap() && saved?.scrollTop ? this.browseSticky() ?? scope.querySelector<HTMLElement>('.v1-account-portfolio__sticky') : undefined;
@@ -95,6 +98,7 @@ export class BrowsePositionDirective implements OnDestroy {
           }
           (target ?? heading)?.focus({ preventScroll: true });
           this.scrollRoot().scrollTop = saved?.scrollTop ?? 0;
+          this.restoreHorizontalPosition(saved?.scrollLeft, target);
           this.restored = true;
           if (target && !this.reduced?.matches && !this.print?.matches && typeof target.animate === 'function') {
             const accent = getComputedStyle(target).getPropertyValue('--v1-focus').trim() || 'Highlight';
@@ -111,15 +115,41 @@ export class BrowsePositionDirective implements OnDestroy {
   @HostListener('focusin', ['$event']) onFocus(event: FocusEvent): void {
     const target = event.composedPath()[0] as HTMLElement;
     const item = target.closest<HTMLElement>('[data-browse-id]');
-    if (item && this.host.contains(item)) this.focusedId = item.dataset['browseId'];
+    if (item && this.host.contains(item)) {
+      this.focusedId = item.dataset['browseId'];
+      this.focusedControl = item.dataset['browseControl'];
+    }
   }
   private scrollRoot(): HTMLElement {
     let root = this.host.parentElement;
     while (root && !/(auto|scroll|overlay)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
     return root ?? (this.host.ownerDocument.scrollingElement as HTMLElement | null) ?? this.host.ownerDocument.documentElement;
   }
+  private horizontalScrollRoot(): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>('[data-browse-horizontal-scroll]');
+  }
+  private capturePosition(): BrowsePosition {
+    const horizontal = this.horizontalScrollRoot();
+    return {
+      scrollTop: this.scrollRoot().scrollTop, focusId: this.focusedId,
+      ...(horizontal ? { scrollLeft: horizontal.scrollLeft } : {}),
+      ...(this.focusedControl ? { focusControl: this.focusedControl } : {})
+    };
+  }
+  private restoreHorizontalPosition(offset: number | undefined, target: HTMLElement | undefined): void {
+    const horizontal = this.horizontalScrollRoot();
+    if (!horizontal) return;
+    horizontal.scrollLeft = offset ?? 0;
+    if (!target || !horizontal.contains(target)) return;
+    const left = horizontal.getBoundingClientRect().left + horizontal.clientLeft;
+    const right = left + horizontal.clientWidth;
+    const bounds = target.getBoundingClientRect();
+    // A resized viewport or a fallback control can put the focus outside the saved view.
+    if (bounds.left < left) horizontal.scrollLeft += bounds.left - left;
+    else if (bounds.right > right) horizontal.scrollLeft += bounds.right - right;
+  }
   private cancelPendingRestore(): void { this.pendingRestore?.destroy(); this.pendingRestore = undefined; }
-  private save(): void { if (this.key && this.restored) this.store.savePosition(this.key, this.departurePosition ?? { scrollTop: this.scrollRoot().scrollTop, focusId: this.focusedId }); }
+  private save(): void { if (this.key && this.restored) this.store.savePosition(this.key, this.departurePosition ?? this.capturePosition()); }
   ngOnDestroy(): void {
     this.cancelPendingRestore();
     this.stopStickyRestore();

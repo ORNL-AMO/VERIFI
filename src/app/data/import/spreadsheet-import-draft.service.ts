@@ -20,7 +20,13 @@ import { setPredictorDateDataFromDate } from '@shared/dateHelperFunctions';
 import { isEnergyUsesTemplateWorkbook, parseEnergyUsesWorkbook } from './energy-uses/energy-uses-excel-import.service';
 import * as XLSX from 'xlsx';
 import { applyMeterMultipliers } from './meter-import-defaults';
-import { likelyGeneralWorkbookDateColumn, parseGeneralWorkbookDate } from './general-workbook-column-profile';
+import {
+  generalWorkbookColumnKey,
+  generalWorkbookMeterSource,
+  likelyGeneralWorkbookDateColumn,
+  parseGeneralWorkbookDate,
+  suggestGeneralWorkbookDataColumn
+} from './general-workbook-column-profile';
 import { UploadDataEnergyTreasureHuntService } from './parsers/upload-data-energy-treasure-hunt.service';
 import { UploadDataFootprintToolService } from './parsers/upload-data-footprint-tool.service';
 import { UploadDataV1Service } from './parsers/upload-data-v1.service';
@@ -148,25 +154,33 @@ export class SpreadsheetImportDraftService {
     }
     const headers = draft.selectedWorksheetData[0].map(value => String(value ?? '').trim());
     draft.selectedWorksheetData[0] = headers;
-    draft.headerMap = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet).map(row => {
-      const normalized = Object.keys(row).reduce((result, key) => {
-        result[key.trim()] = row[key];
-        return result;
-      }, {} as Record<string, unknown>);
-      const sourceIndex = (row as Record<string, unknown> & { __rowNum__?: unknown }).__rowNum__;
-      if (typeof sourceIndex === 'number') {
-        Object.defineProperty(normalized, '__rowNum__', { value: sourceIndex, enumerable: false });
-      }
-      return normalized;
-    });
-    const items = headers.filter(Boolean).map((value, index) => ({ value, index, id: crypto.randomUUID() }));
+    const range = XLSX.utils.decode_range(worksheet['!ref']);
+    range.s.r += 1;
+    // Physical column keys stay unique even when the worksheet contains identical headers.
+    const columns = Array.from({ length: range.e.c - range.s.c + 1 }, (_, index) =>
+      XLSX.utils.encode_col(range.s.c + index));
+    draft.headerMap = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, { header: columns, range });
+    const headerCounts = new Map<string, number>();
+    headers.forEach(value => headerCounts.set(value, (headerCounts.get(value) ?? 0) + 1));
+    const items: ColumnItem[] = headers.flatMap((value, index) => value ? [{
+      value, index, id: crypto.randomUUID(), sourceColumn: columns[index], duplicateHeader: headerCounts.get(value) > 1
+    }] : []);
     const date = likelyGeneralWorkbookDateColumn(items, draft.headerMap);
-    draft.columnGroups = [
-      this.columnGroup('Worksheet Columns', items.filter(item => item !== date)),
-      this.columnGroup('Meters', []),
-      this.columnGroup('Predictors', []),
-      this.columnGroup('Date', date ? [date] : [])
-    ];
+    const groups: Record<ColumnTarget, ColumnItem[]> = {
+      'Worksheet Columns': [],
+      Meters: [],
+      Predictors: [],
+      Date: []
+    };
+    for (const item of items) {
+      let target: ColumnTarget = 'Worksheet Columns';
+      if (!item.duplicateHeader) {
+        target = item === date ? 'Date' : suggestGeneralWorkbookDataColumn(item, draft.headerMap);
+      }
+      groups[target].push(item);
+    }
+    draft.columnGroups = (Object.keys(groups) as ColumnTarget[]).map(target =>
+      this.columnGroup(target, groups[target]));
     this.resetGeneralWorkbookDerivedState(draft);
     draft.findings = [];
   }
@@ -287,6 +301,13 @@ export class SpreadsheetImportDraftService {
       skipImport: original.skipImport
     };
     draft.meters[meterIndex] = updated;
+    if (draft.kind === 'general-workbook' && originalGuid !== updated.guid) {
+      const sourceColumn = draft.meterSourceColumns?.get(originalGuid);
+      if (sourceColumn) {
+        draft.meterSourceColumns.delete(originalGuid);
+        draft.meterSourceColumns.set(updated.guid, sourceColumn);
+      }
+    }
     draft.meterData.forEach(reading => {
       if (reading.meterId === originalGuid) reading.meterId = updated.guid;
     });
@@ -308,6 +329,13 @@ export class SpreadsheetImportDraftService {
       productionInAnalysis: replacement.production
     };
     draft.predictors[predictorIndex] = updated;
+    if (draft.kind === 'general-workbook' && originalGuid !== updated.guid) {
+      const sourceColumn = draft.predictorSourceColumns?.get(originalGuid);
+      if (sourceColumn) {
+        draft.predictorSourceColumns.delete(originalGuid);
+        draft.predictorSourceColumns.set(updated.guid, sourceColumn);
+      }
+    }
 
     const excludedReadingIds = new Set(draft.excludedPredictorReadingIds.map(String));
     const updatedExclusions: Array<number | string> = [];
@@ -420,13 +448,18 @@ export class SpreadsheetImportDraftService {
   private parseMeters(draft: ImportFileDraft): IdbUtilityMeter[] {
     const existingMeters = this.query.getAccountMetersCopy();
     const meters: IdbUtilityMeter[] = [];
+    const sourceColumns = new Map<string, ColumnItem>();
     draft.meterFacilityGroups.filter(group => !group.facilityName.startsWith('Unmapped')).forEach(group => {
       const facility = draft.importFacilities.find(value => value.guid === group.facilityId);
       group.groupItems.forEach(item => {
-        const existing = existingMeters.find(value => value.facilityId === facility.guid && value.name === item.value);
-        meters.push(existing ? { ...existing, importWizardName: item.value } : this.newMeter(item, facility));
+        const ambiguous = item.duplicateHeader && group.groupItems.some(other => other.id !== item.id && other.value === item.value);
+        const existing = ambiguous ? undefined : existingMeters.find(value => value.facilityId === facility.guid && value.name === item.value);
+        const meter = existing ? { ...existing, importWizardName: item.value } : this.newMeter(item, facility);
+        if (item.sourceColumn) sourceColumns.set(meter.guid, item);
+        meters.push(meter);
       });
     });
+    if (draft.kind === 'general-workbook') draft.meterSourceColumns = sourceColumns;
     return meters;
   }
 
@@ -442,7 +475,7 @@ export class SpreadsheetImportDraftService {
       meter.siteToSource = fuelType.fuelTypeOption.siteToSourceMultiplier;
       meter.startingUnit = this.energyUnits.parseStartingUnit(item.value) ?? fuelType.fuelTypeOption.startingUnit;
     } else {
-      meter.source = this.energyUnits.parseSource(item.value);
+      meter.source = generalWorkbookMeterSource(item.value) ?? this.energyUnits.parseSource(item.value);
       meter.startingUnit = this.energyUnits.parseStartingUnit(item.value);
       if (meter.source === 'Electricity') {
         meter.scope = 3;
@@ -464,19 +497,21 @@ export class SpreadsheetImportDraftService {
   }
 
   private parseMeterReadings(draft: ImportFileDraft): IdbUtilityMeterData[] {
-    const dateColumn = draft.columnGroups.find(group => group.groupLabel === 'Date')?.groupItems[0]?.value;
+    const dateColumn = draft.columnGroups.find(group => group.groupLabel === 'Date')?.groupItems[0];
     if (!dateColumn) return [];
+    const dateKey = generalWorkbookColumnKey(dateColumn);
+    const sourceColumns = draft.kind === 'general-workbook' ? draft.meterSourceColumns : undefined;
     const existing = this.store.meterData().map(reading => getMeterDataCopy(reading));
     const result: IdbUtilityMeterData[] = [];
-    draft.meters.filter(meter => !meter.skipImport).forEach(meter => draft.headerMap.forEach(row => {
-      const date = parseGeneralWorkbookDate(row[dateColumn]);
+    draft.meters.forEach(meter => draft.headerMap.forEach(row => {
+      const date = parseGeneralWorkbookDate(row[dateKey]);
       if (!date) return;
       const reading = existing.find(value => value.meterId === meter.guid && checkSameDate(date, value))
         ?? getNewIdbUtilityMeterData(meter, []);
       reading.year = date.getFullYear();
       reading.month = date.getMonth() + 1;
       reading.day = date.getDate();
-      const consumption = Number(row[meter.importWizardName]);
+      const consumption = Number(row[sourceColumns?.get(meter.guid)?.sourceColumn ?? meter.importWizardName]);
       const volume = !getIsEnergyUnit(meter.startingUnit);
       reading.totalImportConsumption = consumption;
       reading.totalVolume = volume ? consumption : 0;
@@ -499,26 +534,33 @@ export class SpreadsheetImportDraftService {
   }
 
   private parsePredictors(draft: ImportFileDraft): { predictors: IdbPredictor[]; readings: IdbPredictorData[] } {
-    const dateColumn = draft.columnGroups.find(group => group.groupLabel === 'Date')?.groupItems[0]?.value;
+    const dateColumn = draft.columnGroups.find(group => group.groupLabel === 'Date')?.groupItems[0];
     if (!dateColumn) return { predictors: [], readings: [] };
+    const dateKey = generalWorkbookColumnKey(dateColumn);
     const predictors: IdbPredictor[] = [];
     const readings: IdbPredictorData[] = [];
+    const sourceColumns = new Map<string, ColumnItem>();
     const existingPredictors = this.store.predictors();
     const existingReadings = this.store.predictorData();
     draft.predictorFacilityGroups.filter(group => !group.facilityName.startsWith('Unmapped')).forEach(group => group.groupItems.forEach(item => {
-      const predictor = existingPredictors.find(value => value.facilityId === group.facilityId && value.name === item.value)
+      const ambiguous = item.duplicateHeader && group.groupItems.some(other => other.id !== item.id && other.value === item.value);
+      const existing = ambiguous ? undefined : existingPredictors.find(value => value.facilityId === group.facilityId && value.name === item.value);
+      const predictor = existing
         ?? Object.assign(getNewIdbPredictor(this.store.account().guid, group.facilityId), { name: item.value });
       const importedPredictor = { ...predictor, importWizardName: item.value };
       predictors.push(importedPredictor);
+      if (item.sourceColumn) sourceColumns.set(importedPredictor.guid, item);
+      const valueKey = generalWorkbookColumnKey(item);
       draft.headerMap.forEach(row => {
-        const date = parseGeneralWorkbookDate(row[dateColumn]);
+        const date = parseGeneralWorkbookDate(row[dateKey]);
         if (!date) return;
         const existingReading = existingReadings.find(value => value.predictorId === predictor.guid && checkSameMonthPredictorData(value, date));
         const reading = existingReading ? { ...existingReading } : getNewIdbPredictorData(predictor);
-        reading.amount = Number(row[item.value]);
+        reading.amount = Number(row[valueKey]);
         readings.push(setPredictorDateDataFromDate({ ...reading }, date));
       });
     }));
+    if (draft.kind === 'general-workbook') draft.predictorSourceColumns = sourceColumns;
     return { predictors, readings };
   }
 
@@ -590,6 +632,7 @@ export class SpreadsheetImportDraftService {
   }
 
   private resetGeneralMeterMappingState(draft: ImportFileDraft): void {
+    if (draft.kind === 'general-workbook') draft.meterSourceColumns = undefined;
     draft.meters = [];
     draft.meterData = [];
     draft.newMeterGroups = [];
@@ -599,6 +642,7 @@ export class SpreadsheetImportDraftService {
   }
 
   private resetGeneralPredictorMappingState(draft: ImportFileDraft): void {
+    if (draft.kind === 'general-workbook') draft.predictorSourceColumns = undefined;
     draft.predictors = [];
     draft.predictorData = [];
     draft.skipExistingPredictorFacilityIds = [];

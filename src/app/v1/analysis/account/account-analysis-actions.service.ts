@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { facilityAnalysisEligible } from '@data/account-workspace/analysis-usage.models';
 import { AnalysisCommandHandler } from '@data/account-workspace/handlers/analysis-command-handler.service';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
 import { upsertWorkspaceRecords } from '@data/account-workspace/account-workspace-patches';
@@ -30,7 +31,7 @@ export class AccountAnalysisActionsService {
     return getActiveAccountAnalysisEligibility(this.requireAccount(false), analysis);
   }
 
-  async createAnalysis(category: AnalysisCategory): Promise<IdbAccountAnalysisItem> {
+  async createAnalysis(category: AnalysisCategory, name?: string, useFacilityReportingAnalyses = false): Promise<IdbAccountAnalysisItem> {
     const account = this.requireAccount();
     if (!this.categoryAvailable(category)) {
       throw new WorkspaceWriteError(
@@ -39,6 +40,10 @@ export class AccountAnalysisActionsService {
       );
     }
     const analysis = getNewIdbAccountAnalysisItem(category, account, [...this.workspace.facilities()]);
+    if (name !== undefined) {
+      if (!name.trim()) throw new WorkspaceWriteError('validation-failed', 'Enter an analysis name.');
+      analysis.name = name.trim();
+    }
     const result = await this.boundary.execute({
       entityKind: 'accountAnalysis',
       changeKind: 'add',
@@ -49,7 +54,23 @@ export class AccountAnalysisActionsService {
         mode: 'patch',
         buildPatch: value => upsertWorkspaceRecords('accountAnalyses', [value])
       }
-    }, () => this.analysisHandler.addAccountAnalysis(analysis, account.guid));
+    }, () => {
+      if (useFacilityReportingAnalyses) {
+        const facilityAnalyses = new Map(this.workspace.facilityAnalyses()
+          .filter(item => item.accountId === account.guid)
+          .map(item => [item.guid, item]));
+        analysis.facilityAnalysisItems = this.workspace.facilities()
+          .filter(facility => facility.accountId === account.guid)
+          .map(facility => {
+            const reportingGuid = category === 'energy' ? facility.selectedEnergyAnalysisId : facility.selectedWaterAnalysisId;
+            const reportingAnalysis = reportingGuid ? facilityAnalyses.get(reportingGuid) : undefined;
+            const eligible = reportingAnalysis && facilityAnalysisEligible(reportingAnalysis, analysis, facility);
+            return { facilityId: facility.guid, analysisItemId: eligible ? reportingAnalysis.guid : undefined };
+          });
+        analysis.facilityItemsInitialized = true;
+      }
+      return this.analysisHandler.addAccountAnalysis(analysis, account.guid);
+    });
     return result.value;
   }
 
@@ -82,27 +103,26 @@ export class AccountAnalysisActionsService {
   async setActiveAnalysis(analysisGuid: string): Promise<IdbAccount> {
     const account = this.requireAccount();
     const analysis = this.requireAnalysis(analysisGuid);
-    const eligibility = getActiveAccountAnalysisEligibility(account, analysis);
-    if (!eligibility.allowed) {
-      throw new WorkspaceWriteError('validation-failed', eligibility.reason!);
-    }
-    const updated: IdbAccount = {
-      ...structuredClone(account),
-      selectedEnergyAnalysisId: analysis.analysisCategory === 'energy'
-        ? analysis.guid : account.selectedEnergyAnalysisId,
-      selectedWaterAnalysisId: analysis.analysisCategory === 'water'
-        ? analysis.guid : account.selectedWaterAnalysisId,
-      modifiedDate: new Date()
-    };
     const result = await this.boundary.execute({
       entityKind: 'account',
       changeKind: 'update',
       entityGuid: account.guid,
       label: 'Setting active account analysis',
       notification: { successTitle: 'Active account analysis updated', successMessage: analysis.name },
-      publication: { mode: 'patch', buildPatch: value => ({ account: value }) }
-    }, () => this.accountHandler.update(updated, account.guid));
-    return result.value;
+      isNoop: value => !value.changed,
+      publication: { mode: 'patch', buildPatch: value => ({ account: value.account }) }
+    }, async () => {
+      const current = this.requireAccount(false);
+      const currentAnalysis = this.requireAnalysis(analysisGuid);
+      const field = currentAnalysis.analysisCategory === 'water' ? 'selectedWaterAnalysisId' : 'selectedEnergyAnalysisId';
+      if (current[field] === analysisGuid) return { account: current, changed: false };
+
+      const eligibility = getActiveAccountAnalysisEligibility(current, currentAnalysis);
+      if (!eligibility.allowed) throw new WorkspaceWriteError('validation-failed', eligibility.reason!);
+      const updated = { ...structuredClone(current), [field]: analysisGuid, modifiedDate: new Date() };
+      return { account: await this.accountHandler.update(updated, account.guid), changed: true };
+    });
+    return result.value.account;
   }
 
   async deleteAnalysis(analysisGuid: string): Promise<void> {

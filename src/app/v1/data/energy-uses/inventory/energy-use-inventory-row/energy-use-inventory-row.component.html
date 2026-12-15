@@ -1,0 +1,69 @@
+@let group = tile();
+@let details = summary();
+@let href = links();
+@let browseId = print() ? null : group.guid;
+@if (selecting()) {
+  <td><input type="checkbox" [formControl]="selectionControl" data-browse-control="selection" [attr.aria-label]="'Select ' + label()" [attr.data-browse-id]="browseId"></td>
+}
+<th scope="row">
+  <span class="inventory-table-icon">
+    <app-ui-icon name="energyUseGroup"/>
+    @if (href) {
+      <a [href]="href.group" [attr.data-browse-id]="browseId" data-browse-control="name" (click)="open($event, group.route)">{{ group.name }}</a>
+    } @else { {{ group.name }} }
+  </span>
+</th>
+@if (showOwnership()) {
+  <td>
+    @if (group.owner; as owner) {
+      <span class="inventory-table-icon">
+        <app-ui-icon name="facility"/>
+        @if (href) {
+          <a [href]="href.facility" [attr.data-browse-id]="browseId" data-browse-control="facility"
+            [attr.aria-label]="'Filter by facility ' + owner.label" (click)="filterFacility($event, owner.facilityGuid)">{{ owner.label }}</a>
+        } @else { {{ owner.label }} }
+      </span>
+    }
+  </td>
+}
+<td>{{ details.count }}</td>
+<td>
+  @let equipmentTypes = group.energyUseGroupSnapshot?.equipmentTypes ?? [];
+  @if (!print() && equipmentTypes.length) {
+    <ul class="energy-use-category-icons" role="list" aria-label="Equipment types in this group">
+      @for (type of equipmentTypes; track type.label) {
+        <li><app-ui-icon [name]="type.icon" [size]="22" [decorative]="false" [label]="type.label" [title]="type.label"/></li>
+      }
+    </ul>
+  } @else { {{ details.categories }} }
+</td>
+<td>{{ details.sources }}</td>
+<td>{{ details.latestYear }}</td>
+<td>
+  @let groups = meterGroups();
+  @if (groups.length) {
+    <ul class="energy-use-meter-groups" role="list">
+      @for (meterGroup of groups; track meterGroup.guid) {
+        <li>
+          @if (meterGroup.href && meterGroup.route) {
+            <a [href]="meterGroup.href" [attr.data-browse-id]="browseId" [attr.data-browse-control]="'meter-group:' + meterGroup.guid"
+              (click)="open($event, meterGroup.route)">{{ meterGroup.label }}</a>
+          } @else { {{ meterGroup.label }} }
+        </li>
+      }
+    </ul>
+  } @else { None linked }
+</td>
+@if (!print()) {
+  <td>
+    <div class="inventory-table-actions">
+      @for (action of actions(); track action.id) {
+        <button type="button" class="v1-icon-btn v1-icon-btn--danger" [disabled]="action.disabled"
+          [attr.data-browse-id]="browseId" [attr.data-browse-control]="'action-' + action.id" [title]="action.disabledReason || action.label"
+          [attr.aria-label]="action.label + ': ' + label()" (click)="actionRequested.emit({ guid: group.guid, action: action.id })">
+          <app-ui-icon [name]="action.icon"/>
+        </button>
+      }
+    </div>
+  </td>
+}

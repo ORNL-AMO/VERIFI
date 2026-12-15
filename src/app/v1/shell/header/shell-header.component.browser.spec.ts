@@ -53,11 +53,12 @@ describe('header facility chooser presentation', () => {
     await page.viewport(1200, 800);
     const facility = { guid: 'facility-a', accountId: 'account-a', name: 'Manufacturing and Packaging Campus — ' + 'North '.repeat(12), city: 'Knoxville', state: 'TN' };
     const selected = signal<typeof facility | undefined>(undefined);
+    const checkState = signal<'ready' | 'error'>('ready');
     const account = { guid: 'account-a', name: 'Industrial Portfolio ' + 'Division '.repeat(12) };
     const navigation = {
       isWorkspaceRoute: () => true, account: () => account, facilities: () => [facility], headerFacility: selected, singleFacilityContext: signal<typeof facility | undefined>(undefined),
       isSingleSiteWorkspace: () => false, scopeChangePending: () => false, scopeAvailability: () => '', scopeNotice: () => '', contextNavigationError: () => '',
-      supportPanelRequested: () => false, dataCheckState: () => 'ready', activePanelTab: () => 'help', openTodos: vi.fn(), isSupportPanelOpen: () => false, showWelcome: vi.fn(), toggleSupportPanel: vi.fn(),
+      supportPanelRequested: () => false, dataCheckState: checkState, activePanelTab: () => 'help', openTodos: vi.fn(), isSupportPanelOpen: () => false, showWelcome: vi.fn(), toggleSupportPanel: vi.fn(),
       changeFacilityScope: vi.fn(scope => selected.set(scope.kind === 'facility' ? facility : undefined))
     };
     TestBed.configureTestingModule({ imports: [ShellHeaderTestModule], providers: [
@@ -104,6 +105,28 @@ describe('header facility chooser presentation', () => {
     expect(fixture.nativeElement.querySelector('header').scrollWidth).toBeLessThanOrEqual(480);
     navigation.singleFacilityContext.set(undefined); fixture.detectChanges();
     expect(toggle()).not.toBeNull();
+
+    checkState.set('error');
+    selected.set(facility);
+    fixture.detectChanges();
+    const header = fixture.nativeElement.querySelector('header') as HTMLElement;
+    const accountLink = header.querySelector<HTMLButtonElement>('.v1-workspace__account-link')!;
+    const actions = header.querySelector<HTMLElement>('.v1-workspace__actions')!;
+    const centerY = (element: HTMLElement) => {
+      const rect = element.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    };
+    for (const width of [820, 480, 320]) {
+      await page.viewport(width, 400);
+      expect(header.scrollWidth).toBeLessThanOrEqual(width);
+      expect(centerY(toggle())).toBeCloseTo(centerY(actions), 0);
+      expect(centerY(accountLink)).toBeCloseTo(centerY(actions), 0);
+      expect(toggle().getBoundingClientRect().right).toBeLessThanOrEqual(actions.getBoundingClientRect().left);
+      expect(toggle().querySelector<HTMLElement>('.v1-facility-picker__label')!.clientWidth).toBeGreaterThan(24);
+    }
+    toggle().click(); fixture.detectChanges(); await fixture.whenStable();
+    await expect.element(page.getByRole('dialog', { name: 'Choose facility' })).toBeVisible();
+    await userEvent.keyboard('{Escape}'); fixture.detectChanges();
     await (cdp() as any).send('Emulation.setEmulatedMedia', { media: 'print' });
     try { expect(getComputedStyle(fixture.nativeElement.querySelector('app-facility-picker')).display).toBe('none'); }
     finally { await (cdp() as any).send('Emulation.setEmulatedMedia', { media: '' }); fixture.destroy(); }

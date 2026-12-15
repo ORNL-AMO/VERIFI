@@ -19,6 +19,7 @@ export interface V1EChartsPointClickEvent {
 
 @Directive({
   selector: '[appV1ECharts]',
+  exportAs: 'appV1ECharts',
   standalone: true
 })
 export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestroy {
@@ -40,6 +41,7 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
   @Input() deferUntilVisible = false;
   @Output() dataZoomChanged = new EventEmitter<V1EChartsDataZoomRange>();
   @Output() chartPointClicked = new EventEmitter<V1EChartsPointClickEvent>();
+  @Output() geoViewportChanged = new EventEmitter<ECharts>();
   @Output() legendSelectionChanged = new EventEmitter<Readonly<Record<string, boolean>>>();
 
   downloadPng(fileName: string): void {
@@ -128,6 +130,7 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
     this.appliedSize = this.readContentSize();
     this.bindDataZoomEvent();
     this.bindPointClickEvent();
+    this.chart.on('georoam', () => this.notifyGeoViewport());
     this.chart.on('legendselectchanged', (event: { selected?: Record<string, boolean> }) => {
       if (event.selected) this.zone.run(() => this.legendSelectionChanged.emit({ ...event.selected }));
     });
@@ -151,6 +154,7 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
         || (size.width === this.appliedSize?.width && size.height === this.appliedSize?.height)) return;
       this.chart.resize();
       this.appliedSize = size;
+      this.notifyGeoViewport();
     });
   }
 
@@ -197,6 +201,12 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
     });
     this.usedLegendArray = usesLegendArray;
     this.hasRenderedOption = true;
+    this.notifyGeoViewport();
+  }
+
+  private notifyGeoViewport(): void {
+    const chart = this.chart;
+    if (chart && this.geoViewportChanged.observed) this.zone.run(() => this.geoViewportChanged.emit(chart));
   }
 
   private observeThemeChanges(): void {

@@ -1,0 +1,11 @@
+@let homeLinks = links();
+@if (!compact() || !homeLinks.length) {
+  <section class="v1-nav__group" aria-labelledby="home-nav-title">
+    <span id="home-nav-title" class="v1-nav__label">Home screens</span>
+    @for (link of homeLinks; track link.path) {
+      <a class="v1-nav__link" [routerLink]="link.route" [class.active]="link.active" [attr.aria-current]="link.active ? 'page' : null">{{ link.label }}</a>
+    } @empty {
+      <a class="v1-nav__link" [routerLink]="home.ownerRoute()">Home recovery</a>
+    }
+  </section>
+}

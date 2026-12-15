@@ -28,10 +28,10 @@ export class AbsoluteEmissionsChartComponent {
 
   drawChart() {
     let data = new Array();
-    if(this.emissionsDisplay == 'market' && this.yearDetails.find(dataItem => { return dataItem.emissionsResults.scope2MarketEmissions != 0 })){
+    if(this.emissionsDisplay == 'market' && this.yearDetails.find(dataItem => { return dataItem.emissionsResults.marketElectricityEmissions != 0 })){
       data.push({
         x: this.yearDetails.map(dataItem => { return dataItem.year }),
-        y: this.yearDetails.map(dataItem => { return dataItem.emissionsResults.scope2MarketEmissions }),
+        y: this.yearDetails.map(dataItem => { return dataItem.emissionsResults.marketElectricityEmissions }),
         name: 'Scope 2: Electricity (Market)',
         type: 'bar',
         marker: {
@@ -40,10 +40,10 @@ export class AbsoluteEmissionsChartComponent {
       });
     }
 
-    if(this.emissionsDisplay == 'location' && this.yearDetails.find(dataItem => { return dataItem.emissionsResults.scope2LocationEmissions != 0 })){
+    if(this.emissionsDisplay == 'location' && this.yearDetails.find(dataItem => { return dataItem.emissionsResults.locationElectricityEmissions != 0 })){
       data.push({
         x: this.yearDetails.map(dataItem => { return dataItem.year }),
-        y: this.yearDetails.map(dataItem => { return dataItem.emissionsResults.scope2LocationEmissions }),
+        y: this.yearDetails.map(dataItem => { return dataItem.emissionsResults.locationElectricityEmissions }),
         name: 'Scope 2: Electricity (Location)',
         type: 'bar',
         marker: {

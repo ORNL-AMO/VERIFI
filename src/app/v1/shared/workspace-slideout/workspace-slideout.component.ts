@@ -19,6 +19,7 @@ export class WorkspaceSlideoutComponent {
   @Input() size: 'default' | 'large' = 'default';
   @Input() hasFooter = false;
   @Input() initialFocus?: string;
+  @Input() focusFallback?: string;
   @Output() closed = new EventEmitter<void>();
 
   requestClose(): void {

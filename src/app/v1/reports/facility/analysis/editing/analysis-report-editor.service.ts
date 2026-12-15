@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { IdbFacilityReport } from '@data/models/idbModels/facilityReport';
 import { FacilityReportSetupChanges } from '@data/account-workspace/facility-report-setup.models';
 import { ReportAutosaveController } from '@app/v1/reports/shared/editing/report-autosave-controller';
+import { changedReportFields, rebaseReportFields } from '@app/v1/reports/shared/editing/report-draft-fields';
 import { SettingsDraft, settingsDraft, settingsForm } from '../analysis-report-settings';
 import { FacilityReportActionsService } from '../../facility-report-actions.service';
 import { FacilityReportWorkbenchContext } from '../../workbench/facility-report-workbench-context.service';
@@ -45,7 +46,7 @@ export class AnalysisReportEditor {
       const changes: { name?: string; analysisItemId?: string | null; analysisReportSettings?: FacilityReportSetupChanges['analysisReportSettings'] } = {};
       if (draft.name !== this.hydrated.name) changes.name = draft.name;
       if (draft.analysis !== this.hydrated.analysis) changes.analysisItemId = draft.analysis;
-      const settings = changedFields(draft.settings, this.hydrated.settings);
+      const settings = changedReportFields(draft.settings, this.hydrated.settings);
       if (Object.keys(settings).length) changes.analysisReportSettings = settings;
       const onlyName = changes.analysisItemId === undefined && !changes.analysisReportSettings;
       const saved = onlyName && changes.name !== undefined
@@ -56,7 +57,7 @@ export class AnalysisReportEditor {
       // Reconcile concurrent durable edits only where the user has not typed newer values.
       if (changes.name === undefined && current.name === before.name) this.name.setValue(committed.name, { emitEvent: false });
       if (current.analysis === before.analysis) this.form.controls.analysis.setValue(committed.analysis, { emitEvent: false });
-      const rebased = rebase(current.settings, before.settings, committed.settings);
+      const rebased = rebaseReportFields(current.settings, before.settings, committed.settings);
       this.form.controls.settings.reset(rebased, { emitEvent: false });
       this.hydrated = committed;
       return committed;
@@ -90,15 +91,4 @@ export class AnalysisReportEditor {
   beginDeletion(): Promise<boolean> { return this.controller.beginDeletion(); }
   cancelDeletion(): void { this.controller.cancelDeletion(); }
   completeDeletion(): void { this.controller.completeDeletion(); }
-}
-
-function equal(a: unknown, b: unknown): boolean { return JSON.stringify(a) === JSON.stringify(b); }
-function changedFields<T extends object>(value: T, saved: T): Partial<T> {
-  return Object.fromEntries(Object.entries(value).flatMap(([key, field]) => equal(field, saved?.[key]) ? [] : [[key,
-    key === 'analysisTableColumns' ? changedFields(field, saved?.[key]) : field]])) as Partial<T>;
-}
-function rebase<T extends object>(current: T, submitted: T, saved: T): T {
-  return Object.fromEntries(Object.entries(saved).map(([key, value]) => [key,
-    key === 'analysisTableColumns' ? rebase(current[key], submitted[key], value)
-      : equal(current[key], submitted[key]) ? value : current[key]])) as T;
 }

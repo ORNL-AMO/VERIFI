@@ -1,0 +1,25 @@
+:host { display: block; min-inline-size: 0; }
+.utility-treemap {
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-surface);
+  color: var(--v1-text);
+}
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; border-bottom: 1px solid var(--v1-divider); padding: .7rem .875rem; }
+h2 { display: flex; align-items: center; gap: .625rem; margin: 0; font-size: 1rem; font-weight: 700; }
+h2 app-ui-icon { color: var(--v1-link); }
+header p, .utility-treemap__message { margin: 0; color: var(--v1-muted); font-size: .875rem; }
+.utility-treemap__context { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.utility-treemap__period { padding: .15rem .5rem; border-radius: var(--v1-radius-sm); background: var(--v1-panel); font-size: .8125rem; }
+.utility-treemap__message { padding: .625rem .875rem; }
+.utility-treemap__chart { height: clamp(15rem, 26vw, 23rem); margin: .75rem .75rem 0; }
+details { border-top: 1px solid var(--v1-divider); padding: .625rem .875rem; }
+summary { cursor: pointer; color: var(--v1-link); }
+.utility-treemap__facilities { list-style: none; margin: .5rem 0 0; padding: 0; }
+li { padding: .5rem 0; overflow-wrap: anywhere; }
+li + li { border-top: 1px solid var(--v1-divider); }
+li p, dl { margin: .375rem 0 0; }
+dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
+dt { font-weight: 500; }
+dd { margin: 0; font-variant-numeric: tabular-nums; }
+dd small { color: var(--v1-muted); }

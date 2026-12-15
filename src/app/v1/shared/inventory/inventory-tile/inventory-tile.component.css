@@ -64,7 +64,8 @@
 
 :is(.portfolio-tile--facility-snapshot,.portfolio-tile--reading-snapshot,[data-detail='simple']) .portfolio-tile__name { font-size: max(1.25rem,20px); }
 
-.portfolio-tile__analysis-active { display: flex; align-items: center; gap: .35rem; color: var(--v1-primary-strong); font-size: var(--analysis-card-text-size); font-weight: 400; line-height: 1.5; margin: 0; }
+.portfolio-tile__analysis-reporting { display: flex; align-items: center; gap: .35rem; color: var(--v1-muted); font-size: var(--analysis-card-text-size); font-weight: 400; line-height: 1.5; margin: 0; }
+.portfolio-tile__analysis-reporting--active { color: var(--v1-primary-strong); }
 :is([data-analysis-scope],[data-report-scope],[data-visualization-scope]) .portfolio-tile__name { font-size: var(--analysis-card-title-size); font-weight: 700; }
 :is([data-analysis-scope],[data-report-scope],[data-visualization-scope]) :is(.portfolio-tile__status,.portfolio-tile__chip) { font-size: var(--analysis-card-text-size); font-weight: 400; line-height: 1.5; }
 :is([data-analysis-scope],[data-report-scope],[data-visualization-scope]) .portfolio-tile__status { margin-top: 0; }

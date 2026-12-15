@@ -78,11 +78,13 @@ export interface ImportReviewSummary {
 
 export interface ImportReviewMeterRowInput {
   readonly meter: IdbUtilityMeter;
+  readonly displayName?: string;
   readonly unitLabel: string;
 }
 
 export interface ImportReviewPredictorRowInput {
   readonly predictor: IdbPredictor;
+  readonly displayName?: string;
   readonly typeLabel: string;
   readonly typeDetail?: string;
 }
@@ -181,7 +183,7 @@ function meterSummary(
 ): ImportReviewMeterSummary {
   return {
     guid: row.meter.guid,
-    name: row.meter.name || 'Unnamed meter',
+    name: row.displayName || row.meter.name || 'Unnamed meter',
     status: recordStatus(row.meter),
     source: row.meter.source || 'Source not specified',
     unitLabel: row.unitLabel || 'Unit not specified',
@@ -195,7 +197,7 @@ function predictorSummary(
 ): ImportReviewPredictorSummary {
   return {
     guid: row.predictor.guid,
-    name: row.predictor.name || 'Unnamed predictor',
+    name: row.displayName || row.predictor.name || 'Unnamed predictor',
     status: recordStatus(row.predictor),
     typeLabel: row.typeLabel,
     typeDetail: row.typeDetail,

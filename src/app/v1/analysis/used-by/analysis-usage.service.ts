@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -13,6 +13,8 @@ import { reportDefaultName, reportDefinition, reportTypeChoices } from '@app/v1/
 import { accountAnalysisWorkbenchRoute, accountReportWorkbenchRoute, facilityReportWorkbenchRoute } from '@app/v1/routing/workspace-route';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { IconName } from '@app/v1/shared/icons/icon-registry';
+import { AccountAnalysisActionsService } from '../account/account-analysis-actions.service';
+import { FacilityAnalysisActionsService } from '../facility/facility-analysis-actions.service';
 import { ANALYSIS_USAGE_HOST } from './analysis-usage-host';
 import { buildAnalysisUsageView } from './analysis-usage.view';
 
@@ -31,6 +33,7 @@ export class AnalysisUsageService {
   private readonly boundary = inject(WorkspaceCommandBoundary);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   readonly editor = signal<UsageAction | undefined>(undefined);
   readonly step = signal<UsageStep>('type');
   readonly saving = signal(false);
@@ -39,6 +42,8 @@ export class AnalysisUsageService {
   readonly confirmDiscard = signal(false);
   readonly review = signal<UsageReview | undefined>(undefined);
   readonly saved = signal<SavedDestination | undefined>(undefined);
+  private readonly reportingTarget = signal<string | undefined>(undefined);
+  private readonly reportingRefreshTarget = signal<string | undefined>(undefined);
   private leaveResolution?: (leave: boolean) => void;
   readonly form = new FormGroup({
     type: new FormControl('', { nonNullable: true }),
@@ -59,6 +64,13 @@ export class AnalysisUsageService {
     && this.workspace.facilities().filter(item => item.accountId === this.workspace.account()?.guid).length === 1);
   readonly canAct = computed(() => !!this.source() && this.workspace.canWrite() && !this.workspace.hasPending()
     && !this.host.blocked() && !this.saving() && !this.opening());
+  readonly confirmReporting = computed(() => this.reportingTarget() === this.contextKey() && !!this.view().reporting);
+  readonly reportingNeedsRefresh = computed(() => this.reportingRefreshTarget() === this.contextKey());
+  readonly canConfirmReporting = computed(() => {
+    const reporting = this.view().reporting;
+    return this.confirmReporting() && this.canAct()
+      && (this.reportingNeedsRefresh() || (!!reporting?.eligibility.allowed && !reporting.active));
+  });
   readonly showAccountAction = computed(() => this.source()?.scope === 'facility' && !this.singleFacility());
   readonly reportTypes = computed(() => {
     const source = this.source(), analysis = this.host.analysis();
@@ -99,13 +111,68 @@ export class AnalysisUsageService {
     let context = this.contextKey();
     effect(() => {
       const next = this.contextKey();
-      if (next !== context) untracked(() => this.reset());
+      if (next !== context) untracked(() => {
+        this.reportingRefreshTarget.set(undefined);
+        this.reset();
+      });
       context = next;
     });
   }
 
+  requestReporting(): void {
+    const reporting = this.view().reporting;
+    if (!this.canAct() || this.editor() || !reporting || reporting.active) return;
+    this.error.set(this.reportingNeedsRefresh() ? 'The selection was saved. Refresh saved changes to display it.' : undefined);
+    this.reportingTarget.set(this.contextKey());
+  }
+
+  cancelReporting(): void {
+    if (this.saving()) return;
+    this.reportingTarget.set(undefined);
+    this.error.set(undefined);
+  }
+
+  async saveReporting(): Promise<void> {
+    const source = this.source();
+    if (!source || !this.canConfirmReporting()) return;
+    const key = this.contextKey();
+    const isCurrent = () => !this.destroyRef.destroyed && key === this.contextKey();
+    const refresh = this.reportingNeedsRefresh();
+    this.saving.set(true);
+    this.error.set(undefined);
+    try {
+      if (refresh) {
+        await this.boundary.recoverCommittedPublication(source.accountGuid);
+        if (isCurrent()) this.reportingRefreshTarget.set(undefined);
+      } else {
+        const flushed = await this.host.flush();
+        if (!isCurrent()) return;
+        if (!flushed) {
+          this.error.set('Resolve unsaved analysis changes before setting it active for reporting.');
+          return;
+        }
+        if (!this.view().reporting?.active) {
+          if (source.scope === 'account') {
+            await this.injector.get(AccountAnalysisActionsService).setActiveAnalysis(source.analysisGuid);
+          } else {
+            await this.injector.get(FacilityAnalysisActionsService).setActiveAnalysis(source.analysisGuid, source.facilityGuid);
+          }
+        }
+      }
+      if (isCurrent()) this.reportingTarget.set(undefined);
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (refresh || (error instanceof WorkspaceWriteError && error.persistenceCommitted)) {
+        this.reportingRefreshTarget.set(key);
+        this.error.set('The selection was saved. Refresh saved changes to display it.');
+      } else {
+        this.error.set(error instanceof Error ? error.message : 'The reporting selection could not be saved. Try again.');
+      }
+    } finally { this.saving.set(false); }
+  }
+
   async open(action: UsageAction): Promise<void> {
-    if (!this.canAct() || this.editor() || action === 'account-analysis' && !this.showAccountAction()
+    if (!this.canAct() || this.editor() || this.confirmReporting() || action === 'account-analysis' && !this.showAccountAction()
       || action === 'report' && !this.reportTypes().length) return;
     const key = this.contextKey();
     this.opening.set(true);
@@ -155,6 +222,7 @@ export class AnalysisUsageService {
   }
   private reset(): void {
     this.leaveResolution?.(false); this.leaveResolution = undefined;
+    this.reportingTarget.set(undefined);
     this.editor.set(undefined); this.confirmDiscard.set(false); this.review.set(undefined); this.saved.set(undefined); this.error.set(undefined);
   }
   private canChoose(): boolean { return !!this.editor() && this.canAct() && !this.saved(); }

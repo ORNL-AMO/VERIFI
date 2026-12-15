@@ -1,4 +1,5 @@
 :host { display: block; min-width: 0; }
+.v1-nav__resource-heading { flex: 1; align-self: center; }
 .v1-nav__children[hidden] { display: none; }
 .v1-nav__resource-entry { display: grid; min-width: 0; }
 .v1-nav__weather-outputs { display: grid; gap: .1rem; min-width: 0; margin: .05rem 0 .2rem 1.55rem; padding: 0; list-style: none; }

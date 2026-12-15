@@ -86,6 +86,8 @@
       }
 
       @if (candidateStation(); as candidate) {
+        @let previewState = workflow.state();
+        @let preparing = previewState.status === 'loading' || previewState.status === 'calculating';
         <section class="weather-station-selector__preview" aria-labelledby="weather-station-preview-title">
           <div class="weather-station-selector__chosen-station">
             <app-ui-icon name="cloudRain"></app-ui-icon>
@@ -94,16 +96,18 @@
               <strong id="weather-station-preview-title">{{ candidate.name }}{{ candidate.state ? ', ' + candidate.state : '' }}</strong>
               <small>{{ candidate.distanceFrom | number:'1.0-1' }} miles away · {{ candidate.ratingPercent | number:'1.0-1' }}% coverage</small>
             </div>
-            <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [disabled]="workflow.busy()" (click)="changeStation()">Change</button>
+            <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" (click)="changeStation()">
+              {{ preparing ? 'Cancel preview' : 'Change' }}
+            </button>
           </div>
 
-          @if (workflow.state().status === 'loading' || workflow.state().status === 'calculating') {
-            <p class="weather-station-selector__preview-loading" role="status">
-              <app-ui-icon name="loading" spin></app-ui-icon> {{ workflow.state().message }}
+          @if (preparing) {
+            <p class="v1-alert v1-alert--info" role="status">
+              <app-ui-icon name="loading" spin></app-ui-icon><span>{{ previewState.message }}</span>
             </p>
-          } @else if (workflow.state().error) {
+          } @else if (previewState.error) {
             <div class="v1-alert v1-alert--danger" role="alert">
-              <app-ui-icon name="warning"></app-ui-icon><span>{{ workflow.state().error }}</span>
+              <app-ui-icon name="warning"></app-ui-icon><span>{{ previewState.error }}</span>
               <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" (click)="retryStationPreview()">Try again</button>
             </div>
           } @else if (stationPreview(); as preview) {
@@ -123,7 +127,9 @@
                   [embedded]="true"
                   [predictor]="inspection.predictor"
                   [month]="inspection.month"
-                  [monthLabel]="inspection.monthLabel">
+                  [monthLabel]="inspection.monthLabel"
+                  [hourlyReadings]="inspection.hourlyReadings"
+                  [sourceGapHours]="inspection.gapHours">
                 </app-weather-source-readings-slideout>
               </section>
             } @else {
@@ -170,6 +176,9 @@
                 <button type="button" class="v1-btn v1-btn--action" (click)="confirmStation()"><app-ui-icon name="success"></app-ui-icon> Confirm station</button>
               </footer>
             }
+          } @else {
+            <p role="status">The preview is no longer current. Load it again before confirming this station.</p>
+            <button type="button" class="v1-btn v1-btn--secondary" [disabled]="disabled" (click)="retryStationPreview()">Reload preview</button>
           }
         </section>
       } @else if (searchingStations()) {
@@ -179,7 +188,7 @@
       } @else if (selectedLocation() && stations().length === 0 && !error()) {
         <p class="weather-station-selector__message" role="status">No stations were found near this location.</p>
       } @else if (stations().length > 0) {
-        <div class="weather-station-selector__results" aria-label="Weather station results">
+        <div #stationResults class="weather-station-selector__results" role="region" aria-label="Weather station results" tabindex="-1">
           <p>Choose a station</p>
           <div class="weather-station-selector__choices weather-station-selector__choices--stations">
             @for (station of stations(); track station.ID) {

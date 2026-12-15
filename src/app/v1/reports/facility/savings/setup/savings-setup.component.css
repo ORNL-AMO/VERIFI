@@ -1,0 +1,8 @@
+@import '../../../shared/workbench/report-workbench-stage.css';
+@import '../../../shared/editing/report-setup.css';
+@import '../../../shared/editing/report-content.css';
+
+:host { display: block; min-width: 0; }
+.savings-period { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; }
+.savings-period > p { grid-column: 1 / -1; }
+.content-matrix { max-width: 34rem; }

@@ -40,6 +40,14 @@ export class FacilityReportActionsService {
       this.requireAvailable(type);
       const groups = this.workspace.meterGroups().filter(group => group.facilityId === facilityGuid);
       const report = getNewIdbFacilityReport(facilityGuid, accountGuid, type, groups);
+      if (['analysis', 'modeling', 'savings', 'costSavings'].includes(type)) {
+        const facility = this.workspace.facilities().find(item => item.guid === facilityGuid && item.accountId === accountGuid);
+        const activeAnalysisGuid = [facility?.selectedEnergyAnalysisId, facility?.selectedWaterAnalysisId]
+          .find(guid => !!guid && this.workspace.facilityAnalyses().some(analysis => analysis.guid === guid
+            && analysis.accountId === accountGuid && analysis.facilityId === facilityGuid
+            && (analysis.analysisCategory === 'water' || analysis.energyIsSource)));
+        if (activeAnalysisGuid) report.analysisItemId = activeAnalysisGuid;
+      }
       if (type === 'analysis') report.analysisReportSettings = getAnalysisReportDefaults();
       if (type === 'dataQuality') report.dataQualityReportSettings.missingSelection = true;
       return this.handler.addFacilityReport({ ...report, name: trimmed }, accountGuid);

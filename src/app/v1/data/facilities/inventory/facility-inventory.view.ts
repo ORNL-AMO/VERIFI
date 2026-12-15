@@ -5,6 +5,7 @@ import { StatusEvaluationState, StatusItem, isDataFinding, summarizeFindings } f
 export type FacilityStatusFilter = 'all' | 'attention' | 'error' | 'warning' | 'noMeters' | 'noReadings';
 export type FacilitySort = 'defined' | 'attention' | 'facilityName' | 'modified';
 export type FacilityTone = 'danger' | 'warning' | 'success' | 'neutral';
+export const FACILITY_STATUS_RANK: Record<FacilityTone, number> = { danger: 0, warning: 1, neutral: 2, success: 3 };
 interface FacilityRecord { readonly facilityId: string; readonly modifiedDate?: Date | string; }
 interface FacilityResourceRecord extends FacilityRecord { readonly guid: string; }
 
@@ -68,7 +69,7 @@ export function buildFacilityInventory(input: FacilityInventoryInput): FacilityI
       icon: !evaluated ? input.statusState === 'error' ? 'info' : 'loading' : errorCount ? 'danger' : warningCount ? 'warning' : 'success',
       statusLabel: !evaluated ? input.statusState === 'error' ? 'Checks unavailable' : 'Checks pending'
         : errorCount ? 'Has errors' : warningCount ? 'Has warnings' : 'All data valid',
-      statusRank: !evaluated ? 2 : errorCount ? 0 : warningCount ? 1 : 3,
+      statusRank: FACILITY_STATUS_RANK[tone],
       errorCount, warningCount,
       noMeters: !metered.has(facility.guid),
       noReadings: metered.has(facility.guid) && !withReadings.has(facility.guid),

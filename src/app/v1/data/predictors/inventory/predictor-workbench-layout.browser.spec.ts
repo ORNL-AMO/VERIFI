@@ -1,19 +1,68 @@
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { FACILITY_PREDICTORS_WORKSPACE_PROVIDERS } from '../facility-predictors.providers';
 import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { SessionStorageService } from 'ngx-webstorage';
+import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { getNewIdbPredictor } from '@data/models/idbModels/predictor';
+import { getNewIdbPredictorData } from '@data/models/idbModels/predictorData';
+import { visualizationSnapshot } from '@app/v1/visualizations/testing/visualization-test-fixtures';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { WorkbenchLayoutService } from '@app/v1/shared/workbench/workbench-layout.service';
 import { FacilityPredictorsWorkspaceService } from '../facility-predictors-workspace.service';
 import { PredictorWorkbenchComponent } from '../predictor-workbench/predictor-workbench.component';
 import { PredictorWorkbenchContextService } from '../predictor-workbench/predictor-workbench-context.service';
+import { PredictorWorkbenchDataComponent } from '../predictor-workbench/data/predictor-workbench-data.component';
 import { WeatherPredictorWorkbenchComponent } from '../weather-predictor-workbench/weather-predictor-workbench.component';
 import { WeatherPredictorWorkbenchContextService } from '../weather-predictor-workbench/weather-predictor-workbench-context.service';
 import { inventoryNavigation, inventoryWorkspace } from './predictor-inventory.testing';
 
 describe('Predictor workbench identity and sticky facts in Chromium', () => {
+  it('renders both monthly predictor charts without overflowing a narrow workbench', async () => {
+    await page.viewport(390, 800);
+    const snapshot = visualizationSnapshot();
+    const facility = snapshot.facilities[0];
+    const predictor = { ...getNewIdbPredictor(snapshot.account.guid, facility.guid), name: 'Production', unit: 'tons' };
+    const predictorData = [1, 2, 4].map(month => ({
+      ...getNewIdbPredictorData(predictor), month, year: 2025, amount: month * 100
+    }));
+    const paramMap = convertToParamMap({});
+    TestBed.configureTestingModule({
+      imports: [PredictorWorkbenchDataComponent],
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap, data: {} }, paramMap: of(paramMap) } },
+        { provide: PredictorWorkbenchContextService, useValue: { predictor: () => predictor } },
+        { provide: FacilityPredictorsWorkspaceService, useValue: { facility: () => facility } },
+        { provide: AccountWorkspaceStore, useValue: { snapshot: () => ({ ...snapshot, predictors: [predictor], predictorData }) } }
+      ]
+    });
+    const fixture = TestBed.createComponent(PredictorWorkbenchDataComponent);
+    const root = document.createElement('main');
+    root.className = 'v1-root';
+    root.style.width = 'min(100%, 390px)';
+    root.append(fixture.nativeElement);
+    document.body.append(root);
+    try {
+      fixture.detectChanges();
+      await vi.waitFor(() => {
+        expect(root.querySelector('.v1-meter-results-chart__chart canvas')).not.toBeNull();
+        expect(root.querySelector('.monthly-patterns-chart canvas')).not.toBeNull();
+      });
+      expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+      expect(root.querySelector('.v1-meter-results-chart__accessible-data')?.textContent).toContain('Mar 2025');
+      const bars = root.querySelector<HTMLButtonElement>('[aria-label="Show Production as bars"]')!;
+      bars.focus();
+      await userEvent.keyboard('{Enter}');
+      fixture.detectChanges();
+      expect(bars.getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      fixture.destroy();
+      root.remove();
+    }
+  });
+
   for (const weather of [false, true]) it(`keeps ${weather ? 'weather' : 'standard'} identity and tabs connected as facts collapse`, async () => {
     await page.viewport(1100, 850);
     const workspace = inventoryWorkspace();

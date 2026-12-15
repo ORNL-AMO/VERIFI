@@ -1,0 +1,80 @@
+@let context = state();
+@let browsing = !!context?.browseDefaults;
+<fieldset [formGroup]="form" [class.home-browsing]="browsing" [attr.aria-describedby]="browsing ? null : id + '-help'">
+  <legend [class.visually-hidden]="browsing">{{ browsing ? 'Browsing filters' : 'Widget display settings' }}</legend>
+  @if (!browsing) {
+    <p [id]="id + '-help'">Only opted-in widgets inherit dashboard settings. Sources and included facilities stay fixed. Unsupported requests explain why they cannot render.</p>
+    <fieldset><legend>Follow dashboard</legend>
+      <label><input type="checkbox" formControlName="inheritPeriod"> Dates</label>
+      <label><input type="checkbox" formControlName="inheritUnits"> Units</label>
+      <label><input type="checkbox" formControlName="inheritEnergy"> Site/Source</label>
+      <label><input type="checkbox" formControlName="inheritEmissions"> Market/Location</label>
+    </fieldset>
+    <p>Explicit settings below take precedence over inheritance. Base settings leave that setting unchanged.</p>
+  }
+  @if (browsing) {
+    <fieldset class="home-radio-group"><legend>Dates</legend>
+      @for (option of dateOptions(); track option.value) {
+        <label><input type="radio" [name]="id + '-period'" [attr.name]="id + '-period'" [formControl]="form.controls.period" [value]="option.value"> {{ option.label }}</label>
+      }
+    </fieldset>
+  } @else {
+    <label>Dates <select class="v1-select" formControlName="period"><option value="base">Base settings</option>
+      @for (option of dateOptions(); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+    </select></label>
+  }
+  @if (browsing && displayed().period === 'fiscal-year') {
+    @let options = context?.fiscalYears;
+    @if (options && options.state === 'error') {
+      <p role="alert">{{ options.message }}</p>
+    } @else if (options && options.state === 'ready') {
+      @let unavailableYear = unavailableFiscalYear();
+      @if (options.years.length) {
+        <label><span>Fiscal year</span>
+          <select class="v1-select" formControlName="fiscalYear" [attr.aria-describedby]="unavailableYear ? id + '-fiscal-help' : null">
+            <option [ngValue]="null" disabled>Choose a fiscal year</option>
+            @for (year of options.years; track year) { <option [ngValue]="year">FY {{ year }}</option> }
+          </select>
+        </label>
+      } @else {
+        <p role="status">No fiscal years have saved utility data.</p>
+      }
+      @if (unavailableYear) {
+        <p role="status" [id]="id + '-fiscal-help'">FY {{ unavailableYear }} is still active but no longer has saved utility data. Choose another date range to change it.</p>
+      }
+    } @else {
+      <p role="status">Loading fiscal years…</p>
+    }
+  } @else if (raw().period === 'fixed') {
+    <label><span>Start month</span><input type="month" [class.v1-input]="browsing" [attr.aria-invalid]="!!feedback()" formControlName="start" [attr.aria-describedby]="id + '-error'"></label>
+    <label><span>End month</span><input type="month" [class.v1-input]="browsing" [attr.aria-invalid]="!!feedback()" formControlName="end" [attr.aria-describedby]="id + '-error'"></label>
+  }
+  @for (option of unitOptions; track option.quantity) {
+    <label><span>{{ option.quantity === 'energy' ? 'Energy units' : 'Volume / water units' }}</span>
+      <select class="v1-select" [formControlName]="option.quantity">
+        @if (!browsing) { <option value="">Base settings</option><option value="owner">Follow owner</option> }
+        @else {
+          @let selected = displayed()[option.quantity];
+          @if (!option.values.includes(selected)) { <option [value]="selected">{{ selected || 'Unavailable' }}</option> }
+        }
+        @for (unit of option.values; track unit) { <option [value]="unit">{{ unit }}</option> }
+      </select>
+    </label>
+  }
+  @if (browsing) {
+    <fieldset class="home-radio-group"><legend>Utility energy basis</legend>
+      <label><input type="radio" [name]="id + '-energy'" [attr.name]="id + '-energy'" [formControl]="form.controls.energyTreatment" value="site"> Site</label>
+      <label><input type="radio" [name]="id + '-energy'" [attr.name]="id + '-energy'" [formControl]="form.controls.energyTreatment" value="source"> Source</label>
+    </fieldset>
+    @if (context?.browseDefaults?.displayEmissions) {
+      <fieldset class="home-radio-group"><legend>Emissions treatment</legend>
+        <label><input type="radio" [name]="id + '-emissions'" [attr.name]="id + '-emissions'" [formControl]="form.controls.emissionsTreatment" value="market"> Market</label>
+        <label><input type="radio" [name]="id + '-emissions'" [attr.name]="id + '-emissions'" [formControl]="form.controls.emissionsTreatment" value="location"> Location</label>
+      </fieldset>
+    }
+  } @else {
+    <label>Utility energy basis <select class="v1-select" formControlName="energyTreatment"><option value="">Base settings</option><option value="owner">Follow owner</option><option value="site">Site</option><option value="source">Source</option></select></label>
+    <label>Emissions treatment <select class="v1-select" formControlName="emissionsTreatment"><option value="">Base settings</option><option value="market">Market</option><option value="location">Location</option></select></label>
+  }
+  @if (feedback()) { <p role="alert" [id]="id + '-error'">{{ feedback() }}</p> }
+</fieldset>

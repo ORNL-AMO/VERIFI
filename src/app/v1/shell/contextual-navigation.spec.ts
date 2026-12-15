@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { makeFinding } from '@app/v1/status/status.models';
 import { presentFindings } from '@app/v1/status/status.catalog';
@@ -80,6 +81,7 @@ describe('contextual workspace navigation', () => {
     expect(uploadParams.get('facilityGuid')).toBe('facility-b');
     expect(uploadParams.get('facility')).toBeNull();
     expect(uploadParams.get('returnUrl')).toBe(origin);
+    expect(navigation.headerFacility()?.guid).toBe('facility-b');
     await router.navigateByUrl(origin);
     await navigation.openSection('settings');
     expect(router.url).toBe('/v1/workspace/facility/facility-b/settings/profile');
@@ -90,8 +92,7 @@ describe('contextual workspace navigation', () => {
 
   it.each([
     ['/v1/workspace/account/account-a/settings/data-validation', undefined],
-    ['/v1/workspace/facility/facility-a/settings/profile', 'facility-a'],
-    ['/v1/workspace/account/account-a/imports/upload?returnUrl=old-import', undefined]
+    ['/v1/workspace/facility/facility-a/settings/profile', 'facility-a']
   ])('omits non-data Upload origins while retaining initial facility context: %s', async (url, facilityGuid) => {
     const { navigation, router } = await setup(url!);
     expect(navigation.uploadQuery()).toEqual(facilityGuid ? { facilityGuid } : {});
@@ -99,6 +100,45 @@ describe('contextual workspace navigation', () => {
     const params = router.parseUrl(router.url).queryParamMap;
     expect(params.get('returnUrl')).toBeNull();
     expect(params.get('facilityGuid')).toBe(facilityGuid ?? null);
+  });
+
+  it('changes or clears the facility on the same Upload route without discarding the active draft', async () => {
+    const origin = '/v1/workspace/account/account-a/data/portfolio/meters?facility=facility-a';
+    const path = '/v1/workspace/account/account-a/imports/file/draft-1/worksheet';
+    const { navigation, router } = await setup(`${path}?facilityGuid=facility-a&returnUrl=${encodeURIComponent(origin)}`);
+    const changes = TestBed.inject(UnsavedChangesService);
+    const discard = vi.fn();
+    const blocked = signal(false);
+    changes.register(() => true, discard, blocked);
+    const confirmDiscard = vi.spyOn(changes, 'confirmDiscard');
+
+    expect(await navigation.changeFacilityScope({ kind: 'facility', facilityGuid: 'facility-b' })).toBe(true);
+    expect(router.url.split('?')[0]).toBe(path);
+    expect(navigation.headerFacility()?.guid).toBe('facility-b');
+    expect(router.parseUrl(router.url).queryParamMap.get('returnUrl')).toBe(origin);
+
+    blocked.set(true);
+    expect(await navigation.changeFacilityScope({ kind: 'all' })).toBe(false);
+    expect(navigation.headerFacility()?.guid).toBe('facility-b');
+
+    blocked.set(false);
+    expect(await navigation.changeFacilityScope({ kind: 'all' })).toBe(true);
+    expect(router.url.split('?')[0]).toBe(path);
+    expect(router.parseUrl(router.url).queryParamMap.get('facilityGuid')).toBeNull();
+    expect(navigation.headerScope()).toEqual({ kind: 'all' });
+
+    await navigation.openSection('imports');
+    expect(navigation.activeDetail()).toBe('upload');
+    expect(router.parseUrl(router.url).queryParamMap.get('returnUrl')).toBe(origin);
+    expect(confirmDiscard).not.toHaveBeenCalled();
+    expect(discard).not.toHaveBeenCalled();
+  });
+
+  it('shows All facilities for an unavailable Upload facility without using the remembered selection', async () => {
+    const { navigation } = await setup('/v1/workspace/account/account-a/imports/upload?facilityGuid=unavailable');
+
+    expect(navigation.headerScope()).toEqual({ kind: 'all' });
+    expect(navigation.headerFacility()).toBeUndefined();
   });
 
   it('keeps context on failed navigation and rejects rapid scope changes while flushing', async () => {

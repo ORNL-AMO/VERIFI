@@ -67,6 +67,7 @@ describe('Energy Uses template import and native recovery', () => {
     await harness.seed({ accounts: [account], facilities: [facility], facilityEnergyUseGroups: [group],
       utilityMeterGroups: [meterGroup], facilityEnergyUseEquipment: [{ ...item }] });
     await TestBed.inject(AccountWorkspaceService).selectAccount(account.guid);
+    TestBed.inject(ImportSessionService).enterAccount(account.guid);
   });
   afterEach(async () => { vi.restoreAllMocks(); await harness.destroy(); });
 

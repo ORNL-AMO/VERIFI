@@ -3,7 +3,7 @@ import { getNewIdbPredictor } from '@data/models/idbModels/predictor';
 import { getNewIdbPredictorData } from '@data/models/idbModels/predictorData';
 import { CURRENT_DATA_VERSION } from '@data/indexedDB/data-migrations/data-migration.models';
 import { effectiveExpectedRangeSettings } from '@shared/settings-forms/data-validation-settings';
-import { BackupPreparationService, BackupRelationshipError, FutureBackupVersionError, InvalidBackupError } from './backup-preparation.service';
+import { BackupPreparationService, BackupRelationshipError, FutureBackupVersionError, InvalidBackupError, skippedPredictorReadingsNotice } from './backup-preparation.service';
 
 describe('BackupPreparationService', () => {
   const service = new BackupPreparationService();
@@ -116,27 +116,47 @@ describe('BackupPreparationService', () => {
     expect(() => service.prepare(wrongAccount)).toThrow(BackupRelationshipError);
   });
 
-  it.each([undefined, CURRENT_DATA_VERSION])('omits orphan readings from a version %s backup and scopes the notice to the extracted facility', dataVersion => {
+  it.each([undefined, 1, CURRENT_DATA_VERSION])('omits orphan readings from a version %s backup and scopes the notice to the extracted facility', dataVersion => {
     const input = accountBackup();
     input.dataVersion = dataVersion;
     input.facilities.push({ ...input.facilities[0], guid: 'other-facility' });
     const predictor = { ...getNewIdbPredictor('account', 'facility'), guid: 'live-predictor' };
     const valid = { ...getNewIdbPredictorData(predictor), amount: 25, year: 2024, month: 8 };
     const orphan = { ...valid, guid: 'orphan', predictorId: 'missing-predictor' };
+    const noPredictorId = { ...valid, guid: 'no-predictor-id' };
+    Reflect.deleteProperty(noPredictorId, 'predictorId');
     input.predictors = [predictor];
-    input.predictorDataV2 = [orphan, valid, { ...orphan, guid: 'other-orphan', facilityId: 'other-facility' }];
+    input.predictorDataV2 = [orphan, valid, noPredictorId, { ...orphan, guid: 'other-orphan', facilityId: 'other-facility' }];
     const original = structuredClone(input);
 
     const prepared = service.prepare(input);
     expect(prepared.predictorDataV2).toEqual([valid]);
-    expect(prepared.skippedPredictorReadingsByFacility).toEqual(new Map([['facility', 1], ['other-facility', 1]]));
+    expect(skippedPredictorReadingsNotice(prepared)).toContain('3 predictor readings cannot be restored because they do not identify a predictor in the backup.');
     const extracted = service.extractFacility(prepared, 'facility');
     expect(extracted.predictorDataV2).toEqual([valid]);
-    expect(extracted.skippedPredictorReadingsByFacility).toEqual(new Map([['facility', 1]]));
+    expect(skippedPredictorReadingsNotice(extracted)).toContain('2 predictor readings cannot be restored');
     expect(input).toEqual(original);
   });
 
-  it('still rejects malformed predictor links, cross-facility links, and orphan readings with invalid ownership', () => {
+  it.each([{ predictorId: ['old-predictor'] }, { predictorId: { toString: null } }])(
+    'restores a legacy reading even when a newer reading has a malformed predictor ID: %j', malformed => {
+      const input = accountBackup();
+      input.predictorData.push({
+        id: 1, guid: 'old-row', accountId: 'account', facilityId: 'facility',
+        date: new Date(2024, 2, 1), predictors: [{ id: 'old-predictor', name: 'Production', amount: 10, predictorType: 'Standard' }]
+      });
+      const prepared = service.prepare({
+        ...input,
+        predictorDataV2: [{ guid: 'unlinked-row', accountId: 'account', facilityId: 'facility', year: 2024, month: 3, ...malformed }]
+      });
+
+      expect(prepared.predictorDataV2).toHaveLength(1);
+      expect(prepared.predictorDataV2[0]).toMatchObject({ predictorId: 'old-predictor', year: 2024, month: 3, amount: 10 });
+      expect(prepared.skippedPredictorReadingsByFacility).toEqual(new Map([['facility', 1]]));
+    }
+  );
+
+  it('still rejects cross-facility predictor links and orphan readings with invalid ownership', () => {
     const input = accountBackup();
     input.dataVersion = CURRENT_DATA_VERSION;
     input.facilities.push({ ...input.facilities[0], guid: 'other-facility' });
@@ -144,7 +164,6 @@ describe('BackupPreparationService', () => {
     input.predictors = [predictor];
     const reading = getNewIdbPredictorData(predictor);
     for (const [invalid, error] of [
-      [{ predictorId: ' ' }, 'invalid predictor identifier'],
       [{ facilityId: 'other-facility' }, 'predictor in another facility'],
       [{ predictorId: 'missing-predictor', facilityId: 'missing-facility' }, 'facility that is not in the backup'],
       [{ predictorId: 'missing-predictor', accountId: 'foreign-account' }, 'does not belong to the backup account']

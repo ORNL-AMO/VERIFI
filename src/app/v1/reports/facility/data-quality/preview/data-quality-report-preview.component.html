@@ -114,15 +114,18 @@
             @if (predictor.content.timeseries) {
               <app-predictor-quality-presentation [report]="predictor.report" [idPrefix]="predictor.idPrefix + '-readings'"
                 [headingLevel]="4" [showStatistics]="false" [showExpectedRangeLabel]="false" chartHeading="Predictor Readings"
-                [chartFileName]="predictor.report.predictor.name + '-readings'"/>
+                [chartFileName]="predictor.report.predictor.name + '-readings'" [inspectWeather]="predictor.inspectWeather"
+                (weatherMonthSelected)="weatherSource.inspectMonth($event)"/>
               <hr class="report-component-divider">
               @if (!predictor.report.chartRows.length) { <p role="status">{{ messages.noPredictorPeriods }}</p> }
             }
-            @if (predictor.dotPlot; as plot) {
-              <app-data-quality-dot-plot [headingLevel]="4" [data]="plot" [idPrefix]="predictor.idPrefix + '-dot-plot'"
-                heading="Predictor value distribution" [chartFileName]="predictor.report.predictor.name + '-dot-plot'"/>
-              <hr class="report-component-divider">
-            }
+          }
+          <app-weather-source-review #weatherSource [report]="predictor.report" [gapHours]="weatherGapHours()"
+            [headingLevel]="4" [chartMarkersAvailable]="predictor.inspectWeather"/>
+          @if (predictor.report.hasUsableData && predictor.dotPlot; as plot) {
+            <app-data-quality-dot-plot [headingLevel]="4" [data]="plot" [idPrefix]="predictor.idPrefix + '-dot-plot'"
+              heading="Predictor value distribution" [chartFileName]="predictor.report.predictor.name + '-dot-plot'"/>
+            <hr class="report-component-divider">
           }
         }
       </div>

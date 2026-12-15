@@ -126,38 +126,66 @@ export function getNewIdbAccountReport(account: IdbAccount, facilities: Array<Id
             includeContribution: true,
             includeSavings: true,
         },
-        betterClimateReportSetup: {
-            emissionsDisplay: 'location',
-            initiativeNotes: [],
-            includePortfolioInformation: true,
-            includeAbsoluteEmissions: true,
-            includeGHGEmissionsReductions: true,
-            includePortfolioEnergyUse: true,
-            includeCalculationsForGraphs: false,
-            includeFacilitySummaries: true,
-            numberOfTopPerformers: 5,
-            skipIntermediateYears: false,
-            includeEmissionsInTables: true,
-            includePercentReductionsInTables: true,
-            includePercentContributionsInTables: true,
-            includeVehicleEnergyUse: true,
-            includeStationaryEnergyUse: true,
-            selectMeterData: false,
-            includedFacilityGroups: facilities.map(facility => {
-                return {
-                    facilityId: facility.guid,
-                    include: true,
-                    groups: getFacilityGroups(facility.guid, groups)
-                }
-            }),
-        },
+        betterClimateReportSetup: getEmissionsReportSetup(facilities, groups),
         analysisReportSetup: {
             analysisItemId: undefined,
             includeProblemsInformation: true,
             includeExecutiveSummary: true,
             includeDataValidationTables: true
         },
-        accountSavingsReportSetup: {
+        accountSavingsReportSetup: getAccountSavingsReportSetup()
+    }
+}
+
+export function getFacilityGroups(facilityId: string, groups: Array<IdbUtilityMeterGroup>): Array<{ groupId: string, include: boolean }> {
+    let facilityGroups: Array<{ groupId: string, include: boolean }> = new Array();
+    groups.forEach(group => {
+        if (group.facilityId == facilityId) {
+            facilityGroups.push({
+                groupId: group.guid,
+                include: true
+            });
+        }
+    });
+    return facilityGroups;
+}
+
+/** Resolve saved Emissions settings without persisting defaults or discarding unknown fields. */
+export function resolveEmissionsReportSetup(settings?: Partial<BetterClimateReportSetup> | null): BetterClimateReportSetup {
+    return { ...getEmissionsReportSetup(), ...settings };
+}
+
+/** Defaults for a new report, optionally including its current facility groups. */
+export function getEmissionsReportSetup(facilities: IdbFacility[] = [], groups: IdbUtilityMeterGroup[] = []): BetterClimateReportSetup {
+    return {
+        emissionsDisplay: 'location',
+        initiativeNotes: [],
+        includePortfolioInformation: true,
+        includeAbsoluteEmissions: true,
+        includeGHGEmissionsReductions: true,
+        includePortfolioEnergyUse: true,
+        includeCalculationsForGraphs: false,
+        includeFacilitySummaries: true,
+        numberOfTopPerformers: 5,
+        skipIntermediateYears: false,
+        includeEmissionsInTables: true,
+        includePercentReductionsInTables: true,
+        includePercentContributionsInTables: true,
+        includeVehicleEnergyUse: true,
+        includeStationaryEnergyUse: true,
+        selectMeterData: false,
+        includedFacilityGroups: facilities.map(facility => {
+            return {
+                facilityId: facility.guid,
+                include: true,
+                groups: getFacilityGroups(facility.guid, groups)
+            }
+        }),
+    };
+}
+
+export function getAccountSavingsReportSetup(): AccountSavingsReportSetup {
+    return {
             analysisItemId: undefined,
             includeAnnualResults: true,
             includeAnnualResultsTable: true,
@@ -202,19 +230,5 @@ export function getNewIdbAccountReport(account: IdbAccount, facilities: Array<Id
                 bankedSavings: false,
                 savingsUnbanked: false
             }
-        }
-    }
-}
-
-export function getFacilityGroups(facilityId: string, groups: Array<IdbUtilityMeterGroup>): Array<{ groupId: string, include: boolean }> {
-    let facilityGroups: Array<{ groupId: string, include: boolean }> = new Array();
-    groups.forEach(group => {
-        if (group.facilityId == facilityId) {
-            facilityGroups.push({
-                groupId: group.guid,
-                include: true
-            });
-        }
-    });
-    return facilityGroups;
+        };
 }

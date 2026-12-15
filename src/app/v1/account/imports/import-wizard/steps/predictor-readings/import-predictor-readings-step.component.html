@@ -62,7 +62,7 @@
           <tr [class.predictor-reading-row--kept]="row.keepExisting">
             <td>{{ row.facilityName }}</td>
             <td>
-              <strong>{{ row.predictor.name || 'Unnamed predictor' }}</strong>
+              <strong>{{ row.displayName }}</strong>
               @if (row.unit) { <span class="predictor-reading-status">{{ row.unit }}</span> }
             </td>
             <td>
@@ -116,7 +116,7 @@
                     class="predictor-reading-checkbox"
                     [checked]="row.keepExisting"
                     (change)="state.setSkipExistingReadings(row.predictor.guid, keepExistingReading.checked)">
-                  <span class="visually-hidden">Keep current readings for {{ row.predictor.name }}</span>
+                  <span class="visually-hidden">Keep current readings for {{ row.displayName }}</span>
                 </label>
               } @else {
                 <span aria-label="No existing readings">—</span>

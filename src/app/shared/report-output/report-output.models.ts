@@ -26,7 +26,8 @@ export function reportFileName(name: string, format: ReportExportFormat): string
   return `${base || 'Report'}.${format}`;
 }
 
-export function reportArtifact(blob: Blob, name: string, format: ReportExportFormat): ReportArtifact {
+export function reportArtifact(blob: Blob, name: string, format: ReportExportFormat, ownerName?: string): ReportArtifact {
   const mimeType = MIME_TYPES[format];
-  return { blob: blob.type === mimeType ? blob : new Blob([blob], { type: mimeType }), fileName: reportFileName(name, format), mimeType };
+  const downloadName = ownerName === undefined ? name : `${ownerName} - ${name}`;
+  return { blob: blob.type === mimeType ? blob : new Blob([blob], { type: mimeType }), fileName: reportFileName(downloadName, format), mimeType };
 }

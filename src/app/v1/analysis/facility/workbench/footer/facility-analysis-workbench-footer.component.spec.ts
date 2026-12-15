@@ -73,11 +73,15 @@ describe('FacilityAnalysisWorkbenchFooterComponent', () => {
     expect(continueNavigation).toHaveBeenCalledOnce();
   });
 
-  it('replaces Finish with account-analysis and report actions on Used By', () => {
+  it('replaces Finish with reporting selection, account-analysis, and report actions on Used By', () => {
     const finish = vi.fn();
+    const requestReporting = vi.fn();
+    const view = signal({ reporting: { active: false } });
     TestBed.configureTestingModule({
       imports: [FacilityAnalysisWorkbenchFooterComponent],
-      providers: [{ provide: AnalysisUsageService, useValue: { canAct: signal(true), editor: signal(undefined), reportUnavailable: signal(undefined), showAccountAction: signal(true), open: vi.fn() } },
+      providers: [{ provide: AnalysisUsageService, useValue: { canAct: signal(true), editor: signal(undefined),
+        reportUnavailable: signal(undefined), showAccountAction: signal(true), open: vi.fn(), requestReporting,
+        view } },
         {
           provide: FacilityAnalysisWorkbenchNavigationService,
           useValue: {
@@ -95,7 +99,14 @@ describe('FacilityAnalysisWorkbenchFooterComponent', () => {
     const fixture = TestBed.createComponent(FacilityAnalysisWorkbenchFooterComponent);
     fixture.detectChanges();
 
-    const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
+    let buttons = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>);
+    const reporting = buttons.find(button => button.textContent.includes('Set Active for Reporting'))!;
+    reporting.click();
+    expect(requestReporting).toHaveBeenCalledOnce();
+    view.set({ reporting: { active: true } });
+    fixture.detectChanges();
+    expect(reporting.isConnected).toBe(false);
+    buttons = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>);
     expect(buttons[1].textContent).toContain('Add Account Analysis');
     buttons[1].click();
     expect(TestBed.inject(AnalysisUsageService).open).toHaveBeenCalledWith('account-analysis');

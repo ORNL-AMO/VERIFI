@@ -1,6 +1,8 @@
 import { WorkspaceBackupSnapshotBuilder } from './backup-snapshot-builder.service';
 import { CURRENT_DATA_VERSION } from '@data/indexedDB/data-migrations/data-migration.models';
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
+import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { BackupExportCoordinator } from './backup-export-coordinator.service';
 import { BackupPreparationService } from './backup-preparation.service';
 import { effectiveExpectedRangeSettings, effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 
@@ -128,7 +130,7 @@ describe('WorkspaceBackupSnapshotBuilder', () => {
     expect(() => builder.buildFacilityBackup(snapshot, 'facility-a')).toThrow('group owned by another account or facility');
   });
 
-  it('does not export a selected regression model with unavailable predictors', () => {
+  it.each([true, false])('blocks production export of a selected model with a missing predictor (also in group: %s)', missingInGroup => {
     const builder = new WorkspaceBackupSnapshotBuilder();
     const snapshot = createSnapshot();
     snapshot.facilityAnalyses[0].groups[0] = {
@@ -140,7 +142,7 @@ describe('WorkspaceBackupSnapshotBuilder', () => {
       regressionConstant: 10,
       predictorVariables: [
         { id: 'predictor-a', name: 'Predictor A', regressionCoefficient: 2 },
-        { id: 'predictor-missing', name: 'Missing', regressionCoefficient: 3 }
+        ...(missingInGroup ? [{ id: 'predictor-missing', name: 'Missing', regressionCoefficient: 3 }] : [])
       ],
       models: [{
         modelId: 'model-a',
@@ -152,8 +154,12 @@ describe('WorkspaceBackupSnapshotBuilder', () => {
         ]
       }]
     } as any;
+    const store = new AccountWorkspaceStore();
+    store.publish(snapshot);
+    const coordinator = new BackupExportCoordinator(store, undefined, builder, undefined, undefined);
 
-    const group = builder.buildAccountBackup(snapshot).facilityAnalysisItems[0].groups[0];
+    expect(() => coordinator.buildProductionAccountBackup()).toThrow(/Facility A.*predictor “Missing”.*update the analysis/);
+    const group = coordinator.buildActiveAccountBackup().facilityAnalysisItems[0].groups[0];
 
     expect(group.predictorVariables.map(variable => variable.id)).toEqual(['predictor-a']);
     expect(group.isGeneratedModel).toBe(false);

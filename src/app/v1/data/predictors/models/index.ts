@@ -123,6 +123,7 @@ export type {
 } from './weather-station-group.models';
 export {
   buildWeatherStationGroups,
+  buildWeatherStationIdentities,
   weatherStationRouteKey
 } from './weather-station-group.models';
 

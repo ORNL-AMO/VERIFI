@@ -11,7 +11,7 @@ import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { ConfirmationDialogComponent } from '@app/v1/shared/a11y/confirmation-dialog.component';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
-import { AnalysisDeletionPreview, AnalysisDeletionScope, analysisDeletionPreview } from '../analysis-deletion';
+import { AnalysisDeletionPreview, AnalysisDeletionScope, analysisDeletionPreview } from '@data/account-workspace/analysis-deletion';
 
 export interface AnalysisDeletionEditor {
   beginDeletion(): Promise<boolean>;
@@ -119,7 +119,7 @@ export class AnalysisSetupDeleteComponent implements OnDestroy {
       // Drop the hold and draft only after committed data has published, so route guards can leave.
       session.editor.completeDeletion();
       const destination = session.target.scope === 'facility'
-        ? this.navigation.facilityInventoryLink(session.target.facilityGuid!, 'analysis')
+        ? this.navigation.facilityInventoryLink(session.target.facilityGuid, 'analysis')
         : { route: this.navigation.accountAnalysisRoute(session.target.accountGuid), queryParams: {} };
       const navigated = await this.router.navigate(destination.route, { queryParams: destination.queryParams, replaceUrl: true });
       if (!this.isCurrent(session)) return;

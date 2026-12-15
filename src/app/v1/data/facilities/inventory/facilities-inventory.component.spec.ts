@@ -1,14 +1,19 @@
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, RouterModule } from '@angular/router';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { IdbFacility } from '@data/models/idbModels/facility';
+import { getNewIdbFacilityReport, IdbFacilityReport } from '@data/models/idbModels/facilityReport';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { makeFinding, StatusItem } from '@app/v1/status/status.models';
 import { presentFindings } from '@app/v1/status/status.catalog';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { DataModule } from '@app/v1/data/data.module';
+import { InventoryActionsComponent } from '@app/v1/data/inventory/inventory-actions/inventory-actions.component';
+import { energyUseGroup, energyUseItem } from '@app/v1/data/energy-uses/energy-uses.testing';
+import { accountAnalysisRoute, accountReportsRoute } from '@app/v1/routing/workspace-route';
 import { FacilitiesInventoryComponent } from './facilities-inventory.component';
 
 function facility(guid: string, name: string, city: string): IdbFacility {
@@ -16,21 +21,30 @@ function facility(guid: string, name: string, city: string): IdbFacility {
 }
 
 function setup() {
-  const account = signal<{ guid: string; portfolioFacilityOrder?: readonly string[] }>({ guid: 'account-a' });
+  const account = signal<{ guid: string; displayEmissions?: boolean; portfolioFacilityOrder?: readonly string[] }>({ guid: 'account-a' });
   const facilities = signal([facility('alpha', 'Alpha Plant', 'Oak Ridge'), facility('beta', 'Beta Works', 'Knoxville')]);
   const navigate = vi.fn(async () => true);
   const items = signal<readonly StatusItem[]>([]);
   const statusState = signal('ready');
+  const energyUseGroups = signal<ReturnType<typeof energyUseGroup>[]>([]);
+  const energyUseEquipment = signal<ReturnType<typeof energyUseItem>[]>([]);
+  const facilityAnalyses = signal<{ accountId: string; facilityId: string }[]>([]);
+  const facilityReports = signal<IdbFacilityReport[]>([]);
   TestBed.configureTestingModule({ imports: [RouterModule.forRoot([]), DataModule], providers: [
     { provide: AccountWorkspaceStore, useValue: {
       canWrite: signal(true), hasPending: signal(false), account, facilities, meters: signal([{ facilityId: 'alpha' }]), meterData: signal([]), predictors: signal([]), predictorData: signal([]),
-      facilityAnalyses: signal([]), facilityReports: signal([]), energyUseEquipment: signal([])
+      status: statusState, meterGroups: signal([]), facilityAnalyses, facilityReports, energyUseGroups, energyUseEquipment
     } },
     { provide: WorkspaceStatusService, useValue: { state: statusState, items } },
     { provide: AccountWorkspaceService, useValue: { selectFacility: vi.fn() } },
     { provide: WorkspaceNavigationService, useValue: { isSingleSiteWorkspace: () => false,
       changeFacilityScope: vi.fn(async () => false),
-      facilityInventoryLink: (guid: string, resource: string) => ({ route: ['/v1', 'workspace', 'account', 'account-a', 'data', 'portfolio', resource], queryParams: { facility: guid } }),
+      openFacilityInventory: vi.fn(async () => false),
+      facilityInventoryLink: (guid: string, resource: string) => ({
+        route: resource === 'analysis' ? accountAnalysisRoute('account-a') : resource === 'reports' ? accountReportsRoute('account-a')
+          : ['/v1', 'workspace', 'account', 'account-a', 'data', 'portfolio', resource],
+        queryParams: { facility: guid }
+      }),
           inventoryFacilityGuid: signal<string | undefined>(undefined),
       accountSettingsRoute: (guid: string) => ['/v1/workspace/account', guid, 'settings/portfolio'],
       facilityDataToolRoute: (guid: string, detail: string) => ['/v1', 'workspace', 'facility', guid, 'data', detail]
@@ -39,7 +53,7 @@ function setup() {
   vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
   const fixture = TestBed.createComponent(FacilitiesInventoryComponent);
   fixture.detectChanges();
-  return { fixture, account, facilities, navigate, statusState, items };
+  return { fixture, account, facilities, navigate, statusState, items, facilityAnalyses, facilityReports, energyUseGroups, energyUseEquipment };
 }
 
 describe('FacilitiesInventoryComponent', () => {
@@ -115,6 +129,94 @@ describe('FacilitiesInventoryComponent', () => {
     await fixture.whenStable();
     expect(TestBed.inject(WorkspaceNavigationService).changeFacilityScope).toHaveBeenCalledWith({ kind: 'facility', facilityGuid: 'beta' }, 'meters');
     expect(TestBed.inject(AccountWorkspaceService).selectFacility).not.toHaveBeenCalled();
+  });
+
+  it('shares facility links, status, filters, and reviewed actions with the table', () => {
+    const { fixture, statusState } = setup();
+    const component = fixture.componentInstance;
+    const root: HTMLElement = fixture.nativeElement;
+    const tableRows = () => [...root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
+    component.inventory.detailControl.setValue('table');
+    fixture.detectChanges();
+    expect([...root.querySelectorAll('.inventory-table-scroll thead button span:first-child')].map(label => label.textContent?.trim()))
+      .toEqual(['Facility', 'Location', 'Meters', 'Predictors', 'Energy Uses', 'Analysis', 'Reports', 'Status']);
+    const [alpha, beta] = tableRows();
+    expect(alpha.cells[1].textContent?.trim()).toBe('Oak Ridge, TN');
+    expect(alpha.cells[2].textContent?.trim()).toBe('1');
+    expect(beta.cells[2].textContent?.trim()).toBe('0');
+
+    const scopedLink = beta.querySelector<HTMLAnchorElement>('a[data-browse-control="predictors"]')!;
+    expect(scopedLink.getAttribute('href')).toContain('/portfolio/predictors?facility=beta');
+    scopedLink.click();
+    expect(TestBed.inject(WorkspaceNavigationService).changeFacilityScope).toHaveBeenCalledWith({ kind: 'facility', facilityGuid: 'beta' }, 'predictors');
+    beta.querySelector<HTMLAnchorElement>('th a')!.click();
+    expect(TestBed.inject(WorkspaceNavigationService).changeFacilityScope).toHaveBeenCalledWith({ kind: 'facility', facilityGuid: 'beta' }, 'meters');
+
+    beta.querySelector<HTMLButtonElement>('button[aria-label="Delete facility: Beta Works"]')!.click();
+    const review = fixture.debugElement.query(By.directive(InventoryActionsComponent)).componentInstance as InventoryActionsComponent;
+    expect(review.pending()?.request).toEqual({ guid: 'beta', action: 'delete' });
+    review.dismiss();
+    statusState.set('error');
+    component.filtersForm.controls.status.setValue('noMeters');
+    fixture.detectChanges();
+    expect(tableRows().map(row => row.querySelector('th')?.textContent?.trim())).toEqual(['Beta Works']);
+    expect(tableRows()[0].cells[7].textContent?.trim()).toBe('Checks unavailable');
+  });
+
+  it('counts and sorts the portfolio resources using their facility and availability rules', () => {
+    const { fixture, account, energyUseGroups, energyUseEquipment, facilityAnalyses, facilityReports } = setup();
+    energyUseGroups.set([
+      energyUseGroup({ facilityId: 'alpha' }),
+      energyUseGroup({ guid: 'empty', facilityId: 'alpha' }),
+      energyUseGroup({ guid: 'foreign', accountId: 'other', facilityId: 'beta' })
+    ]);
+    energyUseEquipment.set([
+      energyUseItem({ facilityId: 'alpha' }),
+      energyUseItem({ guid: 'same-group', facilityId: 'alpha' }),
+      energyUseItem({ guid: 'orphan-one', facilityId: 'alpha', energyUseGroupId: 'missing' }),
+      energyUseItem({ guid: 'orphan-two', facilityId: 'alpha', energyUseGroupId: 'missing-again' })
+    ]);
+    facilityAnalyses.set([{ accountId: 'account-a', facilityId: 'alpha' }, { accountId: 'other', facilityId: 'beta' }]);
+    facilityReports.set([
+      getNewIdbFacilityReport('alpha', 'account-a', 'dataQuality', []),
+      getNewIdbFacilityReport('alpha', 'account-a', 'emissionFactors', []),
+      getNewIdbFacilityReport('beta', 'other', 'dataQuality', [])
+    ]);
+    const component = fixture.componentInstance;
+    component.inventory.detailControl.setValue('table');
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const rows = () => [...root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
+    const counts = (row: HTMLTableRowElement) => [...row.cells].slice(4, 7).map(cell => cell.textContent?.trim());
+    const [alpha, beta] = rows();
+    expect(counts(alpha)).toEqual(['3', '1', '1']);
+    expect(counts(beta)).toEqual(['0', '0', '0']);
+
+    const navigation = TestBed.inject(WorkspaceNavigationService);
+    for (const [resource, path] of [['energy-uses', 'data/portfolio/energy-uses'], ['analysis', 'analysis/dashboard'], ['reports', 'reports/dashboard']]) {
+      const link = alpha.querySelector<HTMLAnchorElement>(`a[data-browse-control="${resource}"]`)!;
+      expect(link.getAttribute('href')).toContain(`/${path}?facility=alpha`);
+      link.click();
+    }
+    expect(navigation.changeFacilityScope).toHaveBeenCalledWith({ kind: 'facility', facilityGuid: 'alpha' }, 'energy-uses');
+    expect(navigation.openFacilityInventory).toHaveBeenCalledWith('alpha', 'analysis');
+    expect(navigation.openFacilityInventory).toHaveBeenCalledWith('alpha', 'reports');
+
+    account.update(value => ({ ...value, displayEmissions: true }));
+    fixture.detectChanges();
+    expect(counts(rows()[0])).toEqual(['3', '1', '2']);
+    for (const resource of ['energy-uses', 'analysis', 'reports'] as const) {
+      component.sortColumn(resource);
+      fixture.detectChanges();
+      expect(rows()[0].querySelector('th')?.textContent?.trim()).toBe('Beta Works');
+      component.sortColumn(resource);
+      fixture.detectChanges();
+      expect(rows()[0].querySelector('th')?.textContent?.trim()).toBe('Alpha Plant');
+    }
+    component.inventory.detailControl.setValue('detailed');
+    fixture.detectChanges();
+    expect([...root.querySelectorAll('.portfolio-inventory .facility-snapshot__resource-label')].map(label => label.textContent?.trim()))
+      .toEqual(['Meters', 'Predictors', 'Meters', 'Predictors']);
   });
   it('updates warnings filtering through the native select change event', async () => {
     const { fixture, items } = setup();

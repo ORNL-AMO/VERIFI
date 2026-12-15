@@ -1,5 +1,8 @@
+import { mergeResultColumns } from './report-result-columns';
 import { AnalysisTableColumns } from '@data/models/analysis';
-import { AnalysisReportSettings, DataQualityReportSettings, ModelingReportSettings, EmissionFactorsReportSettings, getAnalysisReportSettings, getDataQualityReportSettings, getModelingReportSettings } from '@data/models/idbModels/facilityReport';
+import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
+import { AnalysisReportSettings, DataQualityReportSettings, ModelingReportSettings, EmissionFactorsReportSettings, SavingsFacilityReportSettings,
+  getAnalysisReportSettings, getDataQualityReportSettings, getModelingReportSettings, getSavingsReportSettings } from '@data/models/idbModels/facilityReport';
 import { validEmissionFactorYear } from '@domain/reports/emission-factors/emission-factors-period';
 import { WorkspaceWriteError } from './workspace-commands.models';
 
@@ -13,7 +16,33 @@ export interface FacilityReportSetupChanges {
   };
   readonly dataQualityReportSettings?: DataQualityReportSetupChanges;
   readonly modelingReportSettings?: Partial<Omit<ModelingReportSettings, 'reportYear'>> & { readonly reportYear?: number | null };
+  readonly savingsReportSettings?: Partial<Omit<SavingsFacilityReportSettings, 'endMonth' | 'endYear' | 'analysisTableColumns'>> & {
+    readonly endMonth?: number | null;
+    readonly endYear?: number | null;
+    readonly analysisTableColumns?: Partial<AnalysisTableColumns>;
+  };
   readonly emissionFactorsReportSettings?: { readonly startYear?: number | null; readonly endYear?: number | null };
+}
+
+export function mergeFacilitySavingsSettings(saved: SavingsFacilityReportSettings | undefined,
+  changes: NonNullable<FacilityReportSetupChanges['savingsReportSettings']>): SavingsFacilityReportSettings {
+  const defaults = getSavingsReportSettings();
+  const settings = { ...defaults, ...saved };
+  const invalidSetting = () => { throw new WorkspaceWriteError('validation-failed', 'A Savings report setting is invalid.'); };
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === undefined) continue;
+    if (key === 'endMonth' || key === 'endYear') {
+      const valid = key === 'endMonth' ? validSavingsEndMonth : validSavingsEndYear;
+      if (value !== null && !valid(value)) invalidSetting();
+      settings[key] = value === null ? undefined : value as number;
+    } else if (key === 'analysisTableColumns') {
+      settings.analysisTableColumns = mergeResultColumns(defaults.analysisTableColumns, saved?.analysisTableColumns, value, invalidSetting);
+    } else {
+      if (!Object.hasOwn(defaults, key) || typeof value !== 'boolean') invalidSetting();
+      Object.assign(settings, { [key]: value });
+    }
+  }
+  return settings;
 }
 
 export function mergeFacilityModelingSettings(saved: ModelingReportSettings,
@@ -87,18 +116,7 @@ export function mergeFacilityAnalysisSettings(saved: AnalysisReportSettings, cha
       if (value !== null && (!Number.isInteger(value) || Number(value) < 1800 || Number(value) > 9999)) invalid();
       settings.reportYear = value === null ? undefined : value as number;
     } else if (key === 'analysisTableColumns') {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
-      for (const [column, selected] of Object.entries(value)) {
-        if (selected === undefined) continue;
-        if (!Object.hasOwn(defaults.analysisTableColumns, column)) invalid();
-        if (column === 'predictors') {
-          if (!Array.isArray(selected) || selected.some(item => !item?.predictor || typeof item.predictor.id !== 'string'
-            || typeof item.display !== 'boolean' || typeof item.usedInAnalysis !== 'boolean')) invalid();
-        } else if (column === 'predictorGroupId') {
-          if (selected !== null && typeof selected !== 'string') invalid();
-        } else if (typeof selected !== 'boolean') invalid();
-        settings.analysisTableColumns[column] = selected === null ? undefined : structuredClone(selected);
-      }
+      settings.analysisTableColumns = mergeResultColumns(defaults.analysisTableColumns, saved?.analysisTableColumns, value, invalid);
     } else {
       if (!Object.hasOwn(defaults, key) || typeof value !== 'boolean') invalid();
       settings[key] = value;
@@ -106,5 +124,6 @@ export function mergeFacilityAnalysisSettings(saved: AnalysisReportSettings, cha
   }
   return settings;
 }
+
 
 function invalid(): never { throw new WorkspaceWriteError('validation-failed', 'A facility analysis report setting is invalid.'); }

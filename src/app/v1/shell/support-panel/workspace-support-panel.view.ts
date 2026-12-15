@@ -6,6 +6,8 @@ import type { WorkspaceInventoryCounts } from '../workspace-context.models';
 export type PanelTabId = 'help' | 'todos' | 'results' | 'details';
 export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
+export const SUPPORT_PANEL_OVERLAY_QUERY = '(max-width: 1160px)';
+
 export interface PanelTab {
   readonly id: PanelTabId;
   readonly label: string;
@@ -22,7 +24,7 @@ export interface PanelContent {
 
 export const SUPPORT_PANEL_TABS: ReadonlyArray<PanelTab> = [
   { id: 'help', label: 'Help', icon: 'help' },
-  { id: 'todos', label: 'Todos', icon: 'checklist' },
+  { id: 'todos', label: 'To-dos', icon: 'checklist' },
   { id: 'results', label: 'Results', icon: 'meter' },
   { id: 'details', label: 'Details', icon: 'table' }
 ];

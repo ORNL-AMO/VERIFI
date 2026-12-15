@@ -117,8 +117,11 @@ export class IndexedDbTestHarness {
   }
 
   async destroy(): Promise<void> {
-    await firstValueFrom(this._dbService.deleteDatabase());
-    TestBed.resetTestingModule();
+    try {
+      await firstValueFrom(this._dbService.deleteDatabase());
+    } finally {
+      TestBed.resetTestingModule();
+    }
   }
 
   private static async initialize(databaseName: string): Promise<NgxIndexedDBService> {

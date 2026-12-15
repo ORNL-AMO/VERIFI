@@ -32,7 +32,7 @@
           <p>This facility selection will be cleared from these account analyses:</p>
           <ul>@for (analysis of latest.linkedAccountAnalyses; track analysis.guid) { <li>{{ analysis.name }}</li> }</ul>
         }
-        @if (latest.pairedAccountAnalysisCount) { <p>The account analysis paired with this facility analysis will also be deleted.</p> }
+        @if (latest.pairedAccountAnalysisGuids.length) { <p>The account analysis paired with this facility analysis will also be deleted.</p> }
       }
       @if (!committed() && workspaceUnavailable()) { <p role="status">Waiting for the workspace to finish saving before deletion is available.</p> }
       @if (!committed() && blockedReason()) { <div class="v1-alert v1-alert--danger" role="alert">{{ blockedReason() }}</div> }

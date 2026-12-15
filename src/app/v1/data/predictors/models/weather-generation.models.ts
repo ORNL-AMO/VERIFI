@@ -112,25 +112,45 @@ export function buildWeatherStationSelectionPreview(
   hourlyData: readonly HourlyWeatherReading[],
   gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
 ): WeatherStationSelectionPreview {
+  const steps = weatherStationSelectionPreviewSteps(station, range, definitions, hourlyData, gapHours);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** Yields between predictor-month calculations so the workflow can process cancellation. */
+export function* weatherStationSelectionPreviewSteps(
+  station: WeatherStation,
+  range: WeatherMonthRange,
+  definitions: readonly WeatherPredictorDefinition[],
+  hourlyData: readonly HourlyWeatherReading[],
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS,
+  sourceDate = new Date()
+): Generator<void, WeatherStationSelectionPreview> {
   const rangeError = validateWeatherMonthRange(range);
   if (rangeError) throw new Error(rangeError);
   if (definitions.length === 0) {
     throw new Error('Add at least one weather predictor before selecting a station.');
   }
-  const series = definitions.map((definition, index) => {
+  const currentMonth = currentWeatherMonthValue(sourceDate);
+  const series: WeatherStationSelectionPreviewSeries[] = [];
+  const warningKeys = new Set<string>();
+  for (const [index, definition] of definitions.entries()) {
     validateWeatherDefinition(definition);
-    return {
+    const points: WeatherStationSelectionPreviewPoint[] = [];
+    for (const point of calculateWeatherDefinitionMonths(definition, station, range, hourlyData, gapHours, currentMonth)) {
+      points.push(point);
+      if (point.warning) warningKeys.add(weatherMonthKey(point.month.year, point.month.month));
+      yield;
+    }
+    series.push({
       key: `${index}:${definition.weatherDataType}:${definition.name}`,
       name: definition.name.trim(),
       weatherDataType: definition.weatherDataType,
       unit: weatherPredictorUnit(definition.weatherDataType),
-      points: calculateWeatherDefinitionMonths(definition, station, range, hourlyData, gapHours)
-    };
-  });
-  const warningKeys = new Set(series
-    .flatMap(item => item.points)
-    .filter(point => point.warning)
-    .map(point => weatherMonthKey(point.month.year, point.month.month)));
+      points
+    });
+  }
   return {
     station,
     range,
@@ -204,7 +224,7 @@ export function calculateWeatherReadings(
       : predictor.weatherDataType === 'CDD' ? predictor.coolingBaseTemperature : undefined
   };
   const station = { ID: predictor.weatherStationId, name: predictor.weatherStationName };
-  return calculateWeatherDefinitionMonths(definition, station, range, hourlyData).map(value => {
+  return Array.from(calculateWeatherDefinitionMonths(definition, station, range, hourlyData), value => {
     const reading = getNewIdbPredictorData(predictor);
     delete reading.id;
     reading.year = value.month.year;
@@ -242,21 +262,35 @@ function createWeatherPredictor(
   return predictor;
 }
 
-function calculateWeatherDefinitionMonths(
+function* calculateWeatherDefinitionMonths(
   definition: WeatherPredictorDefinition,
   station: Pick<WeatherStation, 'ID' | 'name'>,
   range: WeatherMonthRange,
   hourlyData: readonly HourlyWeatherReading[],
-  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS
-): (WeatherStationSelectionPreviewPoint & { legacyWarning?: boolean })[] {
+  gapHours: number | null = DEFAULT_WEATHER_GAP_HOURS,
+  currentMonth = currentWeatherMonthValue()
+): Generator<WeatherStationSelectionPreviewPoint & { legacyWarning?: boolean }> {
   const heatingBase = definition.weatherDataType === 'HDD' ? definition.baseTemperature : undefined;
   const coolingBase = definition.weatherDataType === 'CDD' ? definition.baseTemperature : undefined;
-  return enumerateWeatherMonths(range).map(month => {
-    if (weatherMonthValue(month) > currentWeatherMonthValue()) {
-      return { month, monthLabel: formatWeatherMonth(month), amount: 0, warning: false };
+  const readingsByMonth = new Map<number, HourlyWeatherReading[]>();
+  const first = weatherMonthValue(range.start);
+  const last = weatherMonthValue(range.end);
+  for (const reading of hourlyData) {
+    const key = weatherMonthValue({ year: reading.time.getFullYear(), month: reading.time.getMonth() + 1 });
+    if (!(key >= first && key <= last)) continue;
+    const readings = readingsByMonth.get(key);
+    if (readings) readings.push(reading);
+    else readingsByMonth.set(key, [reading]);
+  }
+  for (const month of enumerateWeatherMonths(range)) {
+    const key = weatherMonthValue(month);
+    if (key > currentMonth) {
+      yield { month, monthLabel: formatWeatherMonth(month), amount: 0, warning: false };
+      continue;
     }
+    const monthReadings = readingsByMonth.get(key) ?? [];
     const details = getDetailedDataForMonth(
-      hourlyData,
+      monthReadings,
       month.month - 1,
       month.year,
       heatingBase,
@@ -264,8 +298,10 @@ function calculateWeatherDefinitionMonths(
       station.ID,
       station.name
     );
-    const weatherSourceEvidence = getWeatherSourceEvidence(hourlyData, month.month - 1, month.year, definition.weatherDataType);
-    return {
+    // The legacy evidence helper's Date constructor offsets years 1–99 by 1900.
+    const evidenceReadings = month.year < 100 ? hourlyData : monthReadings;
+    const weatherSourceEvidence = getWeatherSourceEvidence(evidenceReadings, month.month - 1, month.year, definition.weatherDataType);
+    yield {
       month,
       monthLabel: formatWeatherMonth(month),
       amount: getDegreeDayAmount(details, definition.weatherDataType),
@@ -273,7 +309,7 @@ function calculateWeatherDefinitionMonths(
       legacyWarning: hasWeatherDataWarning(details, definition.weatherDataType),
       weatherSourceEvidence
     };
-  });
+  }
 }
 
 function validateWeatherDefinition(

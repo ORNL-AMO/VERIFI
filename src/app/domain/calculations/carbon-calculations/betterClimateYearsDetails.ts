@@ -76,14 +76,6 @@ export class BetterClimateYearDetails {
         let electricityMeters: Array<CalanderizedMeter> = calanderizedMeters.filter(cMeter => {
             return cMeter.meter.source == 'Electricity'
         });
-        let electricityMonthlyData: Array<MonthlyData> = electricityMeters.flatMap(eMeter => {
-            return eMeter.monthlyData;
-        });
-        electricityMonthlyData = electricityMonthlyData.filter(mData => {
-            return mData.fiscalYear == year;
-        });
-        // this.setTotalElectricity(electricityMonthlyData);
-
         this.onSiteGeneratedElectricity = this.getElectricityUse(electricityMeters, year, [2]);
         this.purchasedElectricity = this.getElectricityUse(electricityMeters, year, undefined) - this.onSiteGeneratedElectricity;
         this.totalElectricity = this.purchasedElectricity + this.onSiteGeneratedElectricity;
@@ -291,13 +283,6 @@ export class BetterClimateYearDetails {
         }
         return totalContribution;
     }
-
-    // setTotalElectricity(monthlyData: Array<MonthlyData>) {
-    //     let sumElectricity: number = _.sumBy(monthlyData, (monthlyData: MonthlyData) => {
-    //         return monthlyData.energyConsumption;
-    //     });
-    //     this.totalElectricity = new ConvertValue(sumElectricity, 'MMBtu', 'MWh').convertedValue;
-    // }
 
     setStationaryFuelTotals(calanderizedMeters: Array<CalanderizedMeter>) {
         let fuelTypes: Array<string> = this.getFuelTypes(calanderizedMeters);

@@ -2,6 +2,9 @@ import { ReportType } from '@data/models/constantsAndTypes';
 import { IdbAccountReport } from '@data/models/idbModels/accountReport';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
 import { AnalysisReportSetup, BetterPlantsReportSetup, PerformanceReportSetup } from '@data/models/overview-report';
+import { EmissionsSetupChanges } from './emissions-report-setup.models';
+import { AccountSavingsReportSetup } from '@data/models/overview-report';
+import { AnalysisTableColumns } from '@data/models/analysis';
 
 export type PerformanceSetupChanges = Partial<Omit<PerformanceReportSetup, 'analysisItemId'>>;
 
@@ -21,10 +24,16 @@ export interface AccountReportSetupChanges {
   readonly name?: string;
   readonly startYear?: number | null;
   readonly endYear?: number | null;
+  readonly endMonth?: number | null;
   readonly analysis?: ReportAnalysisSelection | null;
   readonly reportYear?: number | null;
+  readonly baselineYear?: number | null;
+  readonly betterClimate?: EmissionsSetupChanges;
   readonly betterPlants?: BetterPlantsSetupChanges;
   readonly modeling?: ModelingSetupChanges;
+  readonly savings?: Partial<Omit<AccountSavingsReportSetup, 'analysisItemId' | 'analysisTableColumns'>> & {
+    readonly analysisTableColumns?: Partial<AnalysisTableColumns>;
+  };
   readonly performance?: PerformanceSetupChanges;
 }
 export interface AccountReportSetupResult {

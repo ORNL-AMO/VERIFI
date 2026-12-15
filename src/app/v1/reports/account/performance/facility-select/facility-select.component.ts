@@ -74,7 +74,7 @@ export class FacilitySelectComponent implements OnDestroy {
   }
   onKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.close(); return; }
-    const fromSearch = event.target === this.menu?.nativeElement.querySelector('input');
+    const fromSearch = document.activeElement === this.menu?.nativeElement.querySelector('input');
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || fromSearch && ['Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const buttons = [...(this.menu?.nativeElement.querySelectorAll<HTMLButtonElement>('.facility-option') ?? [])];
@@ -84,9 +84,10 @@ export class FacilitySelectComponent implements OnDestroy {
       : event.key === 'ArrowDown' ? (current + 1) % buttons.length : current <= 0 ? buttons.length - 1 : current - 1;
     buttons[index].focus();
   }
-  @HostListener('document:focusin', ['$event']) onFocus(event: FocusEvent): void {
-    if (this.open() && event.target instanceof Node && !this.host.nativeElement.contains(event.target)
-      && !this.menu?.nativeElement.contains(event.target)) this.close(false);
+  @HostListener('document:focusin') onFocus(): void {
+    const focused = document.activeElement;
+    if (this.open() && focused && !this.host.nativeElement.contains(focused)
+      && !this.menu?.nativeElement.contains(focused)) this.close(false);
   }
   ngOnDestroy(): void { this.themeObserver?.disconnect(); }
 }

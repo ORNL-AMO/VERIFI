@@ -5,6 +5,7 @@ import { IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { buildMeterCards, MeterCardView } from '../models';
 import { IconName } from '@app/v1/shared/icons/icon-registry';
 import { StatusEvaluationState, StatusItem } from '@app/v1/status/status.models';
+import { savedMeterReadingDate } from './meter-reading-snapshot.view';
 
 export type MeterInventoryStatusFilter = 'all' | 'attention' | 'noReadings' | 'missingGroup' | 'valid';
 export type MeterInventorySort = 'attention' | 'facilityName' | 'latestReading';
@@ -49,10 +50,13 @@ export function buildMeterInventory(input: PortfolioMeterInput): MeterInventoryV
       findings.set(finding.entity.facilityGuid, items);
     }
   }
+  const metersByGuid = new Map(input.meters.map(meter => [meter.guid, meter]));
   const latest = new Map<string, number>();
   for (const reading of input.readings) {
-    const period = reading.year * 12 + reading.month;
-    if (Number.isFinite(period)) latest.set(reading.meterId, Math.max(latest.get(reading.meterId) || 0, period));
+    const meter = metersByGuid.get(reading.meterId);
+    if (!meter || reading.facilityId !== meter.facilityId || reading.accountId !== meter.accountId) continue;
+    const date = savedMeterReadingDate(reading);
+    if (date) latest.set(meter.guid, Math.max(latest.get(meter.guid) ?? Number.MIN_SAFE_INTEGER, date.getTime()));
   }
   return input.facilities.flatMap(facility => buildMeterCards(
     meters.get(facility.guid) || [], readings.get(facility.guid) || [], groups.get(facility.guid) || [], findings.get(facility.guid) || [], input.statusState === 'ready'
@@ -68,7 +72,7 @@ export function buildMeterInventory(input: PortfolioMeterInput): MeterInventoryV
       statusIcon: evaluated ? card.statusIcon || 'info' : input.statusState === 'error' ? 'info' : 'loading',
       statusLabel,
       searchText: [card.meter.name, facility.name, card.meter.source, card.group?.name || 'ungrouped', statusLabel, card.statusLabel].join(' ').toLowerCase(),
-      latestReading: latest.get(card.meter.guid) || 0,
+      latestReading: latest.get(card.meter.guid) ?? Number.MIN_SAFE_INTEGER,
       attentionRank: meterAttentionRank(card, noReadings, missingGroup),
       noReadings, missingGroup,
       valid: evaluated && card.statusTone === 'success',

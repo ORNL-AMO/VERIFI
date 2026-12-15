@@ -1,7 +1,16 @@
 @let view = usage.view();
+@let reporting = view.reporting;
 <section class="analysis-usage" aria-label="Used By">
-  @if (view.consumers.length) {
+  @if (view.consumers.length || reporting?.active) {
     <ul class="analysis-usage__cards">
+      @if (reporting?.active) {
+        <li><div #activeReportingCard class="analysis-usage__card analysis-usage__card--active" tabindex="-1"
+          role="group" aria-labelledby="analysis-active-reporting-title" aria-describedby="analysis-active-reporting-detail">
+          <app-ui-icon name="target" [size]="40"/>
+          <span><strong id="analysis-active-reporting-title">Active for Reporting</strong>
+            <small id="analysis-active-reporting-detail">This analysis is the primary analysis used for reporting</small></span>
+        </div></li>
+      }
       @for (card of view.consumers; track card.key) {
         <li><a class="analysis-usage__card" [routerLink]="card.route" [queryParams]="card.queryParams" [title]="card.name">
           <app-ui-icon [name]="card.icon" [size]="40"/>
@@ -102,4 +111,17 @@
 <ng-template #discardConfirmation>
   <app-confirmation-dialog title="Discard selections?" titleId="discard-analysis-usage-title" cancelAriaLabel="Keep editing selections" confirmLabel="Discard selections"
     (confirmed)="usage.close()" (cancelled)="usage.cancelDiscard()"><p>Your unsaved selections will be discarded.</p></app-confirmation-dialog>
+</ng-template>
+<ng-template #reportingConfirmation>
+  @if (usage.view().reporting; as reporting) {
+    <app-confirmation-dialog title="Set active for reporting?" titleId="set-workbench-reporting-analysis-title"
+      cancelAriaLabel="Cancel active analysis change" [confirmLabel]="usage.reportingNeedsRefresh() ? 'Refresh saved changes' : 'Set active'"
+      confirmClass="v1-btn--action" confirmIcon="target" [busy]="usage.saving()" [disabled]="usage.saving()"
+      [confirmDisabled]="!usage.canConfirmReporting()" (confirmed)="usage.saveReporting()" (cancelled)="usage.cancelReporting()">
+      <p>Use <strong>{{ usage.host.analysis()?.name || 'Untitled analysis' }}</strong> as the active {{ reporting.category }} {{ usage.host.scope }} analysis for <strong>{{ reporting.ownerName }}</strong>.</p>
+      @if (reporting.replacementName; as current) { <p>This replaces <strong>{{ current }}</strong>.</p> }
+      @if (reporting.eligibility.reason; as reason) { <p class="v1-alert v1-alert--danger" role="alert">{{ reason }}</p> }
+      @if (usage.error(); as error) { <p class="v1-alert v1-alert--danger" role="alert">{{ error }}</p> }
+    </app-confirmation-dialog>
+  }
 </ng-template>

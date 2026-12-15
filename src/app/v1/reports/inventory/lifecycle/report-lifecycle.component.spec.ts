@@ -89,6 +89,30 @@ describe('progressive report creation', () => {
     choose('Analysis'); expect(lifecycle.form.controls.facilityGuid.value).toBe('facility-a'); expect(lifecycle.canSave()).toBe(true);
   });
 
+  it('skips scope selection in a single-facility workspace and offers both account and facility formats', async () => {
+    const { root, fixture, lifecycle, choose, store, accountActions, facilityActions } = await setup();
+    const snapshot = store.snapshot()!, soleFacility = store.facilities()[0];
+    store.publish({ ...snapshot, account: { ...snapshot.account, isSingleFacilityCompany: true }, facilities: [soleFacility] });
+    lifecycle.cancelEditor(); lifecycle.openCreate(); fixture.detectChanges();
+
+    expect(lifecycle.step()).toBe('type');
+    expect(root.textContent).not.toContain('Account Report');
+    expect(root.textContent).not.toContain('Facility Report');
+    expect(root.textContent).toContain('Better Plants');
+    expect(root.textContent).toContain('Data Quality');
+    choose('Better Plants');
+    expect(lifecycle.form.controls.scope.value).toBe('account');
+    await lifecycle.submit();
+    expect(accountActions.create).toHaveBeenCalledWith('Better Plants report', 'betterPlants');
+
+    lifecycle.openCreate(); fixture.detectChanges();
+    choose('Data Quality');
+    expect(lifecycle.form.controls.scope.value).toBe('facility');
+    expect(lifecycle.form.controls.facilityGuid.value).toBe(soleFacility.guid);
+    await lifecycle.submit();
+    expect(facilityActions.create).toHaveBeenCalledWith(soleFacility.guid, 'Data Quality report', 'dataQuality');
+  });
+
   it('updates suggestions and retains an edited name when pinned selections change', async () => {
     const { root, fixture, lifecycle, choose, edit } = await setup();
     choose('Account Report'); choose('Modeling'); edit('Modeling'); choose('Better Plants');

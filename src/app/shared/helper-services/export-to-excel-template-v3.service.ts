@@ -22,6 +22,9 @@ import { getDateFromMeterData } from '@shared/dateHelperFunctions';
 import { Countries, Country } from '@shared/form-data/countries';
 import { States, State } from '@shared/form-data/states';
 
+const TEMPLATE_URL = 'assets/csv_templates/VERIFI-Import-Data.xlsx';
+const WORKBOOK_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
 @Injectable({
   providedIn: 'root'
 })
@@ -39,14 +42,14 @@ export class ExportToExcelTemplateV3Service {
   exportFacilityData(includeWeatherData: boolean, facilityId?: string) {
     let workbook = new ExcelJS.Workbook();
     var request = new XMLHttpRequest();
-    request.open('GET', 'assets/csv_templates/VERIFI-Import-Data.xlsx', true);
+    request.open('GET', TEMPLATE_URL, true);
     request.responseType = 'blob';
     request.onload = () => {
       workbook.xlsx.load(request.response).then(async () => {
         await this.fillWorkbook(workbook, includeWeatherData, facilityId);
         workbook.calcProperties.fullCalcOnLoad = true;
         workbook.xlsx.writeBuffer().then(excelData => {
-          this.exportBlob = new Blob([excelData], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+          this.exportBlob = new Blob([excelData], { type: WORKBOOK_MIME_TYPE });
           let date = new Date();
           let month: string = (date.getMonth() + 1).toString().padStart(2, '0');
           let day: string = date.getDate().toString().padStart(2, '0');
@@ -64,6 +67,49 @@ export class ExportToExcelTemplateV3Service {
       });
     };
     request.send();
+  }
+
+  async createExport(includeWeatherData: boolean, facilityId: string | undefined, signal: AbortSignal): Promise<{ blob: Blob; fileName: string }> {
+    const store = this.accountWorkspaceStore;
+    const snapshot = store.snapshot();
+    const checkWorkspace = () => {
+      signal.throwIfAborted();
+      if (!store.isReady() || store.hasPending() || !snapshot || store.snapshot() !== snapshot) {
+        throw new Error('Saved workspace data changed. Try exporting again.');
+      }
+    };
+    checkWorkspace();
+    const facility = snapshot.facilities.find(item => item.guid === facilityId && item.accountId === snapshot.account.guid);
+    if (facilityId && !facility) throw new Error('This facility is no longer available.');
+
+    const template = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      const abort = () => request.abort();
+      const unavailable = () => reject(new Error('The Excel template could not be loaded. Try again.'));
+      request.open('GET', TEMPLATE_URL, true);
+      request.responseType = 'arraybuffer';
+      request.timeout = 30000;
+      request.onload = () => (request.status === 0 || (request.status >= 200 && request.status < 300)) && request.response?.byteLength
+        ? resolve(request.response) : unavailable();
+      request.onerror = request.ontimeout = unavailable;
+      request.onabort = () => reject(signal.reason);
+      request.onloadend = () => signal.removeEventListener('abort', abort);
+      signal.addEventListener('abort', abort, { once: true });
+      request.send();
+    });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(template);
+    // The shared worksheet methods read live committed data. Check its identity before each sheet.
+    await this.fillWorkbook(workbook, includeWeatherData, facilityId, checkWorkspace);
+    workbook.calcProperties.fullCalcOnLoad = true;
+    const bytes = await workbook.xlsx.writeBuffer();
+    checkWorkspace();
+    const date = new Date();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const name = (facility?.name ?? snapshot.account.name).replaceAll(' ', '-').replaceAll('.', '_');
+    const fileName = `${name}-${month}-${day}-${date.getFullYear()}.xlsx`;
+    return { blob: new Blob([bytes], { type: WORKBOOK_MIME_TYPE }), fileName };
   }
 
   triggerExportDownload() {
@@ -101,68 +147,69 @@ export class ExportToExcelTemplateV3Service {
     this.loadingService.addLoadingMessage('Finishing up');
   }
 
-  async fillWorkbook(workbook: ExcelJS.Workbook, includeWeatherData: boolean, facilityId?: string): Promise<ExcelJS.Workbook> {
-    this.loadingService.setCurrentLoadingIndex(1);
+  async fillWorkbook(workbook: ExcelJS.Workbook, includeWeatherData: boolean, facilityId?: string,
+    beforeStep = (index: number) => this.loadingService.setCurrentLoadingIndex(index)): Promise<ExcelJS.Workbook> {
+    beforeStep(1);
     this.setFacilityWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(2);
+    beforeStep(2);
     this.setElectricityMetersWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(3);
+    beforeStep(3);
     this.setElectricityDataWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(4);
+    beforeStep(4);
     this.setStationaryMetersWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(5);
+    beforeStep(5);
     this.setStationaryDataWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(6);
+    beforeStep(6);
     this.setMobileMetersWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(7);
+    beforeStep(7);
     this.setMobileDataWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(8);
+    beforeStep(8);
     this.setOtherEnergyMetersWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(9);
+    beforeStep(9);
     this.setOtherEnergyDataWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(10);
+    beforeStep(10);
     this.setOtherEmissionsWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(11);
+    beforeStep(11);
     this.setOtherEmissionsDataWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(12);
+    beforeStep(12);
     this.setWaterMetersWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(13);
+    beforeStep(13);
     this.setWaterDataWorksheet(workbook, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(14);
+    beforeStep(14);
     this.setPredictorsWorksheet(workbook, includeWeatherData, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(15);
+    beforeStep(15);
     this.setPredictorDataWorksheet(workbook, includeWeatherData, facilityId);
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    this.loadingService.setCurrentLoadingIndex(16);
+    beforeStep(16);
 
     return workbook;
   }

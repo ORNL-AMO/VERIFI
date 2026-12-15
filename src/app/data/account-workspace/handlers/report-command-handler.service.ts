@@ -4,6 +4,7 @@
 import { Injectable } from '@angular/core';
 import { analysisReportCompatible } from '../analysis-usage.models';
 import { firstValueFrom } from 'rxjs';
+import { isEqual } from 'lodash';
 import { AccountReportDbService } from '@data/indexedDB/account-report-db.service';
 import { FacilityReportsDbService } from '@data/indexedDB/facility-reports-db.service';
 import { AccountWorkspaceStore } from '../account-workspace.store';
@@ -17,11 +18,17 @@ import { IdbFacility } from '@data/models/idbModels/facility';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
 import { buildSingleFacilityAnalysisPair, singleFacilityAnalysisPairCandidates, singleFacilityAnalysisPairIsCurrent } from '../single-facility-analysis-pairs';
-import { FacilityReportSetupChanges, mergeFacilityAnalysisSettings, mergeFacilityDataQualitySettings, mergeFacilityModelingSettings, mergeFacilityEmissionFactorsSettings } from '../facility-report-setup.models';
+import { FacilityReportSetupChanges, mergeFacilityAnalysisSettings, mergeFacilityDataQualitySettings, mergeFacilityModelingSettings, mergeFacilityEmissionFactorsSettings, mergeFacilitySavingsSettings } from '../facility-report-setup.models';
 import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
 import { validEmissionFactorYear } from '@domain/reports/emission-factors/emission-factors-period';
+import { validEmissionsYear } from '@domain/reports/emissions/emissions-report-selection';
+import { mergeEmissionsReportSettings } from '../merge-emissions-report-settings';
+import { mergeAccountSavingsSettings } from '../merge-account-savings-settings';
+import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
+import { IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
+import { ReviewedReportDeletion } from '../report-deletion.models';
 
 @Injectable({ providedIn: 'root' })
 export class ReportCommandHandler {
@@ -82,6 +89,12 @@ export class ReportCommandHandler {
       }
       if (changes.modelingReportSettings !== undefined && report.facilityReportType !== 'modeling') {
         throw new WorkspaceWriteError('validation-failed', 'These settings belong to a facility Modeling report.');
+      }
+      if (changes.savingsReportSettings !== undefined) {
+        if (report.facilityReportType !== 'savings') {
+          throw new WorkspaceWriteError('validation-failed', 'These settings belong to a facility Savings report.');
+        }
+        updated = { ...updated, savingsReportSettings: mergeFacilitySavingsSettings(report.savingsReportSettings, changes.savingsReportSettings) };
       }
       if (changes.analysisItemId !== undefined || changes.analysisReportSettings !== undefined || changes.modelingReportSettings !== undefined) {
         if (!['analysis', 'modeling', 'savings', 'costSavings'].includes(report.facilityReportType)) throw new WorkspaceWriteError('validation-failed', 'This report does not use an analysis selection.');
@@ -163,7 +176,7 @@ export class ReportCommandHandler {
 
   /** Read the latest records and commit a report edit and its optional hidden pair together. */
   async updateAccountReportSetup(reportGuid: string, changes: AccountReportSetupChanges, accountGuid: string): Promise<AccountReportSetupResult> {
-    return this.transactions.runTransaction(['accounts', 'facilities', 'accountReports', 'accountAnalysisItems', 'analysisItems'], 'readwrite',
+    return this.transactions.runTransaction(['accounts', 'facilities', 'utilityMeterGroups', 'accountReports', 'accountAnalysisItems', 'analysisItems'], 'readwrite',
       transaction => this.applyAccountReportSetup(transaction, reportGuid, changes, accountGuid));
   }
 
@@ -182,15 +195,46 @@ export class ReportCommandHandler {
       if (changes.name !== undefined && !changes.name.trim()) throw new WorkspaceWriteError('validation-failed', 'Enter a nonblank report name.');
       let updated = { ...report, ...(changes.name !== undefined ? { name: changes.name.trim() } : {}) };
       if (changes.startYear !== undefined || changes.endYear !== undefined) {
-        if (report.reportType !== 'accountEmissionFactors') throw new WorkspaceWriteError('validation-failed', 'These year settings belong to an account Emission Factors report.');
+        if (report.reportType !== 'accountEmissionFactors' && !(report.reportType === 'accountSavings' && changes.startYear === undefined)) {
+          throw new WorkspaceWriteError('validation-failed', 'These year settings do not belong to this report type.');
+        }
         for (const field of ['startYear', 'endYear'] as const) {
           const year = changes[field];
           if (year === undefined) continue;
-          if (year !== null && !validEmissionFactorYear(year)) throw new WorkspaceWriteError('validation-failed', 'Enter a valid emission-factor year.');
+          if (year !== null && !(report.reportType === 'accountSavings' ? validSavingsEndYear(year) : validEmissionFactorYear(year))) {
+            throw new WorkspaceWriteError('validation-failed', report.reportType === 'accountSavings'
+              ? 'Enter a valid report year.' : 'Enter a valid emission-factor year.');
+          }
           updated = { ...updated, [field]: year ?? undefined };
         }
       }
-      if (changes.reportYear !== undefined || changes.betterPlants !== undefined) {
+      if (changes.endMonth !== undefined || changes.savings !== undefined) {
+        if (report.reportType !== 'accountSavings') throw new WorkspaceWriteError('validation-failed', 'These settings belong to an account Savings report.');
+        if (changes.endMonth !== undefined) {
+          if (changes.endMonth !== null && !validSavingsEndMonth(changes.endMonth)) throw new WorkspaceWriteError('validation-failed', 'Choose a valid end month.');
+          updated = { ...updated, endMonth: changes.endMonth ?? undefined };
+        }
+        if (changes.savings !== undefined) updated = { ...updated,
+          accountSavingsReportSetup: mergeAccountSavingsSettings(updated.accountSavingsReportSetup, changes.savings) };
+      }
+      if (report.reportType === 'betterClimate' && changes.reportYear !== undefined) {
+        if (changes.reportYear !== null && !validEmissionsYear(changes.reportYear)) throw new WorkspaceWriteError('validation-failed', 'Enter a valid report year.');
+        updated = { ...updated, reportYear: changes.reportYear ?? undefined };
+      }
+      if (changes.baselineYear !== undefined || changes.betterClimate !== undefined) {
+        if (report.reportType !== 'betterClimate') throw new WorkspaceWriteError('validation-failed', 'These settings belong to an Emissions report.');
+        if (changes.baselineYear !== undefined) {
+          if (changes.baselineYear !== null && !validEmissionsYear(changes.baselineYear)) throw new WorkspaceWriteError('validation-failed', 'Enter a valid baseline year.');
+          updated = { ...updated, baselineYear: changes.baselineYear ?? undefined };
+        }
+        if (changes.betterClimate) {
+          const facilities = await transaction.getAllByIndex<IdbFacility>('facilities', 'accountId', accountGuid);
+          const groups = await transaction.getAllByIndex<IdbUtilityMeterGroup>('utilityMeterGroups', 'accountId', accountGuid);
+          updated = { ...updated, betterClimateReportSetup: mergeEmissionsReportSettings(report.betterClimateReportSetup,
+            changes.betterClimate, facilities, groups) };
+        }
+      }
+      if ((changes.reportYear !== undefined && report.reportType !== 'betterClimate') || changes.betterPlants !== undefined) {
         if (!['betterPlants', 'analysis', 'performance'].includes(report.reportType) || (changes.betterPlants !== undefined && report.reportType !== 'betterPlants')) {
           throw new WorkspaceWriteError('validation-failed', 'These settings do not belong to this report type.');
         }
@@ -341,6 +385,37 @@ export class ReportCommandHandler {
         deleted++;
       }
       return deleted;
+    });
+  }
+
+  async deleteReviewedReportsAtomic({ accountGuid, otherImpactsEnabled, accountReports, facilityReports }: ReviewedReportDeletion): Promise<void> {
+    if (!accountReports.length && !facilityReports.length) {
+      throw new WorkspaceWriteError('validation-failed', 'Select at least one report to delete.');
+    }
+    return this.transactions.runTransaction(['accounts', 'facilities', 'accountReports', 'facilityReports'], 'readwrite', async tx => {
+      const stale = () => new WorkspaceWriteError('stale-workspace', 'A selected report or its owner changed. Refresh reports and review the selection again.');
+      const account = (await tx.getAll<IdbAccount>('accounts')).find(item => item.guid === accountGuid);
+      if (!account || (account.displayEmissions === true) !== otherImpactsEnabled) throw stale();
+      const facilities = facilityReports.length
+        ? await tx.getAllByIndex<IdbFacility>('facilities', 'accountId', accountGuid) : [];
+      const ownedFacilities = new Set(facilities.map(facility => facility.guid));
+
+      const validate = async <T extends IdbAccountReport | IdbFacilityReport>(
+        store: 'accountReports' | 'facilityReports', reports: readonly T[], available: (report: T) => boolean
+      ): Promise<Set<number>> => {
+        const ids = new Set<number>();
+        for (const reviewed of reports) {
+          if (reviewed.accountId !== accountGuid || reviewed.id === undefined || ids.has(reviewed.id)) throw stale();
+          const current = await tx.get<T>(store, reviewed.id);
+          if (!current || !available(current) || !isEqual(current, reviewed)) throw stale();
+          ids.add(reviewed.id);
+        }
+        return ids;
+      };
+      const accountIds = await validate('accountReports', accountReports, () => true);
+      const facilityIds = await validate('facilityReports', facilityReports, report => ownedFacilities.has(report.facilityId));
+      for (const id of accountIds) await tx.deleteByKey('accountReports', id);
+      for (const id of facilityIds) await tx.deleteByKey('facilityReports', id);
     });
   }
 

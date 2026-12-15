@@ -4,7 +4,7 @@ import { setupReportWorkbench } from '../testing/report-workbench-test-setup';
 
 describe('facility report Data Checks', () => {
   it('shows pending checks without changing saved report settings or analysis review metadata', async () => {
-    const source = reportFixture({ analysisItemId: 'analysis-a', facilityReportType: 'savings' });
+    const source = reportFixture({ analysisItemId: 'analysis-a', facilityReportType: 'costSavings' });
     const original = structuredClone(source);
     const { open, harness, store, updateName } = await setupReportWorkbench([source]);
     store.publish({ ...reportSnapshot([source]), facilityAnalyses: [{ guid: 'analysis-a', facilityId: 'facility-a', accountId: 'account-a',

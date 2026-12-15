@@ -18,7 +18,7 @@
 .import-page table { width: 100%; border-collapse: collapse; }
 .import-page th, .import-page td { padding: .55rem; border: 1px solid var(--v1-border-color, #d5dae0); text-align: left; }
 .import-page .invalid-row { background: color-mix(in srgb, var(--bs-danger, #dc3545) 12%, transparent); }
-.import-page .button-row { display: flex; justify-content: space-between; gap: .75rem; }
+.import-page .button-row { display: flex; flex-wrap: wrap; gap: .75rem; }
 .import-page .review-list { list-style: none; margin: 0; padding: 0; }
 .import-page .review-list li { display: flex; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--v1-border-color, #ddd); padding: .65rem 0; }
 .import-page .review-list span, .import-page small { color: var(--bs-secondary-color, #666); }
@@ -31,6 +31,16 @@
 .import-page .summary dt { color: var(--bs-secondary-color, #666); }
 .import-page .summary dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
 .import-page .commit-overlay { position: fixed; inset: 0; z-index: 1100; display: grid; place-content: center; gap: .5rem; text-align: center; background: rgba(0, 0, 0, .65); color: #fff; }
+@media screen and (min-width: 641px) {
+  app-import-wizard:has(> .import-page--columns) { height: 100%; }
+  .import-page--columns { height: 100%; min-height: 26rem; }
+  .import-page--columns > .import-panel { flex: 1; min-height: 12rem; }
+}
+@media screen and (min-width: 901px) {
+  app-import-wizard:has(> .import-page--mapping) { height: 100%; }
+  .import-page--mapping { height: 100%; min-height: 26rem; }
+  .import-page--mapping > .import-panel { flex: 1; min-height: 12rem; }
+}
 @media (max-width: 40rem) {
   .import-page { padding: .75rem; }
   .import-page__header--summary { grid-template-columns: 1fr; }

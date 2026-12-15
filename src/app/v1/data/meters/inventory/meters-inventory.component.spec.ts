@@ -1,6 +1,7 @@
 import { InventoryHeaderActionsRegistry } from '@app/v1/data/inventory/inventory-header-actions.service';
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, RouterModule } from '@angular/router';
 import { vi } from 'vitest';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
@@ -12,6 +13,8 @@ import { presentFinding } from '@app/v1/status/status.catalog';
 import { makeFinding } from '@app/v1/status/status.models';
 import { account, group, meter, reading } from '../facility-meters.testing';
 import { DataModule } from '@app/v1/data/data.module';
+import { InventoryActionsComponent } from '@app/v1/data/inventory/inventory-actions/inventory-actions.component';
+import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { MetersInventoryComponent } from './meters-inventory.component';
 
 describe('MetersInventoryComponent', () => {
@@ -53,6 +56,118 @@ describe('MetersInventoryComponent', () => {
     expect(fixture.nativeElement.querySelectorAll('h2')).toHaveLength(0);
     expect(fixture.nativeElement.querySelectorAll('app-resource-browse-card')).toHaveLength(0);
     expect(text).not.toContain('First reading');
+  });
+
+  it('switches to table rows with the same scope, filters, and reading status', () => {
+    const fixture = setup();
+    const data = TestBed.inject(AccountWorkspaceStore).meterData as WritableSignal<IdbUtilityMeterData[]>;
+    data.update(readings => [...readings, reading({
+      guid: 'first-water', meterId: 'meter-water', facilityId: 'facility-b', month: 1, day: 15, year: 2026
+    })]);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const detail = root.querySelector<HTMLSelectElement>('select[aria-label="Detail level"]')!;
+    const rows = () => [...root.querySelectorAll<HTMLTableRowElement>('.inventory-table-scroll tbody tr')];
+
+    detail.value = 'table';
+    detail.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(root.querySelector('.portfolio-inventory')).toBeNull();
+    const headers = [...root.querySelectorAll('.inventory-table-scroll thead th button span:first-child')].map(label => label.textContent?.trim());
+    expect(headers).not.toContain('Readings');
+    expect(headers.slice(4, 6)).toEqual(['First reading', 'Latest reading']);
+    expect(rows().map(row => row.querySelector('th')?.textContent?.trim())).toEqual(['Main Electric', 'City Water']);
+    expect(rows()[0].textContent).toContain('No readings');
+    expect(rows()[0].textContent).toContain('Not assigned');
+    expect(rows()[0].textContent).toContain('Has warnings');
+    expect(rows()[1].querySelector('a[aria-label="Filter by facility Beta Works"]')?.getAttribute('href')).toContain('?facility=facility-b');
+    expect([...rows()[1].querySelectorAll('time')].map(date => date.getAttribute('datetime'))).toEqual(['2026-01-15', '2026-02-01']);
+    const waterRow = fixture.debugElement.queryAll(By.css('.inventory-table-scroll tbody tr'))[1];
+    const icons = waterRow.queryAll(By.css('th app-ui-icon, td:nth-child(2) app-ui-icon, td:nth-child(4) app-ui-icon'));
+    expect(icons.map(icon => icon.injector.get(IconComponent).name)).toEqual(['meter', 'facility', 'meterGroupItem']);
+
+    const scope = TestBed.inject(WorkspaceNavigationService).inventoryFacilityGuid as WritableSignal<string | undefined>;
+    scope.set('facility-b');
+    fixture.detectChanges();
+    fixture.componentInstance.filtersForm.controls.status.setValue('valid');
+    fixture.detectChanges();
+    expect(rows().map(row => row.querySelector('th')?.textContent?.trim())).toEqual(['City Water']);
+    fixture.componentInstance.filtersForm.controls.search.setValue('Alpha');
+    fixture.detectChanges();
+    expect(rows()).toHaveLength(0);
+    expect(root.textContent).toContain('No meters match these filters');
+  });
+
+  it('sorts first and latest readings by the displayed dates and leaves undated meters last in both directions', () => {
+    const fixture = setup();
+    const workspace = TestBed.inject(AccountWorkspaceStore);
+    const meters = workspace.meters as WritableSignal<ReturnType<typeof meter>[]>;
+    const data = workspace.meterData as WritableSignal<IdbUtilityMeterData[]>;
+    meters.update(items => [...items, meter({ guid: 'meter-gas', name: 'Gas', source: 'Natural Gas', facilityId: 'facility-a' })]);
+    data.update(readings => [
+      ...readings,
+      reading({ guid: 'invalid-date', meterId: 'meter-electric', facilityId: 'facility-a', month: 2, day: 31, year: 2027 }),
+      reading({ guid: 'foreign-reading', meterId: 'meter-water', facilityId: 'facility-a', month: 1, day: 1, year: 2028 }),
+      reading({ guid: 'water-first', meterId: 'meter-water', facilityId: 'facility-b', month: 1, day: 3, year: 1000 }),
+      reading({ guid: 'water-latest', meterId: 'meter-water', facilityId: 'facility-b', month: 12, day: 1, year: 2026 }),
+      reading({ guid: 'gas-first', meterId: 'meter-gas', facilityId: 'facility-a', month: 1, day: 3, year: 999 }),
+      reading({ guid: 'gas-latest', meterId: 'meter-gas', facilityId: 'facility-a', month: 12, day: 2, year: 2026 })
+    ]);
+    fixture.detectChanges();
+    fixture.componentInstance.inventory.detailControl.setValue('table');
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const currentOrder = () => [...root.querySelectorAll('.inventory-table-scroll tbody th')].map(cell => cell.textContent?.trim());
+    const sortBy = (label: string) => {
+      const buttons = [...root.querySelectorAll<HTMLButtonElement>('.inventory-table-scroll thead button')];
+      buttons.find(button => button.firstElementChild?.textContent?.trim() === label)!.click();
+      fixture.detectChanges();
+      return root.querySelector('.inventory-table-scroll [aria-sort]');
+    };
+
+    expect(sortBy('First reading')?.getAttribute('aria-sort')).toBe('ascending');
+    expect(currentOrder()).toEqual(['Gas', 'City Water', 'Main Electric']);
+    expect(sortBy('First reading')?.getAttribute('aria-sort')).toBe('descending');
+    expect(currentOrder()).toEqual(['City Water', 'Gas', 'Main Electric']);
+    expect(sortBy('Latest reading')?.getAttribute('aria-sort')).toBe('ascending');
+    expect(currentOrder()).toEqual(['City Water', 'Gas', 'Main Electric']);
+    expect(sortBy('Latest reading')?.getAttribute('aria-sort')).toBe('descending');
+    expect(currentOrder()).toEqual(['Gas', 'City Water', 'Main Electric']);
+    expect(root.querySelectorAll('.inventory-table-scroll [aria-sort]')).toHaveLength(1);
+
+    const sortPreset = root.querySelector<HTMLSelectElement>('select[formcontrolname="sort"]')!;
+    sortPreset.value = 'latestReading';
+    sortPreset.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(currentOrder()).toEqual(['Gas', 'City Water', 'Main Electric']);
+  });
+
+  it('uses the owning routes and reviewed meter actions from table rows', () => {
+    const fixture = setup(true);
+    const navigation = TestBed.inject(WorkspaceNavigationService);
+    vi.spyOn(navigation, 'isSingleSiteWorkspace').mockReturnValue(true);
+    fixture.detectChanges();
+    fixture.componentInstance.inventory.detailControl.setValue('table');
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const table = root.querySelector<HTMLElement>('.inventory-table-scroll')!;
+    expect(table.querySelectorAll('thead th').length).toBe(7);
+    expect(table.querySelector('[aria-label^="Filter by facility"]')).toBeNull();
+    const readingsLink = table.querySelector<HTMLAnchorElement>('a[aria-label="Feb 1, 2026: open readings for City Water"]')!;
+    expect(readingsLink.getAttribute('href')).toBe('#/v1/workspace/facility/facility-b/data/meters/meter-water/readings');
+    readingsLink.click();
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+      ['/v1', 'workspace', 'facility', 'facility-b', 'data', 'meters', 'meter-water', 'readings']
+    );
+
+    const review = fixture.debugElement.query(By.directive(InventoryActionsComponent)).injector.get(InventoryActionsComponent);
+    const remove = table.querySelector<HTMLButtonElement>('button[aria-label="Delete meter: City Water"]')!;
+    remove.click();
+    expect(review.pending()).toMatchObject({ request: { guid: 'meter-water', action: 'delete' }, readingCount: 1 });
+    review.dismiss();
+    (TestBed.inject(AccountWorkspaceStore).hasPending as WritableSignal<boolean>).set(true);
+    fixture.detectChanges();
+    expect(remove.disabled).toBe(true);
   });
 
   it('owns meter search, status filtering, and sort order', () => {
@@ -151,7 +266,7 @@ describe('MetersInventoryComponent', () => {
   });
 });
 
-function setup(): ComponentFixture<MetersInventoryComponent> {
+function setup(useHash = false): ComponentFixture<MetersInventoryComponent> {
   const facilities = signal([
     facilityFixture('facility-a', 'Alpha Plant'),
     facilityFixture('facility-b', 'Beta Works')
@@ -162,7 +277,7 @@ function setup(): ComponentFixture<MetersInventoryComponent> {
 
   TestBed.configureTestingModule({
     imports: [
-      RouterModule.forRoot([]),
+      RouterModule.forRoot([], { useHash }),
       DataModule
     ],
     providers: [InventoryHeaderActionsRegistry,

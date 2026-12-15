@@ -27,7 +27,7 @@ export class AnalysisReportSetupComponent {
   readonly entries = computed(() => this.inventories.entries().filter(entry => entry.scope === 'facility'
     && entry.facility.guid === this.context.facility()?.guid));
   readonly analysisCards = computed(() => this.entries().map(entry => reportAnalysisSelectionCard(
-    entry.card.analysis.guid, entry.card.analysis, entry.card.status, this.inventories.statusState())));
+    entry.card.analysis.guid, entry.card.analysis, entry.card.status, this.inventories.statusState(), entry.card.isActiveForReporting)));
   readonly showCategory = computed(() => new Set(this.entries().map(entry => entry.card.analysis.analysisCategory)).size > 1);
   readonly unavailableSelection = computed(() => !!this.editor.draft().analysis && !this.editor.selectedAnalysis());
   readonly unavailableYear = computed(() => this.editor.draft().settings?.reportYear != null

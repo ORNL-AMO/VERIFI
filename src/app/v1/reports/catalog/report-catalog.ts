@@ -18,20 +18,20 @@ const ACCOUNT_REPORT_CATALOG = {
   betterPlants: { label: 'Better Plants', icon: 'betterPlantsReport', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true },
   dataOverview: { label: 'Data Overview', icon: 'report', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: false, supportsAnalysisReturn: false },
   performance: { label: 'Performance', icon: 'report', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true },
-  betterClimate: { label: 'Emissions', icon: 'report', requiresOtherImpacts: true, hasDataChecks: false, contentImplemented: false, supportsAnalysisReturn: false },
+  betterClimate: { label: 'Emissions', icon: 'emissionsReport', requiresOtherImpacts: true, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: false },
   analysis: { label: 'Modeling', icon: 'modelingReport', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: true },
   accountEmissionFactors: { label: 'Emission Factors', icon: 'emissionsFactorsReport', requiresOtherImpacts: true, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: false },
-  accountSavings: { label: 'Savings', icon: 'report', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: false, supportsAnalysisReturn: true }
+  accountSavings: { label: 'Savings', icon: 'savingsReport', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true }
 } as const satisfies Readonly<Record<ReportType, ReportDefinition>>;
 
 const FACILITY_REPORT_CATALOG = {
   analysis: { label: 'Analysis', icon: 'facilityAnalysisReport', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true },
   overview: { label: 'Data Overview', icon: 'report', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: false, supportsAnalysisReturn: false },
   emissionFactors: { label: 'Emission Factors', icon: 'emissionsFactorsReport', requiresOtherImpacts: true, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: false },
-  savings: { label: 'Savings', icon: 'report', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: false, supportsAnalysisReturn: false },
+  savings: { label: 'Savings', icon: 'savingsReport', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true },
   modeling: { label: 'Modeling', icon: 'modelingReport', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: true },
   costSavings: { label: 'Cost Savings', icon: 'report', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: false, supportsAnalysisReturn: false },
-  dataQuality: { label: 'Data Quality', icon: 'report', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: true }
+  dataQuality: { label: 'Data Quality', icon: 'dataQualityReport', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: true }
 } as const satisfies Readonly<Record<FacilityReportType, ReportDefinition>>;
 
 export const ACCOUNT_REPORT_TYPES: ReadonlyArray<{ readonly value: ReportType; readonly label: string }> =

@@ -67,10 +67,10 @@
   </app-confirmation-dialog>
 </ng-template>
 
-@if (showImportPanel) {
+<ng-template #importPanel>
   <app-import-facility-backup-panel
     (closed)="closeImportPanel()"
     [facilityContext]="currentFacility"
     (completed)="openImportedFacility($event)">
   </app-import-facility-backup-panel>
-}
+</ng-template>

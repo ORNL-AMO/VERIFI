@@ -1,10 +1,10 @@
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
-import { buildPredictorDataQualityReport, predictorDataQualityUnit } from '@domain/calculations/data-quality/predictor-data-quality';
+import { buildPredictorDataQualityReport } from '@domain/calculations/data-quality/predictor-data-quality';
 import { PredictorInventoryEntry } from './predictor-inventory.models';
 import { formatPredictorReadingAmount, predictorMonthKey, validPredictorReadingDate } from '../models/predictor-reading.models';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { StatusEvaluationState, StatusItem } from '@app/v1/status/status.models';
-import { InventoryReadingSnapshot, InventoryRecentReading, InventoryTileFact, InventoryTileLink } from '@app/v1/shared/inventory/inventory.models';
+import { InventoryPredictorSnapshot, InventoryRecentReading, InventoryTileFact, InventoryTileLink } from '@app/v1/shared/inventory/inventory.models';
 import { inventoryFindingAction } from '@app/v1/shared/inventory/inventory-finding.view';
 import { hasWeatherSourceWarning } from '@domain/calculations/weather/weather-gap-warnings';
 
@@ -13,7 +13,7 @@ const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', year: 
 
 /** Display saved monthly records without calendarization, weather generation or aggregation. */
 export function buildPredictorSnapshots(entries: readonly PredictorInventoryEntry[], readings: readonly IdbPredictorData[], state: StatusEvaluationState, navigation: Navigation,
-  gapHoursFor?: (facility: PredictorInventoryEntry['facility']) => number | null): ReadonlyMap<string, InventoryReadingSnapshot> {
+  gapHoursFor?: (facility: PredictorInventoryEntry['facility']) => number | null): ReadonlyMap<string, InventoryPredictorSnapshot> {
   const byPredictor = new Map<string, IdbPredictorData[]>();
   for (const reading of readings) {
     const items = byPredictor.get(reading.predictorId) ?? [];
@@ -25,39 +25,42 @@ export function buildPredictorSnapshots(entries: readonly PredictorInventoryEntr
   }));
 }
 
-function predictorSnapshot(entry: PredictorInventoryEntry, readings: readonly IdbPredictorData[], state: StatusEvaluationState, navigation: Navigation, gapHours?: number | null): InventoryReadingSnapshot {
+function predictorSnapshot(entry: PredictorInventoryEntry, readings: readonly IdbPredictorData[], state: StatusEvaluationState, navigation: Navigation, gapHours?: number | null): InventoryPredictorSnapshot {
   const predictor = entry.card.predictor;
+  const { unit } = entry;
   const dated = readings.filter(reading => validPredictorReadingDate(reading) && reading.year <= 9999)
     .sort((a, b) => b.year - a.year || b.month - a.month || a.guid.localeCompare(b.guid));
   const active = state === 'ready' ? entry.card.statusFindings : [];
   const annotations = readingAnnotations(entry, readings, active, gapHours);
-  const unit = predictorDataQualityUnit(predictor);
   const recentReadings: InventoryRecentReading[] = dated.slice(0, 3).map(reading => {
     const findings = annotations.get(reading) ?? [];
     const tone = findings.some(finding => finding.severity === 'error') ? 'danger' : findings.length ? 'warning' : 'neutral';
     const statusLabel = state === 'error' ? 'Checks unavailable' : state !== 'ready' ? 'Checks pending'
       : tone === 'danger' ? 'Has errors' : tone === 'warning' ? 'Has warnings' : undefined;
     const icon = state === 'error' ? 'info' : state !== 'ready' ? 'loading' : tone === 'danger' ? 'danger' : tone === 'warning' ? 'warning' : undefined;
-    const dateLabel = monthLabel(reading);
+    const date = readingMonth(reading);
     const valueLabel = typeof reading.amount === 'number' && Number.isFinite(reading.amount)
       ? `${formatPredictorReadingAmount(reading.amount)}${unit ? ` ${unit}` : ''}` : 'No value';
-    return { guid: reading.guid, dateKey: predictorMonthKey(reading.year, reading.month), dateLabel, quantityLabel: 'Value', valueLabel, tone, statusLabel, icon,
-      description: `${dateLabel}. Value: ${valueLabel}${statusLabel ? `. ${statusLabel}` : ''}${findings.length ? `. ${findings.map(finding => finding.title).join('; ')}` : ''}` };
+    return { guid: reading.guid, ...date, quantityLabel: 'Value', valueLabel, tone, statusLabel, icon,
+      description: `${date.dateLabel}. Value: ${valueLabel}${statusLabel ? `. ${statusLabel}` : ''}${findings.length ? `. ${findings.map(finding => finding.title).join('; ')}` : ''}` };
   });
   const findings = active.filter((finding): finding is StatusItem & { severity: 'error' | 'warning' } => finding.severity !== 'information')
     .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
-  const latest = dated[0], first = dated.at(-1);
+  const earliest = dated.at(-1);
+  const first = earliest && readingMonth(earliest);
+  const latest = recentReadings[0];
   const facts: InventoryTileFact[] = [
     ...(predictor.description?.trim() ? [{ label: 'Description', value: predictor.description.trim() }] : [])
   ];
   return {
+    typeLabel: entry.card.typeLabel,
     readingCount: readings.length, invalidDateCount: readings.length - dated.length,
-    rangeLabel: first && latest ? first.year === latest.year && first.month === latest.month ? monthLabel(latest) : `${monthLabel(first)} – ${monthLabel(latest)}`
+    rangeLabel: first && latest ? first.dateKey === latest.dateKey ? latest.dateLabel : `${first.dateLabel} – ${latest.dateLabel}`
       : readings.length ? 'Reading dates unavailable' : 'No readings yet',
     readingsLink: { label: 'Open readings', route: entry.station
       ? navigation.facilityWeatherPredictorRoute(entry.facility.guid, entry.station.routeKey, 'readings')
       : navigation.facilityPredictorRoute(entry.facility.guid, entry.guid, 'readings') },
-    recentReadings, facts,
+    firstReading: first, recentReadings, facts,
     findings: findings.slice(0, 2).map(finding => ({ id: finding.id, name: predictor.name, title: finding.title, description: finding.description, severity: finding.severity,
       action: findingAction(entry, finding, navigation) })),
     remainingFindings: Math.max(0, findings.length - 2)
@@ -98,7 +101,7 @@ function readingAnnotations(entry: PredictorInventoryEntry, readings: readonly I
   return annotations;
 }
 
-function monthLabel(reading: IdbPredictorData): string {
+function readingMonth(reading: IdbPredictorData): Pick<InventoryRecentReading, 'dateKey' | 'dateLabel'> {
   const date = new Date(0); date.setUTCFullYear(reading.year, reading.month - 1, 1);
-  return monthFormatter.format(date);
+  return { dateKey: predictorMonthKey(reading.year, reading.month).padStart(7, '0'), dateLabel: monthFormatter.format(date) };
 }

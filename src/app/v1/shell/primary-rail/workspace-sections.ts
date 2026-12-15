@@ -10,7 +10,7 @@ export interface SectionDefinition {
 }
 
 export const WORKSPACE_SECTIONS: ReadonlyArray<SectionDefinition> = [
-  { id: 'home', label: 'Home', shortLabel: 'Home', icon: 'home', enabled: true },
+  { id: 'home', label: 'Home', shortLabel: 'Home', icon: 'account', enabled: true },
   { id: 'data', label: 'Data', shortLabel: 'Data', icon: 'database', enabled: false },
   { id: 'visualization', label: 'Visualizations', shortLabel: 'Visuals', icon: 'dataVisualization', enabled: true },
   { id: 'analysis', label: 'Analysis', shortLabel: 'Analysis', icon: 'analysis', enabled: false },

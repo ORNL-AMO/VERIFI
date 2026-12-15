@@ -18,6 +18,7 @@ import {
 export class ImportMappingCardComponent {
   @Input({ required: true }) card!: ImportMappingCardView;
   @Input() destinations: readonly ImportMappingDestinationView[] = [];
+  @Input() previewContainer: HTMLElement | 'parent' = 'parent';
   @Input() selected = false;
   @Output() selectedChange = new EventEmitter<boolean>();
   @Output() moveRequested = new EventEmitter<string | undefined>();

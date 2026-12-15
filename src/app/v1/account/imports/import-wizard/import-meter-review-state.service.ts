@@ -9,6 +9,7 @@ import {
   meterReadingEntityKey
 } from '@data/import/meter-reading-import-review';
 import { SpreadsheetImportDraftService } from '@data/import/spreadsheet-import-draft.service';
+import { generalWorkbookColumnLabel } from '@data/import/general-workbook-column-profile';
 import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { getNewIdbUtilityMeterGroup, IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { canAssignMeterSourceToGroup } from '@domain/meters/meter-group-compatibility';
@@ -18,6 +19,7 @@ import { ImportWizardDraftStore } from './import-wizard-draft.store';
 export interface ImportMeterRow {
   readonly index: number;
   readonly meter: IdbUtilityMeter;
+  readonly displayName: string;
   readonly facilityName: string;
   readonly valid: boolean;
   readonly unitLabel: string;
@@ -25,6 +27,7 @@ export interface ImportMeterRow {
 }
 
 export interface ImportMeterReadingRow extends ImportMeterReadingSummaryRow {
+  readonly displayName: string;
   readonly primaryUnitLabel: string;
 }
 
@@ -41,18 +44,26 @@ export class ImportMeterReviewStateService {
   readonly rows = computed<ImportMeterRow[]>(() => {
     const draft = this.draftStore.draft();
     if (!draft) return [];
+    const sourceColumns = draft.kind === 'general-workbook' ? draft.meterSourceColumns : undefined;
     return draft.meters.map((meter, index) => ({
       index,
       meter,
+      displayName: generalWorkbookColumnLabel(sourceColumns?.get(meter.guid), meter.name || 'Unnamed meter'),
       facilityName: draft.importFacilities.find(facility => facility.guid === meter.facilityId)?.name ?? 'Unknown facility',
       valid: !this.invalid(index),
       unitLabel: this.meterSettings.getUnitLabel(meter.scope === 2 ? meter.vehicleCollectionUnit : meter.startingUnit),
       groups: this.compatibleGroupsForMeter(meter)
     }));
   });
+  readonly allIncluded = computed(() => {
+    const meters = this.draft()?.meters ?? [];
+    return meters.length > 0 && meters.every(meter => !meter.skipImport);
+  });
+  readonly someIncluded = computed(() => this.draft()?.meters.some(meter => !meter.skipImport) ?? false);
   readonly readingRows = computed<ImportMeterReadingRow[]>(() => {
     const draft = this.draftStore.draft();
     if (!draft) return [];
+    const meters = this.rows();
     return buildImportMeterReadingReview({
       meters: draft.meters,
       readings: draft.meterData,
@@ -62,6 +73,7 @@ export class ImportMeterReviewStateService {
       skipExistingMeterIds: draft.skipExistingReadingsMeterIds
     }).map(row => ({
       ...row,
+      displayName: meters[row.meterIndex].displayName,
       primaryUnitLabel: this.meterSettings.getUnitLabel(row.primaryUnit)
     }));
   });
@@ -84,6 +96,13 @@ export class ImportMeterReviewStateService {
 
   toggleIncluded(index: number, included: boolean): void {
     this.draft().meters[index].skipImport = !included;
+    this.invalidateReviewSteps();
+    this.changed();
+  }
+
+  setAllIncluded(included: boolean): void {
+    this.draft().meters.forEach(meter => meter.skipImport = !included);
+    this.invalidateReviewSteps();
     this.changed();
   }
 
@@ -276,8 +295,10 @@ export class ImportMeterReviewStateService {
   }
 
   private invalidateReviewSteps(): void {
-    this.draft().completedSteps = this.draft().completedSteps
-      .filter(step => step !== 'meter-readings' && step !== 'review');
+    const draft = this.draft();
+    const hasInvalidMeter = draft.meters.some(meter => !meter.skipImport && !isImportMeterValid(meter));
+    draft.completedSteps = draft.completedSteps.filter(step =>
+      step !== 'meter-readings' && step !== 'review' && (step !== 'meters' || !hasInvalidMeter));
   }
 
   private invalidReadingGateSatisfied(): boolean {

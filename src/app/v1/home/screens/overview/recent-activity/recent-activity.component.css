@@ -1,0 +1,122 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.activity-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-surface);
+  color: var(--v1-text);
+}
+
+.activity-header {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  padding: .75rem 1rem;
+  border-bottom: 1px solid var(--v1-divider);
+  border-start-start-radius: max(0px, calc(var(--v1-radius-sm) - 1px));
+  border-start-end-radius: max(0px, calc(var(--v1-radius-sm) - 1px));
+  background: var(--v1-panel);
+}
+
+.activity-header app-ui-icon {
+  flex: none;
+  color: var(--v1-link);
+}
+
+.activity-header h2 {
+  margin: 0;
+  font-size: max(1rem, 14px);
+  font-weight: 700;
+}
+
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 .75rem;
+}
+
+.activity-list li + li {
+  border-top: 1px solid var(--v1-divider);
+}
+
+.activity-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding: .45rem .25rem;
+  border-radius: var(--v1-radius-sm);
+  color: var(--v1-link);
+  text-decoration: none;
+}
+
+.activity-row:hover {
+  background: var(--v1-panel);
+}
+
+.activity-row:hover .activity-name {
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+
+.activity-row:focus-visible {
+  outline: 2px solid var(--v1-focus);
+  outline-offset: -2px;
+}
+
+.activity-item-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-panel);
+}
+
+.activity-item {
+  display: grid;
+  min-width: 0;
+  gap: .125rem;
+  overflow-wrap: anywhere;
+}
+
+.activity-name {
+  font-size: .875rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.activity-meta, .activity-chevron {
+  color: var(--v1-muted);
+}
+
+.activity-meta {
+  font-size: .8125rem;
+  line-height: 1.25;
+}
+
+.activity-empty {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  min-block-size: 10.5rem;
+  gap: .625rem;
+  margin: 0;
+  padding: 1rem;
+  color: var(--v1-muted);
+  text-align: center;
+}
+
+@media print {
+  .activity-card { break-inside: avoid; }
+  .activity-chevron { display: none; }
+}

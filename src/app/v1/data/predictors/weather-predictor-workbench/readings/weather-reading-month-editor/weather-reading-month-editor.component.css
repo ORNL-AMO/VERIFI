@@ -106,12 +106,44 @@
   opacity: .62;
 }
 
-footer {
+.weather-month-editor__comparison,
+.weather-month-editor__comparison > div {
   display: flex;
-  justify-content: flex-end;
-  gap: .55rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .75rem;
+}
+
+.weather-month-editor__comparison > div {
+  color: var(--v1-muted);
+  font-size: .85rem;
+}
+
+.weather-month-editor__source {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
   padding-top: .8rem;
   border-top: 1px solid var(--v1-border);
+}
+
+.weather-month-editor__source h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.weather-month-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: 100%;
+  gap: .55rem;
+}
+
+.weather-month-editor__actions .v1-alert {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 @media (max-width: 520px) {

@@ -10,9 +10,13 @@ Better Plants has energy/water setup, explicit analysis review, in-app official-
 
 Facility and account Emission Factors have typed Setup, in-app Report, PDF output, and fullscreen presentation with the shared window fallback. They reuse neutral factor assembly, v1 tables, and PDF category composition; retain scope-specific history-based year choices; require start before end; and preserve legacy display conventions. Account results remain separate by facility.
 
+Account Emissions has typed Setup, in-app Report, PDF, template-compatible Excel, and shared fullscreen presentation under the existing `betterClimate` saved type. It reuses canonical workspace calendarization and neutral legacy-compatible aggregation, with owned facility/group selection and no analysis-review stage. PowerPoint and browser printing remain deferred.
+
 Build each remaining report as a feature-owned runtime using shared editing/check/result/output capabilities. Do not add report-type branches to the workbench. Output support is explicit per format. In-app completion does not establish output or release acceptance.
 
 Account and facility Modeling have Setup, Report, Present mode, PDF, and PowerPoint output through shared modeling calculations, projections, presentation, and file composition. Both remain diagnostic without review acknowledgment and accept baseline/partial years. Account Modeling retains the saved `analysis` type; its legacy executive-summary Excel output uses the shared session export lifecycle.
+
+Facility and Account Savings provide Setup, Data Checks, Report, Present, PDF, and PowerPoint. They share neutral savings period helpers, tables, charts, and document composition. Account Savings adds portfolio totals, facility breakdowns, and facility performance using the existing account and performance calculations.
 
 Account Performance has typed Setup, selected-year Data Checks, and complete in-app utility/facility/group content, including rankings and metric detail tables. Baseline-only reports remain supported. PDF and fullscreen/window presentation use the shared report output and presentation workflows. PowerPoint, dedicated browser printing and issue-owned release acceptance remain follow-up work.
 
@@ -20,9 +24,9 @@ Account Performance has typed Setup, selected-year Data Checks, and complete in-
 
 | Owner | Work |
 | --- | --- |
-| Facility reports | Data Overview [#2792](https://github.com/ORNL-AMO/VERIFI/issues/2792), Savings [#2794](https://github.com/ORNL-AMO/VERIFI/issues/2794), Cost Savings [#2796](https://github.com/ORNL-AMO/VERIFI/issues/2796). Reuse current lifecycle and report adapters. |
-| Account reports | Data Overview [#2799](https://github.com/ORNL-AMO/VERIFI/issues/2799), Savings [#2800](https://github.com/ORNL-AMO/VERIFI/issues/2800), Other Impacts [#2805](https://github.com/ORNL-AMO/VERIFI/issues/2805). |
-| Implemented reports | Better Plants [#2804](https://github.com/ORNL-AMO/VERIFI/issues/2804), Facility Analysis [#2793](https://github.com/ORNL-AMO/VERIFI/issues/2793), Data Quality [#2797](https://github.com/ORNL-AMO/VERIFI/issues/2797), facility Emission Factors [#2798](https://github.com/ORNL-AMO/VERIFI/issues/2798), account Emission Factors [#2803](https://github.com/ORNL-AMO/VERIFI/issues/2803), facility Modeling [#2795](https://github.com/ORNL-AMO/VERIFI/issues/2795), and account Modeling [#2801](https://github.com/ORNL-AMO/VERIFI/issues/2801) retain issue-owned remaining acceptance; implementation is not automatic issue closure. |
+| Facility reports | Data Overview [#2792](https://github.com/ORNL-AMO/VERIFI/issues/2792) and Cost Savings [#2796](https://github.com/ORNL-AMO/VERIFI/issues/2796). Reuse current lifecycle and report adapters. |
+| Account reports | Data Overview [#2799](https://github.com/ORNL-AMO/VERIFI/issues/2799), Other Impacts [#2805](https://github.com/ORNL-AMO/VERIFI/issues/2805). |
+| Implemented reports | Better Plants [#2804](https://github.com/ORNL-AMO/VERIFI/issues/2804), Facility Analysis [#2793](https://github.com/ORNL-AMO/VERIFI/issues/2793), Data Quality [#2797](https://github.com/ORNL-AMO/VERIFI/issues/2797), facility Emission Factors [#2798](https://github.com/ORNL-AMO/VERIFI/issues/2798), account Emission Factors [#2803](https://github.com/ORNL-AMO/VERIFI/issues/2803), facility Modeling [#2795](https://github.com/ORNL-AMO/VERIFI/issues/2795), account Savings [#2800](https://github.com/ORNL-AMO/VERIFI/issues/2800), and account Modeling [#2801](https://github.com/ORNL-AMO/VERIFI/issues/2801) retain issue-owned remaining acceptance; implementation is not automatic issue closure. |
 | Shared output | [#2791](https://github.com/ORNL-AMO/VERIFI/issues/2791) supplies the implemented PDF/PPTX/XLSX foundation; later reports provide their own adapters. Final cross-report output verification belongs to [#2806](https://github.com/ORNL-AMO/VERIFI/issues/2806). |
 | Performance follow-up | Account Performance [#2802](https://github.com/ORNL-AMO/VERIFI/issues/2802) retains PowerPoint, dedicated browser printing and issue-owned release acceptance. |
 
@@ -30,6 +34,7 @@ Account Performance has typed Setup, selected-year Data Checks, and complete in-
 
 - Native Electron interaction and manual screen-reader verification remain unperformed for the Reports foundation. Chromium keyboard/layout checks do not satisfy these manual gaps.
 - Browser printing, presentation adoption by other reports, remaining report content/formats, and final cross-report release verification remain separate work.
+- Account Emissions PowerPoint and browser printing remain separate from its PDF/Excel output.
 - Preserve explicit unavailable fixes for settings/content that have not migrated. Do not represent a saved configuration or working status link as implemented report content.
 
 Apply [testing policy](testing.md) and the [validation workflow](../.agents/skills/validate-web-and-electron/SKILL.md) to each implementation. Report-specific checks protect authoritative values, lifecycle/cancellation, generated-file structure and layout, GUID/backup relationships, and scoped navigation; integrated output acceptance does not defer each report's focused checks.

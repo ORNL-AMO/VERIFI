@@ -50,7 +50,7 @@ describe('report inventory projections', () => {
     const data = snapshot(); data.accountReports[0].reportType = value as any;
     const entry = buildReportInventory(data, [], 'ready')[0];
     expect(entry.typeLabel).not.toBe('Unknown report type');
-    expect(entry.snapshot.contentPending).toBe(!['betterPlants', 'analysis', 'accountEmissionFactors'].includes(value));
+    expect(entry.snapshot.contentPending).toBe(!['betterPlants', 'analysis', 'performance', 'accountEmissionFactors', 'betterClimate', 'accountSavings'].includes(value));
     expect(entry.snapshot.facts.some(fact => fact.label === 'Reporting period')).toBe(true);
     expect(entry.snapshot.modified).toBeDefined();
     expect(entry.snapshot).not.toHaveProperty('outcomes');
@@ -59,7 +59,7 @@ describe('report inventory projections', () => {
     const data = reportSnapshot([reportFixture({ facilityReportType: value })]);
     const entry = buildReportInventory(data, [], 'ready')[0];
     expect(entry.scope).toBe('facility'); expect(entry.typeLabel).toBe(label);
-    expect(entry.snapshot.contentPending).toBe(!['analysis', 'dataQuality', 'modeling', 'emissionFactors'].includes(value));
+    expect(entry.snapshot.contentPending).toBe(!['analysis', 'dataQuality', 'modeling', 'emissionFactors', 'savings'].includes(value));
   });
   it('keeps missing legacy facility settings and invalid modification dates explicit in the inventory', () => {
     const report = reportFixture({ facilityReportType: 'overview', dataOverviewReportSettings: undefined, modifiedDate: new Date('invalid') });

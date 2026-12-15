@@ -17,6 +17,8 @@ import {
   HeatmapSeriesOption,
   LineChart,
   LineSeriesOption,
+  LinesChart,
+  LinesSeriesOption,
   ScatterChart,
   ScatterSeriesOption
 } from 'echarts/charts';
@@ -48,7 +50,7 @@ import {
   VisualMapComponentOption
 } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
-import { LegacyGridContainLabel } from 'echarts/features';
+import { LabelLayout, LegacyGridContainLabel } from 'echarts/features';
 
 echarts.use([
   AriaComponent,
@@ -60,6 +62,7 @@ echarts.use([
   CustomChart,
   HeatmapChart,
   LineChart,
+  LinesChart,
   ScatterChart,
   DataZoomComponent,
   DatasetComponent,
@@ -74,6 +77,7 @@ echarts.use([
   TransformComponent,
   VisualMapComponent,
   CanvasRenderer,
+  LabelLayout,
   LegacyGridContainLabel
 ]);
 
@@ -86,6 +90,7 @@ export type V1EChartsOption = echarts.ComposeOption<
   | CustomSeriesOption
   | HeatmapSeriesOption
   | LineSeriesOption
+  | LinesSeriesOption
   | ScatterSeriesOption
   | AriaComponentOption
   | DataZoomComponentOption

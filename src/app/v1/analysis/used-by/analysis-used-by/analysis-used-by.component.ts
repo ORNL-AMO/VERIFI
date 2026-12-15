@@ -18,12 +18,20 @@ export class AnalysisUsedByComponent implements OnDestroy {
   private readonly modal = inject(ModalPortalService);
   private readonly container = inject(ViewContainerRef);
   @ViewChild('discardConfirmation', { static: true }) private discardConfirmation!: TemplateRef<unknown>;
+  @ViewChild('reportingConfirmation', { static: true }) private reportingConfirmation!: TemplateRef<unknown>;
   private readonly heading = viewChild<ElementRef<HTMLElement>>('stepHeading');
   private readonly name = viewChild<ElementRef<HTMLInputElement>>('usageName');
+  private readonly activeReportingCard = viewChild<ElementRef<HTMLElement>>('activeReportingCard');
   private portal?: TemplatePortal;
   private focusedStep?: string;
+  private reportingConfirmationWasOpen = false;
   constructor() {
     afterRenderEffect(() => {
+      const confirmingReporting = this.usage.confirmReporting();
+      if (this.reportingConfirmationWasOpen && !confirmingReporting) {
+        this.activeReportingCard()?.nativeElement.focus();
+      }
+      this.reportingConfirmationWasOpen = confirmingReporting;
       const editor = this.usage.editor();
       if (!editor) { this.focusedStep = undefined; return; }
       const step = `${editor}:${this.usage.step()}`;
@@ -33,10 +41,11 @@ export class AnalysisUsedByComponent implements OnDestroy {
       this.focusedStep = step;
     });
     effect(() => {
-      const show = this.usage.confirmDiscard();
+      const confirmation = this.usage.confirmDiscard() ? this.discardConfirmation
+        : this.usage.confirmReporting() ? this.reportingConfirmation : undefined;
       untracked(() => {
         this.hideConfirmation();
-        if (show) { this.portal = new TemplatePortal(this.discardConfirmation, this.container); this.modal.show(this.portal); }
+        if (confirmation) { this.portal = new TemplatePortal(confirmation, this.container); this.modal.show(this.portal); }
       });
     });
   }

@@ -28,6 +28,8 @@ export interface MonthlyData extends EmissionsResults {
     energyUse: number,
     energyCost: number,
     date: Date,
+    /** True when saved readings contribute to the calendarized month. */
+    hasMeterData?: boolean,
     readingType: 'mixed' | 'metered' | 'estimated'
 }
 

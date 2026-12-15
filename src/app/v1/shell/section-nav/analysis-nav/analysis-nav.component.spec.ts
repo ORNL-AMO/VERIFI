@@ -85,7 +85,7 @@ describe('AnalysisNavComponent', () => {
     const sections = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.v1-nav__analysis-section'));
 
     expect(sections).toHaveLength(1);
-    expect(sections[0].querySelector('.v1-nav__sublabel')?.textContent).toContain('Energy');
+    expect(sections[0].querySelector('.v1-nav__sublabel')?.textContent?.trim()).toBe('Exploratory Analyses');
     expect(sections[0].textContent).toContain('Energy Analysis');
     expect(fixture.nativeElement.textContent).not.toContain('Active for Reporting');
     expect(fixture.nativeElement.textContent).not.toContain('Water');
@@ -159,7 +159,7 @@ describe('AnalysisNavComponent', () => {
     expect(dashboardLink?.classList.contains('active')).toBe(false);
   });
 
-  it('lists active analyses first and groups remaining analyses by category', () => {
+  it('lists active analyses first and places the remaining analyses in one exploratory section', () => {
     const { activeSection, contextMode, selectedFacility, activeDetail, selectedFacilityAnalyses } = state;
     activeSection.set('analysis');
     activeDetail.set('dashboard');
@@ -176,6 +176,7 @@ describe('AnalysisNavComponent', () => {
       analysisNav('water-active', 'Official Water', 'water'),
       analysisNav('energy-active', 'Official Energy', 'energy'),
       analysisNav('energy-a', 'Alpha Energy', 'energy'),
+      { guid: 'imported-without-category', name: 'Imported analysis', groups: [] },
       analysisNav('water-a', 'Alpha Water', 'water')
     ]);
 
@@ -187,10 +188,9 @@ describe('AnalysisNavComponent', () => {
         .map(item => item.textContent?.trim() || '');
 
     expect(sections.map(section => section.querySelector('.v1-nav__sublabel')?.textContent?.trim()))
-      .toEqual(['Active for Reporting', 'Energy', 'Water']);
+      .toEqual(['Active for Reporting', 'Exploratory Analyses']);
     expect(namesFor(sections[0])).toEqual(['Official Energy', 'Official Water']);
-    expect(namesFor(sections[1])).toEqual(['Alpha Energy', 'Zulu Energy']);
-    expect(namesFor(sections[2])).toEqual(['Alpha Water', 'Zulu Water']);
+    expect(namesFor(sections[1])).toEqual(['Alpha Energy', 'Zulu Energy', 'Alpha Water', 'Zulu Water']);
     expect(fixture.debugElement.queryAll(By.css('.v1-nav__analysis-link app-ui-icon'))
       .map(element => element.componentInstance.name))
       .toEqual(['energy', 'droplet', 'energy', 'energy', 'droplet', 'droplet']);
@@ -201,7 +201,7 @@ describe('AnalysisNavComponent', () => {
   });
 
   it('lists account analyses and expands the selected four-stage workflow', () => {
-    const { activeSection, contextMode, account, activeDetail, activeAnalysisGuid, activeAccountAnalysisStageScope, accountAnalyses } = state;
+    const { activeSection, contextMode, account, activeDetail, activeAnalysisGuid, activeAccountAnalysisStageScope, accountAnalyses, statusItems } = state;
     activeSection.set('analysis');
     activeDetail.set('workbench');
     contextMode.set('account');
@@ -226,6 +226,9 @@ describe('AnalysisNavComponent', () => {
         facilityAnalysisItems: []
       }
     ]);
+    statusItems.set(presentFindings([makeFinding('account-analysis.children.warning', 'warning', 'quality', {
+      kind: 'account-analysis', guid: 'account-analysis-a', name: 'Portfolio Energy', accountGuid: 'account-a'
+    })]));
 
     const fixture = TestBed.createComponent(AnalysisNavComponent);
     fixture.detectChanges();
@@ -234,27 +237,30 @@ describe('AnalysisNavComponent', () => {
     expect([...workflow.querySelectorAll('.v1-analysis-stages__label')].map(item => item.textContent?.trim()))
       .toEqual(['Setup', 'Select Facility Items', 'Results', 'Used By']);
     expect(workflow.querySelector('.is-current')?.textContent).toContain('Results');
-    expect(fixture.nativeElement.textContent).toContain('Active for Reporting');
-    expect(fixture.nativeElement.textContent).toContain('Portfolio Water');
+    const sections = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.v1-nav__analysis-section'));
+    expect(sections.map(section => section.querySelector('.v1-nav__sublabel')?.textContent?.trim()))
+      .toEqual(['Active for Reporting', 'Exploratory Analyses']);
+    expect(sections[1].textContent).toContain('Portfolio Water');
     expect(fixture.debugElement.queryAll(By.css('.v1-nav__analysis-link app-ui-icon'))
       .map(element => element.componentInstance.name)).toEqual(['accountAnalysis', 'accountAnalysis']);
     expect(workflow.querySelectorAll('a')).toHaveLength(3);
     expect(workflow.querySelector('[aria-disabled="true"]')?.textContent).toContain('Results');
+    expect(workflow.querySelector('.v1-status-attention')).toBeNull();
   });
 
-  it('keeps account item icons consistent while category labels adapt and Dashboard retains its microscope', () => {
+  it('keeps the exploratory heading and account icon when a second category becomes available', () => {
     state.activeSection.set('analysis'); state.contextMode.set('account');
     state.accountAnalyses.set([analysisNav('a', 'Annual plan', 'energy')]);
     const fixture = TestBed.createComponent(AnalysisNavComponent); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.v1-nav__sublabel').textContent.trim()).toBe('Analyses');
+    expect(fixture.nativeElement.querySelector('.v1-nav__sublabel').textContent.trim()).toBe('Exploratory Analyses');
     expect(fixture.debugElement.query(By.css('.v1-nav__analysis-link app-ui-icon')).componentInstance.name).toBe('accountAnalysis');
     expect(fixture.debugElement.query(By.css('a.v1-nav__link:not(.v1-nav__analysis-link) app-ui-icon')).componentInstance.name).toBe('analysis');
     state.facilityMeters.set([{ guid: 'water', name: 'Water', source: 'Water Intake' }]); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.v1-nav__sublabel').textContent.trim()).toBe('Energy');
+    expect(fixture.nativeElement.querySelector('.v1-nav__sublabel').textContent.trim()).toBe('Exploratory Analyses');
     expect(fixture.debugElement.query(By.css('.v1-nav__analysis-link app-ui-icon')).componentInstance.name).toBe('accountAnalysis');
   });
 
-  it('shows facility group warnings without blocking completion and distinguishes unavailable status', () => {
+  it('keeps facility stages accessible without warning counts and distinguishes unavailable status', () => {
     const { activeSection, contextMode, selectedFacility, activeDetail, activeAnalysisGuid, activeAnalysisStageScope, facilityMeterGroups, selectedFacilityAnalyses, statusItems, statusState } = state;
     activeSection.set('analysis');
     activeDetail.set('workbench');
@@ -274,23 +280,19 @@ describe('AnalysisNavComponent', () => {
     fixture.detectChanges();
     const stage: HTMLElement = fixture.nativeElement.querySelectorAll('.v1-analysis-stages li')[1];
     expect(stage.textContent).toContain('Complete');
-    expect(stage.textContent).toContain('1 issue: 0 errors, 1 warning');
+    expect(stage.querySelector('.v1-status-attention')).toBeNull();
     expect(stage.querySelector('a')).not.toBeNull();
 
     for (const unavailable of ['evaluating', 'error'] as const) {
       statusState.set(unavailable);
       fixture.detectChanges();
-      expect(fixture.nativeElement.querySelector('.v1-status-attention')).toBeNull();
-      expect(fixture.nativeElement.querySelector('app-status-evaluation-message, .compact-status, .v1-alert')).toBeNull();
+      expect(stage.textContent).toContain('Not complete');
+      expect(stage.querySelector('[aria-disabled="true"]')).not.toBeNull();
     }
     statusState.set('ready');
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.v1-status-attention')?.textContent).toContain('1');
-    // The status service publishes active findings only after a warning is discarded.
-    statusItems.set([]);
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.v1-status-attention')).toBeNull();
-    expect(fixture.nativeElement.querySelectorAll('.v1-analysis-stages li')[1].textContent).toContain('Complete');
+    expect(stage.textContent).toContain('Complete');
+    expect(stage.querySelector('a')).not.toBeNull();
   });
 
 });

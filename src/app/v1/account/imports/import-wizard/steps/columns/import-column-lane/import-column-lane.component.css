@@ -5,3 +5,5 @@
 .import-column-lane--date { --import-lane-color: var(--v1-success); }
 .import-column-lane--meters { --import-lane-color: var(--v1-action); }
 .import-column-lane--predictors { --import-lane-color: var(--v1-content-control); }
+
+.import-column-lane:is(.import-column-lane--meters, .import-column-lane--predictors) > header { flex-wrap: wrap; }

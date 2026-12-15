@@ -48,7 +48,7 @@ describe('WeatherPredictorReadingsComponent', () => {
     expect(text).toContain('Humidity');
     expect(text).toContain('12');
     expect(text).toContain('—');
-    expect(fixture.nativeElement.querySelector('[title="Incomplete source data"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[title="Missing weather data"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[title="Missing predictor record"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelectorAll('thead th')).toHaveLength(4);
     expect(text).not.toContain('Station data');
@@ -146,22 +146,32 @@ describe('WeatherPredictorReadingsComponent', () => {
     }
   });
 
-  it('loads calculated station values when an add month is selected', async () => {
+  it('loads one station response for the calculated values and chart when adding or editing a month', async () => {
     const predictors = [weatherPredictor()];
-    const fixture = setup(predictors, []);
-    const workflow = TestBed.inject(PredictorWeatherWorkflowService) as any;
-    workflow.calculateStationMonth.mockResolvedValue([{
-      predictorGuid: 'hdd', amount: 18, weatherDataWarning: true
-    }]);
+    const values = [{ predictorGuid: 'hdd', amount: 18, weatherDataWarning: true }];
+    const hourlyReadings = [{ time: new Date(2025, 1, 1), dry_bulb_temp: 42 }];
+    const calculateStationMonth = vi.fn().mockResolvedValue({ values, hourlyReadings });
+    const fixture = setup(predictors, [weatherReading(1)], vi.fn(), [], { calculateStationMonth });
+    const component = fixture.componentInstance;
 
-    fixture.componentInstance.openAdd();
-    await fixture.componentInstance.calculateMonth({ year: 2026, month: 2 });
+    component.openEdit(component.matrix().rows[0]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(calculateStationMonth).toHaveBeenNthCalledWith(1, predictors, { year: 2025, month: 1 });
+    const editor = () => fixture.debugElement.query(By.directive(WeatherReadingMonthEditorComponent)).componentInstance as WeatherReadingMonthEditorComponent;
+    expect(editor().values()['hdd']).toBe('1');
+    expect(editor().dirty()).toBe(false);
+    expect(editor().hourlyReadings).toBe(hourlyReadings);
 
-    expect(workflow.calculateStationMonth).toHaveBeenCalledWith(predictors, { year: 2026, month: 2 });
-    expect(fixture.componentInstance.calculatedValues()).toEqual([{
-      predictorGuid: 'hdd', amount: 18, weatherDataWarning: true
-    }]);
-    expect(fixture.componentInstance.calculating()).toBe(false);
+    component.openAdd();
+    fixture.detectChanges();
+    editor().setMonth('2025-02');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(calculateStationMonth).toHaveBeenNthCalledWith(2, predictors, { year: 2025, month: 2 });
+    expect(editor().values()['hdd']).toBe('18');
+    expect(editor().hourlyReadings).toBe(hourlyReadings);
+    expect(calculateStationMonth).toHaveBeenCalledTimes(2);
   });
 
   it('opens a source-reading chart slideout from an incomplete-data warning', () => {
@@ -170,7 +180,7 @@ describe('WeatherPredictorReadingsComponent', () => {
       ...weatherReading(1), weatherDataWarning: true
     }]);
     const root = fixture.nativeElement as HTMLElement;
-    const warning = root.querySelector<HTMLButtonElement>('[aria-label="View source-data gaps for HDD 55 in Jan 2025"]')!;
+    const warning = root.querySelector<HTMLButtonElement>('[aria-label="View missing weather data for HDD 55 in Jan 2025"]')!;
 
     warning.click();
     fixture.detectChanges();
@@ -201,33 +211,68 @@ describe('WeatherPredictorReadingsComponent', () => {
     expect(modalPortal.hide).toHaveBeenCalledOnce();
   });
 
-  it('shows the stored reading range beside the add month action', () => {
+  it('opens a slideout with the stored range and discards draft dates on cancel', () => {
     const fixture = setup([weatherPredictor()], [weatherReading(2), weatherReading(5)]);
     const root = fixture.nativeElement as HTMLElement;
-    const inputs = root.querySelectorAll<HTMLInputElement>('.weather-readings__range-control input');
-    const rangeActions = root.querySelector('.weather-readings__range-actions')!;
+    const action = root.querySelector<HTMLButtonElement>('.weather-readings__update-button')!;
 
+    expect(action.textContent).toContain('Update Weather Readings');
+    expect(root.querySelector('input[type="month"]')).toBeNull();
+    action.click();
+    fixture.detectChanges();
+    const panel = root.querySelector<HTMLElement>('[role="dialog"]')!;
+    const inputs = panel.querySelectorAll<HTMLInputElement>('input[type="month"]');
     expect(inputs[0].value).toBe('2025-02');
     expect(inputs[1].value).toBe('2025-05');
-    expect(rangeActions.textContent).toContain('Save and Update Readings');
-    expect(rangeActions.textContent).toContain('Add month');
+
+    inputs[1].value = '2025-01';
+    inputs[1].dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(panel.textContent).toContain('The end month must be on or after the start month.');
+    expect(slideoutButton(panel, 'Review updates').disabled).toBe(true);
+    slideoutButton(panel, 'Cancel').click();
+    fixture.detectChanges();
+    expect(root.querySelector('[role="dialog"]')).toBeNull();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+
+    action.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll<HTMLInputElement>('[role="dialog"] input[type="month"]')[1].value).toBe('2025-05');
+    expect(TestBed.inject(PredictorWeatherWorkflowService).previewStationGroup).not.toHaveBeenCalled();
   });
 
-  it('keeps range controls inert when the workspace is read-only', () => {
+  it('disables the update action when the workspace is read-only', () => {
     const fixture = setup([weatherPredictor()], [weatherReading(2), weatherReading(5)], vi.fn(), [], {}, {
       canWrite: false
     });
-    const component = fixture.componentInstance;
-    const inputs = (fixture.nativeElement as HTMLElement)
-      .querySelectorAll<HTMLInputElement>('.weather-readings__range-control input');
-    const initialStart = component.startMonth();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector<HTMLButtonElement>('.weather-readings__update-button')?.disabled).toBe(true);
+    fixture.componentInstance.openRangeUpdate();
+    fixture.detectChanges();
+    expect(root.querySelector('[role="dialog"]')).toBeNull();
+  });
 
-    expect(Array.from(inputs).every(input => input.disabled)).toBe(true);
-    inputs[0].value = '2024-01';
-    inputs[0].dispatchEvent(new Event('change'));
+  it('sets only the end month to the previous calendar month across a year boundary', () => {
+    vi.setSystemTime(new Date(2026, 0, 15));
+    try {
+      const fixture = setup([weatherPredictor()], [weatherReading(2), weatherReading(5)]);
+      fixture.componentInstance.openRangeUpdate();
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const panel = root.querySelector<HTMLElement>('[role="dialog"]')!;
+      const [startMonth, endMonth] = panel.querySelectorAll<HTMLInputElement>('input[type="month"]');
 
-    expect(component.startMonth()).toBe(initialStart);
-    expect(component.rangeDirty()).toBe(false);
+      slideoutButton(panel, 'Set latest').click();
+      fixture.detectChanges();
+
+      expect(startMonth.value).toBe('2025-02');
+      expect(endMonth.value).toBe('2025-12');
+      const workflow = TestBed.inject(PredictorWeatherWorkflowService);
+      expect(workflow.previewStationGroup).not.toHaveBeenCalled();
+      expect(workflow.commitStationGroup).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reviews and commits a date-range reading update for the station', async () => {
@@ -236,17 +281,31 @@ describe('WeatherPredictorReadingsComponent', () => {
       station: { ID: 'station-a', name: 'Station A' },
       range: { start: { year: 2025, month: 1 }, end: { year: 2025, month: 3 } },
       addPredictors: [], updatePredictors: [], deletePredictors: [],
-      addReadings: [{}], updateReadings: [{}], deleteReadings: [], facilityAnalyses: [], warningMonths: []
+      addReadings: [{}, {}], updateReadings: [{}], deleteReadings: [{}], facilityAnalyses: [], warningMonths: []
     };
     const previewStationGroup = vi.fn(async () => preview);
-    const commitStationGroup = vi.fn(async () => undefined);
+    const commitStationGroup = vi.fn(async () => {
+      (context.readings as WritableSignal<unknown[]>).set([weatherReading(1), weatherReading(3)]);
+      (workspace.revision as WritableSignal<number>).set(2);
+    });
     const fixture = setup([weatherPredictor()], [weatherReading(1)], vi.fn(), [], {
       previewStationGroup, commitStationGroup
     });
     const component = fixture.componentInstance;
+    const context = TestBed.inject(WeatherPredictorWorkbenchContextService);
+    const workspace = TestBed.inject(FacilityPredictorsWorkspaceService);
+    const root = fixture.nativeElement as HTMLElement;
 
-    component.setEndMonth('2025-03');
-    await component.reviewRangeUpdate();
+    root.querySelector<HTMLButtonElement>('.weather-readings__update-button')!.click();
+    fixture.detectChanges();
+    const panel = root.querySelector<HTMLElement>('[role="dialog"]')!;
+    const endMonth = panel.querySelectorAll<HTMLInputElement>('input[type="month"]')[1];
+    endMonth.value = '2025-03';
+    endMonth.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    slideoutButton(panel, 'Review updates').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect(previewStationGroup).toHaveBeenCalledWith(expect.objectContaining({
       sourceGroupKey: 'station:A',
@@ -254,21 +313,30 @@ describe('WeatherPredictorReadingsComponent', () => {
       range: { start: { year: 2025, month: 1 }, end: { year: 2025, month: 3 } },
       definitions: [expect.objectContaining({ predictorGuid: 'hdd', weatherDataType: 'HDD' })]
     }), [expect.objectContaining({ guid: 'hdd' })], [expect.objectContaining({ guid: 'reading-1' })]);
-    expect(component.rangePreview()).toBe(preview);
+    expect(panel.querySelector('dl')?.textContent).toContain('Readings added2');
+    expect(panel.textContent).toContain('Readings outside the selected range will be permanently removed.');
+    expect(commitStationGroup).not.toHaveBeenCalled();
+    expect(root.querySelector('[role="dialog"]')).toBe(panel);
 
-    await component.confirmRangeUpdate();
+    slideoutButton(panel, 'Confirm update').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect(commitStationGroup).toHaveBeenCalledWith(preview);
-    expect(component.rangeUpdateCompleted()).toBe(true);
+    expect(panel.textContent).toContain('Weather readings updated.');
+    expect(panel.querySelector('dl')?.textContent).toContain('Readings added2');
     expect(component.rangeDirty()).toBe(false);
+    slideoutButton(panel, 'Done').click();
+    fixture.detectChanges();
+    expect(root.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('allows future end months and explains how their zero readings are handled', () => {
     const fixture = setup([weatherPredictor()], [weatherReading(1)]);
+    fixture.componentInstance.openRangeUpdate();
     fixture.componentInstance.setEndMonth(relativeMonthInput(2));
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain("We can't predict the future");
     expect(fixture.nativeElement.textContent).toContain('future months will be saved as 0');
     expect(fixture.componentInstance.canUpdateRange()).toBe(true);
   });
@@ -295,6 +363,7 @@ describe('WeatherPredictorReadingsComponent', () => {
       addReadings: [], updateReadings: [], deleteReadings: [], warningMonths: [] };
     const fixture = setup([weatherPredictor()], [weatherReading(1)], vi.fn(), [], { previewStationGroup: vi.fn(async () => preview) });
     const component = fixture.componentInstance;
+    component.openRangeUpdate();
     component.setEndMonth('2025-03');
     const context = TestBed.inject(WeatherPredictorWorkbenchContextService);
     (context.readings as WritableSignal<any[]>).set([weatherReading(1), weatherReading(5)]); fixture.detectChanges();
@@ -305,6 +374,7 @@ describe('WeatherPredictorReadingsComponent', () => {
     expect(component.rangePreview()).toBe(preview);
     (TestBed.inject(FacilityPredictorsWorkspaceService).revision as WritableSignal<number>).set(2); fixture.detectChanges();
     expect(component.rangePreview()).toBeUndefined(); expect(component.rangeDirty()).toBe(true);
+    expect(fixture.nativeElement.querySelector('[role="dialog"]').textContent).toContain('Saved weather data changed.');
   });
 
   it('continues merging untouched saved range endpoints while another endpoint remains conflicted', () => {
@@ -320,22 +390,23 @@ describe('WeatherPredictorReadingsComponent', () => {
     expect(component.startMonth()).toBe('2024-11'); expect(component.endMonth()).toBe('2025-03');
   });
 
-  it('keeps range edits when cancelling or confirming replacement of a dirty month', () => {
+  it('asks before replacing a dirty month editor with the bulk update slideout', () => {
     const fixture = setup([weatherPredictor()], [weatherReading(1)]);
     const component = fixture.componentInstance;
-    component.setEndMonth('2025-03'); component.openEdit(component.matrix().rows[0]); fixture.detectChanges();
+    component.openEdit(component.matrix().rows[0]); fixture.detectChanges();
     const editor = fixture.debugElement.query(By.directive(WeatherReadingMonthEditorComponent)).componentInstance as WeatherReadingMonthEditorComponent;
-    editor.setValue('hdd', '99');
-    component.openAdd();
-    expect(component.pendingReplacement()?.kind).toBe('add'); expect(component.editor()?.mode).toBe('edit');
+    editor.toggleOverride('hdd'); editor.setValue('hdd', '99');
+    component.openRangeUpdate();
+    expect(component.pendingReplacement()?.kind).toBe('range'); expect(component.rangeUpdateOpen()).toBe(false);
     component.cancelEditorReplacement(); expect(editor.values()['hdd']).toBe('99');
-    component.openAdd(); component.confirmEditorReplacement(); fixture.detectChanges();
-    expect(component.editor()?.mode).toBe('add'); expect(component.endMonth()).toBe('2025-03'); expect(component.rangeDirty()).toBe(true);
-    expect(fixture.debugElement.query(By.directive(WeatherReadingMonthEditorComponent)).componentInstance.month()).toBe('');
+    component.openRangeUpdate(); component.confirmEditorReplacement(); fixture.detectChanges();
+    expect(component.editor()).toBeUndefined();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]').textContent).toContain('Update Weather Readings');
+    expect(TestBed.inject(PredictorWeatherWorkflowService).previewStationGroup).not.toHaveBeenCalled();
   });
 
   it('ignores late calculations when committed predictor definitions change', async () => {
-    let complete!: (values: any[]) => void;
+    let complete!: (result: Awaited<ReturnType<PredictorWeatherWorkflowService['calculateStationMonth']>>) => void;
     const fixture = setup([weatherPredictor()], [], vi.fn(), [], {
       calculateStationMonth: vi.fn(() => new Promise(resolve => { complete = resolve; }))
     });
@@ -343,15 +414,40 @@ describe('WeatherPredictorReadingsComponent', () => {
     const pending = component.calculateMonth({ year: 2026, month: 2 });
     const context = TestBed.inject(WeatherPredictorWorkbenchContextService);
     (context.predictors as WritableSignal<any[]>).set([{ ...weatherPredictor(), heatingBaseTemperature: 70 }]); fixture.detectChanges();
-    complete([{ predictorGuid: 'hdd', amount: 100, weatherDataWarning: false }]); await pending;
+    complete({
+      values: [{ predictorGuid: 'hdd', amount: 100, weatherDataWarning: false }],
+      hourlyReadings: [{ time: new Date(2026, 1, 1), dry_bulb_temp: 45 }]
+    }); await pending;
     expect(component.calculatedValues()).toEqual([]); expect(component.calculating()).toBe(false);
+    expect(component.hourlyReadings()).toBeUndefined();
+  });
+
+  it('lets users leave an untouched editor while its chart is loading and discards the late source response', async () => {
+    let complete!: (result: Awaited<ReturnType<PredictorWeatherWorkflowService['calculateStationMonth']>>) => void;
+    const load = new Promise<Awaited<ReturnType<PredictorWeatherWorkflowService['calculateStationMonth']>>>(resolve => { complete = resolve; });
+    const fixture = setup([weatherPredictor()], [weatherReading(1)], vi.fn(), [], {
+      calculateStationMonth: vi.fn(() => load)
+    });
+    const component = fixture.componentInstance;
+    component.openEdit(component.matrix().rows[0]); fixture.detectChanges();
+    expect(component.calculating()).toBe(true);
+    expect(component.isNavigationBlocked()).toBe(false);
+    component.requestCloseEditor();
+    component.openAdd();
+    complete({
+      values: [{ predictorGuid: 'hdd', amount: 100, weatherDataWarning: true }],
+      hourlyReadings: [{ time: new Date(2025, 0, 1), dry_bulb_temp: 50 }]
+    });
+    await load;
+    expect(component.editor()?.mode).toBe('add');
+    expect(component.hourlyReadings()).toBeUndefined();
   });
 
   it('retains an externally removed month draft and prevents save from recreating it', async () => {
     const fixture = setup([weatherPredictor()], [weatherReading(1)]);
     const component = fixture.componentInstance; component.openEdit(component.matrix().rows[0]); fixture.detectChanges();
     const editor = fixture.debugElement.query(By.directive(WeatherReadingMonthEditorComponent)).componentInstance as WeatherReadingMonthEditorComponent;
-    editor.setValue('hdd', '99');
+    editor.toggleOverride('hdd'); editor.setValue('hdd', '99');
     (TestBed.inject(WeatherPredictorWorkbenchContextService).readings as WritableSignal<any[]>).set([]); fixture.detectChanges();
     expect(component.editorUnavailable()).toBe(true); expect(editor.values()['hdd']).toBe('99');
     await component.saveMonth({ year: 2025, month: 1, values: [{ predictorGuid: 'hdd', amount: 99 }] });
@@ -416,6 +512,10 @@ function setup(
     remove: { imports: [WeatherSourceReadingsSlideoutComponent] },
     add: { imports: [WeatherSourceReadingsSlideoutStubComponent] }
   });
+  TestBed.overrideComponent(WeatherReadingMonthEditorComponent, {
+    remove: { imports: [WeatherSourceReadingsSlideoutComponent] },
+    add: { imports: [WeatherSourceReadingsSlideoutStubComponent] }
+  });
   const fixture = TestBed.createComponent(WeatherPredictorReadingsComponent);
   fixture.detectChanges();
   return fixture;
@@ -430,11 +530,17 @@ class WeatherSourceReadingsSlideoutStubComponent {
   @Input({ required: true }) predictor!: IdbPredictor;
   @Input({ required: true }) month!: WeatherMonth;
   @Input({ required: true }) monthLabel = '';
+  @Input() embedded = false;
+  @Input() hourlyReadings?: readonly { time: Date }[];
   @Output() readonly closed = new EventEmitter<void>();
 }
 
 function weatherPredictor() {
   return { guid: 'hdd', name: 'HDD 55', predictorType: 'Weather', weatherDataType: 'HDD', accountId: 'a', facilityId: 'f' };
+}
+
+function slideoutButton(panel: HTMLElement, label: string): HTMLButtonElement {
+  return Array.from(panel.querySelectorAll('button')).find(button => button.textContent?.trim() === label)!;
 }
 
 function weatherReading(month: number) {

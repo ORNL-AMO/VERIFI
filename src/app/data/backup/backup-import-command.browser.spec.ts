@@ -10,6 +10,7 @@ import { WorkspaceBackupSnapshotBuilder } from './backup-snapshot-builder.servic
 import { dataQualityReport, dataQualityPredictorReadingsSnapshot } from '@app/v1/reports/facility/data-quality/testing/data-quality-report-test-fixtures';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
+import { getNewIdbFacilityReport } from '@data/models/idbModels/facilityReport';
 import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
 import { IdbAccountReport } from '@data/models/idbModels/accountReport';
 import { getNewIdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
@@ -62,8 +63,9 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
     const builder = new WorkspaceBackupSnapshotBuilder(), preparation = new BackupPreparationService();
     const raw = scope === 'Account' ? builder.buildAccountBackup(snapshot) : builder.buildFacilityBackup(snapshot, 'facility-a');
     raw.predictorDataV2.push({ ...raw.predictorDataV2[0], guid: 'orphan-reading', predictorId: 'missing-predictor' });
+    raw.predictorDataV2.push({ ...raw.predictorDataV2[0], guid: 'unassigned-reading', predictorId: '' });
     const backup = preparation.prepare(JSON.parse(JSON.stringify(raw)));
-    expect(backup.skippedPredictorReadingsByFacility).toEqual(new Map([['facility-a', 1]]));
+    expect(backup.skippedPredictorReadingsByFacility).toEqual(new Map([['facility-a', 2]]));
     const original = structuredClone(snapshot.facilityReports);
     if (scope === 'Account') await createService().importAccountBackupFile(backup, 0);
     else {
@@ -101,6 +103,44 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
     expect(exported.predictorDataV2).toHaveLength(snapshot.predictorData.length);
     expect(exported.skippedPredictorReadingsByFacility).toBeUndefined();
     expect(snapshot.facilityReports).toEqual(original);
+  });
+
+  it.each(['Account', 'Facility'] as const)('keeps Savings banking and predictor choices linked after a %s restore as new', async scope => {
+    const snapshot = dataQualityPredictorReadingsSnapshot();
+    const facility = snapshot.facilities[0], analysis = snapshot.facilityAnalyses[0];
+    const report = getNewIdbFacilityReport(facility.guid, snapshot.account.guid, 'savings', []);
+    const predictor = analysis.groups[0].predictorVariables[0];
+    report.analysisItemId = analysis.guid;
+    report.savingsReportSettings.analysisTableColumns.predictors = [
+      { predictor, display: false, usedInAnalysis: true },
+      { predictor: { ...predictor, id: 'deleted-predictor' }, display: true, usedInAnalysis: false }
+    ];
+    const banked = { ...structuredClone(analysis), id: 99, guid: 'banked-analysis', name: 'Banked analysis' };
+    analysis.hasBanking = true;
+    analysis.bankedAnalysisItemId = banked.guid;
+    const source = { ...snapshot, facilityReports: [report], facilityAnalyses: [analysis, banked] };
+    const builder = new WorkspaceBackupSnapshotBuilder();
+    const raw = scope === 'Account' ? builder.buildAccountBackup(source) : builder.buildFacilityBackup(source, facility.guid);
+    const backup = new BackupPreparationService().prepare(JSON.parse(JSON.stringify(raw)));
+    if (scope === 'Account') await createService().importAccountBackupFile(backup, 0);
+    else {
+      await harness.seed({ accounts: [{ ...snapshot.account }] });
+      await createService().importFacilityBackupFile(backup, snapshot.account.guid, 0);
+    }
+    await harness.reopen();
+    const [restoredReport] = await harness.getAll<typeof report & Record<string, unknown>>('facilityReports');
+    const analyses = await harness.getAll<IdbAnalysisItem & Record<string, unknown>>('analysisItems');
+    const restoredAnalysis = analyses.find(item => item.guid === restoredReport.analysisItemId)!;
+    const restoredBanked = analyses.find(item => item.name === banked.name)!;
+    const restoredPredictor = (await harness.getAll('predictor')).find(item => item.name === predictor.name)!;
+    expect(restoredPredictor.guid).not.toBe(predictor.id);
+    expect(restoredBanked.guid).not.toBe(banked.guid);
+    expect(restoredAnalysis.bankedAnalysisItemId).toBe(restoredBanked.guid);
+    expect(restoredAnalysis.groups[0].predictorVariables[0].id).toBe(restoredPredictor.guid);
+    expect(restoredReport.savingsReportSettings.analysisTableColumns.predictors).toEqual([
+      { predictor: { ...predictor, id: restoredPredictor.guid }, display: false, usedInAnalysis: true },
+      { predictor: { ...predictor, id: 'deleted-predictor' }, display: true, usedInAnalysis: false }
+    ]);
   });
 
   it('rolls back account restore when a later store write fails', async () => {

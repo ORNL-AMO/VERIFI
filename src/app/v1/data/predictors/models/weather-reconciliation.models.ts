@@ -42,6 +42,19 @@ export interface WeatherStationGroupDraft {
   readonly station: WeatherStation;
   readonly range: WeatherMonthRange;
   readonly definitions: readonly WeatherStationGroupDefinition[];
+  readonly onlyRecalculateChangedDefinitions?: boolean;
+}
+
+export function weatherStationDefinitionNeedsReadings(
+  draft: WeatherStationGroupDraft,
+  definition: WeatherStationGroupDefinition,
+  current: IdbPredictor | undefined
+): boolean {
+  if (!draft.onlyRecalculateChangedDefinitions || !current || current.weatherStationId !== draft.station.ID
+    || current.weatherDataType !== definition.weatherDataType) return true;
+  if (definition.weatherDataType === 'HDD') return current.heatingBaseTemperature !== definition.baseTemperature;
+  if (definition.weatherDataType === 'CDD') return current.coolingBaseTemperature !== definition.baseTemperature;
+  return false;
 }
 
 export interface WeatherStationGroupPreview {
@@ -150,6 +163,8 @@ export function buildWeatherStationGroupPreview(
     }
 
     const proposed = weatherPredictorFromDefinition(current, definition, draft.station);
+    updatePredictors.push(proposed);
+    if (!weatherStationDefinitionNeedsReadings(draft, definition, current)) continue;
     const readings = currentReadings.filter(reading => reading.predictorId === current.guid);
     const maintenance = buildWeatherMaintenancePreview(
       current,
@@ -161,7 +176,6 @@ export function buildWeatherStationGroupPreview(
       proposed,
       gapHours
     );
-    updatePredictors.push(proposed);
     addReadings.push(...maintenance.add);
     updateReadings.push(...maintenance.update);
     reconciledDeleteReadings.push(...maintenance.delete);

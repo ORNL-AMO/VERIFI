@@ -1,0 +1,43 @@
+@let facility = tile();
+@let browseId = print() ? null : facility.guid;
+<th scope="row">
+  <span class="inventory-table-icon">
+    <app-ui-icon [name]="facility.icon"/>
+    @if (nameLink(); as link) {
+      <a [href]="link.href" [attr.data-browse-id]="browseId" data-browse-control="name"
+        (click)="openInventory($event, link.destination)">{{ facility.name }}</a>
+    } @else { {{ facility.name }} }
+  </span>
+</th>
+<td>{{ facility.location || 'Not set' }}</td>
+@for (column of resources(); track column.key) {
+  <td>
+    @if (column.resource; as resource) {
+      @if (column.href) {
+        <a class="inventory-table-icon" [href]="column.href" [attr.aria-label]="column.label" [title]="column.label"
+          [attr.data-browse-id]="browseId" [attr.data-browse-control]="column.key"
+          (click)="openInventory($event, { facilityGuid: resource.facilityGuid, resource: resource.kind })">
+          <app-ui-icon [name]="resource.icon"/>{{ resource.total }}
+        </a>
+      } @else { {{ resource.total }} }
+    } @else { — }
+  </td>
+}
+<td>
+  <span class="inventory-table-icon" [attr.data-tone]="facility.status.tone">
+    <app-ui-icon [name]="facility.status.icon"/>{{ facility.status.label }}
+  </span>
+</td>
+@if (!print()) {
+  <td>
+    <div class="inventory-table-actions">
+      @for (action of actions(); track action.id) {
+        <button type="button" class="v1-icon-btn v1-icon-btn--danger" [disabled]="action.disabled"
+          [attr.data-browse-id]="browseId" [attr.data-browse-control]="'action-' + action.id" [title]="action.disabledReason || action.label"
+          [attr.aria-label]="action.label + ': ' + label()" (click)="actionRequested.emit({ guid: facility.guid, action: action.id })">
+          <app-ui-icon [name]="action.icon"/>
+        </button>
+      }
+    </div>
+  </td>
+}
