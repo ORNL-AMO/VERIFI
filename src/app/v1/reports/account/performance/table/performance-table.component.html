@@ -17,6 +17,6 @@
         </tr>
       } @empty { <tr><td [attr.colspan]="columns().length + (showUtility() ? 2 : 1)">No included data is available.</td></tr> }
     </tbody>
-    <tfoot><tr><th scope="row" [attr.colspan]="showUtility() ? 2 : 1">Totals</th>@for (total of totals(); track $index) { <td>{{ total }}</td> }</tr></tfoot>
+    <tfoot><tr><th scope="row">Totals</th>@if (showUtility()) { <td></td> }@for (total of totals(); track $index) { <td>{{ total }}</td> }</tr></tfoot>
   </table>
 </div>

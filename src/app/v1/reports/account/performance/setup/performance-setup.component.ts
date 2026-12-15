@@ -23,10 +23,6 @@ export class PerformanceSetupComponent {
   private readonly linkedRows = this.contentGroups.flatMap(group => group.rows.filter(row => row.linkedChart));
   readonly combinedCharts: Partial<Record<string, FormControl<boolean>>> = Object.fromEntries(this.linkedRows.map(row =>
     [row.id, new FormControl(false, { nonNullable: true })]));
-  readonly metrics = [
-    { key: 'includeActual', label: 'Actual' }, { key: 'includeAdjusted', label: 'Adjusted' },
-    { key: 'includeSavings', label: 'Savings' }, { key: 'includeContribution', label: 'Contribution' }
-  ] as const;
   private readonly calendarization = inject(WorkspaceCalendarizationService);
   private readonly base = toSignal(this.calendarization.calendarizeBase(), { initialValue: IDLE_WORKSPACE_CALENDARIZATION });
   private readonly draft = toSignal(this.editor.form.valueChanges, { initialValue: this.editor.form.getRawValue() });
@@ -106,7 +102,11 @@ export class PerformanceSetupComponent {
     const analysis = this.analysis(), goals = this.context.workspace.account()?.sustainabilityQuestions;
     const enabled = this.water() ? goals?.waterReductionGoal : goals?.energyReductionGoal;
     const baseline = this.water() ? goals?.waterReductionBaselineYear : goals?.energyReductionBaselineYear;
-    return enabled && analysis?.baselineYear !== baseline;
+    if (!analysis || !enabled || ![analysis.baselineYear, baseline].every(year =>
+      typeof year === 'number' && Number.isInteger(year) && year >= 1800 && year <= 9999)) return undefined;
+    return analysis.baselineYear !== baseline
+      ? `Analysis baseline year (${analysis.baselineYear}) differs from your corporate ${this.water() ? 'water' : 'energy'} goal baseline year (${baseline}).`
+      : undefined;
   });
   readonly fiscal = computed(() => this.context.workspace.account()?.fiscalYear === 'nonCalendarYear');
   retryPeriods(): void { this.calendarization.retry(); }

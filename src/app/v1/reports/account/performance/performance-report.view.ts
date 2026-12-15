@@ -33,10 +33,10 @@ export function performanceSections(result: PerformanceReportResult, setup: Perf
   groupNames: Readonly<Record<string, string>>): readonly PerformanceSection[] {
   const owner = (facility: IdbFacility) => facilities.find(item => item.guid === facility.guid) ?? facility;
   const sections: PerformanceSection[] = [];
-  if (setup.includeUtilityPerformanceDetails) sections.push({ id: 'utility', title: 'Utility Performance', rows: result.annualUtilityData.map(item => ({
-    id: item.utilityClassification, name: item.utilityClassification, annualData: item.annualData })) });
   if (setup.includeFacilityPerformanceDetails) sections.push({ id: 'facility', title: 'Facility Performance', rows: result.annualFacilityData.map(item => ({
     id: item.facility.guid, name: owner(item.facility).name, color: owner(item.facility).color, annualData: item.annualData })) });
+  if (setup.includeUtilityPerformanceDetails) sections.push({ id: 'utility', title: 'Utility Performance', rows: result.annualUtilityData.map(item => ({
+    id: item.utilityClassification, name: item.utilityClassification, annualData: item.annualData })) });
   if (setup.includeGroupPerformanceDetails) sections.push({ id: 'group', title: 'Group Performance', rows: result.annualGroupData.map(item => ({
     id: `${item.facility.guid}:${item.group.idbGroupId}`, name: `${owner(item.facility).name} (${groupNames[item.group.idbGroupId] ?? 'Unavailable group'})`,
     facilityName: owner(item.facility).name, utility: groupNames[item.group.idbGroupId] ?? 'Unavailable group',

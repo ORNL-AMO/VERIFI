@@ -13,6 +13,7 @@ thead th { background: var(--v1-panel); text-align: left; }
 th button { display: inline-flex; justify-content: flex-start; align-items: center; text-align: left; }
 .value-heading button { justify-content: flex-end; }
 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--v1-surface-muted) 35%, var(--v1-surface)); }
+tbody tr:nth-child(even) > th:first-child { background: color-mix(in srgb, var(--v1-surface-muted) 35%, var(--v1-surface)); }
 tbody tr:last-child th, tbody tr:last-child td { border-block-end: 0; }
 tbody th { text-align: center; }
 .rank-number { display: inline-flex; justify-content: center; align-items: center; min-width: 1.75rem; min-height: 1.75rem; padding-inline: .25rem; border: 1px solid var(--v1-border); color: var(--v1-text); font-size: .875rem; font-weight: 700; line-height: 1.2; }

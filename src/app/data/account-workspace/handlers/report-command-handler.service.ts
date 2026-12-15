@@ -231,6 +231,9 @@ export class ReportCommandHandler {
           'includeFacilityTable', 'includeFacilitySavingsChart', 'includeFacilityContributionChart', 'includeFacilityRankings',
           'includeGroupTable', 'includeGroupSavingsChart', 'includeGroupContributionChart', 'includeGroupRankings',
           'includeFacilityHeatmap', 'includeFacilityFocusedTrend', 'includeGroupBreakdown', 'includeGroupRankedChart',
+          'includeUtilityActualTable', 'includeUtilityAdjustedTable', 'includeUtilitySavingsTable', 'includeUtilityContributionTable',
+          'includeFacilityActualTable', 'includeFacilityAdjustedTable', 'includeFacilitySavingsHeatmap', 'includeFacilityContributionHeatmap',
+          'includeGroupActualTable', 'includeGroupAdjustedTable', 'includeGroupSavingsTable', 'includeGroupContributionTable',
           'groupPerformanceByYear', 'includeActual', 'includeAdjusted', 'includeContribution', 'includeSavings', 'includeTopPerformersTable'];
         for (const [key, value] of Object.entries(changes.performance)) {
           if (value === undefined) continue;

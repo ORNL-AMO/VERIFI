@@ -2,22 +2,12 @@
 @import '../../../shared/editing/report-setup.css';
 @import '../../../shared/editing/report-content.css';
 .report-setup-fields { align-items: start; }
-.performance-content-help { margin-block-end: 1rem; }
 .performance-custom { align-self: center; padding: .35rem .5rem; color: var(--v1-muted); font-size: .875rem; }
-.performance-content-layout { --performance-content-gap: clamp(1.5rem, 3vw, 3rem); display: grid; grid-template-columns: minmax(0, 36rem) minmax(15rem, 1fr); align-items: start; gap: var(--performance-content-gap); }
-.performance-content-main { min-width: 0; }
-.performance-performer-option { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; margin: 1.25rem 0 0; padding: .85rem 1rem; border: 1px solid var(--v1-border); background: var(--v1-content-block); }
+.performance-performer-option { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; width: 100%; max-width: 52rem; box-sizing: border-box; gap: .65rem 1rem; margin: 1.25rem 0 0; padding: .85rem 1rem; border: 1px solid var(--v1-border); background: var(--v1-content-block); }
 .performance-performer-option label { margin: 0; color: var(--v1-text); font-size: 1rem; font-weight: 800; }
 .performance-performer-option .v1-select { width: 5rem; min-width: 5rem; font-weight: 700; }
-/* Halve the former gutter, including the extra space from centering in the right track. */
-.performance-table-columns { justify-self: start; width: min(100%, 16rem); min-width: 0; margin: 0; margin-inline-start: max(0px, calc((100% - 16rem - var(--performance-content-gap)) / 4)); padding: 0; border: 0; }
-.performance-table-columns legend { float: none; width: 100%; margin: 0 0 1rem; padding: 0; color: var(--v1-text); font-size: 1rem; font-weight: 700; text-align: left; }
-.performance-table-columns .report-setup-help { font-size: .875rem; }
 .report-content .report-setup-option { align-items: center; }
 .report-content .report-setup-option input[type=checkbox] { align-self: center; margin: 0; }
 .content-matrix .content-section-column { width: auto; }
-.performance-column-options { display: grid; justify-content: stretch; gap: .75rem; text-align: left; }
-@container report-content (max-width: 48rem) {
-  .performance-content-layout { grid-template-columns: minmax(0, 1fr); }
-  .performance-table-columns { justify-self: center; margin-inline-start: 0; padding: 1.25rem 0 0; border-inline-start: 0; border-top: 1px solid var(--v1-border); }
-}
+.content-matrix .content-detail-heading th { grid-column: 1 / -1; padding-block-start: 1rem; padding-inline-start: 2rem; font-weight: 700; color: var(--v1-text); }
+.content-matrix .content-detail-heading ~ tr th[scope=row] { padding-inline-start: 2.5rem; }

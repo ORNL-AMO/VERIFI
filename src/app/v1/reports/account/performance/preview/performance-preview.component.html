@@ -28,15 +28,20 @@
         <div class="rankings">@for (ranking of section.rankings; track ranking.metric) {
           <app-performance-ranking [ranking]="ranking" [label]="section.title + ': ' + ranking.title"/>
         }</div>
-        @for (chart of section.charts; track chart.title) { <app-performance-chart [view]="chart"/> }
-        @if (section.facilityExplorer; as explorer) { <app-facility-performance-explorer [view]="explorer"
-          [showHeatmap]="contentSettings().includeFacilityHeatmap" [showFocusedTrend]="contentSettings().includeFacilityFocusedTrend"/> }
-        @if (section.groupCharts; as groupCharts) { <app-group-performance-charts [view]="groupCharts" [pageSize]="contentSettings().numberOfTopPerformers"/> }
-        @if (section.id === 'group' && section.showTable) {
-          <app-group-details [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals"/>
+        @if (section.id !== 'group') {
+          @for (chart of section.charts; track chart.title) { <app-performance-chart [view]="chart"/> }
         }
         @if (section.id === 'facility' && section.showTable) {
           <app-facility-details [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals"/>
+        } @else if (section.facilityExplorer) { <h4>Facility Performance Details</h4> }
+        @if (section.facilityExplorer; as explorer) { <app-facility-performance-explorer [view]="explorer"
+          [showHeatmap]="!!explorer.heatmapMetrics?.length"/> }
+        @if (section.groupCharts; as groupCharts) { <app-group-performance-charts [view]="groupCharts" [pageSize]="contentSettings().numberOfTopPerformers"/> }
+        @if (section.id === 'group') {
+          @if (section.showTable) {
+            <app-group-details [columns]="section.columns" [rows]="section.tableRows" [totals]="section.totals"/>
+          } @else if (section.charts.length) { <h4>Group Performance Details</h4> }
+          @for (chart of section.charts; track chart.title) { <app-performance-chart [view]="chart"/> }
         }
       </section>
     </article>

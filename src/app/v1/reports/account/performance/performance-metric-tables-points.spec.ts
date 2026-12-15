@@ -17,10 +17,10 @@ describe('Performance metric tables with percentage points', () => {
       }
       expect(table.totals[index]).toBe(fixture.totals[original]);
     }
-    expect(tables[0].columns.map(column => grouped ? column.group : column.label)).toEqual(['FY 2021', 'FY 2022', 'FY 2023']);
-    expect(tables[0].rows[0].cells[0]).toBe(fixture.rows[0].cells[0]);
-    expect(tables[2].rows[0].cells.map(cell => cell.label)).toEqual(['0 %', '-1 %', '-2 %', '-1 pp']);
-    expect(tables[3].rows[0].cells.map(cell => cell.label)).toEqual(['0 pp', '-0.5 pp', '-1 pp', '-1 pp']);
+    expect(tables[0].columns.map(column => grouped ? column.group : column.label)).toEqual(['FY 2023', 'FY 2022', 'FY 2021']);
+    expect(tables[0].rows[0].cells[0]).toBe(fixture.rows[0].cells[8]);
+    expect(tables[2].rows[0].cells.map(cell => cell.label)).toEqual(['-2 %', '-1 %', '0 %', '-1 pp']);
+    expect(tables[3].rows[0].cells.map(cell => cell.label)).toEqual(['-1 pp', '-0.5 pp', '0 pp', '-1 pp']);
     expect(tables[3].columns[0][grouped ? 'label' : 'group']).toBe('Contribution (pp)');
     expect(fixture).toEqual(before);
   });

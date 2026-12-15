@@ -11,7 +11,7 @@ const usesPoints = (metric: PerformanceMetric | undefined) =>
   metric === 'contribution' || metric === 'changeInSavings' || metric === 'changeInContribution';
 const pointsLabel = (label: string) => label.replace(/\s*%$/, ' pp');
 
-/** Split projected values, optionally labeling contributions and rate differences in percentage points. */
+/** Split projected values into newest-first tables, keeping annual changes at the end. */
 export function performanceMetricTables(columns: readonly PerformanceColumn[], rows: readonly PerformanceTableRow[],
   totals: readonly string[], percentagePoints = false) {
   if (percentagePoints) {
@@ -27,6 +27,8 @@ export function performanceMetricTables(columns: readonly PerformanceColumn[], r
   }
   return TABLES.flatMap(table => {
     const indices = columns.flatMap((column, index) => table.metrics.includes(column.metric) ? [index] : []);
+    indices.sort((a, b) => Number(columns[a].metric !== table.metrics[0]) - Number(columns[b].metric !== table.metrics[0])
+      || columns[b].year - columns[a].year);
     if (!indices.length) return [];
     return [{ id: table.id, title: table.title,
       columns: indices.map(index => columns[index]),
@@ -37,3 +39,8 @@ export function performanceMetricTables(columns: readonly PerformanceColumn[], r
 }
 
 export type PerformanceMetricTable = ReturnType<typeof performanceMetricTables>[number];
+
+/** Facility details pair usage tables with the heatmap's savings and contribution views. */
+export function facilityPerformanceTables(columns: readonly PerformanceColumn[], rows: readonly PerformanceTableRow[], totals: readonly string[]) {
+  return performanceMetricTables(columns, rows, totals).filter(table => table.id === 'actual' || table.id === 'adjusted');
+}

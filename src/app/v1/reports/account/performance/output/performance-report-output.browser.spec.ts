@@ -28,10 +28,19 @@ describe('Performance PDF in Chromium', () => {
     const output = TestBed.inject(PerformanceReportOutputService).output;
     await output.generate('pdf'); expect(output.state(), output.state().message).toMatchObject({ phase: 'idle' }); expect(delivered).toHaveLength(1);
     const artifact = delivered[0], bytes = await artifact.blob.arrayBuffer(), raw = new TextDecoder('windows-1252').decode(bytes);
-    expect(artifact.mimeType).toBe('application/pdf'); expect(artifact.fileName).toContain('2023.pdf');
+    expect(artifact.mimeType).toBe('application/pdf');
+    expect(artifact.fileName).toBe(`${fixture.workspace.account.name} - ${fixture.report.name}.pdf`);
     expect(raw.startsWith('%PDF-')).toBe(true); expect(raw).toContain('/Subtype /Image'); expect(raw).toContain('/Outlines');
     for (const title of ['Performance Summary', 'Utility Performance', 'Facility Performance Details', 'Group Performance Details']) expect(raw).toContain(title);
     const outline = outlineEntries(raw);
+    for (const scope of ['Facility', 'Group']) {
+      const rankings = outline.filter(entry => entry.title === `${scope} Top / Low Performers`);
+      expect(rankings).toHaveLength(1);
+      expect(rankings[0].page).toBe(outline.find(entry => entry.title === `${scope} Performance`)!.page + 1);
+      if (scope === 'Facility') {
+        expect(outline.find(entry => entry.title === 'Savings By Facility')!.page).toBeGreaterThan(rankings[0].page);
+      }
+    }
     expect(outline.some(entry => /\(\d+\/\d+\)/.test(entry.title))).toBe(false);
     expect(outline.some(entry => entry.title.startsWith('Plant A -'))).toBe(false);
     expect(outline.find(entry => entry.title === 'Savings Breakdown by Facility')!.page)
@@ -74,7 +83,7 @@ describe('Performance PDF in Chromium', () => {
     const raw = new TextDecoder('windows-1252').decode(await blob.arrayBuffer());
     expect(pdfDocument.sections.filter(section => section.type === 'chart')).toHaveLength(18);
     expect((raw.match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(20);
-    expect(pdfDocument.sections.filter(section => section.type === 'table')).toHaveLength(4);
+    expect(pdfDocument.sections.filter(section => section.type === 'table')).toHaveLength(2);
     const outline = outlineEntries(raw);
     expect(outline.filter(entry => entry.title === 'Savings by facility and year (%)')).toHaveLength(1);
     expect(outline.filter(entry => entry.title === 'Contribution by facility and year (pp)')).toHaveLength(1);

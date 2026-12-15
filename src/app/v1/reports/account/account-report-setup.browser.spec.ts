@@ -256,6 +256,23 @@ describe('account report setup transactions in Chromium', () => {
     const stored = (await harness.getAll('accountReports')).find(report => report.guid === saved.guid)!;
     expect(stored['performanceReportSetup']).toEqual(saved.performanceReportSetup);
   });
+  it('persists independent performance table and heatmap selections through partial edits, copying and reopening', async () => {
+    const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';
+    const { actions } = await setup(snapshot);
+    const choices = { includeFacilityActualTable: false, includeFacilityAdjustedTable: true,
+      includeFacilitySavingsHeatmap: false, includeFacilityContributionHeatmap: true,
+      includeUtilityActualTable: true, includeUtilityAdjustedTable: false, includeUtilitySavingsTable: true, includeUtilityContributionTable: false,
+      includeGroupActualTable: false, includeGroupAdjustedTable: true, includeGroupSavingsTable: false, includeGroupContributionTable: true };
+    const saved = await actions.updateSetup('account-report', { performance: choices });
+    expect(saved.performanceReportSetup).toMatchObject(choices);
+    const renamed = await actions.updateSetup(saved.guid, { name: 'Selected performance content' });
+    expect(renamed.performanceReportSetup).toEqual(saved.performanceReportSetup);
+    const copy = await actions.copy(saved.guid);
+    await harness.reopen();
+    const stored = await harness.getAll('accountReports');
+    for (const guid of [saved.guid, copy.guid]) expect(stored.find(report => report.guid === guid)!['performanceReportSetup']).toEqual(saved.performanceReportSetup);
+    await expect(actions.updateSetup(saved.guid, { performance: { includeFacilitySavingsHeatmap: 'true' } as never })).rejects.toMatchObject({ code: 'validation-failed' });
+  });
   it.each([false, true])('preserves inherited additional graph visibility=%s when legacy trends change', async enabled => {
     const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';
     const settings = snapshot.accountReports[0].performanceReportSetup;

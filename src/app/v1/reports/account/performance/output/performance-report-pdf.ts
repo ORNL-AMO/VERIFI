@@ -3,10 +3,10 @@ import { ReportSection, ChartSection, TableSection } from '@shared/report-output
 import { V1EChartsOption } from '@app/v1/shared/charts/echarts';
 import { performanceDocumentSections } from '../performance-document.view';
 import { performanceChartLayout, performanceChartOption } from '../performance-report.view';
-import { performanceMetricTables, PerformanceMetricTable } from '../performance-metric-tables';
+import { facilityPerformanceTables, performanceMetricTables, PerformanceMetricTable } from '../performance-metric-tables';
 import { PerformanceOverviewView, PerformanceContributionStep, performanceOverviewChartOption } from '../overview/performance-overview.view';
 import { rankedContributionOption } from '../ranked-contribution-chart/ranked-contribution-chart.view';
-import { facilityExplorerData, facilityHeatmapHeight, facilityHeatmapOption } from '../facility-explorer/facility-explorer.view';
+import { facilityExplorerData, facilityHeatmapData, facilityHeatmapHeight, facilityHeatmapOption } from '../facility-explorer/facility-explorer.view';
 import { groupChartData, groupWaterfall, groupWaterfallOption } from '../group-charts/group-charts.view';
 
 export interface PerformanceExportSnapshot {
@@ -92,37 +92,46 @@ export function performancePdfDocument(snapshot: PerformanceExportSnapshot): Per
     const scope = section.id[0].toUpperCase() + section.id.slice(1);
     const details = () => {
       if (!section.showTable) return;
-      const list = performanceMetricTables(section.columns, section.tableRows, section.totals, section.id !== 'utility');
+      const list = section.id === 'facility' ? facilityPerformanceTables(section.columns, section.tableRows, section.totals)
+        : performanceMetricTables(section.columns, section.tableRows, section.totals, section.id !== 'utility');
       tables(scope, list);
       if (!list.length) note('Choose table columns in Setup to display performance details.');
     };
     if (section.id === 'utility') details();
-    for (const ranking of section.rankings) sections.push({ type: 'table', title: pdfText(ranking.title),
+    for (const [index, ranking] of section.rankings.entries()) sections.push({ type: 'table', title: pdfText(ranking.title),
+      tocInclude: index === 0, bookmarkLevel: 1,
+      tocLabel: index === 0 ? `${scope} Top / Low Performers` : undefined,
       headers: ['Rank', 'Top performer', 'Value', 'Low performer', 'Value'],
       rows: ranking.rows.map(row => [String(row.rank), row.high ?? '-', row.highValue, row.low ?? '-', row.lowValue].map(pdfText)) });
-    for (const trend of section.charts) {
-      const corporate = trend.series.filter(series => series.corporate), selected = trend.series.filter(series => series.selected && !series.corporate);
-      const panels = chunks(selected, 8);
-      if (!panels.length && corporate.length) panels.push([]);
-      if (!panels.length) note('No series are highlighted. Select a higher performer count in Setup to show series.', trend.title);
-      panels.forEach((series, index) => {
-        const view = { ...trend, series: [...series, ...corporate] };
-        chart(titlePart(trend.title, index, panels.length), performanceChartOption(view, WIDTH), performanceChartLayout(view, WIDTH).height, trend.title);
-      });
-    }
+    const trends = () => {
+      for (const trend of section.charts) {
+        const corporate = trend.series.filter(series => series.corporate), selected = trend.series.filter(series => series.selected && !series.corporate);
+        const panels = chunks(selected, 8);
+        if (!panels.length && corporate.length) panels.push([]);
+        if (!panels.length) note('No series are highlighted. Select a higher performer count in Setup to show series.', trend.title);
+        panels.forEach((series, index) => {
+          const view = { ...trend, series: [...series, ...corporate] };
+          chart(titlePart(trend.title, index, panels.length), performanceChartOption(view, WIDTH), performanceChartLayout(view, WIDTH).height, trend.title);
+        });
+      }
+    };
+    if (section.id !== 'group') trends();
+    if (section.id === 'facility') details();
     if (snapshot.heatmap && section.facilityExplorer) {
-      const data = facilityExplorerData(section.facilityExplorer);
+      const data = facilityHeatmapData(facilityExplorerData(section.facilityExplorer));
       if (!data.rows.length || !data.years.length) note('No facility performance data is available.');
       else {
-        for (const metric of section.facilityExplorer.metrics) {
-          const rowPages = chunks(data.rows, PANEL_ROWS), yearPages = chunks(data.years, PANEL_YEARS);
+        for (const metric of section.facilityExplorer.heatmapMetrics ?? section.facilityExplorer.metrics) {
+          const rowPages = chunks(data.rows, PANEL_ROWS - 1), yearPages = chunks(data.years, PANEL_YEARS);
           const title = `${metric === 'savings' ? 'Savings' : 'Contribution'} by facility and year (${metric === 'savings' ? '%' : 'pp'})`;
           rowPages.forEach((rows, rowPage) => yearPages.forEach((years, yearPage) => {
             const offset = yearPage * PANEL_YEARS;
             const visible = rows.map(row => ({ ...row, savings: row.savings.slice(offset, offset + years.length), contribution: row.contribution.slice(offset, offset + years.length) }));
+            const totals = { ...data.totals, savings: data.totals.savings.slice(offset, offset + years.length),
+              contribution: data.totals.contribution.slice(offset, offset + years.length) };
             chart(titlePart(title,
               rowPage * yearPages.length + yearPage, rowPages.length * yearPages.length),
-              facilityHeatmapOption({ ...data, years }, visible, metric, undefined, `${rows.length} of ${data.rows.length} facilities`), facilityHeatmapHeight(rows.length), title);
+              facilityHeatmapOption({ ...data, years, totals }, visible, metric, undefined, `${rows.length} of ${data.rows.length} facilities`, years.includes(data.reportYear)), facilityHeatmapHeight(rows.length), title);
           }));
         }
       }
@@ -142,8 +151,8 @@ export function performancePdfDocument(snapshot: PerformanceExportSnapshot): Per
           { description: `Ranked group ${label.toLowerCase()}`, axis: `${label} (${data.rankUnit})`, impact: label, unit: data.rankUnit, series: 'Group performance' });
       }
     }
-    if (section.id !== 'utility') details();
+    if (section.id === 'group') { details(); trends(); }
   }
-  return { metadata: { title: pdfText(snapshot.name), subtitle: `Generated by VERIFI - ${pdfText(snapshot.scopeName)}\n${pdfText(snapshot.description)}`,
+  return { metadata: { title: pdfText(snapshot.name), subtitle: pdfText(snapshot.scopeName),
     dateGenerated: new Date().toISOString(), moduleColor: [55, 87, 108] }, sections };
 }

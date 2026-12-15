@@ -20,12 +20,13 @@ describe('Separate utility metric tables', () => {
     fixture.componentRef.setInput('columns', columns); fixture.componentRef.setInput('rows', rows);
     fixture.componentRef.setInput('totals', totals); fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement, tables = [...root.querySelectorAll('app-performance-table')];
-    root.querySelector<HTMLButtonElement>('.performance-usage-toggle')!.click(); fixture.detectChanges();
+    expect(root.querySelector('[aria-expanded], [hidden]')).toBeNull();
     expect([...root.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Utility Performance Details']);
     expect(tables.map(table => table.querySelector('[role=region]')!.getAttribute('aria-label'))).toEqual(['Actual', 'Adjusted', 'Savings', 'Contribution']);
     const metrics = [['actual'], ['adjusted'], ['savings', 'changeInSavings'], ['contribution', 'changeInContribution']];
     for (const [index, table] of tables.entries()) {
-      const selected = columns.flatMap((column, columnIndex) => metrics[index].includes(column.metric) ? [columnIndex] : []);
+      const selected = [2023, 2022].map(year => columns.findIndex(column => column.year === year && column.metric === metrics[index][0]));
+      if (metrics[index][1]) selected.push(columns.findIndex(column => column.metric === metrics[index][1]));
       expect([...table.querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(['Electricity', 'Natural Gas']);
       expect([...table.querySelectorAll('tbody tr:first-child td')].map(cell => cell.textContent)).toEqual(selected.map(column => rows[1].cells[column].label));
       expect([...table.querySelectorAll('tfoot td')].map(cell => cell.textContent)).toEqual(selected.map(column => totals[column]));
@@ -55,7 +56,6 @@ describe('Separate utility metric tables', () => {
     expect([...root.querySelectorAll('thead tr:last-child th:last-child')].map(heading => heading.textContent?.trim()))
       .toEqual(['Change in Savings', 'Change in Contribution']);
     expect(root.textContent).not.toContain('Choose table columns');
-    expect(root.querySelector('.performance-usage-toggle')).toBeNull();
   });
 
   it('handles empty utilities and excludes tables without selected columns', async () => {

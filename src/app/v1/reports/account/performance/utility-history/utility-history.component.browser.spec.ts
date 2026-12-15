@@ -30,16 +30,8 @@ describe('Utility metric tables in Chromium', () => {
       fixture.componentRef.setInput('totals', totals); fixture.detectChanges();
       const tables = [...root.querySelectorAll<HTMLElement>('app-performance-table')];
       const regions = tables.map(table => table.querySelector<HTMLElement>('[role=region]')!);
-      const toggle = root.querySelector<HTMLButtonElement>('.performance-usage-toggle')!;
-      const usage = root.querySelector<HTMLElement>('.performance-usage-tables')!;
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      expect(usage.hidden).toBe(true); expect(getComputedStyle(usage).display).toBe('none');
-      expect(tables[2].getBoundingClientRect().height).toBeGreaterThan(0);
-      expect(tables[3].getBoundingClientRect().height).toBeGreaterThan(0);
-      toggle.focus(); await userEvent.keyboard('{Tab}');
-      expect(document.activeElement).toBe(regions[2]);
-      toggle.focus(); await userEvent.keyboard(' '); fixture.detectChanges();
-      expect(toggle.getAttribute('aria-expanded')).toBe('true'); expect(usage.hidden).toBe(false);
+      expect(root.querySelector('[aria-expanded], [hidden]')).toBeNull();
+      for (const table of tables) expect(table.getBoundingClientRect().height).toBeGreaterThan(0);
       expect([...root.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Utility Performance Details']);
       expect(regions.map(region => region.getAttribute('aria-label'))).toEqual(['Actual', 'Adjusted', 'Savings', 'Contribution']);
       expect(tables.map(table => table.querySelectorAll('tbody tr').length)).toEqual([2, 2, 2, 2]);
@@ -56,13 +48,13 @@ describe('Utility metric tables in Chromium', () => {
         for (const width of [1200, 390]) {
           await page.viewport(width, 900); fixture.detectChanges();
           expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
-          expect(toggle.getBoundingClientRect().width).toBeGreaterThan(root.clientWidth * .9);
           for (const [index, region] of regions.entries()) {
             expect(region.scrollHeight).toBeLessThanOrEqual(region.clientHeight + 1);
             expect(getComputedStyle(region).maxHeight).toBe('none');
             region.focus(); expect(document.activeElement).toBe(region);
             expect(region.getAttribute('aria-label')).toBeTruthy();
-            expect(getComputedStyle(region.querySelector('thead th')!).position).toBe('static');
+            expect(getComputedStyle(region.querySelector('thead th')!).position).toBe('sticky');
+            expect(getComputedStyle(region.querySelector('thead tr:last-child th:nth-child(2)')!).position).toBe('static');
             if (index > 0) expect(tables[index].getBoundingClientRect().top - tables[index - 1].getBoundingClientRect().bottom).toBeGreaterThanOrEqual(24);
           }
           expect(getComputedStyle(tables[0].querySelector('td.usage')!).backgroundImage).not.toBe('none');
@@ -74,14 +66,9 @@ describe('Utility metric tables in Chromium', () => {
       tables[2].querySelector<HTMLButtonElement>('th button')!.focus(); await userEvent.keyboard(' '); fixture.detectChanges();
       expect([...tables[2].querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(['Natural Gas', 'Electricity']);
       expect(tables[0].querySelector('tbody th')!.textContent).toBe('Electricity');
-      toggle.focus(); await userEvent.keyboard('{Enter}'); fixture.detectChanges();
-      expect(getComputedStyle(usage).display).toBe('none');
-      expect(tables[2].getBoundingClientRect().height).toBeGreaterThan(0);
       await emulateMedia('print');
       expect(root.querySelectorAll('table')).toHaveLength(4);
-      expect(getComputedStyle(toggle).display).toBe('none');
-      expect(getComputedStyle(usage).display).toBe('grid');
-      for (const table of tables) expect(getComputedStyle(table).display).not.toBe('none');
+      for (const table of tables) expect(table.getBoundingClientRect().height).toBeGreaterThan(0);
       fixture.destroy();
     });
 });

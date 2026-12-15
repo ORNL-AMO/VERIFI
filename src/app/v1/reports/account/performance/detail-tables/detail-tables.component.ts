@@ -1,4 +1,4 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import type { PerformanceMetricTable } from '../performance-metric-tables';
 import type { PerformanceSection } from '../performance-report.view';
 
@@ -12,13 +12,6 @@ export class DetailTablesComponent {
   readonly heading = computed(() => SECTION_LABELS[this.scope()] + ' Performance Details');
   readonly labelPrefix = computed(() => this.scope() === 'utility' ? '' : SECTION_LABELS[this.scope()] + ' ');
   readonly nameHeader = computed(() => this.scope() === 'facility' ? 'Facility' : 'Name');
-  readonly panelId = computed(() => 'performance-' + this.scope() + '-usage-tables');
-  readonly emptyMessage = computed(() => 'Choose table columns in Setup to display ' + this.scope() + ' performance details.');
-  readonly usageTables = computed(() => this.tables().filter(table => table.id === 'actual' || table.id === 'adjusted'));
-  readonly performanceTables = computed(() => this.tables().filter(table => table.id === 'savings' || table.id === 'contribution'));
-  readonly usageExpanded = signal(false);
-  readonly usageLabel = computed(() => this.usageTables().length === 2 ? 'Actual and adjusted usage tables'
-    : this.usageTables()[0]?.id === 'actual' ? 'Actual usage table' : 'Adjusted baseline usage table');
-  readonly usageActionLabel = computed(() => (this.usageExpanded() ? 'Hide ' : 'Show ') + this.scope() + ' ' + this.usageLabel().toLowerCase());
-  toggleUsage(): void { this.usageExpanded.update(expanded => !expanded); }
+  readonly emptyMessage = computed(() => this.scope() === 'facility' ? 'No facility usage data is available.'
+    : 'Choose table columns in Setup to display ' + this.scope() + ' performance details.');
 }

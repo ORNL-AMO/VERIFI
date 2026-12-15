@@ -34,11 +34,13 @@ export class PerformanceReportOutputService {
     const snapshot: PerformanceExportSnapshot = {
       identity: this.context.key(), name: report.name, scopeName: account.name, reportYear: result.reportYear,
       description: `${analysis.name} - ${water ? 'Water' : 'Source energy'} (${context.unit}) - ${context.fiscal ? 'FY ' : ''}${analysis.baselineYear}-${result.reportYear}`,
-      count: setup.numberOfTopPerformers, heatmap: setup.includeFacilityHeatmap,
+      count: setup.numberOfTopPerformers, heatmap: setup.includeFacilitySavingsHeatmap || setup.includeFacilityContributionHeatmap,
       overview: setup.includeOverview ? performanceOverview(result, context.facilities, context) : undefined,
       sections: performanceDocumentSections(result, { ...report.performanceReportSetup, ...setup }, context)
         .filter(section => section.showTable || section.rankings.length || section.charts.length || section.groupCharts
-          || (setup.includeFacilityHeatmap && section.facilityExplorer))
+          || section.facilityExplorer?.heatmapMetrics?.length)
+        .map(section => ({ ...section, facilityExplorer: section.facilityExplorer?.heatmapMetrics?.length
+          ? { ...section.facilityExplorer, metrics: section.facilityExplorer.heatmapMetrics } : undefined }))
     };
     if (!snapshot.overview && !snapshot.sections.length) return { state: 'unavailable', message: 'Choose report content in Setup before exporting.' };
     return { state: 'ready', key: JSON.stringify(snapshot), value: snapshot };
@@ -55,7 +57,7 @@ export class PerformanceReportOutputService {
       }
       const blob = await this.pdf.build(document, { signal: context.signal, strictAssets: true, orientation: 'landscape', format: 'a4',
         onProgress: (completed, total) => context.progress('Building Performance PDF...', completed, total) });
-      return reportArtifact(blob, `${snapshot.name} - ${snapshot.scopeName} - Performance - ${snapshot.reportYear}`, 'pdf');
+      return reportArtifact(blob, `${snapshot.scopeName} - ${snapshot.name}`, 'pdf');
     }
   });
 }

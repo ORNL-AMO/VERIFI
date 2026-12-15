@@ -42,10 +42,11 @@ describe('Performance PDF export lifecycle', () => {
     expect(view.output.formats).toEqual(['pdf']); await view.output.generate('pdf');
     expect(view.flush).toHaveBeenCalledOnce();
     expect(view.build.mock.calls[0][0].metadata.title).toBe('Saved report');
+    expect(view.build.mock.calls[0][0].metadata.subtitle).toBe(view.workspace.account()!.name);
     expect(view.build.mock.calls[0][1]).toMatchObject({ strictAssets: true, orientation: 'landscape', format: 'a4' });
     expect(view.capture).toHaveBeenCalled();
     expect(view.capture.mock.calls[0][1]).toMatchObject({ format: 'jpeg', width: 1200 });
-    expect(view.download).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ fileName: expect.stringContaining('Saved report'), blob: view.blob }), expect.any(AbortSignal));
+    expect(view.download).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ fileName: `${view.workspace.account()!.name} - Saved report.pdf`, blob: view.blob }), expect.any(AbortSignal));
     expect(document.querySelector('app-performance-preview')).toBeNull();
   });
   it('gates Setup, invalid drafts, review, loading, errors and empty content', () => {
@@ -76,8 +77,8 @@ describe('Performance PDF export lifecycle', () => {
     expect(view.service.source()).toEqual(before);
     const focusedOnly = { ...saved, performanceReportSetup: { ...saved.performanceReportSetup, includeOverview: false,
       includeUtilityPerformanceDetails: false, includeGroupPerformanceDetails: false,
-      includeFacilityTable: false, includeFacilityRankings: false, includeFacilitySavingsChart: false,
-      includeFacilityContributionChart: false, includeFacilityHeatmap: false, includeFacilityFocusedTrend: true } };
+      includeFacilityActualTable: false, includeFacilityAdjustedTable: false, includeFacilityRankings: false, includeFacilitySavingsChart: false,
+      includeFacilityContributionChart: false, includeFacilitySavingsHeatmap: false, includeFacilityContributionHeatmap: false, includeFacilityFocusedTrend: true } };
     view.workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [focusedOnly] }] });
     expect(view.output.available()).toBe(false);
   });

@@ -8,7 +8,7 @@ import { PerformanceRankingComponent } from '../ranking/performance-ranking.comp
 describe('Facility details in Chromium', () => {
   afterEach(async () => { TestBed.resetTestingModule(); await page.viewport(1280, 720); });
 
-  it.each(['MMBtu', 'kgal'])('shows all facilities in four sortable metric tables without filters with %s', async unit => {
+  it.each(['MMBtu', 'kgal'])('shows all facilities in two sortable usage tables without filters with %s', async unit => {
     await page.viewport(1200, 900);
     await TestBed.configureTestingModule({ imports: [PerformanceReportModule] }).compileComponents();
     const fixture = TestBed.createComponent(FacilityDetailsComponent), root = fixture.nativeElement as HTMLElement;
@@ -19,31 +19,25 @@ describe('Facility details in Chromium', () => {
     for (const [key, value] of Object.entries(data)) fixture.componentRef.setInput(key, value);
     fixture.detectChanges();
     const tables = [...root.querySelectorAll<HTMLElement>('app-performance-table')];
-    const toggle = root.querySelector<HTMLButtonElement>('.performance-usage-toggle')!;
-    const usage = root.querySelector<HTMLElement>('.performance-usage-tables')!;
-    expect(toggle.getAttribute('aria-expanded')).toBe('false'); expect(getComputedStyle(usage).display).toBe('none');
-    expect(tables[2].getBoundingClientRect().height).toBeGreaterThan(0);
-    expect(tables[3].getBoundingClientRect().height).toBeGreaterThan(0);
-    toggle.focus(); await userEvent.keyboard(' '); fixture.detectChanges();
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('[aria-expanded], [hidden]')).toBeNull();
+    for (const table of tables) expect(table.getBoundingClientRect().height).toBeGreaterThan(0);
     expect([...root.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Facility Performance Details']);
-    expect(tables).toHaveLength(4);
+    expect(tables).toHaveLength(2);
     expect(root.querySelector('select, input, app-performance-facility-select')).toBeNull();
-    expect(tables.map(table => table.querySelectorAll('tbody tr').length)).toEqual([18, 18, 18, 18]);
-    expect(tables.map(table => table.querySelectorAll('thead tr:last-child th').length)).toEqual([4, 4, 5, 5]);
+    expect(tables.map(table => table.querySelectorAll('tbody tr').length)).toEqual([18, 18]);
+    expect(tables.map(table => table.querySelectorAll('thead tr:last-child th').length)).toEqual([4, 4]);
     expect([...root.querySelectorAll('thead th')].map(cell => cell.textContent?.trim())).not.toContain('State');
     expect(tables[0].querySelector('thead')!.textContent).toContain('Actual (' + unit + ')');
-    expect(tables[3].querySelector('thead')!.textContent).toContain('Contribution (pp)');
-    expect(tables[3].querySelector('tbody')!.textContent).toContain('pp');
+    expect(tables[1].querySelector('thead')!.textContent).toContain('Adjusted (' + unit + ')');
     const totals = tables.map(table => table.querySelector('tfoot')!.textContent);
-    const nameSort = tables[2].querySelector<HTMLButtonElement>('thead tr:last-child th:first-child button')!;
+    const nameSort = tables[1].querySelector<HTMLButtonElement>('thead tr:last-child th:first-child button')!;
     nameSort.focus(); await userEvent.keyboard(' '); fixture.detectChanges();
-    expect(tables[2].querySelector('tbody th')!.textContent).toContain('Plant 18');
+    expect(tables[1].querySelector('tbody th')!.textContent).toContain('Plant 18');
     expect(tables[0].querySelector('tbody th')!.textContent).toContain('Plant 01');
     expect(tables.map(table => table.querySelector('tfoot')!.textContent)).toEqual(totals);
     for (const theme of [[], ['v1-theme-dark'], ['v1-theme-dark', 'v1-contrast-strong']]) {
       root.className = ['v1-root', ...theme].join(' ');
-      expect(getComputedStyle(root.querySelector('td.negative')!).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+      expect(getComputedStyle(root.querySelector('td.usage')!).backgroundImage).not.toBe('none');
       for (const width of [1200, 390]) {
         await page.viewport(width, 900); fixture.detectChanges();
         expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
@@ -58,17 +52,14 @@ describe('Facility details in Chromium', () => {
       }
     }
     const region = tables[0].querySelector<HTMLElement>('[role=region]')!;
-    expect(region.scrollWidth).toBeGreaterThan(region.clientWidth);
-    region.scrollLeft = region.scrollWidth; expect(region.scrollLeft).toBeGreaterThan(0);
+    region.scrollLeft = region.scrollWidth;
+    expect(region.scrollLeft).toBeCloseTo(Math.max(0, region.scrollWidth - region.clientWidth), 0);
     const media = cdp() as { send(command: string, parameters: Record<string, unknown>): Promise<void> };
-    toggle.focus(); await userEvent.keyboard('{Enter}'); fixture.detectChanges();
-    expect(getComputedStyle(usage).display).toBe('none');
     try {
       await media.send('Emulation.setEmulatedMedia', { media: 'print' });
-      expect(root.querySelectorAll('table')).toHaveLength(4);
-      expect(root.querySelectorAll('tbody tr')).toHaveLength(72);
-      expect(getComputedStyle(usage).display).toBe('grid');
-      expect(getComputedStyle(toggle).display).toBe('none');
+      expect(root.querySelectorAll('table')).toHaveLength(2);
+      expect(root.querySelectorAll('tbody tr')).toHaveLength(36);
+      for (const table of tables) expect(table.getBoundingClientRect().height).toBeGreaterThan(0);
     } finally { await media.send('Emulation.setEmulatedMedia', { media: '' }); }
     expect(data).toEqual(before); fixture.destroy();
   });

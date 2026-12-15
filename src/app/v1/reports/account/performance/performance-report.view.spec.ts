@@ -27,7 +27,7 @@ describe('Performance report projections', () => {
   function fixture() {
     const snapshot = analysisReportFixture(), setup = snapshot.accountReports[0].performanceReportSetup;
     const result = calculatePerformanceReport(buildAnalysisReportInputs(snapshot, 'account-analysis'), 2023);
-    const section = performanceSections(result, setup, snapshot.facilities, {})[1];
+    const section = performanceSections(result, setup, snapshot.facilities, {}).find(item => item.id === 'facility')!;
     return { snapshot, setup, result, section };
   }
   it('uses factory defaults for absent legacy options while preserving false and zero', () => {
@@ -40,8 +40,8 @@ describe('Performance report projections', () => {
     const { snapshot, result, setup } = fixture();
     setup.includeGroupPerformanceDetails = true;
     const sections = performanceSections(result, setup, [{ ...snapshot.facilities[0], name: 'Current facility' }], { group: 'Current group' });
-    expect(sections.map(item => item.id)).toEqual(['utility', 'facility', 'group']);
-    expect(sections[1].rows[0].name).toBe('Current facility');
+    expect(sections.map(item => item.id)).toEqual(['facility', 'utility', 'group']);
+    expect(sections[0].rows[0].name).toBe('Current facility');
     expect(sections[2].rows[0].name).toBe('Current facility (Current group)');
     const columns = performanceColumns([2023], setup, 'MMBtu', false);
     const tableRows = performanceTableRows(sections[2], columns, result, 25);

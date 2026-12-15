@@ -27,23 +27,23 @@ describe('Group performance details tables', () => {
     expect(tables.map(table => table.querySelector('[role=region]')!.getAttribute('aria-label')))
       .toEqual(['Group Actual', 'Group Adjusted', 'Group Savings', 'Group Contribution']);
     expect(root.querySelector('select, input, app-pagination')).toBeNull();
-    expect(root.querySelector<HTMLElement>('.performance-usage-tables')!.hidden).toBe(true);
-    expect(root.querySelector('.performance-usage-toggle')!.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('[aria-expanded], [hidden]')).toBeNull();
     const metrics = [['actual'], ['adjusted'], ['savings', 'changeInSavings'], ['contribution', 'changeInContribution']];
     for (const [index, table] of tables.entries()) {
-      const indices = columns.flatMap((column, columnIndex) => metrics[index].includes(column.metric) ? [columnIndex] : []);
+      const indices = [2023, 2022].map(year => columns.findIndex(column => column.year === year && column.metric === metrics[index][0]));
+      if (metrics[index][1]) indices.push(columns.findIndex(column => column.metric === metrics[index][1]));
       const display = (label: string, column: number) => ['contribution', 'changeInSavings', 'changeInContribution'].includes(columns[column].metric) ? label.replace(/\s*%$/, ' pp') : label;
       expect([...table.querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(['Plant A', 'Plant B']);
       expect([...table.querySelectorAll('tbody tr:first-child td')].map(cell => cell.textContent)).toEqual(['Heating', ...indices.map(column => display(rows[1].cells[column].label, column))]);
-      expect([...table.querySelectorAll('tfoot td')].map(cell => cell.textContent)).toEqual(indices.map(column => display(totals[column], column)));
+      expect([...table.querySelectorAll('tfoot td')].map(cell => cell.textContent)).toEqual(['', ...indices.map(column => display(totals[column], column))]);
       expect(table.querySelector('thead tr:last-child th:nth-child(2)')!.textContent).toBe('Utility');
-      expect(table.querySelector('tfoot th')!.getAttribute('colspan')).toBe('2');
+      expect((table.querySelector('tfoot th') as HTMLTableCellElement).colSpan).toBe(1);
       expect(table.querySelector('thead')!.textContent).toContain('FY 2022');
       expect(table.querySelector('thead')!.textContent).toContain('FY 2023');
     }
     expect(root.querySelectorAll('td.usage')).toHaveLength(8);
     expect(root.querySelectorAll('td.negative')).toHaveLength(12);
-    expect([...tables[3].querySelectorAll('tfoot td')].every(cell => cell.textContent === '2.29 pp')).toBe(true);
+    expect([...tables[3].querySelectorAll('tfoot td')].slice(1).every(cell => cell.textContent === '2.29 pp')).toBe(true);
     expect(tables[2].querySelector('thead tr:last-child th:last-child')!.textContent).toContain('Change in Savings (pp)');
   });
 

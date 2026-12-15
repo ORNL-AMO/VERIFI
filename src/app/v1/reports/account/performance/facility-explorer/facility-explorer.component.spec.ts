@@ -5,6 +5,22 @@ import { FacilityExplorerComponent } from './facility-explorer.component';
 import { facilityExplorerFixture } from './facility-explorer.testing';
 
 describe('Facility performance explorer', () => {
+  it.each(['savings', 'contribution'] as const)('starts with the selected %s heatmap and keeps the focused trend independent', async metric => {
+    await setupPerformancePresentation();
+    const fixture = TestBed.createComponent(FacilityExplorerComponent), root = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('view', { ...facilityExplorerFixture(), heatmapMetrics: [metric] });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.metric()).toBe(metric);
+    expect(root.querySelector('.explorer-heatmap')).not.toBeNull();
+    expect(root.querySelector('.explorer-focus')).not.toBeNull();
+    const other = metric === 'savings' ? 'contribution' : 'savings';
+    fixture.componentInstance.form.controls.metric.setValue(other); fixture.detectChanges();
+    expect(root.querySelector('.explorer-heatmap')).toBeNull();
+    expect(root.querySelector('.explorer-search')).toBeNull();
+    expect(root.querySelector('.explorer-focus')).not.toBeNull();
+    fixture.componentInstance.form.controls.metric.setValue(metric); fixture.detectChanges();
+    expect(root.querySelector('.explorer-heatmap')).not.toBeNull();
+  });
   it.each([[true, false], [false, true], [false, false]])('independently includes the heatmap=%s and focused trend=%s', async (heatmap, trend) => {
     const { fixture, root } = await setup();
     fixture.componentRef.setInput('showHeatmap', heatmap); fixture.componentRef.setInput('showFocusedTrend', trend); fixture.detectChanges();
@@ -27,7 +43,7 @@ describe('Facility performance explorer', () => {
     const { fixture, component, root, view, before, publish } = await setup();
     expect(root.querySelectorAll('.explorer-heatmap tbody tr')).toHaveLength(18);
     expect(root.querySelector('app-pagination')).toBeNull();
-    expect(component.heatmapHeight()).toBe(998);
+    expect(component.heatmapHeight()).toBe(1062);
     expect(component.selected()!.id).toBe('facility-0');
     fixture.debugElement.query(By.directive(PerformanceChartStub)).injector.get(PerformanceChartStub)
       .chartPointClicked.emit({ componentType: 'series', value: [1, 17, 16] }); fixture.detectChanges();
@@ -58,6 +74,25 @@ describe('Facility performance explorer', () => {
     expect(component.selected()!.id).toBe('facility-17');
   });
 
+  it('keeps corporate totals in an accessible footer through metric changes and facility filtering and does not focus the totals row', async () => {
+    const { fixture, component, root, view, publish } = await setup();
+    fixture.componentRef.setInput('view', { ...view, annualTotals: [
+      { year: 2022, savings: 10, contribution: 10, changeInSavings: 0, changeInContribution: 0 },
+      { year: 2023, savings: 12.29, contribution: 12.29, changeInSavings: 2.29, changeInContribution: 2.29 }
+    ] }); fixture.detectChanges();
+    const cells = () => [...root.querySelectorAll('.explorer-heatmap tfoot td')].map(cell => cell.textContent);
+    expect(root.querySelector('.explorer-heatmap tfoot th')!.textContent).toBe('Totals');
+    expect(cells()).toEqual(['12.29 %', '10 %', '+2.29 pp']);
+    expect([...root.querySelectorAll('.explorer-heatmap thead th')].map(cell => cell.textContent)).toEqual(['Facility', '2023', '2022', '2023 annual change (pp)']);
+    component.form.controls.search.setValue('facility-1'); fixture.detectChanges();
+    expect(cells()).toEqual(['12.29 %', '10 %', '+2.29 pp']);
+    component.selectHeatmapFacility({ componentType: 'series', value: [0, 1, 10] }); fixture.detectChanges();
+    expect(component.selected()!.id).toBe('facility-0');
+    component.form.controls.metric.setValue('contribution'); fixture.detectChanges();
+    expect(cells()).toEqual(['12.29 pp', '10 pp', '+2.29 pp']);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   it('measures labels across all facilities and excludes labels outside the filter', async () => {
     const { fixture, component, view } = await setup();
     const withLargeValue = { ...view, rows: view.rows.map((row, index) => ({ ...row,
@@ -67,6 +102,24 @@ describe('Facility performance explorer', () => {
     expect(component.heatmapWidth()).toBeGreaterThan(originalWidth);
     component.form.controls.search.setValue('facility-0'); fixture.detectChanges();
     expect(component.heatmapWidth()).toBeLessThanOrEqual(originalWidth);
+  });
+
+  it('switches the final column between report-year savings and contribution changes and focuses its facility', async () => {
+    const { fixture, component, root, view, publish } = await setup();
+    const selected = { ...view, rows: view.rows.map(row => ({ ...row, annualData: row.annualData.map(annual => ({ ...annual,
+      changeInSavings: annual.year === view.reportYear ? 2.29 : 99,
+      changeInContribution: annual.year === view.reportYear ? -.5 : 99 })) })) };
+    fixture.componentRef.setInput('view', selected); fixture.detectChanges();
+    expect([...root.querySelectorAll('.explorer-metrics button')].map(button => button.textContent?.trim())).toEqual(['Savings', 'Contribution']);
+    expect(root.querySelector('.explorer-heatmap thead th:last-child')!.textContent).toBe('2023 annual change (pp)');
+    expect(root.querySelector('.explorer-heatmap tbody tr td:last-child')!.textContent).toBe('+2.29 pp');
+    expect(root.querySelectorAll('.explorer-heatmap tbody tr:first-child td')).toHaveLength(3);
+    root.querySelector<HTMLButtonElement>('.explorer-metrics button:last-child')!.click(); fixture.detectChanges();
+    expect(root.querySelector('.explorer-heatmap tbody tr td:last-child')!.textContent).toBe('-0.5 pp');
+    expect(component.trendOption()!.series).toMatchObject([{ data: view.rows[0].annualData.map(annual => annual.contribution) }]);
+    component.selectHeatmapFacility({ componentType: 'series', value: [2, 17, -.5] }); fixture.detectChanges();
+    expect(component.selected()!.id).toBe('facility-17');
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('honors enabled metrics, recovers removed selections, and renders empty data without stale charts', async () => {

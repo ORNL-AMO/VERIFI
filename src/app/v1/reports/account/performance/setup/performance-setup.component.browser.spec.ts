@@ -63,11 +63,21 @@ describe('Performance Setup, checks and report in Chromium', () => {
     expect(execute).not.toHaveBeenCalled(); expect(view.updateSetup).not.toHaveBeenCalled();
     expect(root.querySelector('.content-matrix thead')!.textContent).toContain('Tables');
     expect(root.querySelector('.content-matrix thead')!.textContent).toContain('Graphs');
-    expect(root.querySelectorAll('.performance-table-columns input[type=checkbox]')).toHaveLength(4);
+    expect(root.querySelector('.performance-table-columns')).toBeNull();
+    for (const id of ['facility', 'utility', 'group']) {
+      const heading = root.querySelector<HTMLElement>(`[data-content-section="${id}-details"] th`)!;
+      expect(parseFloat(getComputedStyle(heading).paddingInlineStart)).toBeGreaterThan(16);
+      const actualLabel = root.querySelector<HTMLElement>(`[data-content-section="${id}-actual"] th`)!;
+      expect(actualLabel.textContent?.trim()).toBe('Actual');
+      expect(parseFloat(getComputedStyle(actualLabel).paddingInlineStart)).toBeGreaterThan(parseFloat(getComputedStyle(heading).paddingInlineStart));
+      expect(root.querySelector(`[data-content-section="${id}-actual"] .content-format input`)).not.toBeNull();
+    }
     expect([...root.querySelectorAll('[data-content-section]')].map(row => row.getAttribute('data-content-section'))).toEqual([
-      'utility-details', 'utility-savings', 'utility-contribution',
-      'facility-rankings', 'facility-savings', 'facility-contribution', 'facility-overview', 'facility-details',
-      'group-rankings', 'group-savings', 'group-contribution', 'group-comparisons', 'group-details'
+      'facility-rankings', 'facility-savings', 'facility-contribution', 'facility-details',
+      'facility-actual', 'facility-adjusted', 'facility-savings-heatmap', 'facility-contribution-heatmap',
+      'utility-details', 'utility-actual', 'utility-adjusted', 'utility-savings', 'utility-contribution',
+      'group-rankings', 'group-comparisons', 'group-details',
+      'group-actual', 'group-adjusted', 'group-savings', 'group-contribution'
     ]);
     expect(root.querySelector('app-performance-setup')!.textContent).not.toContain('Group table columns by year');
     const actual = root.querySelector<HTMLInputElement>('app-performance-setup input[type=checkbox]')!;
@@ -77,6 +87,9 @@ describe('Performance Setup, checks and report in Chromium', () => {
       const parent = root.querySelector<HTMLInputElement>(`input[aria-label="Include ${label}"]`)!;
       const children = [...root.querySelectorAll<HTMLInputElement>(`input[aria-label^="${label}:"]`)];
       expect(children.length).toBeGreaterThan(0);
+      if (parent.indeterminate || !parent.checked) {
+        parent.focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
+      }
       parent.focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
       expect(children.every(input => !input.checked)).toBe(true);
       expect(parent.checked).toBe(false);
@@ -100,13 +113,37 @@ describe('Performance Setup, checks and report in Chromium', () => {
       expect(parent.indeterminate).toBe(false);
       expect(await editor.flush()).toBe(true);
     }
+    for (const scope of ['utility', 'group']) for (const metric of ['savings', 'contribution']) {
+      const row = root.querySelector<HTMLElement>(`[data-content-section="${scope}-${metric}"]`)!;
+      expect(row.querySelector('th')!.textContent?.trim()).toBe(metric === 'savings' ? 'Savings' : 'Contribution');
+      const [table, graph] = [...row.querySelectorAll<HTMLInputElement>('input')];
+      expect(row.querySelectorAll('input')).toHaveLength(2);
+      table.focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
+      expect(table.checked).toBe(false); expect(graph.checked).toBe(true);
+      table.focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
+      graph.focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
+      expect(graph.checked).toBe(false); expect(table.checked).toBe(true);
+      graph.focus(); await userEvent.keyboard(' '); view.harness.detectChanges();
+    }
     const facilityGraph = root.querySelector<HTMLInputElement>('[data-content-section="facility-savings"] input')!;
+    for (const [id, key] of [
+      ['facility-actual', 'includeFacilityActualTable'], ['facility-adjusted', 'includeFacilityAdjustedTable'],
+      ['facility-savings-heatmap', 'includeFacilitySavingsHeatmap'], ['facility-contribution-heatmap', 'includeFacilityContributionHeatmap']
+    ] as const) {
+      const checkbox = root.querySelector<HTMLInputElement>(`[data-content-section="${id}"] input`)!;
+      checkbox.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
+      expect(editor.form.controls.performance.controls[key].value).toBe(false);
+      expect(editor.form.controls.performance.controls.includeFacilityFocusedTrend.value).toBe(true);
+      expect(editor.form.controls.performance.controls.includeUtilityActualTable.value).toBe(true);
+      expect(editor.form.controls.performance.controls.includeGroupActualTable.value).toBe(true);
+      checkbox.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
+      expect(editor.form.controls.performance.controls[key].value).toBe(true);
+    }
     facilityGraph.focus(); await userEvent.keyboard(' '); view.harness.detectChanges(); await editor.flush();
     expect(editor.form.controls.performance.controls.includeFacilitySavingsChart.value).toBe(false);
     expect(editor.form.controls.performance.controls.includeFacilityHeatmap.value).toBe(true);
     expect(editor.form.controls.performance.controls.includeFacilityFocusedTrend.value).toBe(true);
     for (const [id, first, second] of [
-      ['facility-overview', 'includeFacilityHeatmap', 'includeFacilityFocusedTrend'],
       ['group-comparisons', 'includeGroupBreakdown', 'includeGroupRankedChart']
     ] as const) {
       const checkbox = root.querySelector<HTMLInputElement>(`[data-content-section="${id}"] input`)!;
@@ -147,13 +184,17 @@ describe('Performance Setup, checks and report in Chromium', () => {
     await view.open('report', 'report');
     await vi.waitFor(() => { TestBed.tick(); view.harness.detectChanges(); expect(coordinator.state().value?.performance).toBeDefined(); }, { timeout: 15000 });
     expect(workbench.workbench.session()!.injector.get(PerformanceReportService)).toBe(coordinator);
-    expect(root.querySelectorAll('app-performance-table')).toHaveLength(9);
+    expect(root.querySelectorAll('app-performance-table')).toHaveLength(10);
     const groupSection = root.querySelector('article[aria-label="Group Performance"]')!;
     const groupDetails = groupSection.querySelector('app-group-details')!;
     expect(groupDetails).not.toBeNull();
-    expect(groupSection.querySelectorAll('app-performance-table')).toHaveLength(3);
-    expect(groupDetails.querySelectorAll('app-performance-table')).toHaveLength(3);
+    expect(groupSection.querySelectorAll('app-performance-table')).toHaveLength(4);
+    expect(groupDetails.querySelectorAll('app-performance-table')).toHaveLength(4);
     expect([...groupDetails.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Group Performance Details']);
+    const groupComparisons = groupSection.querySelector('app-group-performance-charts')!;
+    expect(groupSection.querySelector('app-performance-ranking')!.compareDocumentPosition(groupComparisons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(groupComparisons.compareDocumentPosition(groupDetails) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(groupDetails.compareDocumentPosition(groupSection.querySelector('app-performance-chart')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(root.textContent).toContain(category === 'energy' ? 'MMBtu' : 'kgal');
     await view.harness.fixture.whenStable();
     const present = [...root.querySelectorAll<HTMLButtonElement>('footer button')].find(button => button.textContent?.trim() === 'Present')!;
@@ -185,12 +226,24 @@ describe('Performance Setup, checks and report in Chromium', () => {
     expect(inlinePreview.querySelector('article')).toBeNull();
     expect([...dialog.querySelectorAll('article')].map(article => article.getAttribute('aria-label'))).toEqual(sectionLabels);
     expect(getComputedStyle(dialog.querySelector('.document-section')!).rowGap).toBe(subsectionGap);
-    const chartElement = dialog.querySelector<HTMLElement>('app-performance-chart .performance-chart')!;
-    chartElement.scrollIntoView();
-    await vi.waitFor(() => expect(echarts.getInstanceByDom(chartElement)?.getWidth()).toBeGreaterThan(0));
-    const presentedChart = echarts.getInstanceByDom(chartElement)!;
     const viewport = dialog.querySelector<HTMLElement>('.report-presentation__scroll')!;
     const documentElement = dialog.querySelector<HTMLElement>('.report-presentation__document')!;
+    const frame = dialog.querySelector<HTMLElement>('.report-presentation__frame')!;
+    // Wait for the fullscreen document's scroll bounds before navigating to a deferred chart.
+    await vi.waitFor(() => {
+      const style = getComputedStyle(viewport);
+      const availableWidth = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const expectedWidth = Math.min(availableWidth, parseFloat(getComputedStyle(documentElement).maxWidth));
+      expect(documentElement.getBoundingClientRect().width).toBeCloseTo(expectedWidth, 0);
+      expect(frame.getBoundingClientRect().height).toBeCloseTo(documentElement.getBoundingClientRect().height, 0);
+    });
+    const chartElement = dialog.querySelector<HTMLElement>('app-performance-chart .performance-chart')!;
+    chartElement.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await vi.waitFor(() => {
+      expect(echarts.getInstanceByDom(chartElement)).toBeDefined();
+      expect(echarts.getInstanceByDom(chartElement)!.getWidth()).toBeGreaterThan(0);
+    });
+    const presentedChart = echarts.getInstanceByDom(chartElement)!;
     // Fullscreen resizes after entry; measure zoom only once the unzoomed document fits its viewport.
     await vi.waitFor(() => {
       expect(presentedChart.getOption()).toMatchObject({ xAxis: [{ axisLine: { show: true, onZero: true,
@@ -205,30 +258,13 @@ describe('Performance Setup, checks and report in Chromium', () => {
     await page.getByRole('button', { name: 'Zoom in', exact: true }).click(); await portal.whenStable();
     expect(dialog.querySelector('.report-document')!.getBoundingClientRect().width).toBeCloseTo(documentWidth * 1.1, 0);
     await page.getByRole('button', { name: 'Reset zoom to 100%', exact: true }).click(); await portal.whenStable();
-    const utility = dialog.querySelector<HTMLElement>('app-utility-history')!;
-    const usageToggle = utility.querySelector<HTMLButtonElement>('.performance-usage-toggle')!;
-    const usage = utility.querySelector<HTMLElement>('.performance-usage-tables')!;
-    expect(usageToggle.getAttribute('aria-expanded')).toBe('false');
-    expect(getComputedStyle(usage).display).toBe('none');
-    await page.elementLocator(usageToggle).click(); await portal.whenStable();
-    expect(usageToggle.getAttribute('aria-expanded')).toBe('true');
-    expect(usage.getBoundingClientRect().height).toBeGreaterThan(0);
-    expect([...utility.querySelectorAll('.performance-detail-tables > app-performance-table caption')].map(caption => caption.textContent))
-      .toEqual(['Savings', 'Contribution']);
-    await page.elementLocator(usageToggle).click(); await portal.whenStable();
-    expect(getComputedStyle(usage).display).toBe('none');
-    const panels = [...dialog.querySelectorAll<HTMLButtonElement>('.performance-usage-toggle')];
-    expect(new Set(panels.map(button => button.getAttribute('aria-controls'))).size).toBe(3);
-    for (const selector of ['app-facility-details', 'app-group-details']) {
+    for (const selector of ['app-utility-history', 'app-facility-details', 'app-group-details']) {
       const details = dialog.querySelector(selector)!;
-      const button = details.querySelector<HTMLButtonElement>('.performance-usage-toggle')!;
-      expect(button.getAttribute('aria-expanded')).toBe('false');
-      await page.elementLocator(button).click(); await portal.whenStable();
-      expect(button.getAttribute('aria-expanded')).toBe('true');
-      expect(details.querySelector<HTMLElement>('.performance-usage-tables')!.getBoundingClientRect().height).toBeGreaterThan(0);
+      expect(details.querySelector('[aria-expanded], [hidden]')).toBeNull();
+      const tables = [...details.querySelectorAll<HTMLElement>('.performance-detail-tables > app-performance-table')];
+      expect(tables).toHaveLength(selector === 'app-facility-details' ? 2 : 4);
+      for (const table of tables) expect(table.getBoundingClientRect().height).toBeGreaterThan(0);
     }
-    expect(usageToggle.getAttribute('aria-expanded')).toBe('false');
-    expect(panels.filter(button => button.getAttribute('aria-expanded') === 'true')).toHaveLength(2);
     const picker = dialog.querySelector<HTMLButtonElement>('app-facility-performance-explorer app-performance-facility-select button')!;
     picker.scrollIntoView(); await page.elementLocator(picker).click(); await portal.whenStable();
     const menu = document.querySelector<HTMLElement>('.facility-menu')!;
@@ -259,9 +295,9 @@ describe('Performance Setup, checks and report in Chromium', () => {
     expect(details).not.toBeNull();
     expect(details.querySelector('select, input, app-performance-facility-select')).toBeNull();
     const facilityTables = details.querySelectorAll('app-performance-table');
-    expect(facilityTables).toHaveLength(3);
+    expect(facilityTables).toHaveLength(2);
     expect([...facilityTables].map(table => table.querySelector('[role=region]')!.getAttribute('aria-label')))
-      .toEqual(['Facility Adjusted', 'Facility Savings', 'Facility Contribution']);
+      .toEqual(['Facility Actual', 'Facility Adjusted']);
     expect(facilityTables[0].querySelector('thead')!.textContent).toContain('2022');
     expect(facilityTables[0].querySelector('thead')!.textContent).toContain('2023');
     expect(view.updateSetup).toHaveBeenCalledTimes(setupSaveCount);
@@ -284,7 +320,7 @@ describe('Performance Setup, checks and report in Chromium', () => {
     mount.appendChild(root); root.appendChild(graphPortal.nativeElement);
     if (category === 'energy') vi.spyOn(HTMLElement.prototype, 'requestFullscreen').mockRejectedValue(new Error('Denied'));
     for (const [key, selector] of [
-      ['includeFacilityHeatmap', '.explorer-heatmap-chart'], ['includeFacilityFocusedTrend', '.explorer-trend-chart'],
+      ['includeFacilitySavingsHeatmap', '.explorer-heatmap-chart'], ['includeFacilityContributionHeatmap', '.explorer-heatmap-chart'],
       ['includeGroupBreakdown', '.group-waterfall'], ['includeGroupRankedChart', '.group-ranked']
     ] as const) {
       await view.open('report', 'setup');
@@ -292,9 +328,15 @@ describe('Performance Setup, checks and report in Chromium', () => {
         includeUtilitySavingsChart: false, includeUtilityContributionChart: false,
         includeFacilitySavingsChart: false, includeFacilityContributionChart: false,
         includeGroupSavingsChart: false, includeGroupContributionChart: false,
-        includeFacilityHeatmap: false, includeFacilityFocusedTrend: false, includeGroupBreakdown: false, includeGroupRankedChart: false, [key]: true });
+        includeFacilitySavingsHeatmap: false, includeFacilityContributionHeatmap: false, includeFacilityFocusedTrend: false,
+        includeGroupBreakdown: false, includeGroupRankedChart: false, [key]: true });
       await editor.flush(); await view.open('report', 'report');
       await vi.waitFor(() => { TestBed.tick(); view.harness.detectChanges(); expect(root.querySelector(selector)).not.toBeNull(); });
+      if (key.startsWith('includeFacility')) {
+        expect(root.querySelector('.explorer-trend-chart')).not.toBeNull();
+        expect(root.querySelector('.explorer-metrics')).toBeNull();
+        expect(root.querySelector('.explorer-focus h4')!.textContent).toContain(key === 'includeFacilitySavingsHeatmap' ? 'Savings' : 'Contribution');
+      }
       expect(root.querySelectorAll('article.report-document')).toHaveLength(1);
       await page.getByRole('button', { name: 'Present', exact: true }).click(); await graphPortal.whenStable();
       const surface = (graphPortal.nativeElement as HTMLElement).querySelector<HTMLElement>('.report-presentation')!;

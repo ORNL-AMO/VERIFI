@@ -1,9 +1,8 @@
 @let chartData = data();
 @let currentMetric = metric();
 @let fields = form.controls;
-@if (currentMetric && (showHeatmap() || showFocusedTrend())) {
+@if (currentMetric && (heatmapVisible() || showFocusedTrend())) {
   <section class="facility-explorer" aria-label="Facility performance explorer">
-    @if (showHeatmap()) { <h4>Facility performance overview</h4> }
     <div class="explorer-controls">
       @if (view().metrics.length > 1) {
         <div class="v1-segmented explorer-metrics" role="group" aria-label="Facility performance metric">
@@ -12,7 +11,7 @@
           }
         </div>
       }
-      @if (showHeatmap()) {
+      @if (heatmapVisible()) {
         <app-performance-facility-select class="explorer-search" [options]="facilityOptions()" [control]="fields.search"/>
         @if (hasFilters()) { <button type="button" class="v1-btn v1-btn--secondary" (click)="clearFilters()">Reset facility filters</button> }
       }
@@ -20,7 +19,7 @@
     @if (!chartData.rows.length || !chartData.years.length) {
       <p class="explorer-empty" role="status">No facility performance data is available.</p>
     } @else {
-      @if (showHeatmap()) {
+      @if (heatmapVisible()) {
       @if (filtered().length) {
         <figure class="explorer-heatmap">
           <figcaption class="explorer-heading"><h4>{{ title() }}</h4>
@@ -28,16 +27,47 @@
           </figcaption>
           <div #heatmapScroll class="explorer-scroll" [class.explorer-scroll--overflowing]="heatmapNeedsScroll()" tabindex="0" role="region"
             [attr.aria-label]="title() + '. ' + facilityCountLabel() + (heatmapNeedsScroll() ? '. Scroll horizontally to view all years.' : '')">
-            <div #heatmap class="explorer-heatmap-chart" [style.min-width.px]="heatmapWidth()" [style.height.px]="heatmapHeight()"
+            @let layout = heatmapLayout();
+            <div class="explorer-scroll-content" [style.min-width.px]="heatmapWidth()"
+              [style.--heatmap-name-width.px]="layout.left" [style.--heatmap-change-width.px]="pinnedChangeWidth()"
+              [style.--heatmap-header-height.px]="layout.top" [style.--heatmap-row-height.px]="layout.rowHeight">
+            <div class="explorer-heatmap-window" [style.height.px]="heatmapHeight() - layout.bottom">
+            <div #heatmap class="explorer-heatmap-chart" [style.height.px]="heatmapHeight()"
               [appV1ECharts]="heatmapOption()" [deferUntilVisible]="true" (chartPointClicked)="selectHeatmapFacility($event)" role="img"
               [attr.aria-label]="title() + '. ' + facilityCountLabel() + (showFocusedTrend() ? '. Select a cell to focus its facility, or use the Focused facility dropdown below.' : '.') + ' Accessible values follow.'"></div>
+            </div>
+            @if (heatmapNeedsScroll()) {
+              <div class="explorer-pinned explorer-pinned-names" aria-hidden="true">
+                <div class="explorer-pinned-heading"></div>
+                @for (row of accessibleRows(); track row.id) {
+                  <div class="explorer-pinned-name" [class.is-focused]="row.id === selected()?.id" [title]="row.label"><span>{{ row.label }}</span></div>
+                }
+                <div class="explorer-pinned-name explorer-pinned-name--total">Totals</div>
+              </div>
+              <div class="explorer-pinned explorer-pinned-change" role="group" [attr.aria-label]="metricLabel() + ': ' + annualChangeHeading()">
+                <div class="explorer-pinned-heading"><span>{{ reportPeriod() }}<br>change<br>(pp)</span></div>
+                @for (row of accessibleRows(); track row.id) {
+                  <button type="button" class="explorer-pinned-value" [class.is-focused]="row.id === selected()?.id"
+                    [attr.aria-label]="'Select ' + row.label + '. Change in ' + metricLabel() + ': ' + row.annualChange"
+                    [attr.aria-pressed]="row.id === selected()?.id" [title]="row.label + ': ' + row.annualChange"
+                    (click)="fields.facility.setValue(row.id)">{{ row.annualChange }}</button>
+                }
+                <div class="explorer-pinned-value explorer-pinned-value--total" title="Totals for all facilities">{{ accessibleTotals().annualChange }}</div>
+              </div>
+            }
+            </div>
+          </div>
+          <div class="explorer-legend" role="img" aria-label="Heatmap color scale: negative values indicate loss; positive values indicate savings.">
+            <span>Loss</span><span class="explorer-legend-gradient" aria-hidden="true"></span><span>Savings</span>
           </div>
           <div class="v1-sr-only"><table>
             <caption>{{ title() }}. {{ chartData.period }}. {{ facilityCountLabel() }}</caption>
-            <thead><tr><th scope="col">Facility</th>@for (year of years(); track year) { <th scope="col">{{ year }}</th> }</tr></thead>
+            <thead><tr><th scope="col">Facility</th>@for (year of heatmapYears(); track year) { <th scope="col">{{ year }}</th> }<th scope="col">{{ annualChangeHeading() }}</th></tr></thead>
             <tbody>@for (row of accessibleRows(); track row.id) {
-              <tr><th scope="row">{{ row.label }}</th>@for (value of row.values; track $index) { <td>{{ value }}</td> }</tr>
+              <tr><th scope="row">{{ row.label }}</th>@for (value of row.values; track $index) { <td>{{ value }}</td> }<td>{{ row.annualChange }}</td></tr>
             }</tbody>
+            @let totals = accessibleTotals();
+            <tfoot><tr><th scope="row" aria-label="Totals for all facilities">Totals</th>@for (value of totals.values; track $index) { <td>{{ value }}</td> }<td>{{ totals.annualChange }}</td></tr></tfoot>
           </table></div>
         </figure>
       } @else {

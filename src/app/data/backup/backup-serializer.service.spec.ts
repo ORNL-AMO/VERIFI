@@ -11,7 +11,10 @@ describe('JsonBackupSerializer', () => {
     const setup = backup.accountReports[0].performanceReportSetup;
     for (const key of ['includeFacilityHeatmap', 'includeFacilityFocusedTrend', 'includeGroupBreakdown', 'includeGroupRankedChart'] as const) delete setup[key];
     if (explicit) Object.assign(setup, { includeFacilityHeatmap: false, includeFacilityFocusedTrend: true,
-      includeGroupBreakdown: false, includeGroupRankedChart: true });
+      includeGroupBreakdown: false, includeGroupRankedChart: true,
+      includeFacilityActualTable: false, includeFacilityAdjustedTable: true, includeFacilitySavingsHeatmap: false, includeFacilityContributionHeatmap: true,
+      includeUtilityActualTable: true, includeUtilityAdjustedTable: false, includeUtilitySavingsTable: true, includeUtilityContributionTable: false,
+      includeGroupActualTable: false, includeGroupAdjustedTable: true, includeGroupSavingsTable: false, includeGroupContributionTable: true });
     const before = structuredClone(setup);
     const prepared = new BackupPreparationService().prepare(JSON.parse(new JsonBackupSerializer().serialize(backup)));
     expect(prepared.accountReports[0].performanceReportSetup).toEqual(before);

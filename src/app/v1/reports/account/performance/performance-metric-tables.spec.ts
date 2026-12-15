@@ -7,7 +7,8 @@ describe('Performance metric table projection', () => {
     'preserves every value, total, unit, fiscal label and shading for groupByYear=$groupByYear, fiscal=$fiscal', ({ groupByYear, fiscal }) => {
       const settings = { ...analysisReportFixture().accountReports[0].performanceReportSetup,
         includeActual: true, includeAdjusted: true, includeSavings: true, includeContribution: true, groupPerformanceByYear: groupByYear };
-      const columns = performanceColumns([2022, 2023], settings, fiscal ? 'kgal' : 'MMBtu', fiscal);
+      const years = Array.from({ length: 20 }, (_, index) => 2005 + index);
+      const columns = performanceColumns(years, settings, fiscal ? 'kgal' : 'MMBtu', fiscal);
       const utility: PerformanceTableRow = { id: 'electricity', name: 'Electricity', cells: columns.map(column => ({
         label: column.year + ':' + column.metric, value: 10,
         ...(column.metric === 'actual' || column.metric === 'adjusted' ? { fill: 30 } : { tone: 'positive' as const, strength: .5 })
@@ -17,6 +18,7 @@ describe('Performance metric table projection', () => {
       expect(tables.map(table => table.id)).toEqual(['actual', 'adjusted', 'savings', 'contribution']);
       expect(tables.flatMap(table => table.columns).map(column => column.id).sort()).toEqual(columns.map(column => column.id).sort());
       for (const table of tables) {
+        expect(table.columns.filter(column => column.group !== 'Annual change').map(column => column.year)).toEqual([...years].reverse());
         for (const [index, column] of table.columns.entries()) {
           const original = columns.indexOf(column);
           expect(table.rows[0].cells[index]).toBe(utility.cells[original]);
@@ -24,10 +26,10 @@ describe('Performance metric table projection', () => {
         }
       }
       expect(tables[0].columns.map(column => groupByYear ? column.group : column.label))
-        .toEqual(fiscal ? ['FY 2022', 'FY 2023'] : ['2022', '2023']);
+        .toEqual([...years].reverse().map(year => `${fiscal ? 'FY ' : ''}${year}`));
       expect(tables[1].columns[0][groupByYear ? 'label' : 'group']).toBe('Adjusted (' + (fiscal ? 'kgal' : 'MMBtu') + ')');
-      expect(tables[2].columns.map(column => column.metric)).toEqual(['savings', 'savings', 'changeInSavings']);
-      expect(tables[3].columns.map(column => column.metric)).toEqual(['contribution', 'contribution', 'changeInContribution']);
+      expect(tables[2].columns.map(column => column.metric)).toEqual([...years.map(() => 'savings'), 'changeInSavings']);
+      expect(tables[3].columns.map(column => column.metric)).toEqual([...years.map(() => 'contribution'), 'changeInContribution']);
       expect({ columns, utility, totals }).toEqual(before);
     });
 
