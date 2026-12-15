@@ -2,13 +2,15 @@ import { HomeLibrarySave } from './home-library-save.service';
 import { HomeReturnService } from '../navigation/home-return.service';
 import { homeOwnerKey } from '@domain/home/home-dashboard';
 import { homeViewKey } from '@domain/home/home-views';
-import { HomeBrowseSession } from '../display/home-browse-session.service';
+import { HomeBrowseSession, type EnergyNavigationInfo } from '../display/home-browse-session.service';
 import { DOCUMENT } from '@angular/common';
+import { Router } from '@angular/router';
 import { InteractivityChecker } from '@angular/cdk/a11y';
 import { TemplatePortal } from '@angular/cdk/portal';
 import { Component, DestroyRef, ElementRef, TemplateRef, ViewChild, ViewContainerRef, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
 import { homeFiscalYears } from '@domain/home/home-facility-totals';
-import { inventoryScopeBreadcrumbs } from '@app/v1/shared/page-identity/page-identity.component';
+import { inventoryScopeBreadcrumbs, type PageBreadcrumb } from '@app/v1/shared/page-identity/page-identity.component';
+import { homeScreenRoute } from '@app/v1/routing/workspace-route';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { HomeContext } from '../context/home-context.service';
@@ -26,6 +28,8 @@ export class HomeDashboardComponent {
   readonly returns = inject(HomeReturnService);
   readonly editor = inject(HomeEditor);
   readonly printing = inject(HomePrintState);
+  private readonly router = inject(Router);
+  readonly energyConsumption = computed(() => this.home.context.routeState().homeScreen === 'energy-consumption');
   readonly editingLayout = computed(() => !this.printing.active() && this.editor.session()?.mode === 'edit');
   readonly standardOverview = computed(() => {
     const selected = this.home.selected();
@@ -41,6 +45,7 @@ export class HomeDashboardComponent {
     };
   });
   readonly title = computed(() => {
+    if (this.energyConsumption()) return 'Energy Consumption';
     if (this.editingLayout()) return this.editor.session()?.definition?.name || 'Home';
     const name = this.home.definition()?.name;
     const selected = this.home.selected();
@@ -49,7 +54,14 @@ export class HomeDashboardComponent {
     }
     return name || 'Home';
   });
-  readonly breadcrumbs = computed(() => {
+  readonly breadcrumbs = computed<readonly PageBreadcrumb[]>(() => {
+    if (this.energyConsumption()) {
+      const owner = this.home.owner();
+      if (!owner) return [];
+      const current = { label: this.home.ownerName() || 'Energy Consumption', icon: owner.kind };
+      return owner.kind === 'facility' && !this.navigation.isSingleSiteWorkspace()
+        ? [{ label: this.home.workspace.account()?.name || 'Account', action: 'energy-account', icon: 'account' }, current] : [current];
+    }
     if (this.home.owner()?.kind !== 'facility') return [];
     return inventoryScopeBreadcrumbs(
       this.home.workspace.account()?.name || 'Account',
@@ -60,14 +72,15 @@ export class HomeDashboardComponent {
   readonly settingsOpen = signal(false);
   readonly fiscalYears = computed<HomeFiscalYearOptions>(() => {
     const snapshot = this.home.workspace.snapshot(), owner = this.home.owner();
-    return snapshot && owner ? homeFiscalYears(snapshot, owner) : { state: 'loading' };
+    return snapshot && owner ? homeFiscalYears(snapshot, owner, this.energyConsumption() ? 'energy' : undefined) : { state: 'loading' };
   });
   readonly browseDefaults = computed<HomeBrowseDisplayDefaults | undefined>(() => {
     const owner = this.home.owner(), account = this.home.workspace.account();
     const record = owner?.kind === 'facility' ? this.home.workspace.facilities().find(facility => facility.guid === owner.guid) : owner ? account : undefined;
     return account && record && {
       energy: record.energyUnit, volume: record.volumeLiquidUnit, energyTreatment: record.energyIsSource ? 'source' : 'site',
-      displayEmissions: account.displayEmissions
+      displayEmissions: !this.energyConsumption() && account.displayEmissions,
+      energyOnly: this.energyConsumption()
     };
   });
   private readonly modal = inject(ModalPortalService);
@@ -132,7 +145,8 @@ export class HomeDashboardComponent {
         this.returns.restoreScroll(homeReturn.scroll);
         return;
       }
-      const focus = this.editor.focusRequest(), dashboard = this.home.selectedGuid();
+      const focus = this.editor.focusRequest();
+      const dashboard = this.energyConsumption() ? `energy-consumption:${owner?.guid ?? ''}` : this.home.selectedGuid();
       if (focus !== lastFocus || dashboard !== lastDashboard) {
         lastFocus = focus; lastDashboard = dashboard;
         const root = this.element.nativeElement;
@@ -152,6 +166,17 @@ export class HomeDashboardComponent {
     this.settingsOpen.set(true);
     this.settingsPortal = new TemplatePortal(this.settingsPanel, this.container);
     this.modal.show(this.settingsPortal, { blockWorkspace: true });
+  }
+  selectBreadcrumb(action: string): void {
+    if (action !== 'energy-account') {
+      void this.navigation.changeFacilityScope({ kind: 'all' });
+      return;
+    }
+    const account = this.home.workspace.account(), owner = this.home.owner();
+    if (account && owner?.kind === 'facility') {
+      const info: EnergyNavigationInfo = { kind: 'energy-account', accountGuid: account.guid, facilityGuid: owner.guid };
+      void this.router.navigate(homeScreenRoute({ kind: 'account', guid: account.guid }, 'energy-consumption'), { info });
+    }
   }
   closeSettings(restoreFocus = true): void {
     const portal = this.settingsPortal, opener = this.settingsOpener;

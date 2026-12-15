@@ -96,12 +96,14 @@ Account progress includes every currently owned facility, even one without a goa
 
 Audience: energy managers and analysts inspecting measured utility use and reporting performance. Follow the measured sequence below with the energy [Goal & Analysis section](#goal--analysis-on-the-consumption-screens). Equipment estimates belong to Energy Footprint.
 
+The summary highlights fiscal YTD compared with the same elapsed months last year. End the account comparison at the latest month with matching coverage across reporting facilities, starting from fiscal year start in both periods. Keep newer partial months visible in the trend. Show the end month versus the previous month and previous year's same month using current minus comparison where the observations are comparable. Annual history continues to use actual full fiscal intervals and identifies partial results. The facility breakdown links to the facility Energy Consumption screen, carrying the selected dates and compatible display settings for that visit. The [Home workspace](v1-home-workspace.md#energy-consumption) describes the first draft and its Settings behavior.
+
 | Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
 | 1 EN.total | Measured energy and recorded energy cost summary, Full | Utility energy / U | Canonical energy observations; cost has independent missing/partial state. Only sum compatible, nonoverlapping contributions. | E02–E04 |
 | 2 EN.monthly | Monthly energy lines by utility source, Half | Utility energy / U | Energy data; no eligible meters gives setup guidance, missing months remain gaps. | E03, E06 |
 | 3 EN.sources | Source contribution bars, Half | Utility energy / U | Period sum by source; signed bars preserve negative corrections; do not substitute shares when denominator/coverage is invalid. | E02–E03 |
-| 4 EN.annual | Annual energy bars, Full | Utility energy / Y | Account groups by facility; facility groups by utility source. Fiscal-year intervals remain labeled. | E07; new annual history at account scope |
+| 4 EN.annual | Annual energy heatmap at account scope and bars at facility scope, Full | Utility energy / Y | Account heatmap rows represent facilities and columns represent fiscal years. Facility bars group by utility source. Fiscal-year intervals remain labeled. | E07; new annual history at account scope |
 | 5 EN.detail | Facility/meter usage-cost comparison table, Full | Utility energy / U | Names/owner links, source/group where applicable, usage, units, recorded cost, coverage and totals. | E02–E03, O08 |
 | 6 EN.summary | Utility-source summary and comparisons, Full | Utility energy / U plus D2 comparison periods | Source, meter count, period usage/cost, latest month, same month previous year, monthly average and authoritative signed deltas. Missing comparisons remain missing. | E02, E04 |
 

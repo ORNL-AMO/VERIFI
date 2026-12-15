@@ -37,6 +37,7 @@ Lead with the six measured `EN.*` widgets in the [Energy Consumption composition
 - [ ] Supply immutable utility configurations for the exact accepted source groupings and periods. Account annual history groups by facility; facility annual history groups by utility source. Bind account membership to live All facilities and facility membership to the exact owner.
 - [ ] Reuse measured summary/detail/comparison widgets. Keep recorded energy cost independently missing or partial; preserve D2 comparison periods and signs.
 - [ ] Verify shared Goal & Analysis gates, common U anchoring, lagging sources, partial costs and unit/calendar incompatibility. Reconcile Phase 1 H/E content-map dispositions; do not require editor-only views. Complete shared gates, publish and stop for page review.
+- [ ] Review the first draft's visual hierarchy, coverage labels, drill-down and Home Settings. Add the remaining rolling trend, monthly savings/loss, and annual improvement charts after draft review.
 
 ## Page 3 Water Consumption
 

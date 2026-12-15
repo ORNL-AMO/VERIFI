@@ -40,6 +40,7 @@ import { HomeTemplateCatalog } from '../templates/home-template-catalog.service'
 import { HomeContext } from '../context/home-context.service';
 import { HomeEditor } from '../dashboard/editing/home-editor.service';
 import { HomeGoalsComponent } from '../widgets/goals/goals.component';
+import { AnalysisDataSession } from '@app/v1/visualizations/analysis/analysis-data-session.service';
 import { singleSiteAccountRedirectGuard } from '@app/v1/routing/canonical-route.guards';
 import { BrowserBackupDownloadService } from '@data/backup/browser-backup-download.service';
 import { BackupImportCoordinator } from '@data/backup/backup-import-coordinator.service';
@@ -268,8 +269,111 @@ describe('complete production Home first entry', () => {
     await expect.element(page.getByRole('heading', { name: 'Energy Footprint' })).toBeVisible();
     await page.getByRole('link', { name: 'Emissions Overview', exact: true }).click(); await settle();
     expect(router.url).toBe('/v1/workspace/facility/facility-a/home/emissions-overview');
+    await router.navigateByUrl(`${accountPath}/energy-consumption`); await settle();
+    expect(router.url).toBe('/v1/workspace/facility/facility-a/home/energy-consumption');
+    await expect.element(page.getByRole('heading', { name: 'Energy Consumption' })).toBeVisible();
+    await expect.element(page.getByRole('link', { name: 'Open Meters' })).toBeVisible();
     await router.navigateByUrl('/v1/workspace/facility/facility-a/home/built-in/home/1'); await settle();
     expect(router.url).toBe('/v1/workspace/facility/facility-a/home');
+    expect(await database()).toEqual(before);
+  });
+
+  it('separates comparable account YTD, partial monthly use, and reporting analysis when drilling into a facility', async () => {
+    const data = accountAnalysisFixture();
+    const selected = { ...data.snapshot.account, energyUnit: 'kWh', energyIsSource: false, selectedEnergyAnalysisId: data.analysis.guid };
+    const facilities = data.snapshot.facilities.map((item, index) => ({ ...item, energyUnit: 'kWh', energyIsSource: false,
+      selectedEnergyAnalysisId: data.snapshot.facilityAnalyses[index]?.guid }));
+    const meter = data.snapshot.meters[0];
+    const april = { ...getNewIdbUtilityMeterData(meter, []), guid: 'april-late-portfolio', day: 1, year: 2022, month: 4, totalEnergyUse: 90, totalCost: 4 };
+    await page.viewport(1250, 900);
+    await start({ accounts: [selected], facilities: [...facilities], utilityMeter: [...data.snapshot.meters],
+      utilityMeterData: [...data.snapshot.meterData, april], utilityMeterGroups: [...data.snapshot.meterGroups],
+      analysisItems: data.snapshot.facilityAnalyses.map(item => ({ ...item })), accountAnalysisItems: [...data.snapshot.accountAnalyses] });
+    const analysisSession = TestBed.inject(AnalysisDataSession);
+    const acquire = analysisSession.acquire.bind(analysisSession);
+    let releaseReporting!: () => void;
+    const reportingGate = new Promise<void>(resolve => { releaseReporting = resolve; });
+    vi.spyOn(analysisSession, 'acquire').mockImplementation((request, signal) =>
+      request.source.kind === 'analysis' && request.source.mode === 'result' && request.source.analysisGuid === data.analysis.guid
+        ? reportingGate.then(() => acquire(request, signal)) : acquire(request, signal));
+    const before = await database();
+    const accountPath = '/v1/workspace/account/account-a/home/energy-consumption';
+    await router.navigateByUrl(accountPath); await settle();
+    const headline = page.getByRole('region', { name: 'Fiscal year to date' });
+    const month = page.getByRole('region', { name: 'April 2022 use' });
+    await expect.element(headline.getByText('Comparable through March 2022.', { exact: false })).toBeVisible();
+    await expect.element(month.getByText('Partial', { exact: true })).toBeVisible();
+    await expect.element(month.getByText('1 of 2 facilities reported', { exact: false })).toBeVisible();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('app-energy-chart table')).toBeNull();
+    const reporting = page.getByRole('region', { name: 'Goal & Analysis' });
+    await expect.element(reporting.getByText('Calculating current reporting results…').first()).toBeInTheDocument();
+    const main = root.querySelector<HTMLElement>('.v1-workspace__main')!;
+    const reportingHeading = page.getByRole('heading', { name: 'Goal & Analysis' }).element();
+    expect(main.scrollTop).toBe(0);
+    expect(reportingHeading.getBoundingClientRect().top).toBeGreaterThan(main.getBoundingClientRect().bottom);
+    releaseReporting();
+    const chart = reporting.getByRole('region', { name: 'Actual vs. calculated energy use' });
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const values = fixture.nativeElement.querySelector('.chart-values') as HTMLElement | undefined;
+      expect(values?.textContent).toMatch(/Actual use.*Calculated use/s);
+    }, { timeout: 15000 });
+    await expect.element(chart.getByText('Analysis baseline 2020')).toBeInTheDocument();
+    await expect.element(reporting.getByRole('link', { name: 'Portfolio baseline', exact: true })).toBeInTheDocument();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.querySelectorAll('.energy-facility-progress dl')).toHaveLength(2);
+    }, { timeout: 15000 });
+    expect(main.scrollTop).toBe(0);
+    const monthlyChart = page.getByRole('region', { name: 'Monthly use by source' });
+    await monthlyChart.getByText('View chart data').click();
+    await expect.element(monthlyChart.getByRole('table', { name: 'Monthly intervals (kWh)' })).toBeVisible();
+    const heatmap = page.getByRole('region', { name: 'Annual use by facility' });
+    heatmap.element().scrollIntoView();
+    await vi.waitFor(() => {
+      const element = heatmap.element().querySelector<HTMLElement>('.energy-chart')!;
+      const chart = echarts.getInstanceByDom(element)?.getOption() as {
+        xAxis: { data: string[] }[]; yAxis: { data: string[] }[];
+        series: { type: string; data: { value: number[]; cell: { marker: string } }[] }[];
+      } | undefined;
+      expect(chart?.xAxis[0].data).toEqual(['FY 2020', 'FY 2021', 'FY 2022']);
+      expect(chart?.yAxis[0].data).toEqual(facilities.slice(0, 2).map(item => item.name));
+      expect(chart?.series.find(series => series.type === 'heatmap')?.data).toContainEqual(expect.objectContaining({
+        value: [2, 0, 330], cell: expect.objectContaining({ marker: '*' })
+      }));
+    });
+
+    const opener = page.getByRole('button', { name: 'Home Settings', exact: true });
+    await opener.click(); await settle();
+    const settings = page.getByRole('dialog', { name: 'Home Settings' });
+    expect(settings.getByText('Volume / water units').elements()).toHaveLength(0);
+    await settings.getByRole('combobox', { name: 'Energy units' }).selectOptions('MWh');
+    await settings.getByRole('button', { name: 'Done' }).click(); await settle();
+    await expect.element(opener).toHaveFocus();
+    await expect.element(page.getByText('MWh · Site energy')).toBeVisible();
+    const second = page.getByRole('region', { name: 'Facility breakdown table' }).getByRole('link', { name: 'Second facility' });
+    await second.click(); await settle();
+    expect(router.url).toBe('/v1/workspace/facility/facility-b/home/energy-consumption');
+    await expect.element(page.getByRole('region', { name: 'April 2022 use' }).getByText('No usable readings for this month.')).toBeVisible();
+    await expect.element(page.getByText('MWh · Site energy')).toBeVisible();
+    await expect.element(page.getByRole('heading', { name: 'Meter breakdown' })).toBeVisible();
+    await expect.element(reporting.getByRole('link', { name: 'Second baseline', exact: true })).toBeVisible();
+    await opener.click(); await settle();
+    await settings.getByRole('button', { name: 'Use Defaults' }).click();
+    await settings.getByRole('button', { name: 'Done' }).click(); await settle();
+    await expect.element(page.getByRole('region', { name: 'March 2022 use' })).toBeVisible();
+    await expect.element(page.getByText('kWh · Site energy')).toBeVisible();
+    await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: selected.name }).click(); await settle();
+    expect(router.url).toBe(accountPath);
+    await expect.element(second).toHaveFocus();
+    await expect.element(page.getByText('MWh · Site energy')).toBeVisible();
+
+    await page.viewport(510, 820);
+    const cards = root.querySelectorAll('.energy-summary > section');
+    expect(cards[1].getBoundingClientRect().top).toBeGreaterThan(cards[0].getBoundingClientRect().bottom);
+    await emulateMedia('print'); await settle();
+    await expect.element(page.getByRole('table', { name: 'Monthly intervals (MWh)' })).toBeVisible();
     expect(await database()).toEqual(before);
   });
 

@@ -1,7 +1,7 @@
 import { meter, reading } from '@app/v1/data/meters/facility-meters.testing';
 import { utilityVisualizationFixture } from '../testing/visualization-fixtures';
 import type { UtilityVisualizationSource } from '../visualization-definition';
-import { aggregateUtilityObservations, calendarizedObservation, unavailableObservation, utilityInputField, utilityInputUnitError } from './utility-quality';
+import { aggregateUtilityObservations, calendarizedObservation, prepareCalendarizedObservations, unavailableObservation, utilityInputField, utilityInputUnitError } from './utility-quality';
 
 describe('utility observation quality', () => {
   const source = { ...utilityVisualizationFixture().sources[0], measure: 'cost' } as UtilityVisualizationSource;
@@ -43,6 +43,20 @@ describe('utility observation quality', () => {
     expect(calendarizedObservation(selectedMeter, [], source, 2026, 0, 0)).toMatchObject({ state: 'missing' });
     expect(calendarizedObservation(selectedMeter, [reading({}), reading({ guid: 'duplicate' })], source, 2026, 0, 20)).toMatchObject({ state: 'missing', reason: expect.stringContaining('Duplicate') });
     expect(calendarizedObservation({ ...selectedMeter, noLongerInUse: true, noLongerInUseYear: 2025, noLongerInUseMonth: 11 }, [reading({})], source, 2026, 0, 0)).toMatchObject({ state: 'excluded', reason: expect.stringContaining('Retired') });
+  });
+  it('indexes only the contributing bills for each backward month across a year boundary', () => {
+    const bills = [
+      reading({ guid: 'feb', year: 2026, month: 2, day: 10, totalCost: 0, isEstimated: true }),
+      reading({ guid: 'nov', year: 2025, month: 11, day: 10, totalCost: 4 }),
+      reading({ guid: 'jan', year: 2026, month: 1, day: 10, totalCost: 0 }),
+      reading({ guid: 'dec', year: 2025, month: 12, day: 10, totalCost: undefined })
+    ];
+    const inspect = prepareCalendarizedObservations(meter({ meterReadingDataApplication: 'backward' }), bills, source);
+    expect(inspect(2025, 11, 10).observation).toMatchObject({ state: 'missing', reason: expect.stringContaining('totalCost') });
+    const january = inspect(2026, 0, 0);
+    expect(january.candidates.map(bill => bill.guid)).toEqual(['jan', 'feb']);
+    expect(january.appliedDays).toBe(31);
+    expect(january.observation).toEqual({ state: 'observed', value: 0, provenance: 'estimated', partial: false });
   });
   it('qualifies isolated valid subtotals and does not fabricate all-missing zero', () => {
     const value = { state: 'observed' as const, value: 10, provenance: 'measured' as const, partial: false };

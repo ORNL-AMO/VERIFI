@@ -1,9 +1,9 @@
 <article class="home-dashboard" aria-labelledby="home-title">
   @let session = editor.session();
   <header class="v1-section-header v1-page-header home-header">
-    <app-page-identity [breadcrumbs]="breadcrumbs()" (breadcrumbSelected)="navigation.changeFacilityScope({ kind: 'all' })" [title]="title()" [icon]="navigation.homeIcon()" headingId="home-title" breadcrumbLabel="Home context"/>
+    <app-page-identity [breadcrumbs]="breadcrumbs()" (breadcrumbSelected)="selectBreadcrumb($event)" [title]="title()" [icon]="navigation.homeIcon()" headingId="home-title" breadcrumbLabel="Home context"/>
     <div class="home-header-actions">
-      <app-home-transfer-actions/>
+      @if (!energyConsumption()) { <app-home-transfer-actions/> }
       <button type="button" class="v1-btn v1-btn--secondary home-settings-button" [disabled]="!home.workspace.isReady() || !home.owner()" aria-haspopup="dialog" [attr.aria-expanded]="settingsOpen()" (click)="openSettings()"><app-ui-icon name="settings"/>Home Settings</button>
     </div>
   </header>
@@ -20,6 +20,8 @@
     <p role="status">{{ home.workspace.status() === 'error' ? 'Home could not be loaded. Reopen this account to retry.' : 'Loading Home…' }}</p>
   } @else if (!home.owner()) {
     <p role="alert">Home is unavailable for this owner. Check the account and its single-facility configuration in Settings.</p>
+  } @else if (energyConsumption()) {
+    <app-energy-consumption/>
   } @else {
 
     @if (home.context.routeState().homeScreen === undefined && home.view()?.initialization === 'unavailable') { <p class="home-panel" role="alert">Saved owner preferences need a compatible version or explicit repair. Your dashboards and choices are preserved.</p> }
@@ -108,10 +110,10 @@
     <div class="home-settings-panel">
       <app-workspace-slideout title="Home Settings" [description]="home.ownerName() || ''" [hasFooter]="true" (closed)="closeSettings()">
         @let defaults = browseDefaults();
-        @let available = home.selected()?.read?.state === 'valid' && defaults;
+        @let available = (energyConsumption() || home.selected()?.read?.state === 'valid') && defaults;
         @let editing = editor.session()?.mode === 'edit';
         @if (available && !editing) {
-          <app-home-display-controls [context]="{ key: browse.key(), value: browse.effective(), draft: browse.current()?.draft, disabled: !editor.canStart(), browseDefaults: available, fiscalYears: fiscalYears() }" (changed)="browse.update($event)"/>
+          <app-home-display-controls [context]="{ key: browse.key(), value: browse.effective(), draft: browse.current()?.draft, disabled: !energyConsumption() && !editor.canStart(), browseDefaults: available, fiscalYears: fiscalYears() }" (changed)="browse.update($event)"/>
         } @else if (available) {
           <p>Finish editing the dashboard to change browsing settings.</p>
         } @else {

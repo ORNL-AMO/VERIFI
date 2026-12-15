@@ -1,0 +1,18 @@
+:host { display: block; min-width: 0; }
+.energy-chart { min-width: 0; }
+.energy-chart-details { margin-top: .35rem; }
+summary { width: fit-content; color: var(--v1-link); cursor: pointer; font-size: .85rem; font-weight: 600; }
+.energy-chart-table { overflow-x: auto; margin-top: .5rem; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+caption { caption-side: top; font-size: .85rem; color: var(--v1-muted); }
+td, th { padding: .42rem .5rem; border-bottom: 1px solid var(--v1-border); vertical-align: top; text-align: left; }
+td { font-variant-numeric: tabular-nums; }
+small { display: block; color: var(--v1-muted); font-weight: 400; }
+.energy-chart-empty { padding-block: 1rem; color: var(--v1-muted); }
+.energy-chart-note { margin: 0; font-size: .8rem; color: var(--v1-muted); }
+@media print {
+  .energy-chart, summary { display: none; }
+  .energy-chart-table { overflow: visible; }
+  td, th { overflow-wrap: anywhere; }
+  tr { break-inside: avoid; }
+}

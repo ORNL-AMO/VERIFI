@@ -14,6 +14,7 @@ export interface HomeDisplayDraft { readonly raw: HomeDisplayRaw; readonly valid
 export type HomeBrowseDisplayDefaults = Pick<HomeDisplayRaw, 'energy' | 'volume'> & {
   readonly energyTreatment: 'site' | 'source';
   readonly displayEmissions: boolean;
+  readonly energyOnly?: boolean;
 };
 export type HomeFiscalYearOptions = { readonly state: 'loading' } | { readonly state: 'error'; readonly message: string }
   | { readonly state: 'ready'; readonly years: readonly number[] };
@@ -37,6 +38,8 @@ export class HomeDisplayControlsComponent {
     const measure = converter._measures[quantity] as Record<string, Record<string, unknown>> | undefined;
     return { quantity, values: [...new Set(Object.values(measure ?? {}).flatMap(system => Object.keys(system)))].filter(unit => converter.getUnit(unit)?.measure === quantity) };
   });
+  readonly visibleUnitOptions = computed(() => this.state()?.browseDefaults?.energyOnly
+    ? this.unitOptions.filter(option => option.quantity === 'energy') : this.unitOptions);
   readonly form = new FormGroup({
     period: new FormControl<HomeDisplayRaw['period']>('base', { nonNullable: true }), start: new FormControl('', { nonNullable: true }), end: new FormControl('', { nonNullable: true }),
     fiscalYear: new FormControl<number | null>(null),

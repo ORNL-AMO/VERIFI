@@ -10,6 +10,8 @@ import { HomeUtilitiesComponent } from './widgets/utilities/utilities.component'
 import { HomeActionsComponent } from './widgets/actions/actions.component';
 import { HomeGoalsComponent } from './widgets/goals/goals.component';
 import { HomeOverviewComponent } from './screens/overview/overview.component';
+import { EnergyConsumptionComponent } from './screens/energy-consumption/energy-consumption.component';
+import { EnergyChartComponent } from './screens/energy-consumption/energy-chart/energy-chart.component';
 import { HomeRecentActivityComponent } from './screens/overview/recent-activity/recent-activity.component';
 import { HomeFacilityTotalsComponent } from './screens/overview/facility-totals/facility-totals.component';
 import { HomeFacilityMapComponent } from './screens/overview/facility-map/facility-map.component';
@@ -45,7 +47,7 @@ import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/wo
   providers: [HomeDateContext, HomeEmissionsProjection, HomeEquipmentData, HomeMapAssets],
   declarations: [
     HomeDashboardComponent, HomeNavComponent, HomeScreenPlaceholderComponent,
-    HomeOverviewComponent, HomeQuickLinksComponent, HomeFacilityTotalsComponent, HomeFacilityMapComponent,
+    HomeOverviewComponent, EnergyConsumptionComponent, EnergyChartComponent, HomeQuickLinksComponent, HomeFacilityTotalsComponent, HomeFacilityMapComponent,
     HomeUtilityTreemapComponent, HomeRecentActivityComponent,
     HomeTransferActionsComponent, HomeDisplayControlsComponent,
     HomeWidgetBoardComponent, HomeWidgetCardComponent, HomeWidgetAdderComponent,

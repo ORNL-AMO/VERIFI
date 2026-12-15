@@ -23,6 +23,7 @@ import { PreviewComponent } from '@app/v1/visualizations/preview/preview/preview
 export class HomeChartComponent {
   readonly view = input.required<HomeWidgetView>();
   readonly active = input(true);
+  readonly readOnly = input(false);
   readonly home = inject(HomeContext);
   private readonly dates = inject(HomeDateContext);
   readonly dateResolver = computed(() => { const widget = this.view().widget; return (widget.kind === 'visualization' || widget.kind === 'built-in-chart') && widget.inherit.includes('period') && !widget.overrides.period ? this.dates : undefined; });
@@ -86,11 +87,12 @@ export class HomeChartComponent {
       definitionGuid: JSON.stringify(['home', this.home.owner(), this.home.selectedGuid(), widget.id,
         widget.kind === 'visualization' ? ['saved', widget.visualizationGuid] : widget.kind === 'built-in-chart' ? widget.reference : null, definition]),
       definitionRevision: record?.revision ?? 1 };
+    const reportingContext = reporting.state === 'ready' ? [...new Set(reporting.context)] : [reporting.message];
     return { state: 'configured' as const, definition, identity,
-      context: [scope, ...exactNames, ...new Set(analysisBasis), ...(reporting.state === 'ready' ? reporting.context : [reporting.message]),
+      context: (this.readOnly() ? [...reportingContext, ...new Set(analysisBasis)] : [scope, ...exactNames, ...new Set(analysisBasis), ...reportingContext,
         widget.kind === 'visualization' ? 'Linked saved visualization · committed shared edits apply here' : 'Built-in configuration · no library record',
         definition.period.kind === 'all-history' ? 'All available history' : definition.period.kind === 'fixed' ? `${definition.period.start} through ${definition.period.end}` : `Period: ${definition.period.kind}`,
         ...definition.sources.flatMap(source => source.kind === 'utility' && source.measure.endsWith('emissions') ? [`${source.measure === 'market-emissions' ? 'Market' : 'Location'} emissions`] : []),
-        ...energyBases.map(basis => `${basis === 'source' ? 'Source' : 'Site'} energy basis`)].filter(Boolean).join(' · ') };
+        ...energyBases.map(basis => `${basis === 'source' ? 'Source' : 'Site'} energy basis`)]).filter(Boolean).join(' · ') };
   }, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
 }

@@ -1,0 +1,75 @@
+:host { display: block; min-width: 0; container: energy-screen / inline-size; }
+.energy-section { display: grid; gap: 12px; min-width: 0; }
+.energy-section-heading { display: flex; gap: .45rem 1rem; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.energy-section-heading h2, .energy-state h2 { margin: 0; font-size: 1.08rem; font-weight: 700; }
+.energy-section-heading span { color: var(--v1-muted); font-size: .85rem; }
+.energy-summary, .energy-trends, .energy-analysis-grid { display: grid; gap: 12px; min-width: 0; }
+.energy-card {
+  min-width: 0;
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius);
+  background: var(--v1-surface);
+  padding: clamp(.8rem, 2cqi, 1.15rem);
+}
+.energy-card h3 { margin: 0; color: var(--v1-text); font-size: .98rem; font-weight: 650; overflow-wrap: anywhere; }
+.energy-card--lead {
+  background: color-mix(in srgb, var(--v1-success) 9%, var(--v1-surface));
+  border-color: color-mix(in srgb, var(--v1-success) 34%, var(--v1-border));
+}
+.energy-metric { margin: .45rem 0 .12rem; font-size: 1.65rem; font-weight: 730; font-variant-numeric: tabular-nums; line-height: 1.22; overflow-wrap: anywhere; }
+.energy-card--lead .energy-metric { font-size: 2.1rem; letter-spacing: -.025em; }
+.energy-unit { margin-inline-start: .22rem; font-size: .92rem; font-weight: 600; white-space: nowrap; }
+.energy-period, .energy-note { margin: .25rem 0 0; color: var(--v1-muted); font-size: .85rem; line-height: 1.4; }
+.energy-comparison {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .65rem;
+  margin-top: .5rem;
+  padding-top: .35rem;
+  border-top: 1px solid var(--v1-border);
+  font-size: .84rem;
+  font-variant-numeric: tabular-nums;
+}
+.energy-badge {
+  display: inline-block;
+  margin-inline-start: .3rem;
+  border: 1px solid color-mix(in srgb, var(--v1-warning) 55%, var(--v1-border));
+  border-radius: var(--v1-radius-pill);
+  padding: .05rem .4rem;
+  background: color-mix(in srgb, var(--v1-warning) 10%, var(--v1-surface));
+  color: var(--v1-warning);
+  font-size: .72rem;
+  font-weight: 650;
+  vertical-align: middle;
+}
+.energy-muted { color: var(--v1-muted); }
+.energy-table { overflow-x: auto; margin-top: .7rem; }
+.energy-table table { border-collapse: collapse; width: 100%; font-size: .86rem; }
+.energy-table th, .energy-table td { padding: .6rem .5rem; border-bottom: 1px solid var(--v1-border); vertical-align: top; text-align: left; }
+.energy-table thead { background: var(--v1-panel); }
+.energy-table td { font-variant-numeric: tabular-nums; }
+.energy-table small { display: block; color: var(--v1-muted); }
+.energy-table th[scope=row] { min-width: 7rem; overflow-wrap: anywhere; }
+.energy-analysis { margin-top: 1.4rem; }
+.energy-analysis-grid { align-items: start; }
+.energy-facility-progress { padding-top: .85rem; }
+.energy-facility-progress h3 { margin-bottom: .4rem; }
+.energy-state p { margin: .6rem 0; }
+.energy-card .energy-empty-facilities { margin-top: 1rem; }
+@container energy-screen (min-width: 40rem) {
+  .energy-summary { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); }
+}
+@container energy-screen (min-width: 52rem) {
+  .energy-trends { grid-template-columns: minmax(24rem, 1.35fr) minmax(24rem, 1fr); }
+  .energy-analysis-grid:not(.energy-analysis-grid--single) { grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.8fr); }
+}
+@media print {
+  .energy-summary, .energy-trends, .energy-analysis-grid { display: block; }
+  .energy-card { margin-bottom: .45rem; }
+  .energy-table { overflow: visible; }
+  .energy-table th, .energy-table td { padding: .25rem; overflow-wrap: anywhere; }
+  .energy-table th[scope=row] { min-width: 0; }
+  tr { break-inside: avoid; }
+}

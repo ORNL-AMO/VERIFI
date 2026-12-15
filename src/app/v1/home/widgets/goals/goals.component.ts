@@ -2,12 +2,14 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { HomeWidget, HomeAnalysisBinding } from '@domain/home/home-dashboard';
 import { homeGoalContext, homeGoalResult } from '@domain/home/home-goals';
 import { AnalysisDataSession } from '@app/v1/visualizations/analysis/analysis-data-session.service';
+import { CalculationQueue } from '@platform/web-workers/calculation-queue';
 import { VisualizationSourceRequest } from '@domain/visualizations/visualization-source-provider';
 import { accountAnalysisRoute, accountAnalysisWorkbenchRoute, facilityAnalysisWorkbenchRoute, accountSettingsRoute, facilitySettingsRoute } from '@app/v1/routing/workspace-route';
 import { HomeContext } from '../../context/home-context.service';
 
 type Result = ReturnType<typeof homeGoalResult> | { state: 'loading' | 'error'; message: string };
 const ANALYSIS_ERROR = { state: 'error', message: 'There was an error calculating results for this analysis.' } as const;
+const ANALYSIS_LOADING = { state: 'loading', message: 'Calculating current reporting results…' } as const;
 
 @Component({ selector: 'app-home-goals', standalone: false, templateUrl: './goals.component.html', styleUrl: './goals.component.css',
   host: { '[class.home-goal-progress]': 'progressBar()' } })
@@ -17,6 +19,7 @@ export class HomeGoalsComponent {
   readonly progressBar = input(false);
   readonly home = inject(HomeContext);
   private readonly data = inject(AnalysisDataSession);
+  private readonly facilityQueue = new CalculationQueue(1);
   readonly results = signal<Readonly<Record<string, Result>>>({});
   private readonly resultVersion = signal<{ contexts: ReturnType<typeof this.contexts>; revision: number } | undefined>(undefined);
   readonly contexts = computed(() => {
@@ -67,9 +70,10 @@ export class HomeGoalsComponent {
       this.previousSnapshot = snapshot; this.previousIntent = intent;
       if (!active || !snapshot || !this.home.workspace.isReady()) return;
       this.resultVersion.set({ contexts, revision });
-      for (const context of contexts) {
-        if (context.message || !context.analysis || !context.owner) continue;
-        const owner = context.owner, analysis = context.analysis;
+      const pending = contexts.flatMap(context => context.message || !context.analysis || !context.owner
+        ? [] : [{ context, analysis: context.analysis, owner: context.owner }]);
+      this.results.set(Object.fromEntries(pending.map(({ context }) => [context.key, ANALYSIS_LOADING])));
+      for (const { context, owner, analysis } of pending) {
         const source = { id: 'goal', kind: 'analysis' as const, mode: 'result' as const, analysisGuid: analysis.guid, measure: 'rolling-improvement' as const, aggregation: 'none' as const };
         const request: VisualizationSourceRequest = { identity: { accountGuid: snapshot.account.guid, workspaceRevision: revision,
           definitionGuid: JSON.stringify(['home-goal', this.home.selectedGuid(), this.widget(), context.key]), definitionRevision: 1,
@@ -77,8 +81,10 @@ export class HomeGoalsComponent {
             : { kind: 'portfolio', facilityGuids: snapshot.facilities.filter(f => f.accountId === snapshot.account.guid).map(f => f.guid) } },
           source, chart: { kind: 'time-series', interval: 'monthly', defaultTraceType: 'line', stack: 'none' },
           period: { kind: 'all-history' }, comparison: { kind: 'none' }, series: [], dateContext: { calendarDate: new Date().toISOString().slice(0, 10) } };
-        this.results.update(values => ({ ...values, [context.key]: { state: 'loading', message: 'Calculating current reporting results…' } }));
-        void this.data.acquire(request, abort.signal).then(result => {
+        const acquire = () => this.data.acquire(request, abort.signal);
+        // Limit preparation as well as worker demand when a table has many facilities.
+        const calculation = widget.kind === 'table' ? this.facilityQueue.run(abort.signal, acquire) : acquire();
+        void calculation.then(result => {
           if (abort.signal.aborted || snapshot !== this.home.workspace.snapshot()) return;
           this.results.update(values => ({ ...values, [context.key]: result.state === 'ready'
             ? homeGoalResult(result.value, context.goal.state === 'ready' ? context.goal.target : undefined, progressBar)

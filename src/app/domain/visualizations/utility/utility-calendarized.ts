@@ -9,7 +9,6 @@ import type { CalanderizedMeter, MonthlyData } from '@data/models/calanderizatio
 import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import type { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import type { SubregionEmissions } from '@data/models/eGridEmissions';
-import { buildCalendarizationSummaries } from '@domain/calculations/calanderization/calendarizationExample';
 import { ConvertValue } from '@domain/calculations/conversions/convertValue';
 import { checkShowSiteToSource } from '@shared/sharedHelperFunctions';
 import type { UtilityVisualizationSource } from '../visualization-definition';
@@ -17,16 +16,11 @@ import type { ResolvedVisualizationPeriod, VisualizationData, VisualizationObser
 import { utilityChartSupport } from './utility-capabilities';
 import { discoverUtilitySeries, utilityMeterEligible } from './utility-catalog';
 import { civilDate, fiscalRange, fiscalYear, monthRange, overlaps, parseCivil, resolveUtilityRanges, validCivil } from './utility-periods';
-import { aggregateUtilityObservations, calendarizedObservation, readingCivil, unavailableObservation, utilityInputField, utilityInputUnitError } from './utility-quality';
+import { aggregateUtilityObservations, prepareCalendarizedObservations, readingCivil, unrecordedCalendarizedObservation, unavailableObservation, utilityInputField, utilityInputUnitError } from './utility-quality';
 import { resolveUtilitySelection, utilityBuckets, utilityOwner, utilitySeriesId } from './utility-selection';
 import { utilityEmissionsInputError } from './native/emissions-inputs';
 
 type TimeSeriesRow = Extract<VisualizationData, { kind: 'time-series' }>['rows'][number];
-interface MeterProjection {
-  readonly meter: IdbUtilityMeter;
-  readonly observations: ReadonlyMap<string, VisualizationObservation>;
-  readonly actualKeys: readonly string[];
-}
 
 /** Runtime attestation from the authoritative projection, independent of display-only meter flags. */
 export interface UtilityProjectionEvidence {
@@ -64,7 +58,9 @@ export function resolveCalendarizedUtility(snapshot: AccountWorkspaceSnapshot, r
   if (metadata.length !== buckets.length) return unsupported('Selected totals have incompatible or unavailable units. Choose compatible meters, a common supported unit, or separate meter series.');
   if (source.measure === 'consumption' && buckets.some(bucket => new Set(bucket.meters.map(meter => meter.source)).size > 1))
     return unsupported('A consumption total cannot combine different utility meanings. Group by meter or utility source.');
-  if (meters.some((item, index) => meters.findIndex(candidate => candidate.meter.guid === item.meter.guid) !== index)) return unsupported('Duplicate canonical meter results prevent a safe utility projection.');
+  const canonicalByMeter = new Map(meters.map(item => [item.meter.guid, item]));
+  if (canonicalByMeter.size !== meters.length) return unsupported('Duplicate canonical meter results prevent a safe utility projection.');
+  const readingsByMeter = indexReadings(snapshot.meterData);
   const warnings = new Set<string>();
   for (const meter of selection.meters.filter(meter => !utilityMeterEligible(meter, source))) warnings.add(`${meter.name} (${meter.guid}) is excluded because this measure does not apply to its utility source.`);
   const diagnostics = new Map<string, { label: string; reason: string; periods: Set<string> }>();
@@ -75,9 +71,9 @@ export function resolveCalendarizedUtility(snapshot: AccountWorkspaceSnapshot, r
   };
   try {
     const historyKeys = eligible.flatMap(meter => {
-      const canonical = meters.find(item => item.meter.guid === meter.guid);
+      const canonical = canonicalByMeter.get(meter.guid);
       return canonical?.monthlyData.length ? canonical.monthlyData.map(month => `${month.year}-${String(month.monthNumValue + 1).padStart(2, '0')}`)
-        : snapshot.meterData.filter(reading => reading.meterId === meter.guid && validCivil(readingCivil(reading))).map(reading => readingCivil(reading).slice(0, 7));
+        : (readingsByMeter.get(meter.guid) ?? []).map(readingCivil).filter(validCivil).map(date => date.slice(0, 7));
     }).sort();
     if (historyKeys.some(key => !validCivil(`${key}-01`))) return unsupported('Canonical utility results contain an invalid period.');
     if (!historyKeys.length && request.period.kind === 'all-history' && !request.dateContext.monthlyRange) return { identity, state: 'empty', periods: [], message: 'No saved utility history is available.' };
@@ -108,15 +104,14 @@ export function resolveCalendarizedUtility(snapshot: AccountWorkspaceSnapshot, r
     }
     if (!months.length) return { identity, state: 'empty', periods: [], message: 'No utility periods can be resolved from this saved history.' };
     const selectedKeys = new Set(months.map(month => month.key));
-    const projected = eligible.map(meter => projectMeter(snapshot, source, meter, meters.find(item => item.meter.guid === meter.guid), record, selectedKeys,
-      projectionEvidence, isYtd));
-    const projectionByMeter = new Map(projected.map(item => [item.meter.guid, item]));
+    const projectionByMeter = new Map(eligible.map(meter => [meter.guid, projectMeter(snapshot, source, meter,
+      canonicalByMeter.get(meter.guid), readingsByMeter.get(meter.guid) ?? [], record, selectedKeys, projectionEvidence, isYtd)]));
     const monthlyRows: (TimeSeriesRow & { basis: 'calendar' | 'fiscal' })[] = months.map(month => {
       const values: Record<string, VisualizationObservation> = {};
       for (const bucket of buckets) {
         const contributions = bucket.meters.map(meter => {
-          const observation = projectionByMeter.get(meter.guid)?.observations.get(month.key)
-            ?? calendarizedObservation(meter, [], source, month.year, month.month, undefined);
+          const observation = projectionByMeter.get(meter.guid)?.get(month.key)
+            ?? unrecordedCalendarizedObservation(meter, month.year, month.month);
           if (observation.state !== 'observed') record(meter, month.key, observation.reason);
           return observation;
         });
@@ -168,16 +163,26 @@ export function resolveCalendarizedUtility(snapshot: AccountWorkspaceSnapshot, r
   } catch (error) { return unsupported(error instanceof Error ? error.message : 'This utility projection is unavailable.'); }
 }
 
+function indexReadings(readings: readonly IdbUtilityMeterData[]) {
+  const byMeter = new Map<string, IdbUtilityMeterData[]>();
+  for (const reading of readings) {
+    const meter = byMeter.get(reading.meterId);
+    if (meter) meter.push(reading);
+    else byMeter.set(reading.meterId, [reading]);
+  }
+  return byMeter;
+}
+
 function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisualizationSource, meter: IdbUtilityMeter, projected: CalanderizedMeter | undefined,
-  record: (meter: IdbUtilityMeter, key: string, reason: string) => void, selectedKeys: ReadonlySet<string>, projectionEvidence?: UtilityProjectionEvidence, markPartialMonths = false): MeterProjection {
+  readings: readonly IdbUtilityMeterData[], record: (meter: IdbUtilityMeter, key: string, reason: string) => void,
+  selectedKeys: ReadonlySet<string>, projectionEvidence?: UtilityProjectionEvidence, markPartialMonths = false) {
   const observations = new Map<string, VisualizationObservation>();
-  const readings = snapshot.meterData.filter(reading => reading.meterId === meter.guid).sort((left, right) => readingCivil(left).localeCompare(readingCivil(right)) || left.guid.localeCompare(right.guid));
   const ownershipInvalid = readings.some(reading => reading.accountId !== snapshot.account.guid || reading.facilityId !== meter.facilityId);
   const actualKeys = [...new Set((projected?.monthlyData.length ? projected.monthlyData.map(month => `${month.year}-${String(month.monthNumValue + 1).padStart(2, '0')}`)
     : readings.filter(reading => validCivil(readingCivil(reading))).map(reading => readingCivil(reading).slice(0, 7))))].filter(key => selectedKeys.has(key)).sort();
   if (actualKeys.some(key => !validCivil(`${key}-01`))) throw new Error('Canonical utility results contain an invalid period.');
-  const allocation = meter.meterReadingDataApplication === 'backward' && readings.length >= 4 && readings.every(reading => validCivil(readingCivil(reading)))
-    ? buildCalendarizationSummaries(meter, readings, 'backward') : undefined;
+  const inspect = prepareCalendarizedObservations(meter, readings, source);
+  const inputField = utilityInputField(source, meter);
   // Unit ownership is supplied by the request's already-projected meter, not the ambient workspace.
   const from = source.measure === 'energy' ? projected?.energyUnit : source.measure === 'consumption' ? projected?.consumptionUnit : undefined;
   const savedUnitError = utilityInputUnitError(source, meter, from);
@@ -199,35 +204,24 @@ function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisuali
     const key = `${month.year}-${String(month.monthNumValue + 1).padStart(2, '0')}`;
     if (monthlyByKey.has(key)) duplicateKeys.add(key); else monthlyByKey.set(key, month);
   }
-  const readingsByMonth = new Map<string, IdbUtilityMeterData[]>(), readingsByYear = new Map<number, IdbUtilityMeterData[]>();
-  for (const reading of readings) {
-    const key = readingCivil(reading).slice(0, 7);
-    const month = readingsByMonth.get(key) ?? [], year = readingsByYear.get(reading.year) ?? [];
-    month.push(reading); year.push(reading); readingsByMonth.set(key, month); readingsByYear.set(reading.year, year);
-  }
   for (const key of actualKeys) {
     const year = Number(key.slice(0, 4)), month = Number(key.slice(5)) - 1;
     const data = monthlyByKey.get(key);
     let value = data ? measureValue(data, source) : undefined;
-    if (!savedUnitError && pinned && from && typeof value === 'number') {
+    if (!savedUnitError && pinned && from && from !== pinned && typeof value === 'number') {
       const conversion = new ConvertValue(value, from, pinned);
       value = !conversion.hasError ? conversion.convertedValue : undefined;
     }
+    const evidence = inspect(year, month, value);
     let observation = ownershipInvalid ? unavailableObservation('Saved readings contradict their meter ownership.')
       : duplicateKeys.has(key) ? unavailableObservation('Duplicate canonical monthly results cannot be safely aggregated.')
-      : calendarizedObservation(meter, readings, source, year, month, value, allocation);
-    if (markPartialMonths && observation.state === 'observed' && allocation) {
-      const applied = allocation.find(item => civilDate(item.calanderizedMonth).slice(0, 7) === key)?.monthReadingSummaries.reduce((sum, item) => sum + item.daysApplied, 0) ?? 0;
-      if (applied < new Date(year, month + 1, 0).getDate()) observation = { ...observation, partial: true };
-    }
+      : evidence.observation;
+    if (markPartialMonths && observation.state === 'observed' && evidence.appliedDays !== undefined
+      && evidence.appliedDays < new Date(year, month + 1, 0).getDate()) observation = { ...observation, partial: true };
     if (savedUnitError && observation.state !== 'excluded') observation = unavailableObservation(savedUnitError);
-    const allocationDates = meter.meterReadingDataApplication === 'backward'
-      ? new Set((allocation?.find(item => civilDate(item.calanderizedMonth).slice(0, 7) === key)?.monthReadingSummaries ?? [])
-        .filter(item => item.daysApplied > 0).map(item => civilDate(item.readDate))) : undefined;
-    const candidates = meter.meterReadingDataApplication === 'fullYear' ? readingsByYear.get(year) ?? []
-      : allocationDates ? readings.filter(reading => allocationDates.has(readingCivil(reading))) : readingsByMonth.get(key) ?? [];
+    const candidates = evidence.candidates;
     if (observation.state === 'observed' && !meter.canBeNegative && source.measure !== 'cost'
-      && candidates.some(reading => reading[utilityInputField(source, meter)] < 0)) observation = unavailableObservation('Negative usage is invalid for this meter.');
+      && candidates.some(reading => reading[inputField] < 0)) observation = unavailableObservation('Negative usage is invalid for this meter.');
     if (observation.state !== 'excluded' && source.measure.endsWith('emissions')) {
       const emissionsError = emissionsInputError(snapshot, meter, candidates, source, year, projectionEvidence);
       if (emissionsError) observation = unavailableObservation(emissionsError);
@@ -238,7 +232,7 @@ function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisuali
     if (observation.state !== 'observed') record(meter, key, observation.reason);
     observations.set(key, observation);
   }
-  return { meter, observations, actualKeys };
+  return observations;
 }
 
 function measureValue(month: MonthlyData, source: UtilityVisualizationSource): number | undefined {
@@ -276,6 +270,7 @@ function compressPeriods(keys: readonly string[]): string {
 /** Meter-level evidence: changing displayed measures or hidden traces cannot move the cutoff. */
 export function latestUtilityHistoryMonth(snapshot: AccountWorkspaceSnapshot, selected: readonly IdbUtilityMeter[], projections: readonly CalanderizedMeter[]): string | undefined {
   let latest: string | undefined;
+  const readingsByMeter = indexReadings(snapshot.meterData);
   for (const meter of selected) {
     if (meter.accountId !== snapshot.account.guid || !snapshot.facilities.some(facility => facility.guid === meter.facilityId && facility.accountId === snapshot.account.guid)) continue;
     const matches = projections.filter(item => item.meter.guid === meter.guid);
@@ -287,8 +282,8 @@ export function latestUtilityHistoryMonth(snapshot: AccountWorkspaceSnapshot, se
       const source: UtilityVisualizationSource = { id: 'ytd-anchor', kind: 'utility', measure, aggregation: 'none', groupBy: 'meter', dataMode: 'calendarized', selectionMode: 'meter' };
       if (!utilityMeterEligible(meter, source)) continue;
       try {
-        const result = projectMeter(snapshot, source, meter, projected, () => {}, keys);
-        for (const [key, observation] of result.observations) if (observation.state === 'observed' && (!latest || key > latest.slice(0, 7)))
+        const result = projectMeter(snapshot, source, meter, projected, readingsByMeter.get(meter.guid) ?? [], () => {}, keys);
+        for (const [key, observation] of result) if (observation.state === 'observed' && (!latest || key > latest.slice(0, 7)))
           latest = monthRange(Number(key.slice(0, 4)), Number(key.slice(5)) - 1).end;
       } catch { /* Another usable quantity can still establish this meter's calendarized history. */ }
     }

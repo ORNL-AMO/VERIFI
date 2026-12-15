@@ -39,10 +39,10 @@ function validFiscalCalendar(record: ReturnType<typeof homeTotalsOwner>) {
     && typeof record.fiscalYearCalendarEnd === 'boolean';
 }
 
-export function homeFiscalYears(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner) {
+export function homeFiscalYears(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner, measure?: 'energy') {
   const record = homeTotalsOwner(snapshot, owner);
   if (!record || !validFiscalCalendar(record)) return { state: 'error' as const, message: 'Check the fiscal calendar in owner Settings.' };
-  const { years } = homeUtilityHistory(snapshot, owner, record);
+  const { years } = homeUtilityHistory(snapshot, owner, record, measure);
   const selectable = [...years].filter(year => {
     const range = fiscalRange(year, record);
     return validCivil(range.start) && validCivil(range.end);
@@ -50,7 +50,7 @@ export function homeFiscalYears(snapshot: AccountWorkspaceSnapshot, owner: HomeO
   return { state: 'ready' as const, years: selectable };
 }
 
-function homeUtilityHistory(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner, calendar?: UtilityCalendar) {
+function homeUtilityHistory(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner, calendar?: UtilityCalendar, measure?: 'energy') {
   const meters = homeUtilityMeters(snapshot, owner, 'cost');
   const ownedMeters = new Map(meters.map(meter => [meter.guid, meter]));
   const energy = homeUtilityMeters(snapshot, owner, 'energy').filter(meter => meter.includeInEnergy !== false);
@@ -64,8 +64,8 @@ function homeUtilityHistory(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner
     if (!meter || reading.accountId !== snapshot.account.guid || reading.facilityId !== meter.facilityId) continue;
     const hasCost = Number.isFinite(reading.totalCost);
     if (hasCost) costMeters.add(meter.guid);
-    if (hasCost || energyGuids.has(meter.guid) && Number.isFinite(reading.totalEnergyUse)
-      || meter.source === 'Water Intake' && Number.isFinite(reading.totalVolume)) {
+    const hasEnergy = energyGuids.has(meter.guid) && Number.isFinite(reading.totalEnergyUse);
+    if (hasEnergy || measure !== 'energy' && (hasCost || meter.source === 'Water Intake' && Number.isFinite(reading.totalVolume))) {
       const date = readingCivil(reading);
       if ((calendar || date > latestReading) && validCivil(date)) {
         if (date > latestReading) latestReading = date;

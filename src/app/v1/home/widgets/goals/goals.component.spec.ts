@@ -47,10 +47,12 @@ describe('Home goal demand', () => {
     expect(root.querySelector('button')).toBeNull();
   });
 
-  it('includes every owned facility independently of account chart membership and drops late results', async () => {
+  it('shows every facility, queues reporting demand, and cancels queued work when selections change', async () => {
     const initial = homeSnapshot(), first = initial.facilities[0];
     const analysis = {...getNewIdbAnalysisItem(initial.account, first, [], [], 'energy'), guid: 'analysis'};
-    const snapshot = signal({...initial, facilityAnalyses: [analysis], facilities: [{...first, selectedEnergyAnalysisId: 'analysis'},
+    const second = { ...getNewIdbFacility(initial.account), guid: 'second', name: 'Second facility', selectedEnergyAnalysisId: 'second-analysis' };
+    const secondAnalysis = { ...getNewIdbAnalysisItem(initial.account, second, [], [], 'energy'), guid: 'second-analysis' };
+    const snapshot = signal({...initial, facilityAnalyses: [analysis, secondAnalysis], facilities: [{...first, selectedEnergyAnalysisId: 'analysis'}, second,
       {...getNewIdbFacility(initial.account), guid: 'empty', name: 'No analysis'}]});
     let finish!: (value: any) => void;
     const acquire = vi.fn(() => new Promise<any>(resolve => finish = resolve));
@@ -61,12 +63,18 @@ describe('Home goal demand', () => {
     ]});
     const fixture = TestBed.createComponent(HomeGoalsComponent);
     fixture.componentRef.setInput('widget', {id: 'progress', kind: 'table', settings: {view: 'facility-progress', measure: 'energy', categories: ['energy', 'water'], period: 'latest-result'}});
-    fixture.detectChanges(); expect(fixture.componentInstance.contexts()).toHaveLength(4); expect(acquire).toHaveBeenCalledTimes(1);
-    expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(4);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(acquire).toHaveBeenCalledTimes(1));
+    expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(6);
     expect([...fixture.nativeElement.querySelectorAll('a[href*=settings]')].every((a: HTMLAnchorElement) => a.getAttribute('href')!.endsWith('/settings/goals'))).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('No analysis');
     snapshot.set({...snapshot(), facilities: snapshot().facilities.map(f => ({...f, selectedEnergyAnalysisId: undefined}))}); fixture.detectChanges();
-    finish({state: 'error', message: 'obsolete failure'}); await Promise.resolve(); fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).not.toContain('obsolete failure'); expect(fixture.componentInstance.results()).toEqual({}); fixture.destroy();
+    finish({state: 'error', message: 'obsolete failure'});
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(acquire).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.textContent).not.toContain('There was an error calculating results');
+    expect(fixture.componentInstance.results()).toEqual({});
+    fixture.destroy();
   });
 });

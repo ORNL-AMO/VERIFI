@@ -25,6 +25,11 @@ export class UtilitySourceProvider implements VisualizationSourceProvider {
       if (source.dataMode === 'billing-period') return resolveNativeUtility(snapshot, request, emissionsRates);
       const selection = resolveUtilitySelection(snapshot, request.identity.scope, source);
       if (selection.missing.length) return { identity: request.identity, state: 'missing-source', references: selection.missing, message: 'Repair the selected utility source references.' };
+      if (source.measure === 'cost') {
+        // Calendarized cost is already in USD. Energy and emissions display projection cannot affect it.
+        const selected = new Set(selection.meters.map(meter => meter.guid));
+        return resolveCalendarizedUtility(snapshot, request, base!.meters.filter(item => selected.has(item.meter.guid)));
+      }
       const pinnedUnit = source.settings?.unit?.kind === 'pinned' ? source.settings.unit.value : undefined;
       const result = this.calendarization.project(base!, {
         context: request.identity.scope.kind === 'facility' ? { kind: 'facility', guid: request.identity.scope.facilityGuid } : { kind: 'account', guid: snapshot.account.guid },

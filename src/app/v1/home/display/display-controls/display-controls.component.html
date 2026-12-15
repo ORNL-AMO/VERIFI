@@ -49,7 +49,7 @@
     <label><span>Start month</span><input type="month" [class.v1-input]="browsing" [attr.aria-invalid]="!!feedback()" formControlName="start" [attr.aria-describedby]="id + '-error'"></label>
     <label><span>End month</span><input type="month" [class.v1-input]="browsing" [attr.aria-invalid]="!!feedback()" formControlName="end" [attr.aria-describedby]="id + '-error'"></label>
   }
-  @for (option of unitOptions; track option.quantity) {
+  @for (option of visibleUnitOptions(); track option.quantity) {
     <label><span>{{ option.quantity === 'energy' ? 'Energy units' : 'Volume / water units' }}</span>
       <select class="v1-select" [formControlName]="option.quantity">
         @if (!browsing) { <option value="">Base settings</option><option value="owner">Follow owner</option> }

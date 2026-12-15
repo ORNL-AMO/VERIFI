@@ -35,42 +35,84 @@ export function utilityInputUnitError(source: UtilityVisualizationSource, meter:
 }
 export function unavailableObservation(reason: string, state: 'missing' | 'excluded' | 'alignment-padding' = 'missing'): VisualizationObservation { return { state, value: null, reason }; }
 
-/** Prove which saved bills feed a value. Unknown allocation is unavailable, never a synthetic zero. */
-export function calendarizedObservation(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[], source: UtilityVisualizationSource,
-  year: number, month: number, value: number | undefined,
-  allocation?: ReturnType<typeof buildCalendarizationSummaries>): VisualizationObservation {
-  const bounds = monthRange(year, month);
-  if (meter.noLongerInUse && Number.isInteger(meter.noLongerInUseYear) && Number.isInteger(meter.noLongerInUseMonth)) {
-    const retiredEnd = monthRange(meter.noLongerInUseYear, meter.noLongerInUseMonth).end;
-    if (bounds.start > retiredEnd) return unavailableObservation('Retired: no observation expected after retirement.', 'excluded');
-  }
-  if (!readings.length) return unavailableObservation('Missing saved meter readings.');
-  if (readings.some(r => !validCivil(readingCivil(r)))) return unavailableObservation('Invalid saved bill date; allocation cannot be verified.');
-  const ordered = [...readings].sort((a, b) => readingCivil(a).localeCompare(readingCivil(b)) || a.guid.localeCompare(b.guid));
-  if (new Set(ordered.map(readingCivil)).size !== ordered.length) return unavailableObservation('Duplicate bill dates; allocation cannot be verified.');
-  let contributing: readonly IdbUtilityMeterData[];
+function retirementMonth(meter: IdbUtilityMeter): string | undefined {
+  if (!meter.noLongerInUse || !Number.isInteger(meter.noLongerInUseYear) || !Number.isInteger(meter.noLongerInUseMonth)) return;
+  return monthRange(meter.noLongerInUseYear, meter.noLongerInUseMonth).end.slice(0, 7);
+}
+
+function monthKey(year: number, month: number): string {
+  return `${String(year).padStart(4, '0')}-${String(month + 1).padStart(2, '0')}`;
+}
+
+export function unrecordedCalendarizedObservation(meter: IdbUtilityMeter, year: number, month: number): VisualizationObservation {
+  const retired = retirementMonth(meter);
+  return retired && monthKey(year, month) > retired
+    ? unavailableObservation('Retired: no observation expected after retirement.', 'excluded')
+    : unavailableObservation('Missing saved meter readings.');
+}
+
+interface CalendarizedEvidence {
+  readonly observation: VisualizationObservation;
+  readonly candidates: readonly IdbUtilityMeterData[];
+  readonly appliedDays?: number;
+}
+
+/** Index a meter's bills once. Month lookups retain the original allocation and quality rules. */
+export function prepareCalendarizedObservations(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[],
+  source: UtilityVisualizationSource): (year: number, month: number, value: number | undefined) => CalendarizedEvidence {
   const method = meter.meterReadingDataApplication ?? 'fullMonth';
-  if (method === 'fullMonth') contributing = ordered.filter(r => r.year === year && r.month === month + 1);
-  else if (method === 'fullYear') contributing = ordered.filter(r => r.year === year);
-  else {
-    if (ordered.length < 4) return unavailableObservation('Backward calendarization requires at least four saved readings.');
-    const summaries = allocation ?? buildCalendarizationSummaries(meter, ordered, 'backward');
-    const summary = summaries.find(s => civilDate(s.calanderizedMonth).slice(0, 7) === bounds.start.slice(0, 7));
-    // The help illustration's readingIndex is intentionally limited to four markers.
-    // Canonical summary dates identify contributions across the complete saved history.
-    const byDate = new Map(ordered.map(reading => [readingCivil(reading), reading]));
-    if (!summary?.monthReadingSummaries.length || summary.monthReadingSummaries.some(s => !byDate.has(civilDate(s.readDate)) || !Number.isFinite(s.daysApplied)))
-      return unavailableObservation('Billing allocation cannot be verified from existing canonical evidence.');
-    contributing = [...new Set(summary.monthReadingSummaries.filter(s => s.daysApplied > 0).map(s => byDate.get(civilDate(s.readDate))!))];
-  }
-  if (!contributing.length) return unavailableObservation('Missing saved observations for this period.');
+  const backwards = method !== 'fullMonth' && method !== 'fullYear';
+  const retired = retirementMonth(meter);
   const unitError = utilityInputUnitError(source, meter);
-  if (unitError) return unavailableObservation(unitError);
   const field = utilityInputField(source, meter);
-  if (contributing.some(r => typeof r[field] !== 'number' || !Number.isFinite(r[field]))) return unavailableObservation(`Invalid or missing ${field}; normalized calculation values are unavailable.`);
-  if (method === 'fullMonth' && contributing.length > 1) return unavailableObservation('Duplicate monthly bills; review saved data before aggregating.');
-  if (!Number.isFinite(value)) return unavailableObservation('Authoritative calculation is unavailable or invalid.');
-  return { state: 'observed', value: value!, provenance: contributing.some(r => r.isEstimated) ? 'estimated' : 'measured', partial: false };
+  const ordered = readings.map(reading => ({ reading, date: readingCivil(reading) }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.reading.guid.localeCompare(b.reading.guid));
+  const validDates = ordered.every(item => validCivil(item.date));
+  const duplicateDates = ordered.some((item, index) => index > 0 && item.date === ordered[index - 1].date);
+  const batches = new Map<string, IdbUtilityMeterData[]>();
+  for (const { date, reading } of ordered) {
+    const key = method === 'fullYear' ? String(reading.year) : backwards ? date : date.slice(0, 7);
+    const batch = batches.get(key);
+    if (batch) batch.push(reading);
+    else batches.set(key, [reading]);
+  }
+  const summaries = backwards && validDates && ordered.length >= 4
+    ? buildCalendarizationSummaries(meter, ordered.map(item => item.reading), 'backward') : [];
+  const allocations = new Map(summaries.map(summary => {
+    const contributions = summary.monthReadingSummaries.map(item => ({ ...item, date: civilDate(item.readDate) }));
+    const dates = [...new Set(contributions.filter(item => item.daysApplied > 0).map(item => item.date))].sort();
+    return [civilDate(summary.calanderizedMonth).slice(0, 7), {
+      candidates: dates.flatMap(date => batches.get(date) ?? []),
+      valid: contributions.length > 0 && contributions.every(item => batches.has(item.date) && Number.isFinite(item.daysApplied)),
+      days: contributions.reduce((sum, item) => sum + item.daysApplied, 0)
+    }] as const;
+  }));
+
+  return (year, month, value) => {
+    const key = monthKey(year, month), allocation = allocations.get(key);
+    const candidates = backwards ? allocation?.candidates ?? []
+      : batches.get(method === 'fullYear' ? String(year) : key) ?? [];
+    const missing = (reason: string): CalendarizedEvidence => ({ candidates, observation: unavailableObservation(reason) });
+    if (retired && key > retired) return { candidates, observation: unavailableObservation('Retired: no observation expected after retirement.', 'excluded') };
+    if (!readings.length) return missing('Missing saved meter readings.');
+    if (!validDates) return missing('Invalid saved bill date; allocation cannot be verified.');
+    if (duplicateDates) return missing('Duplicate bill dates; allocation cannot be verified.');
+    if (backwards && ordered.length < 4) return missing('Backward calendarization requires at least four saved readings.');
+    if (backwards && !allocation?.valid) return missing('Billing allocation cannot be verified from existing canonical evidence.');
+    if (!candidates.length) return missing('Missing saved observations for this period.');
+    if (unitError) return missing(unitError);
+    if (candidates.some(reading => typeof reading[field] !== 'number' || !Number.isFinite(reading[field])))
+      return missing(`Invalid or missing ${field}; normalized calculation values are unavailable.`);
+    if (method === 'fullMonth' && candidates.length > 1) return missing('Duplicate monthly bills; review saved data before aggregating.');
+    if (!Number.isFinite(value)) return missing('Authoritative calculation is unavailable or invalid.');
+    return { candidates, appliedDays: allocation?.days,
+      observation: { state: 'observed', value: value!, provenance: candidates.some(reading => reading.isEstimated) ? 'estimated' : 'measured', partial: false } };
+  };
+}
+
+export function calendarizedObservation(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[], source: UtilityVisualizationSource,
+  year: number, month: number, value: number | undefined): VisualizationObservation {
+  return prepareCalendarizedObservations(meter, readings, source)(year, month, value).observation;
 }
 
 export function aggregateUtilityObservations(values: readonly VisualizationObservation[]): VisualizationObservation {
