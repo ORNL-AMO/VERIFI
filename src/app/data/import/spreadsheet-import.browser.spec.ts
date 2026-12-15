@@ -42,6 +42,7 @@ describe('spreadsheet import browser boundaries', () => {
     };
     const query = {
       getAccountMetersCopy: () => [], getAccountMeterGroupsCopy: () => [],
+      getFacilityPredictorsCopy: () => [],
       getFacilityEnergyUseGroups: () => [], getFacilityEnergyUseEquipment: () => []
     };
     TestBed.configureTestingModule({
@@ -126,7 +127,7 @@ describe('spreadsheet import browser boundaries', () => {
     const facilities = await harness!.getAll('facilities');
     const meters = await harness!.getAll('utilityMeter');
     const readings = await harness!.getAll('utilityMeterData');
-    const predictors = await harness!.getAll('predictors');
+    const predictors = await harness!.getAll('predictor');
     const predictorReadings = await harness!.getAll('predictorData');
     expect(facilities).toEqual([expect.objectContaining({ guid: 'facility-default', name: 'Updated Plant' })]);
     expect(meters).toHaveLength(1);
@@ -152,6 +153,49 @@ describe('spreadsheet import browser boundaries', () => {
     expect(predictorReadings).toEqual([expect.objectContaining({
       predictorId: predictors[0].guid, amount: 35, year: 2026, month: 1
     })]);
+  });
+
+  it('imports same-named V3 predictors into the active store with durable facility and reading links', async () => {
+    const workbook = XLSX.utils.book_new();
+    appendSheet(workbook, 'V3');
+    appendSheet(workbook, 'Facilities', [
+      ['Facility Setup'], ['Facility Name'], ['Plant A'], ['Plant B']
+    ]);
+    appendSheet(workbook, 'Predictor Setup', [
+      ['Predictor Input'],
+      ['Facility Name', 'Predictor Name', 'Calendarize Readings?', 'Is Production?', 'Units'],
+      ['Plant A', 'Hours', 'No', 'Yes', 'hours'],
+      ['Plant B', 'Hours', 'No', 'Yes', 'hours']
+    ]);
+    appendSheet(workbook, 'Predictors', [
+      ['Predictor Input'], ['Facility Name', 'Date', 'Predictor 1 Name', 'Predictor 1 Value'],
+      ['Plant A', new Date(2024, 0, 1), 'Hours', 29206],
+      ['Plant A', new Date(2024, 1, 1), 'Hours', 0],
+      ['Plant B', new Date(2024, 0, 1), 'Hours', 1234]
+    ]);
+    const draft = await draftService.readFile(workbookFile(workbook, 'portfolio.xlsx'));
+    expect(draft.predictors).toHaveLength(2);
+    expect(draft.predictorData).toHaveLength(3);
+    const request = buildSpreadsheetImportCommitRequest(draft, 'account-import');
+    await initializeHarness();
+    const summary = await commandService().commit(request);
+    await harness!.reopen();
+
+    const facilities = await harness!.getAll('facilities');
+    const predictors = await harness!.getAll('predictor');
+    const readings = await harness!.getAll('predictorData');
+    expect(summary.added.predictors).toBe(2);
+    expect(summary.added.predictorReadings).toBe(3);
+    expect(predictors).toHaveLength(2);
+    expect(await harness!.getAll('predictors')).toEqual([]);
+    for (const facility of facilities) {
+      const predictor = predictors.find(value => value.facilityId === facility.guid)!;
+      expect(predictor).toMatchObject({ name: 'Hours', unit: 'hours', production: true, accountId: 'account-import' });
+      expect(readings.filter(value => value.predictorId === predictor.guid)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ facilityId: facility.guid, accountId: 'account-import', year: 2024, month: 1 })])
+      );
+    }
+    expect(readings.map(value => value.amount).sort((a, b) => Number(a) - Number(b))).toEqual([0, 1234, 29206]);
   });
 
   it('materializes representative V1 facility, meter, and reading records from a browser File', async () => {
