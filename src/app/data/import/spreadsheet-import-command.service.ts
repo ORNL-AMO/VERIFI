@@ -33,7 +33,7 @@ const IMPORT_STORES: ReadonlyArray<VerifiStoreName> = [
   'utilityMeterGroups',
   'utilityMeter',
   'utilityMeterData',
-  'predictors',
+  'predictor',
   'predictorData',
   'facilityEnergyUseGroups',
   'facilityEnergyUseEquipment'
@@ -142,7 +142,7 @@ export class SpreadsheetImportCommandService {
     });
     await this.writeEntities(transaction, 'utilityMeterData', 'meterReadings', meterReadings, existing.meterReadings, summary);
 
-    await this.writeEntities(transaction, 'predictors', 'predictors', request.predictors, existing.predictors, summary);
+    await this.writeEntities(transaction, 'predictor', 'predictors', request.predictors, existing.predictors, summary);
     const predictorReadings = request.predictorReadings.filter((reading, index) => {
       if (excludedPredictorReadingIds.has(predictorReadingEntityKey(reading, index))
         || excludedPredictorReadingIds.has(predictorReadingEntityKey(reading))) return false;
@@ -297,7 +297,7 @@ export class SpreadsheetImportCommandService {
     const [facilities, meterGroups, meters, meterReadings, predictors, predictorReadings, energyUseGroups, energyUseEquipment] = await Promise.all([
       transaction.getAll<any>('facilities'), transaction.getAll<any>('utilityMeterGroups'),
       transaction.getAll<any>('utilityMeter'), transaction.getAll<any>('utilityMeterData'),
-      transaction.getAll<any>('predictors'), transaction.getAll<any>('predictorData'),
+      transaction.getAll<any>('predictor'), transaction.getAll<any>('predictorData'),
       transaction.getAll<any>('facilityEnergyUseGroups'), transaction.getAll<any>('facilityEnergyUseEquipment')
     ]);
     const accountGuid = this.workspaceStore.account().guid;
