@@ -1,0 +1,12 @@
+@import '../info-content.css';
+
+.v1-info-github-link {
+  display: inline;
+  white-space: nowrap;
+}
+
+.v1-info-section .v1-info-github {
+  margin-inline-end: .35em;
+  vertical-align: middle;
+  color: var(--v1-text);
+}

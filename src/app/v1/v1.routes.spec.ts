@@ -85,6 +85,19 @@ import { FacilityAnalysisMonthlyChartComponent } from '@app/v1/analysis/facility
 import { FacilityAnalysisGroupContributionsComponent } from '@app/v1/analysis/facility/workbench/results/facility/group-contributions/facility-analysis-group-contributions.component';
 
 describe('V1Routes facility data meters routes', () => {
+  it('shares Info pages between public and both guarded workspace entry points', () => {
+    const publicInfo = V1Routes[0].children?.find(route => route.path === 'info')!;
+    expect(publicInfo.canActivate).toBeUndefined();
+    expect(publicInfo.canActivateChild).toBeUndefined();
+    expect(publicInfo.children?.filter(route => route.component).map(route => route.path)).toEqual([
+      'about', 'feedback', 'acknowledgments', 'privacy'
+    ]);
+    for (const kind of ['account', 'facility']) {
+      const owner = V1Routes[0].children?.find(route => route.path === `workspace/${kind}/:${kind}Guid`)!;
+      expect(owner.canActivate?.length).toBeGreaterThan(0);
+      expect(owner.children?.find(route => route.path === 'info')).toBe(publicInfo);
+    }
+  });
   it('protects every Data inventory leaf and Analysis while retaining Reports leave protection', () => {
     const data = accountPortfolioRoute().children ?? [];
     for (const resource of ['facilities', 'meters', 'predictors', 'energy-uses']) {

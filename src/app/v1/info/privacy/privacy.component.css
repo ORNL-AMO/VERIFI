@@ -1,0 +1,6 @@
+@import '../info-content.css';
+
+.v1-privacy-notice {
+  padding-block-start: var(--v1-info-block-gap, var(--v1-space-5));
+  border-top: 1px solid var(--v1-divider);
+}

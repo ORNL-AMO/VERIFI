@@ -16,5 +16,6 @@ export const WORKSPACE_SECTIONS: ReadonlyArray<SectionDefinition> = [
   { id: 'analysis', label: 'Analysis', shortLabel: 'Analysis', icon: 'analysis', enabled: false },
   { id: 'reports', label: 'Reports', shortLabel: 'Reports', icon: 'reports', enabled: false },
   { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: 'settings', enabled: true },
-  { id: 'imports', label: 'Upload', shortLabel: 'Upload', icon: 'uploadData', enabled: true }
+  { id: 'imports', label: 'Upload', shortLabel: 'Upload', icon: 'uploadData', enabled: true },
+  { id: 'info', label: 'Info', shortLabel: 'Info', icon: 'info', enabled: true }
 ];
