@@ -30,7 +30,7 @@ const FACILITY_REPORT_CATALOG = {
   emissionFactors: { label: 'Emission Factors', icon: 'emissionsFactorsReport', requiresOtherImpacts: true, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: false },
   savings: { label: 'Savings', icon: 'savingsReport', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true },
   modeling: { label: 'Modeling', icon: 'modelingReport', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: true },
-  costSavings: { label: 'Cost Savings', icon: 'report', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true },
+  costSavings: { label: 'Cost Savings', icon: 'costSavingsReport', requiresOtherImpacts: false, hasDataChecks: true, contentImplemented: true, supportsAnalysisReturn: true },
   dataQuality: { label: 'Data Quality', icon: 'dataQualityReport', requiresOtherImpacts: false, hasDataChecks: false, contentImplemented: true, supportsAnalysisReturn: true }
 } as const satisfies Readonly<Record<FacilityReportType, ReportDefinition>>;
 
