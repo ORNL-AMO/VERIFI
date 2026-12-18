@@ -9,6 +9,7 @@ interface SavingsSeries {
   readonly color: string;
   readonly values: readonly (number | null)[];
   readonly selected?: boolean;
+  readonly total?: boolean;
 }
 
 interface TargetBand extends SavingsSeries {
@@ -25,7 +26,9 @@ export interface SavingsChart {
   readonly type: 'line' | 'bar';
   readonly series: readonly SavingsSeries[];
   readonly bands?: readonly TargetBand[];
-  readonly grouping?: 'grouped' | 'stacked';
+  readonly grouping?: 'grouped' | 'stacked' | 'total-overlay';
+  /** Fit the value axis to the data rather than forcing zero into its range. */
+  readonly scaleYAxis?: boolean;
 }
 
 export function annualSavingsCharts(rows: readonly AnnualAnalysisSummary[], unit: string): SavingsChart[] {
@@ -102,6 +105,8 @@ export function rollingSavingsChart(rows: readonly MonthlyAnalysisSummaryData[],
 export function savingsChartOption(chart: SavingsChart): V1EChartsOption {
   const series: NonNullable<V1EChartsOption['series']> = [];
   const hasBands = !!chart.bands?.length;
+  const overlayTotal = chart.type === 'bar' && chart.grouping === 'total-overlay';
+  const groupCount = chart.series.filter(series => !series.total).length;
   if (chart.bands?.length) {
     // Stack the distance between the original target boundaries over an invisible offset.
     series.push({ type: 'line', name: 'Target offset', stack: 'targets', stackStrategy: 'all',
@@ -127,6 +132,13 @@ export function savingsChartOption(chart: SavingsChart): V1EChartsOption {
   }
   for (const row of chart.series) {
     const common = { name: row.name, data: [...row.values], itemStyle: { color: row.color }, z: 3 };
+    if (overlayTotal) {
+      series.push(row.total ? { ...common, type: 'bar', xAxisIndex: 1, z: 1, barWidth: '60%',
+        itemStyle: { color: row.color, opacity: .18, borderColor: row.color, borderWidth: 1 },
+        label: { show: true, position: 'outside', formatter: chart.unit + '{c}', color: 'var(--v1-text)', opacity: 1 } }
+        : { ...common, type: 'bar', xAxisIndex: 0, barWidth: (52 / (Math.max(1, groupCount) * 1.08)) + '%', barGap: '8%' });
+      continue;
+    }
     series.push(chart.type === 'bar' ? { ...common, type: 'bar', stack: chart.grouping === 'grouped' ? undefined : 'savings' }
       : { ...common, type: 'line', symbol: 'circle', symbolSize: 5, showSymbol: true, showAllSymbol: true,
         connectNulls: false, lineStyle: { color: row.color, width: 2 } });
@@ -151,14 +163,17 @@ export function savingsChartOption(chart: SavingsChart): V1EChartsOption {
       valueFormatter: value => typeof value === 'number' && Number.isFinite(value)
         ? value.toFixed(4) + (chart.unit === '%' ? '%' : '') : '—'
     },
-    xAxis: { type: 'category', data: [...chart.labels], boundaryGap: !hasBands, axisLabel: { hideOverlap: true } },
-    yAxis: { type: 'value', name: chart.unit, nameLocation: 'end', axisLabel: { hideOverlap: true } },
+    xAxis: overlayTotal ? [
+      { type: 'category', data: [...chart.labels], boundaryGap: true, axisLabel: { hideOverlap: true } },
+      { type: 'category', data: [...chart.labels], boundaryGap: true, show: false }
+    ] : { type: 'category', data: [...chart.labels], boundaryGap: !hasBands, axisLabel: { hideOverlap: true } },
+    yAxis: { type: 'value', name: chart.unit, nameLocation: 'end', scale: chart.scaleYAxis ?? false, axisLabel: { hideOverlap: true } },
     series
   };
 }
 
 export function nativeSavingsChart(chart: SavingsChart, title: string): ChartSlide | undefined {
-  if (chart.bands?.length || !chart.series.every(series => series.values.every(value => typeof value === 'number' && Number.isFinite(value)))) {
+  if (chart.scaleYAxis || chart.grouping === 'total-overlay' || chart.bands?.length || !chart.series.every(series => series.values.every(value => typeof value === 'number' && Number.isFinite(value)))) {
     return undefined;
   }
   const colors: Record<string, string> = {

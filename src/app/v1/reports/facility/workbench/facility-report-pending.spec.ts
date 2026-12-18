@@ -3,7 +3,7 @@ import { reportFacility, reportFixture, reportSnapshot } from '../testing/report
 import { setupReportWorkbench } from '../testing/report-workbench-test-setup';
 
 describe('facility report Data Checks', () => {
-  it('shows pending checks without changing saved report settings or analysis review metadata', async () => {
+  it('shows unavailable checks without changing saved report settings or analysis review metadata', async () => {
     const source = reportFixture({ analysisItemId: 'analysis-a', facilityReportType: 'costSavings' });
     const original = structuredClone(source);
     const { open, harness, store, updateName } = await setupReportWorkbench([source]);
@@ -11,7 +11,7 @@ describe('facility report Data Checks', () => {
       name: 'Linked analysis', isAnalysisVisited: false, dataCheckedDate: new Date(2024, 0, 1) } as IdbAnalysisItem] }, { facility: reportFacility });
     const analyses = structuredClone(store.facilityAnalyses());
     await open('report-a', 'data-checks');
-    expect(harness.routeNativeElement!.querySelector('app-pending-report-stage')?.textContent).toContain('does not complete checks');
+    expect(harness.routeNativeElement!.querySelector('app-report-analysis-checks-stage')).not.toBeNull();
     expect(store.facilityReports()[0]).toEqual(original);
     expect(store.facilityAnalyses()).toEqual(analyses);
     expect(store.committedRevision()).toBeUndefined();

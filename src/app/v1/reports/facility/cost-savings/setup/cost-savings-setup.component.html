@@ -1,0 +1,150 @@
+@let settings = editor.form.controls.settings.controls;
+@let draft = editor.draft().settings;
+@let beforeBaseline = editor.periodBeforeBaseline() && !unavailableYear();
+<section class="report-section report-setup" aria-label="Report setup">
+  <section class="report-setup-section" aria-labelledby="cost-savings-information-heading">
+    <h2 id="cost-savings-information-heading" class="setup-section-heading">Report information</h2>
+    <div class="report-setup-body report-setup-body--with-period">
+      <div class="report-setup-field report-setup-name">
+        <label for="report-workbench-name">Name <span class="report-setup-required" aria-hidden="true">*</span></label>
+        <input id="report-workbench-name" class="v1-input" [formControl]="editor.name" autocomplete="off" required
+          [attr.aria-invalid]="editor.name.invalid && editor.name.touched || null" [attr.aria-describedby]="editor.name.invalid && editor.name.touched ? 'cost-savings-name-help' : null">
+        @if (editor.name.invalid && editor.name.touched) { <p id="cost-savings-name-help" class="v1-field-error">Enter a nonblank report name.</p> }
+      </div>
+      <div class="cost-savings-period">
+          <div class="report-setup-field">
+            <label for="cost-savings-end-month">End month <span class="report-setup-required" aria-hidden="true">*</span></label>
+            <select id="cost-savings-end-month" class="v1-select" [formControl]="settings.endMonth" [attr.aria-invalid]="unavailableMonth() || beforeBaseline || null"
+              [attr.aria-describedby]="unavailableMonth() || beforeBaseline ? 'cost-savings-month-help' : null" required>
+              <option [ngValue]="null">Not selected</option>
+              @if (unavailableMonth()) { <option [ngValue]="draft.endMonth">Saved month unavailable</option> }
+              @for (month of months; track month.monthNumValue) { <option [ngValue]="month.monthNumValue">{{ month.name }}</option> }
+            </select>
+          </div>
+          <div class="report-setup-field">
+            <label for="cost-savings-end-year">End year <span class="report-setup-required" aria-hidden="true">*</span></label>
+            <select id="cost-savings-end-year" class="v1-select" [formControl]="settings.endYear" [attr.aria-invalid]="unavailableYear() || null"
+              [attr.aria-describedby]="unavailableYear() ? 'cost-savings-year-help' : null" required>
+              <option [ngValue]="null">Not selected</option>
+              @if (unavailableYear()) { <option [ngValue]="draft.endYear">{{ draft.endYear }} - saved year unavailable</option> }
+              @for (year of editor.years(); track year) { <option [ngValue]="year">{{ context.facility()?.fiscalYear === 'nonCalendarYear' ? 'FY ' : '' }}{{ year }}</option> }
+            </select>
+          </div>
+        @if (unavailableMonth()) { <p id="cost-savings-month-help" class="report-setup-help v1-field-error">Choose a valid end month.</p> }
+        @else if (beforeBaseline) { <p id="cost-savings-month-help" class="report-setup-help v1-field-error">Choose a month on or after the analysis baseline starts.</p> }
+        @if (unavailableYear()) { <p id="cost-savings-year-help" class="report-setup-help v1-field-error">Choose an available year at or after the analysis baseline.</p> }
+        @switch (editor.calendarizationState()) {
+          @case ('ready') { @if (!editor.years().length) { <p class="report-setup-help" role="status">There are no reporting years available for this selection.</p> } }
+          @case ('error') {
+            <p class="v1-field-error" role="alert">Reporting years could not be loaded.</p>
+            <button type="button" class="v1-btn v1-btn--secondary" (click)="report.retry()">Retry reporting years</button>
+          }
+          @default { <p class="report-setup-help" role="status">Finding reporting years&hellip;</p> }
+        }
+      </div>
+    </div>
+  </section>
+
+  <app-report-analysis-selection [cards]="cards()" [selectionControl]="editor.form.controls.analysis"
+    [selectedValue]="editor.draft().analysis" [resetKey]="context.key()" idPrefix="facility-cost-savings"
+    [canEdit]="editor.canEdit()" [showTypeFilter]="showCategory()" [sectioned]="true" (inspected)="inspection.inspect($event)">
+    <p class="analysis-eligibility report-setup-help">Cost Savings Report is only available for site energy and water analyses.</p>
+  </app-report-analysis-selection>
+
+  @if (editor.selectedAnalysis() && rateRows().length && draft.endMonth !== null && !unavailableMonth() && !beforeBaseline && !unavailableYear()) {
+    <section class="report-setup-section" aria-label="Utility rates">
+      <div class="report-setup-body rates-body">
+        <div class="rate-instructions">
+          <p>Click 'Calculate' below to auto-populate fields with your blended utility rate based on your monthly data, or enter your energy costs manually. For groups with multiple meters, click the 'Calculator Icon' for assistance in estimating a combined rate.</p>
+          <button type="button" class="v1-btn v1-btn--primary" [disabled]="!editor.canEdit() || busy()" (click)="calculateRates()">Calculate</button>
+          @if (busy() && !preparingCalculator()) { <p role="status">Calculating utility rates&hellip;</p> }
+          @if (warnings().length) {
+            <div class="missing-costs" role="status">
+              <p>You have cost data entered as 0 for the following meters and dates. If this is not as expected, please check your meter data:</p>
+              <ul>@for (warning of warnings(); track warning.meterGuid) { <li><strong>{{ warning.meterName }}:</strong> @for (date of warning.dates; track $index) { {{ date | date:'MMM yyyy' }}{{ $last ? '' : ', ' }} }</li> }</ul>
+            </div>
+          }
+        </div>
+        @if (rateError()) { <p class="v1-field-error" role="alert">{{ rateError() }}</p> }
+        <div class="rate-table-scroll"><table class="rate-table">
+          <caption class="visually-hidden">Yearly utility rates</caption>
+          <thead>
+            <tr><th scope="col" rowspan="2">Year</th>@for (group of groups(); track group.id) { <th scope="col">{{ group.name }}</th> }</tr>
+            <tr>@for (group of groups(); track group.id) { <th scope="col" class="rate-unit">$/{{ group.unit }}</th> }</tr>
+          </thead>
+          <tbody>@for (row of rateRows(); track row.year) { <tr><th scope="row">{{ row.year }}</th>
+            @for (cell of row.cells; track cell.group) { <td><div class="rate-cell">
+              <input class="v1-input" type="number" step="any" placeholder="Enter cost" [formControl]="cell.control"
+                [attr.aria-label]="cell.name + ' rate for ' + row.year + ' ($/' + cell.unit + ')'" [attr.aria-invalid]="cell.control.value === null || null">
+              @if (cell.multiple) {
+                <button type="button" class="calculator-button" [disabled]="!editor.canEdit()" [attr.aria-disabled]="busy() || null"
+                  [attr.aria-busy]="preparingCalculator() || null" (click)="openCalculator(row.year, cell.group)"
+                  aria-haspopup="dialog" [attr.aria-expanded]="calculatorState()?.year === row.year && calculatorState()?.group === cell.group"
+                  [attr.aria-label]="'Calculate blended energy rate for ' + cell.name + ' in ' + row.year" title="Calculate Blended Energy Rate">
+                  <app-ui-icon name="calculator" [size]="18"/>
+                </button>
+              }
+            </div></td> }
+          </tr> }</tbody>
+        </table></div>
+      </div>
+    </section>
+  }
+
+  <section class="report-setup-section" aria-label="Cost comparison">
+    <div class="report-setup-body">
+      <div class="cost-basis-panel">
+        <label class="cost-basis-switch" for="cost-basis-switch">
+          <input id="cost-basis-switch" type="checkbox" role="switch" [formControl]="settings.useCalculatedCostsInsteadOfBillData">
+          <span>Use calculated costs instead of bill data for baseline comparison</span>
+        </label>
+        <span class="cost-basis-state" role="status">{{ draft.useCalculatedCostsInsteadOfBillData ? 'Using calculated costs' : 'Using bill data' }}</span>
+      </div>
+    </div>
+  </section>
+  <section class="report-setup-section report-content" aria-labelledby="cost-content-heading">
+    <h2 id="cost-content-heading" class="setup-section-heading">Included content</h2>
+    <div class="report-setup-body">
+      <div class="content-presets" role="group" aria-label="Content presets">
+        @for (preset of presets; track preset.id) {
+          <button type="button" class="content-preset v1-segmented__btn" [attr.aria-pressed]="presetControl.value === preset.id"
+            [disabled]="presetControl.disabled" (click)="presetControl.setValue(preset.id)">{{ preset.label }}</button>
+        }
+        <button type="button" class="content-preset v1-segmented__btn" [attr.aria-pressed]="presetControl.value === 'custom'"
+          [disabled]="presetControl.disabled" (click)="presetControl.setValue('custom')">Custom</button>
+      </div>
+      <table class="content-matrix" aria-labelledby="cost-content-heading">
+        <colgroup><col><col class="content-format-column"><col class="content-format-column"></colgroup>
+        <thead><tr><th scope="col">Section</th><th scope="col" class="content-format">Tables</th><th scope="col" class="content-format">Charts</th></tr></thead>
+        @for (group of content; track group.heading) {
+          <tbody>
+            <tr class="content-scope"><th colspan="3" scope="rowgroup">
+              @if (group.flag) { <label class="report-setup-option"><input type="checkbox" [formControl]="settings[group.flag]"><span>{{ group.heading }}</span></label> }
+              @else { {{ group.heading }} }
+            </th></tr>
+            @for (row of group.rows; track row.key) {
+              <tr [attr.data-content-section]="row.key">
+                  <th scope="row">{{ row.label }}</th>
+                    <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="settings[row.key]" [attr.aria-label]="group.heading + ': ' + row.label + ' table'"><span class="content-mobile-label">Tables</span></label></td>
+                    @if (row.charts) {
+                      <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="settings[row.charts]" [attr.aria-label]="group.heading + ': ' + row.label + ' charts'"><span class="content-mobile-label">Charts</span></label></td>
+                    } @else { <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">&mdash;</td> }
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+    </div>
+  </section>
+</section>
+<ng-template #calculator>
+  @if (calculatorState(); as state) {
+    <app-blended-energy-rate [context]="state" [canEdit]="editor.canEdit()" (calculated)="applyBlendedRate($event)" (cancelled)="closeCalculator()"/>
+  }
+</ng-template>
+@if (inspected(); as entry) {
+  <app-analysis-details-slideout [card]="entry.card" [evaluation]="inventories.statusState()" [meterGroups]="inventories.meterGroups()"
+    [outcomeDisplay]="entry.outcomeDisplay" [showCategory]="showCategory()" actionLabel="Select for report" actionIcon="check"
+    [actionDisabled]="!editor.canEdit() || inspection.opening()" secondaryActionLabel="Go To Analysis" [secondaryActionDisabled]="inspection.opening()"
+    (secondaryActionSelected)="inspection.goToAnalysis()" (closed)="inspection.close()" (opened)="inspection.select()"/>
+}

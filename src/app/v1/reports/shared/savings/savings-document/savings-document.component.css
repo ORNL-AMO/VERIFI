@@ -19,3 +19,7 @@
 .document-section h3 { font-size: 1.5rem; margin: 0; text-align: center; }
 .document-section > * { min-width: 0; }
 .document-section p { margin: 0; }
+.document-section--related { gap: 5rem; }
+.document-subsection--grouped { display: grid; gap: 1.5rem; min-width: 0; }
+.document-section .document-introduction { font-size: 1.25rem; font-weight: 700; font-style: italic; line-height: 1.6; }
+.report-document--related + .report-document--related { margin-block-start: 5rem; }

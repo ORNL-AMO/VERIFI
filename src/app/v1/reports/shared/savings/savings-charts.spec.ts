@@ -1,6 +1,18 @@
 import type { AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from '@data/models/analysis';
 import { annualSavingsCharts, monthlySavingsCharts, nativeSavingsChart, SavingsChart, savingsChartOption } from './savings-charts';
 
+describe('Savings comparison value-axis range', () => {
+  it.each([[1923, 2406], [2406, 2406], [-2406, -1923], [-100, 100], [0, 100], [null, 2406]])('fits the axis without altering values %j', (...values) => {
+    const chart: SavingsChart = { kind: 'chart', id: 'comparison', title: 'Actual vs Adjusted Costs', type: 'line',
+      unit: '$', labels: ['2022', '2023'], scaleYAxis: true, series: [{ name: 'Actual Cost', color: 'blue', values }] };
+    const option = savingsChartOption(chart);
+    expect(option.yAxis).toMatchObject({ scale: true });
+    expect(option.series).toEqual([expect.objectContaining({ type: 'line', data: values })]);
+    expect(nativeSavingsChart(chart, chart.title)).toBeUndefined();
+    expect(savingsChartOption({ ...chart, scaleYAxis: undefined }).yAxis).toMatchObject({ scale: false });
+  });
+});
+
 describe('Savings monthly charts', () => {
   it('plots and exports calculated use during banking transitions and keeps genuine gaps', () => {
     const transition = { date: new Date(2023, 0, 1), energyUse: 75, adjusted: 80.125,

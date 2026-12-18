@@ -26,6 +26,9 @@ import { validEmissionFactorYear } from '@domain/reports/emission-factors/emissi
 import { validEmissionsYear } from '@domain/reports/emissions/emissions-report-selection';
 import { mergeEmissionsReportSettings } from '../merge-emissions-report-settings';
 import { mergeAccountSavingsSettings } from '../merge-account-savings-settings';
+import { mergeCostSavingsSettings } from '../cost-savings-report-setup';
+import { costSavingsGroups, costSavingsRatesComplete } from '@domain/reports/cost-savings-report';
+import { getGroupUnit } from '@shared/sharedHelperFunctions';
 import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import { IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { ReviewedReportDeletion } from '../report-deletion.models';
@@ -131,6 +134,33 @@ export class ReportCommandHandler {
           || patch.selectedMeterIds !== undefined || patch.selectedPredictorIds !== undefined;
         updated = { ...updated, dataQualityReportSettings: settings,
           ...(selectionChanged ? { analysisItemId: settings.selectedMode === 'analysis' ? settings.selectedAnalysisItemId : undefined } : {}) };
+      }
+      if (changes.costSavingsReportSettings !== undefined && report.facilityReportType !== 'costSavings') {
+        throw new WorkspaceWriteError('validation-failed', 'These settings belong to a Cost Savings report.');
+      }
+      if (report.facilityReportType === 'costSavings') {
+        const analysis = (await tx.getAllByIndex<IdbAnalysisItem>('analysisItems', 'accountId', accountGuid))
+          .find(item => item.guid === updated.analysisItemId && item.facilityId === facilityGuid);
+        const selectionChanged = updated.analysisItemId !== report.analysisItemId;
+        const saved = selectionChanged ? { ...report.costSavingsReportSettings, unitCostTable: {}, groupUnits: {}, calendarizedMetersActualCost: {} }
+          : report.costSavingsReportSettings;
+        const settings = mergeCostSavingsSettings(saved, changes.costSavingsReportSettings ?? {});
+        const groups = costSavingsGroups(analysis), ids = new Set(groups.map(group => group.idbGroupId));
+        for (const key of ['unitCostTable', 'calendarizedMetersActualCost'] as const) {
+          if (Object.values(changes.costSavingsReportSettings?.[key] ?? {}).some(cells => Object.keys(cells).some(id => !ids.has(id)))) {
+            throw new WorkspaceWriteError('validation-failed', 'A rate group is no longer included in this analysis.');
+          }
+        }
+        const meters = (await tx.getAllByIndex<IdbUtilityMeter>('utilityMeter', 'accountId', accountGuid)).filter(item => item.facilityId === facilityGuid);
+        for (const [groupId, unit] of Object.entries(changes.costSavingsReportSettings?.groupUnits ?? {})) {
+          if (!ids.has(groupId) || unit !== getGroupUnit(meters.filter(meter => meter.groupId === groupId), analysis)) {
+            throw new WorkspaceWriteError('validation-failed', 'A rate unit no longer matches this analysis group. Recalculate the rates.');
+          }
+        }
+        // Rates retain their saved unit; derive units only for new groups or a changed analysis.
+        for (const group of groups) settings.groupUnits[group.idbGroupId] ??= getGroupUnit(meters.filter(meter => meter.groupId === group.idbGroupId), analysis);
+        settings.isDataComplete = costSavingsRatesComplete(analysis, settings);
+        updated = { ...updated, costSavingsReportSettings: settings };
       }
       if (JSON.stringify(updated) !== JSON.stringify(report)) {
         updated = { ...updated, modifiedDate: new Date() };
