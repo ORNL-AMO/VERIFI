@@ -1,0 +1,65 @@
+<div class="v1-info-document v1-about-layout">
+  <section class="v1-info-section v1-about-project" aria-labelledby="info-about-project">
+    <h2 id="info-about-project">VERIFI</h2>
+      <p>The Department of Energy Industrial Technologies Office has tasked Oak Ridge National Laboratory to
+      develop a tool to track, visualize, analyze and even forecast facility utility data in industrial
+      settings. This tool will incorporate and expand on several existing DOE tools (EnPI, EnPI Lite,
+      Energy Footprint Tool, Plant Energy Profiler), most of which currently are excel-based or excel-add
+      ons. This project will integrate them into a common, open-source framework which is harmonized with
+      other DOE software tools – mainly the DOE’s MEASUR tool suite. </p>
+    <section class="v1-about-topic" aria-labelledby="info-about-users">
+      <h3 id="info-about-users">Intended Users</h3>
+        <p>The tool is designed for industrial energy coordinators, plant managers, engineers, and personnel who
+        are interested in tracking, predicting, and performing regression analysis on their energy use.</p>
+    </section>
+    <section class="v1-about-topic" aria-labelledby="info-about-storage">
+      <h3 id="info-about-storage">Data Storage</h3>
+        <p>Application data is stored locally within the browser accessing the application and does not get sent
+        to nor stored on any DOE servers. It is encouraged for users to backup their data using the various
+        methods provided so that they have a copy of their data if browser storage is wiped.</p>
+    </section>
+    <section class="v1-about-topic" aria-labelledby="info-about-analytics">
+      <h3 id="info-about-analytics">Tracked Analytics</h3>
+        <p>
+        Minimal analytics are tracked for where users are clicking and how often they are accessing the
+        application. This helps inform the development team of adoption of new features and drives
+        development
+        decisions. No personal user information is tracked and no user data regarding companies or
+        facilities is consumed by ORNL or its affiliates.
+        </p>
+    </section>
+    <section class="v1-about-topic" aria-labelledby="info-about-source">
+      <h3 id="info-about-source">Open Source</h3>
+        <p>
+        The application is being developed under an open source license. The code for the application can be
+        found on Github at <a href="https://github.com/ORNL-AMO/VERIFI"
+        target="_blank" rel="noreferrer">https://github.com/ORNL-AMO/VERIFI</a>. Development progress and planning is
+        also done on Github, issues from the community are welcomed!
+        </p>
+    </section>
+  </section>
+  @if (!isElectron) {
+    <aside class="v1-info-section v1-about-platform" aria-labelledby="info-about-desktop">
+      <h2 id="info-about-desktop">Desktop Application</h2>
+        <p>A downloadable desktop version of VERIFI is avaialable at <a
+        href="https://industrialresources.ornl.gov/verifi/downloads"
+        target="_blank" rel="noreferrer">https://industrialresources.ornl.gov/verifi/downloads</a>.</p>
+        <p>
+        There are version's of the desktop application that will operate on the
+        following operating systems:</p>
+        <ul>
+        <li>64-bit or 32-bit computer running Windows OS</li>
+        <li>Mac OS X</li>
+        </ul>
+    </aside>
+  }
+  @if (isElectron) {
+    <aside class="v1-info-section v1-about-platform" aria-labelledby="info-about-web">
+      <h2 id="info-about-web">Web Application</h2>
+        <p>
+        A web version of this application can be found a <a target="_blank" rel="noreferrer"
+        href="https://verifi.ornl.gov">https://verifi.ornl.gov</a>.
+        </p>
+    </aside>
+  }
+</div>

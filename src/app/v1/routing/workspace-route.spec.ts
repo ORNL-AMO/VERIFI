@@ -74,6 +74,7 @@ describe('pure workspace routes', () => {
     const source = readFileSync(join(__dirname, 'workspace-route.ts'), 'utf8');
     expect(source.match(/^import(?! type\b).*$/gm) ?? []).toEqual([
       "import { HOME_STARTERS } from '@domain/home/home-dashboard';",
+      "import { infoPageId, type InfoPageId } from '@app/v1/info/info-pages';",
       "import { homeScreenForPath, type HomeScreenPath } from '@app/v1/home/home-screens';"
     ]);
     expect(source).not.toMatch(/\.service['"]|\binject\s*\(|@Injectable/);

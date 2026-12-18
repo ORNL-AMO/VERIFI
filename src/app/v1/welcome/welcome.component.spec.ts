@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, RouterModule, UrlTree } from '@angular/router';
 import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { vi } from 'vitest';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { EmailListSubscribeService } from '@shared/email-list-subscribe/email-list-subscribe.service';
@@ -51,6 +52,19 @@ describe('WelcomeComponent', () => {
 
   afterEach(() => {
     TestBed.inject(NotificationService).dismissAll();
+  });
+
+  it('offers all four public Info pages when there are no accounts', () => {
+    usableAccounts.set([]);
+    fixture.detectChanges();
+    const links = [...fixture.nativeElement.querySelectorAll('nav[aria-label="Application information"] a')] as HTMLAnchorElement[];
+    expect(links.map(link => link.getAttribute('href'))).toEqual([
+      '/v1/info/about', '/v1/info/feedback', '/v1/info/acknowledgments', '/v1/info/privacy'
+    ]);
+    const icons = fixture.debugElement.queryAll(By.css('nav[aria-label="Application information"] .v1-welcome__info-icon'));
+    expect(icons.map(icon => icon.componentInstance.name)).toEqual(['file', 'feedback', 'acknowledgments', 'privacy']);
+    expect(icons.every(icon => icon.nativeElement.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(links.map(link => link.textContent?.trim())).toEqual(['About', 'Feedback', 'Acknowledgments', 'Privacy']);
   });
 
   it('offers only the established workspace as an alternative to v1', () => {

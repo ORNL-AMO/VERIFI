@@ -1,5 +1,6 @@
 import { ReportsNavComponent } from './reports-nav/reports-nav.component';
 import { HomeModule } from '@app/v1/home/home.module';
+import { InfoModule } from '@app/v1/info/info.module';
 import { CommonModule } from '@angular/common';
 import { NgModule } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -18,7 +19,7 @@ import { RecentItemsNavComponent } from './recent-items-nav/recent-items-nav.com
 
 @NgModule({
   declarations: [ReportsNavComponent, SectionNavComponent, WorkspaceContextComponent, SettingsNavComponent, DataNavComponent, ImportsNavComponent, AnalysisNavComponent, ResourceNavGroupComponent, RecentItemsNavComponent],
-  imports: [HomeModule, CommonModule, ReactiveFormsModule, RouterModule, IconsModule, ImportStepperComponent, AnalysisStageNavigationComponent],
+  imports: [HomeModule, InfoModule, CommonModule, ReactiveFormsModule, RouterModule, IconsModule, ImportStepperComponent, AnalysisStageNavigationComponent],
   exports: [SectionNavComponent]
 })
 export class SectionNavModule { }

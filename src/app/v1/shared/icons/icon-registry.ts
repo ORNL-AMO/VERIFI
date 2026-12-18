@@ -20,6 +20,7 @@ import BankIcon from '@hugeicons/core-free-icons/BankIcon';
 import BadgeAlertIcon from '@hugeicons/core-free-icons/BadgeAlertIcon';
 import BriefcaseBusinessIcon from '@hugeicons/core-free-icons/BriefcaseBusinessIcon';
 import Building03Icon from '@hugeicons/core-free-icons/Building03Icon';
+import BubbleChatIcon from '@hugeicons/core-free-icons/BubbleChatIcon';
 import Calculator01Icon from '@hugeicons/core-free-icons/Calculator01Icon';
 import Calendar03Icon from '@hugeicons/core-free-icons/Calendar03Icon';
 import CalendarCheckIcon from '@hugeicons/core-free-icons/CalendarCheckIcon';
@@ -102,6 +103,7 @@ import RulerIcon from '@hugeicons/core-free-icons/RulerIcon';
 import SaveIcon from '@hugeicons/core-free-icons/SaveIcon';
 import Search01Icon from '@hugeicons/core-free-icons/Search01Icon';
 import ShippingLoadingIcon from '@hugeicons/core-free-icons/ShippingLoadingIcon';
+import ShieldHalfIcon from '@hugeicons/core-free-icons/ShieldHalfIcon';
 import Settings02Icon from '@hugeicons/core-free-icons/Settings02Icon';
 import SlidersHorizontalIcon from '@hugeicons/core-free-icons/SlidersHorizontalIcon';
 import SquareIcon from '@hugeicons/core-free-icons/SquareIcon';
@@ -116,6 +118,7 @@ import TrophyIcon from '@hugeicons/core-free-icons/TrophyIcon';
 import ToolsIcon from '@hugeicons/core-free-icons/ToolsIcon';
 import Upload03Icon from '@hugeicons/core-free-icons/Upload03Icon';
 import Upload04Icon from '@hugeicons/core-free-icons/Upload04Icon';
+import UserGroupIcon from '@hugeicons/core-free-icons/UserGroupIcon';
 import VectorSquareIcon from '@hugeicons/core-free-icons/VectorSquareIcon';
 import ViewOffSlashIcon from '@hugeicons/core-free-icons/ViewOffSlashIcon';
 import WaterPumpIcon from '@hugeicons/core-free-icons/WaterPumpIcon';
@@ -132,6 +135,7 @@ export const ICON_REGISTRY = {
   account: Building03Icon,
   accountAnalysis: CrowdfundingIcon,
   accountIssue: Alert02Icon,
+  acknowledgments: UserGroupIcon,
   add: Add01Icon,
   analysis: MicroscopeIcon,
   exploratoryAnalysis: Quiz02Icon,
@@ -181,6 +185,7 @@ export const ICON_REGISTRY = {
   excel: Xls01Icon,
   estimated: AsteriskIcon,
   facility: FactoryIcon,
+  feedback: BubbleChatIcon,
   file: File01Icon,
   fileAdd: FileAddIcon,
   fileDownload: FileDownloadIcon,
@@ -212,6 +217,7 @@ export const ICON_REGISTRY = {
   pdf: Pdf01Icon,
   piggyBank: PiggyBankIcon,
   predictor: ShippingLoadingIcon,
+  privacy: ShieldHalfIcon,
   powerpoint: Ppt01Icon,
   present: Presentation01Icon,
   otherEnergy: EnergyIcon,

@@ -16,6 +16,14 @@ Path exits from Data inventory leaves and Analysis use registration-backed leave
 
 Async completions check captured ownership and component lifetime before navigation, output, error, or focus effects. Durable commits are not undone when their view disappears. Successful creation/copy releases blocking state, closes the parent drawer, then opens the committed record; failed navigation must not offer to create it again.
 
+## Info pages
+
+Info follows Upload in the primary rail. Its section navigation lists About, Feedback, Acknowledgments, and Privacy; Help remains outside this section. Welcome exposes the same four pages through its Info group.
+
+Public `/v1/info/<page>` routes require no active workspace. Account and facility workspace routes append `/info/<page>` and render the same content within the workspace shell. Bare and unknown Info paths open About. Account Info is exempt from single-facility canonicalization and never initializes analysis pairs.
+
+Workspace entry uses the effective account/facility context and captures the accepted source URL as `returnUrl`, retaining scope, query parameters, and fragment across Info pages and refreshes. Return destinations must be local, non-Info workspace routes owned by the committed account; invalid origins fall back to owner Home. Existing destination recovery handles removed resources. Changing facility scope retains the Info page and clears its previous origin. Entry and return retain normal editor leave protection.
+
 ## Panel sizing
 
 `WorkspaceLayoutService` owns device-local panel widths separately from navigation/open state and account data. Navigation defaults to 17rem (14–26rem), support to 22rem (18–36rem). Versioned `v1WorkspaceLayout` local-storage preferences use rem and survive routes, account changes, and restarts; unavailable storage leaves resizing usable in memory. Widths never enter IndexedDB or backups.
