@@ -61,6 +61,8 @@ import { join } from 'path';
     <app-ui-icon name="savingsReport" [size]="16" [strokeWidth]="2" [decorative]="false" label="Savings report override"></app-ui-icon>
     <app-ui-icon name="dataQualityReport" [size]="24" [decorative]="false" label="Data quality report"></app-ui-icon>
     <app-ui-icon name="dataQualityReport" [size]="16" [strokeWidth]="2" [decorative]="false" label="Data quality report override"></app-ui-icon>
+    <app-ui-icon name="performanceReport" [size]="24" [decorative]="false" label="Performance report"></app-ui-icon>
+    <app-ui-icon name="performanceReport" [size]="16" [strokeWidth]="2" [decorative]="false" label="Performance report override"></app-ui-icon>
   `,
   imports: [IconComponent],
   standalone: true
@@ -82,8 +84,8 @@ describe('IconComponent', () => {
   it('renders Hugeicons icons with the v1 icon host class', () => {
     const icons = fixture.nativeElement.querySelectorAll('app-ui-icon hugeicons-icon');
 
-    expect(icons.length).toBe(48);
-    expect(fixture.nativeElement.querySelectorAll('app-ui-icon.v1-icon').length).toBe(48);
+    expect(icons.length).toBe(50);
+    expect(fixture.nativeElement.querySelectorAll('app-ui-icon.v1-icon').length).toBe(50);
   });
 
   it('keeps decorative icons hidden from assistive technology by default', () => {
@@ -161,7 +163,9 @@ describe('IconComponent', () => {
     { file: 'savings-report.svg', index: 44, label: 'Savings report', size: '24', stroke: undefined },
     { file: 'savings-report.svg', index: 45, label: 'Savings report override', size: '16', stroke: '2' },
     { file: 'data-quality-report.svg', index: 46, label: 'Data quality report', size: '24', stroke: undefined },
-    { file: 'data-quality-report.svg', index: 47, label: 'Data quality report override', size: '16', stroke: '2' }
+    { file: 'data-quality-report.svg', index: 47, label: 'Data quality report override', size: '16', stroke: '2' },
+    { file: 'performance-report.svg', index: 48, label: 'Performance report', size: '24', stroke: undefined },
+    { file: 'performance-report.svg', index: 49, label: 'Performance report override', size: '16', stroke: '2' }
   ])('renders $file through the same themed, accessible icon API', ({ file, index, label, size, stroke }) => {
     const source = readFileSync(join(process.cwd(), 'src/assets/icons', file), 'utf8');
     const document = new DOMParser().parseFromString(source, 'image/svg+xml');
