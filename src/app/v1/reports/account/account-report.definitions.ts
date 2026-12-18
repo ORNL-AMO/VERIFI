@@ -10,8 +10,9 @@ import { ACCOUNT_EMISSION_FACTORS_REPORT } from './emission-factors/emission-fac
 import { EMISSIONS_REPORT } from './emissions/emissions-report.definition';
 
 import { ACCOUNT_MODELING_REPORT } from './modeling/modeling-report.definition';
+import { PERFORMANCE_REPORT } from './performance/performance-report.definition';
 
-export const ACCOUNT_REPORT_FEATURES: readonly ReportFeatureDefinition[] = [ACCOUNT_SAVINGS_REPORT, BETTER_PLANTS_REPORT, ACCOUNT_EMISSION_FACTORS_REPORT, ACCOUNT_MODELING_REPORT, EMISSIONS_REPORT];
+export const ACCOUNT_REPORT_FEATURES: readonly ReportFeatureDefinition[] = [ACCOUNT_SAVINGS_REPORT, BETTER_PLANTS_REPORT, ACCOUNT_EMISSION_FACTORS_REPORT, ACCOUNT_MODELING_REPORT, EMISSIONS_REPORT, PERFORMANCE_REPORT];
 export const PENDING_ACCOUNT_REPORT: ReportFeatureDefinition = {
   type: 'pending', providers: [AccountReportEditor,
     { provide: ACCOUNT_ANALYSIS_EDITOR, useExisting: AccountReportEditor },

@@ -1,0 +1,3 @@
+@import '../performance-report-table.css';
+th, td { white-space: nowrap; }
+tr > th:first-child { width: clamp(9rem, 20vw, 18rem); min-width: 9rem; max-width: 18rem; white-space: normal; overflow-wrap: anywhere; }

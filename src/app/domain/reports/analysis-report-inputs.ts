@@ -30,6 +30,7 @@ export interface FacilityAnalysisReportInputs extends Omit<AnalysisReportInputs,
 }
 
 export type CheckedAnalysisReportInputs = AnalysisReportInputs | FacilityAnalysisReportInputs;
+export type AnalysisReportPeriodPurpose = 'review' | 'modeling' | 'performance';
 
 export function analysisReportLinks(inputs: CheckedAnalysisReportInputs) {
   return inputs.kind === 'facility'
@@ -135,7 +136,7 @@ export function reportYears(baselineYear: number, reportYear: number, includeAll
 }
 
 /** Bound total work by the loaded history, including a fiscal/backward-reading boundary year. */
-export function assertAnalysisReportYears(inputs: CheckedAnalysisReportInputs, years: readonly number[], purpose: 'review' | 'modeling' = 'review',
+export function assertAnalysisReportYears(inputs: CheckedAnalysisReportInputs, years: readonly number[], purpose: AnalysisReportPeriodPurpose = 'review',
   availableModelingYears?: readonly number[]): void {
   // Account Modeling can diagnose a period present only in an unselected facility.
   // Its scope adapter supplies current canonical periods without sending unrelated readings.
@@ -154,7 +155,7 @@ export function assertAnalysisReportYears(inputs: CheckedAnalysisReportInputs, y
   if (!years.length || new Set(years).size !== years.length || !dataYears.length
     || inputs.analysis.baselineYear < first - 1 || years.length > last - first + 2
     || years.some(year => !Number.isInteger(year) || year < inputs.analysis.baselineYear
-      || (purpose !== 'modeling' && inputs.kind !== 'facility' && year === inputs.analysis.baselineYear) || year > last + 1)) {
+      || (purpose === 'review' && inputs.kind !== 'facility' && year === inputs.analysis.baselineYear) || year > last + 1)) {
     throw new Error('The reporting periods fall outside the available meter history. Review the analysis baseline and report year.');
   }
 }

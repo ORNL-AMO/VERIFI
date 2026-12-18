@@ -17,7 +17,8 @@ describe('Modeling report result session', () => {
     const report = computed(() => snapshot().facilityReports[0]);
     const execute = vi.fn((request: AnalysisReportWorkerRequest) => of<AnalysisReportWorkerResponse>(request.operation === 'modeling'
       ? { ok: true, operation: 'modeling', value: request.years.map(year => calculateModelingReport(request.inputs, year, request.chartMeters, request.includeModelDetails)) }
-      : { ok: true, operation: 'checks', value: request.years.map(year => calculateAnalysisDataChecks(request.inputs, year)) }));
+      : request.operation === 'checks' ? { ok: true, operation: 'checks', value: request.years.map(year => calculateAnalysisDataChecks(request.inputs, year)) }
+      : { ok: false, message: 'Unexpected operation' }));
     const editor = { context: { report, stage, facility: computed(() => snapshot().facilities[0]), key: () => 'account:facility:modeling-report',
       workspace: { status: () => 'ready', isReady: () => true, hasPending: pending, snapshot,
         facilities: computed(() => snapshot().facilities), meterGroups: computed(() => snapshot().meterGroups), predictors: computed(() => snapshot().predictors) } },

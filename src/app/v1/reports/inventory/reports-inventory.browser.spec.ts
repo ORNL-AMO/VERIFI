@@ -752,7 +752,8 @@ describe('report inventory browser journeys and presentation', () => {
     await page.getByRole('textbox', { name: /^Name/ }).fill('A long account report name that remains readable in a narrow window');
     await view.router.navigateByUrl('/v1/workspace/account/account-a/reports/workbench/account-report/report'); await settle(view.fixture);
     expect(view.accountActions.updateSetup).toHaveBeenCalledExactlyOnceWith('account-report', { name: 'A long account report name that remains readable in a narrow window' });
-    expect(view.root.textContent).toContain('Report content pending');
+    expect(view.root.querySelector('app-performance-preview')).not.toBeNull();
+    expect(view.root.textContent).not.toContain('Report content pending');
     for (const palette of PORTFOLIO_PALETTES) for (const dark of [false, true]) {
       view.root.className = `v1-root v1-palette-${palette}${dark ? ' v1-theme-dark' : ''} v1-contrast-strong`;
       await settle(view.fixture);
@@ -764,6 +765,13 @@ describe('report inventory browser journeys and presentation', () => {
     await page.getByRole('link', { name: 'Back', exact: true }).click(); await settle(view.fixture);
     await page.getByRole('link', { name: 'Back', exact: true }).click(); await settle(view.fixture);
     const name = view.root.querySelector<HTMLInputElement>('#account-report-name')!; name.focus(); await userEvent.keyboard('{Tab}');
+    expect(document.activeElement?.id).toBe('performance-report-year');
+    await userEvent.keyboard('{Tab}');
+    const baselineFilter = view.root.querySelector('#account-report-analysis-baseline');
+    if (document.activeElement !== baselineFilter) {
+      expect(document.activeElement?.textContent).toContain('Retry reporting years');
+      await userEvent.keyboard('{Tab}');
+    }
     expect(document.activeElement?.id).toBe('account-report-analysis-baseline');
     await userEvent.keyboard('{Tab}');
     expect(document.activeElement).toBe(view.root.querySelector('#account-report-analysis input:checked'));

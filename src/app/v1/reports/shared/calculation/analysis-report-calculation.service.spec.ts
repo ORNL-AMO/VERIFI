@@ -5,8 +5,18 @@ import { analysisReportFixture } from '@domain/reports/testing/analysis-report-f
 import { CALCULATION_WORKER_TIMEOUT_MS } from '@platform/web-workers/run-worker';
 import { AnalysisReportCalculationService } from './analysis-report-calculation.service';
 import { calculateModelingReport } from '@domain/reports/modeling-report-calculation';
+import { calculatePerformanceReport } from '@domain/reports/performance-report-calculation';
+import { calculateAnalysisDataChecks } from '@domain/reports/analysis-data-checks';
 
 describe('report calculation lifecycle', () => {
+  it.each([2022, 2024])('uses the same Performance year %s and explicit checks policy without Workers', async reportYear => {
+    vi.stubGlobal('Worker', undefined);
+    const inputs = buildAnalysisReportInputs(analysisReportFixture(), 'account-analysis'), service = new AnalysisReportCalculationService();
+    expect(await firstValueFrom(service.execute({ operation: 'performance', inputs, reportYear }))).toEqual({ ok: true,
+      operation: 'performance', value: calculatePerformanceReport(inputs, reportYear) });
+    expect(await firstValueFrom(service.execute({ operation: 'checks', inputs, years: [reportYear], purpose: 'performance' }))).toEqual({ ok: true,
+      operation: 'checks', value: [calculateAnalysisDataChecks(inputs, reportYear, 'performance')] });
+  });
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
   it('uses the same modeling calculation when Workers are unavailable', async () => {
     vi.stubGlobal('Worker', undefined);
