@@ -18,16 +18,17 @@ export class AccountWorkspaceService {
     private selectionStorage: WorkspaceSelectionStorageService
   ) { }
 
-  async selectAccount(accountGuid: string, isCurrent: () => boolean = () => true): Promise<WorkspaceLoadResult> {
-    if (!isCurrent()) { return 'superseded'; }
+  async selectAccount(accountGuid: string, isCurrent?: () => boolean): Promise<WorkspaceLoadResult> {
+    const current = isCurrent ?? (() => true);
+    if (!current()) { return 'superseded'; }
     const token = ++this.latestRequestToken;
-    const switching = this.store.isReady() && this.store.account()?.guid !== accountGuid;
-    const previous = this.store.beginLoad(switching);
+    const switching = !!this.store.account() && this.store.account()?.guid !== accountGuid;
+    const previous = this.store.beginLoad(switching, !!isCurrent);
 
     try {
       const snapshot = await this.loader.load(accountGuid);
       if (token !== this.latestRequestToken) { return 'superseded'; }
-      if (!isCurrent()) {
+      if (!current()) {
         this.store.cancelLoad();
         return 'superseded';
       }
@@ -38,7 +39,7 @@ export class AccountWorkspaceService {
       return 'published';
     } catch (error) {
       if (token !== this.latestRequestToken) { return 'superseded'; }
-      if (!isCurrent()) {
+      if (!current()) {
         this.store.cancelLoad();
         return 'superseded';
       }

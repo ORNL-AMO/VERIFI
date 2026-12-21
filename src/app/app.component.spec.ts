@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { NgModule, NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { Component, computed, inject, NgModule, NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { RouterModule } from '@angular/router';
+import { provideRouter, Router, RouterModule } from '@angular/router';
 import { AnalyticsService } from '@platform/analytics/analytics.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { ApplicationLifecycleService } from './application-lifecycle/application-lifecycle.service';
@@ -10,6 +10,9 @@ import { DatabaseResetService } from './application-lifecycle/database-reset.ser
 import { MigrationRecoveryService } from './application-lifecycle/recovery/migration-recovery.service';
 import { StartupErrorComponent } from './application-lifecycle/startup-error/startup-error.component';
 import { AppComponent } from './app.component';
+import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
+import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
+import { getNewIdbAccount } from '@data/models/idbModels/account';
 
 @NgModule({
   imports: [CommonModule, RouterModule.forRoot([])],
@@ -40,7 +43,7 @@ describe('AppComponent shell state', () => {
           provide: ApplicationLifecycleService,
           useValue: lifecycle
         },
-        { provide: AccountWorkspaceStore, useValue: { status: workspaceStatus } },
+        { provide: AccountWorkspaceStore, useValue: { status: workspaceStatus, isBlockingSwitch: computed(() => workspaceStatus() === 'switching') } },
         { provide: MigrationRecoveryService, useValue: {} },
         { provide: DatabaseResetService, useValue: {} },
         {
@@ -126,3 +129,72 @@ describe('AppComponent shell state', () => {
   }
 
 });
+
+@Component({ template: '<button type="button" (click)="back()">Back to welcome</button>' })
+class CatalogDeparture {
+  private readonly router = inject(Router);
+  back(): void { void this.router.navigateByUrl('/v1'); }
+}
+
+describe('AppComponent account-loading presentation', () => {
+  afterEach(() => { TestBed.resetTestingModule(); vi.restoreAllMocks(); });
+
+  it.each([false, true])('keeps ordinary switching blocking and catalog departure available (catalog=%s)', async catalog => {
+    const store = new AccountWorkspaceStore();
+    store.publish(shellSnapshot('account-a', 1));
+    let finish!: (snapshot: AccountWorkspaceSnapshot) => void;
+    const read = new Promise<AccountWorkspaceSnapshot>(resolve => { finish = resolve; });
+    const storage = {
+      read: () => ({}), storeAccount: vi.fn(), clearAccount: vi.fn(),
+      storeFacility: vi.fn(), clearFacility: vi.fn(),
+      storeFacilityAnalysis: vi.fn(), clearFacilityAnalysis: vi.fn(),
+      storeAccountAnalysis: vi.fn(), clearAccountAnalysis: vi.fn(),
+      storeAccountReport: vi.fn(), clearAccountReport: vi.fn(),
+      storeFacilityReport: vi.fn(), clearFacilityReport: vi.fn()
+    };
+    const workspace = new AccountWorkspaceService({ load: () => read } as never, store, storage as never);
+    TestBed.configureTestingModule({ imports: [AppComponentTestModule], providers: [
+      provideRouter([{ path: 'v1/manage-accounts', component: CatalogDeparture }, { path: 'v1', component: CatalogDeparture }]),
+      { provide: AccountWorkspaceStore, useValue: store },
+      { provide: ApplicationLifecycleService, useValue: {
+        state: signal<AppStartupState>({ status: 'ready' }), initialize: async () => ({ status: 'ready' })
+      } },
+      { provide: MigrationRecoveryService, useValue: {} }, { provide: DatabaseResetService, useValue: {} },
+      { provide: AnalyticsService, useValue: { initialize: () => undefined } }
+    ] });
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/v1/manage-accounts'); fixture.detectChanges();
+    let alive = true;
+    const opening = catalog ? workspace.selectAccount('account-b', () => alive) : workspace.selectAccount('account-b');
+    fixture.detectChanges();
+    expect(store.status()).toBe('switching');
+    const overlay = () => fixture.nativeElement.querySelector('.workspace-switch-overlay');
+    if (catalog) {
+      expect(overlay()).toBeNull();
+      fixture.nativeElement.querySelector('button').click();
+      await vi.waitFor(() => expect(router.url).toBe('/v1'));
+      fixture.detectChanges();
+      expect(overlay()).toBeNull();
+      alive = false;
+    } else {
+      expect(overlay()).not.toBeNull();
+    }
+    finish(shellSnapshot('account-b', 2));
+    await expect(opening).resolves.toBe(catalog ? 'superseded' : 'published');
+    fixture.detectChanges();
+    expect(store.account()?.guid).toBe(catalog ? 'account-a' : 'account-b');
+    expect(overlay()).toBeNull();
+  });
+});
+
+function shellSnapshot(guid: string, id: number): AccountWorkspaceSnapshot {
+  return {
+    account: { ...getNewIdbAccount(), guid, id, name: guid },
+    facilities: [], meters: [], meterData: [], meterGroups: [], predictors: [], predictorData: [],
+    facilityAnalyses: [], accountAnalyses: [], accountReports: [], facilityReports: [],
+    customEmissions: [], customFuels: [], customGWPs: [], energyUseGroups: [], energyUseEquipment: [],
+    savedVisualizations: [], homeDashboards: [], homeOwners: []
+  };
+}

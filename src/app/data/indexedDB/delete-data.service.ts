@@ -51,14 +51,16 @@ export class DeleteDataService {
     });
   }
 
-  async setAccountToDelete(allDeleteAccounts: Array<IdbAccount>): Promise<void> {
+  async setAccountToDelete(allDeleteAccounts: Array<IdbAccount>, isEligible: (account: IdbAccount) => boolean = () => true): Promise<void> {
     if (this.activeDeletion) {
       await this.activeDeletion;
       // Another catalog observer may have queued an older list while this account committed.
       allDeleteAccounts = this.applicationLifecycle.accountCatalog().filter(account => account.deleteAccount);
     }
-    if (allDeleteAccounts.length > 0 && !this.accountToDelete) {
-      this.accountToDelete = allDeleteAccounts[0];
+    if (!this.accountToDelete) {
+      const account = allDeleteAccounts.find(isEligible);
+      if (!account) { return; }
+      this.accountToDelete = account;
       this.deletionCommitted = false;
       await this.gatherAndDelete();
     }

@@ -13,6 +13,8 @@ import { FacilitydbService } from '@data/indexedDB/facility-db.service';
 import { facilityReadyGuard } from '@app/routing/workspace-readiness.guards';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { WorkspaceNavigationService } from './workspace-navigation.service';
+import { AccountDeletionQueue } from '@app/application-lifecycle/account-deletion-queue.service';
+import { DeleteDataService } from '@data/indexedDB/delete-data.service';
 
 @Component({ template: '' })
 class Destination {}
@@ -42,6 +44,11 @@ describe('catalog activation through real navigation, lifecycle, and workspace s
     const unused = {} as never;
     const lifecycle = new ApplicationLifecycleService(unused, unused, unused, unused, repository as never,
       unused, unused, unused, workspace, store, storage as never, unused, unused);
+    const cascade = { deleteAccount: vi.fn(async (account: IdbAccount) => {
+      const index = accounts.findIndex(item => item.guid === account.guid);
+      if (index >= 0) accounts.splice(index, 1);
+    }) };
+    const deletions = new DeleteDataService(cascade as never, lifecycle, workspace, store);
     await workspace.selectAccount('account-a');
     TestBed.configureTestingModule({ providers: [
       provideRouter([
@@ -53,6 +60,7 @@ describe('catalog activation through real navigation, lifecycle, and workspace s
       { provide: ApplicationLifecycleService, useValue: lifecycle },
       { provide: AccountWorkspaceService, useValue: workspace },
       { provide: AccountWorkspaceStore, useValue: store },
+      { provide: DeleteDataService, useValue: deletions },
       { provide: FacilitydbService, useValue: { getStoredByGuid: async (guid: string) =>
         snapshots.flatMap(item => item.facilities).find(facility => facility.guid === guid) } },
       { provide: WorkspaceStatusService, useValue: {
@@ -61,7 +69,7 @@ describe('catalog activation through real navigation, lifecycle, and workspace s
     ] });
     const navigation = TestBed.inject(WorkspaceNavigationService);
     await RouterTestingHarness.create('/v1/manage-accounts');
-    return { navigation, router: TestBed.inject(Router), lifecycle, workspace, store, repository, loader, storage, accounts, snapshots };
+    return { navigation, router: TestBed.inject(Router), lifecycle, workspace, store, repository, loader, storage, accounts, snapshots, cascade, deletions };
   }
 
   it.each([
@@ -127,6 +135,42 @@ describe('catalog activation through real navigation, lifecycle, and workspace s
     expect(context.storage.read().facilityId).toBe(nextFacility.id);
     expect(context.store.status()).toBe('ready');
     expect(context.loader.load).toHaveBeenCalledTimes(accountLoads);
+  });
+
+  it.each([false, true])('lets Settings replacement reconciliation finish before queued cleanup (replacement fails=%s)', async fails => {
+    const context = await setup();
+    await context.lifecycle.activatePersistedAccount('account-a');
+    TestBed.inject(AccountDeletionQueue); TestBed.tick();
+    const replacementRead = deferred<AccountWorkspaceSnapshot>();
+    context.loader.load.mockImplementation(guid => guid === 'account-b'
+      ? replacementRead.promise : Promise.resolve(context.snapshots[0]));
+    const index = context.accounts.findIndex(account => account.guid === 'account-a');
+    context.accounts[index] = { ...context.accounts[index], deleteAccount: true };
+    const replacement = context.lifecycle.handleMarkedAccountDeletion('account-a');
+    await vi.waitFor(() => expect(context.loader.load).toHaveBeenCalledWith('account-b'));
+    TestBed.tick();
+    expect(context.cascade.deleteAccount).not.toHaveBeenCalled();
+    expect(context.store.account()?.guid).toBe('account-a');
+    if (fails) {
+      replacementRead.reject(new Error('Replacement unavailable'));
+      await expect(replacement).rejects.toThrow('Replacement unavailable');
+      TestBed.tick();
+      expect(context.cascade.deleteAccount).not.toHaveBeenCalled();
+      expect(context.store.account()?.guid).toBe('account-a');
+      context.workspace.clear();
+    } else {
+      replacementRead.resolve(context.snapshots[1]);
+      await replacement;
+      await context.navigation.openAccount('account-b');
+      expect(context.router.url).toBe('/v1/workspace/account/account-b/home');
+    }
+    TestBed.tick();
+    await vi.waitFor(() => expect(context.cascade.deleteAccount).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(context.deletions.isDeleting.value).toBe(false));
+    expect(context.deletions.deletionError.value).toBeUndefined();
+    expect(context.accounts.map(account => account.guid)).toEqual(['account-b']);
+    expect(context.store.account()?.guid).toBe(fails ? undefined : 'account-b');
+    expect(context.storage.read().accountId).toBe(fails ? undefined : 2);
   });
 
   it('invalidates an activation when the accepted source changes even if its caller remains alive', async () => {

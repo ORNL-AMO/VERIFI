@@ -23,7 +23,7 @@
         </main>
       }
     </div>
-    @if (workspaceStatus() === 'switching') {
+    @if (workspaceSwitchBlocking()) {
       <div class="workspace-switch-overlay" role="status" aria-live="polite" aria-busy="true">
         <div class="workspace-switch-status">
           <div class="spinner" aria-hidden="true">

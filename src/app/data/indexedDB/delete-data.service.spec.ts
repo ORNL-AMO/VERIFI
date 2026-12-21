@@ -140,6 +140,21 @@ describe('DeleteDataService', () => {
     expect(service.deletionError.getValue()).toBeUndefined();
   });
 
+  it('rechecks caller eligibility after waiting for another cascade before choosing the next account', async () => {
+    const transaction = deferred<void>();
+    const { service, applicationLifecycle, workspaceStore, workspaceService, cascadeDeleteService } = setup(vi.fn(() => transaction.promise));
+    applicationLifecycle.accountCatalog.mockReturnValue([accountA]);
+    const eligible = (account: IdbAccount) => account.guid !== workspaceStore.account()?.guid;
+    const inactive = { ...accountB, deleteAccount: true };
+    const first = service.setAccountToDelete([inactive], eligible);
+    const waiting = service.setAccountToDelete([], eligible);
+    transaction.resolve();
+    await Promise.all([first, waiting]);
+    expect(cascadeDeleteService.deleteAccount).toHaveBeenCalledExactlyOnceWith(inactive, expect.any(Function));
+    expect(workspaceService.clear).not.toHaveBeenCalled();
+    expect(service.accountToDelete).toBeUndefined();
+  });
+
   it('does not replay deletion when a second observer queued the pre-commit catalog', async () => {
     const transaction = deferred<void>();
     const { service, cascadeDeleteService } = setup(vi.fn(() => transaction.promise));

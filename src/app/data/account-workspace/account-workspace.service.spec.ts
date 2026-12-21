@@ -165,6 +165,26 @@ describe('AccountWorkspaceService', () => {
     expect(store.status()).toBe('ready');
   });
 
+  it('keeps a newer ordinary switch blocking when it supersedes a nonblocking catalog load', async () => {
+    const backgroundRead = deferred<AccountWorkspaceSnapshot>();
+    const foregroundRead = deferred<AccountWorkspaceSnapshot>();
+    const loader = { load: vi.fn().mockResolvedValueOnce(createSnapshot('account-a', 1))
+      .mockReturnValueOnce(backgroundRead.promise).mockReturnValueOnce(foregroundRead.promise) };
+    const store = new AccountWorkspaceStore();
+    const service = new AccountWorkspaceService(loader as any, store, createSelectionStorage() as any);
+    await service.selectAccount('account-a');
+    const background = service.selectAccount('account-b', () => true);
+    expect(store.isBlockingSwitch()).toBe(false);
+    const foreground = service.selectAccount('account-c');
+    expect(store.isBlockingSwitch()).toBe(true);
+    foregroundRead.resolve(createSnapshot('account-c', 3));
+    await expect(foreground).resolves.toBe('published');
+    backgroundRead.resolve(createSnapshot('account-b', 2));
+    await expect(background).resolves.toBe('superseded');
+    expect(store.account()?.guid).toBe('account-c');
+    expect(store.isBlockingSwitch()).toBe(false);
+  });
+
   it('allows only the newest overlapping account request to publish', async () => {
     const accountA = deferred<AccountWorkspaceSnapshot>();
     const accountB = deferred<AccountWorkspaceSnapshot>();

@@ -67,6 +67,7 @@ export class AccountWorkspaceStore {
   readonly error = computed(() => this.state().error);
   readonly isReady = computed(() => this.status() === 'ready');
   readonly isSwitching = computed(() => this.status() === 'switching');
+  readonly isBlockingSwitch = computed(() => this.isSwitching() && !this.state().nonblockingLoad);
   readonly canWrite = computed(() => this.isReady());
 
   readonly facilityMeters = computed(() => this.forSelectedFacility(this.meters()));
@@ -105,11 +106,12 @@ export class AccountWorkspaceStore {
     }));
   }
 
-  beginLoad(switching: boolean): AccountWorkspaceState {
+  beginLoad(switching: boolean, nonblocking = false): AccountWorkspaceState {
     const previous = this.state();
     this.writableState.set({
       ...previous,
       status: switching ? 'switching' : 'loading',
+      nonblockingLoad: nonblocking || undefined,
       error: undefined
     });
     return previous;
@@ -118,7 +120,7 @@ export class AccountWorkspaceStore {
   /** Cancel an owned load without publishing a new browsing session or failure. */
   cancelLoad(): void {
     this.writableState.update(current => current.snapshot
-      ? { ...current, status: 'ready', error: undefined }
+      ? { ...current, status: 'ready', error: undefined, nonblockingLoad: undefined }
       : { ...INITIAL_WORKSPACE_STATE });
   }
 
