@@ -108,6 +108,7 @@ import { singleFacilityAnalysisPairGuard } from '@app/v1/analysis/single-facilit
 
 import { inventoryScopeChangeGuard } from '@app/v1/shell/inventory-scope-change.guard';
 import { inventoryLeaveGuard } from '@app/v1/shell/inventory-leave.guard';
+import { INFO_ROUTE } from '@app/v1/info/info.routes';
 
 export const V1Routes: Routes = [
   {
@@ -115,6 +116,7 @@ export const V1Routes: Routes = [
     component: ShellComponent,
     children: [
       { path: '', component: WelcomeComponent, canActivate: [persistenceReadyGuard] },
+      INFO_ROUTE,
       { path: 'manage-accounts', component: ManageAccountsComponent, canActivate: [persistenceReadyGuard], canDeactivate: [manageAccountsLeaveGuard] },
       { path: 'workspace', pathMatch: 'full', redirectTo: '' },
       {
@@ -125,6 +127,7 @@ export const V1Routes: Routes = [
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'home' },
           HOME_ROUTE,
+          INFO_ROUTE,
           { path: 'data/portfolio/analyses', pathMatch: 'full', redirectTo: 'analysis/dashboard' },
           { path: 'data/portfolio/reports', pathMatch: 'full', redirectTo: 'reports/dashboard' },
           {
@@ -243,6 +246,7 @@ export const V1Routes: Routes = [
         component: WorkspaceShellComponent,
         canActivate: [protectedNavigationPreflightGuard, facilityReadyGuard],
         children: [
+          INFO_ROUTE,
           { path: 'visualization/workbench/:visualizationGuid', canActivate: [visualizationFacilityEntryGuard], children: [] },
           { path: 'visualization', canActivate: [visualizationFacilityEntryGuard], children: [{ path: '**', children: [] }] },
           { path: '', pathMatch: 'full', redirectTo: 'home' },

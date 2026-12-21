@@ -106,6 +106,52 @@ describe('WorkspaceNavigationService', () => {
     expect(workspaceService.selectAccount).toHaveBeenCalledWith('account-b');
   });
 
+  it('places enabled Info immediately after Upload and captures the scoped source URL', async () => {
+    const sections = service.sections();
+    expect(sections[sections.findIndex(section => section.id === 'imports') + 1]).toMatchObject({ id: 'info', icon: 'info', enabled: true });
+    const source = '/v1/workspace/account/account-a/data/portfolio/meters?facility=facility-b#readings';
+    router.events.next(new NavigationEnd(1, source, source));
+    await service.openSection('info');
+    expect(router.navigate).toHaveBeenCalledWith(['/v1', 'workspace', 'facility', 'facility-b', 'info', 'about'], { queryParams: { returnUrl: source } });
+  });
+
+  it('opens account Info from All facilities without applying remembered selection', async () => {
+    await service.openSection('info');
+    expect(router.navigate).toHaveBeenCalledWith(['/v1', 'workspace', 'account', 'account-a', 'info', 'about'], {
+      queryParams: { returnUrl: router.url }
+    });
+  });
+
+  it('retains the Info page and clears its return origin when changing facility scope', async () => {
+    const url = '/v1/workspace/account/account-a/info/privacy?returnUrl=%2Fv1%2Fworkspace%2Faccount%2Faccount-a%2Fhome';
+    router.events.next(new NavigationEnd(1, url, url));
+    await service.changeFacilityScope({ kind: 'facility', facilityGuid: 'facility-b' });
+    expect(router.navigate).toHaveBeenLastCalledWith(['/v1', 'workspace', 'facility', 'facility-b', 'info', 'privacy'], { queryParams: {} });
+    const facilityUrl = '/v1/workspace/facility/facility-b/info/privacy';
+    router.events.next(new NavigationEnd(2, facilityUrl, facilityUrl));
+    await service.changeFacilityScope({ kind: 'all' });
+    expect(router.navigate).toHaveBeenLastCalledWith(['/v1', 'workspace', 'account', 'account-a', 'info', 'privacy'], { queryParams: {} });
+  });
+
+  it('keeps the accepted source and its context when leaving for Info is canceled', async () => {
+    const unregister = TestBed.inject(UnsavedChangesService).registerNavigationPreflight(async () => false);
+    await service.openSection('info');
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(service.activeSection()).toBe('home');
+    expect(service.headerScope()).toEqual({ kind: 'all' });
+    unregister();
+  });
+
+  it('preserves the accepted Info page and return URL when return navigation is canceled', async () => {
+    const origin = '/v1/workspace/account/account-a/home';
+    const url = `/v1/workspace/account/account-a/info/privacy?returnUrl=${encodeURIComponent(origin)}`;
+    router.events.next(new NavigationEnd(1, url, url));
+    router.navigateByUrl.mockResolvedValueOnce(false);
+    expect(await service.returnFromInfo()).toBe(false);
+    expect(service.activeDetail()).toBe('privacy');
+    expect(service.infoReturnUrl()).toBe(origin);
+  });
+
   it.each([true, false])('activates a catalog account through lifecycle and honors single-facility routing: %s', async single => {
     accountSignal.set({ guid: 'account-a', name: 'Account', isSingleFacilityCompany: single });
     facilitiesSignal.set([{ guid: 'facility-a', accountId: 'account-a' }]);

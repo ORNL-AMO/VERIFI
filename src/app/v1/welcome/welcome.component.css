@@ -1,3 +1,88 @@
+.v1-welcome .v1-welcome__info {
+  display: grid;
+  gap: .75rem;
+  padding: .75rem 1.25rem;
+}
+
+.v1-welcome__info h2 {
+  color: var(--v1-text);
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.v1-welcome__info-links {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-width: 0;
+  align-items: center;
+  gap: .5rem;
+}
+
+.v1-welcome__info-links .v1-welcome__info-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .75rem;
+  min-width: 0;
+  min-height: 4rem;
+  padding: .4rem .65rem;
+  border-radius: var(--v1-radius-sm);
+  background: transparent;
+  color: var(--v1-text);
+  text-decoration: none;
+}
+
+.v1-welcome__info-link strong {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.v1-welcome__info-badge {
+  display: grid;
+  place-items: center;
+  flex: 0 0 3.25rem;
+  width: 3.25rem;
+  height: 3.25rem;
+  border: 1px solid color-mix(in srgb, var(--v1-link) 22%, var(--v1-border));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--v1-link) 10%, var(--v1-surface));
+  color: var(--v1-link);
+}
+
+.v1-welcome__info-link .v1-welcome__info-icon {
+  color: inherit;
+}
+
+.v1-welcome__info-links .v1-welcome__info-link:hover,
+.v1-welcome__info-links .v1-welcome__info-link:focus-visible {
+  background: var(--v1-content-block);
+}
+
+.v1-welcome__info-link:hover .v1-welcome__info-badge,
+.v1-welcome__info-link:focus-visible .v1-welcome__info-badge {
+  border-color: var(--v1-link);
+  background: color-mix(in srgb, var(--v1-link) 18%, var(--v1-surface));
+}
+
+.v1-welcome__info-links .v1-welcome__info-link:focus-visible {
+  outline: 2px solid var(--v1-link);
+  outline-offset: 2px;
+}
+
+@media (max-width: 820px) {
+  .v1-welcome .v1-welcome__info {
+    gap: .5rem;
+    padding: .75rem;
+  }
+
+  .v1-welcome__info-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .25rem;
+  }
+}
+
 .v1-welcome {
   display: grid;
   gap: 1.25rem;
@@ -106,6 +191,7 @@
 .v1-welcome__actions,
 .v1-welcome__portfolio,
 .v1-welcome__action,
+.v1-welcome__info,
 .v1-welcome__support article,
 .v1-experience-switcher,
 .v1-experience-switcher__option {
@@ -132,6 +218,7 @@
 
 .v1-welcome__actions,
 .v1-welcome__portfolio,
+.v1-welcome__info,
 .v1-welcome__support article,
 .v1-experience-switcher {
   padding: 1rem;

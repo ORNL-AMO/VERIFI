@@ -1,0 +1,38 @@
+@import '../info-content.css';
+
+.v1-info-document.v1-about-layout {
+  align-items: start;
+}
+
+.v1-about-topic {
+  margin-block-start: var(--v1-info-block-gap, var(--v1-space-5));
+}
+
+@container v1-info-content (min-width: 64rem) {
+  .v1-info-document.v1-about-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  .v1-about-project + .v1-about-platform {
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--v1-divider);
+  }
+}
+
+@media print {
+  .v1-info-document.v1-about-layout {
+    display: block;
+    background: transparent;
+  }
+
+  .v1-about-project,
+  .v1-about-platform {
+    border: 0;
+    background: transparent;
+  }
+
+  .v1-about-project + .v1-about-platform {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--v1-divider);
+  }
+}

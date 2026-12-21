@@ -87,6 +87,19 @@ import { persistenceReadyGuard } from '@app/routing/workspace-readiness.guards';
 import { ManageAccountsComponent, manageAccountsLeaveGuard } from '@app/v1/manage-accounts/manage-accounts.component';
 
 describe('V1Routes facility data meters routes', () => {
+  it('shares Info pages between public and both guarded workspace entry points', () => {
+    const publicInfo = V1Routes[0].children?.find(route => route.path === 'info')!;
+    expect(publicInfo.canActivate).toBeUndefined();
+    expect(publicInfo.canActivateChild).toBeUndefined();
+    expect(publicInfo.children?.filter(route => route.component).map(route => route.path)).toEqual([
+      'about', 'feedback', 'acknowledgments', 'privacy'
+    ]);
+    for (const kind of ['account', 'facility']) {
+      const owner = V1Routes[0].children?.find(route => route.path === `workspace/${kind}/:${kind}Guid`)!;
+      expect(owner.canActivate?.length).toBeGreaterThan(0);
+      expect(owner.children?.find(route => route.path === 'info')).toBe(publicInfo);
+    }
+  });
   it('allows account management with persistence readiness alone, outside the workspace', () => {
     expect(V1Routes[0].children?.find(route => route.path === 'manage-accounts')).toMatchObject({
       component: ManageAccountsComponent, canActivate: [persistenceReadyGuard], canDeactivate: [manageAccountsLeaveGuard]

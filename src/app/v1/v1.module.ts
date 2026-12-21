@@ -3,6 +3,7 @@ import { WorkspaceCheckIndicatorComponent } from '@app/v1/shell/header/workspace
 import { NavigationMotionDirective } from '@app/v1/shared/navigation/navigation-motion/navigation-motion.directive';
 import { FacilityReportsModule } from '@app/v1/reports/facility/facility-reports.module';
 import { AccountReportsModule } from '@app/v1/reports/account/account-reports.module';
+import { InfoModule } from '@app/v1/info/info.module';
 import { CommonModule } from '@angular/common';
 import { NgModule } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
@@ -43,6 +44,7 @@ import { ManageAccountsModule } from '@app/v1/manage-accounts/manage-accounts.mo
   ],
   imports: [
     CommonModule,
+    InfoModule,
     HomeModule,
     SectionNavModule,
     StatusEvaluationMessageComponent,

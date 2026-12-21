@@ -16,6 +16,14 @@ Path exits from Data inventory leaves and Analysis use registration-backed leave
 
 Async completions check captured ownership and component lifetime before navigation, output, error, or focus effects. Durable commits are not undone when their view disappears. Successful creation/copy releases blocking state, closes the parent drawer, then opens the committed record; failed navigation must not offer to create it again.
 
+## Info pages
+
+Info follows Upload in the primary rail. Its section navigation lists About, Feedback, Acknowledgments, and Privacy; Help remains outside this section. Welcome exposes the same four pages through its Info group.
+
+Public `/v1/info/<page>` routes require no active workspace. Account and facility workspace routes append `/info/<page>` and render the same content within the workspace shell. Bare and unknown Info paths open About. Account Info is exempt from single-facility canonicalization and never initializes analysis pairs.
+
+Workspace entry uses the effective account/facility context and captures the accepted source URL as `returnUrl`, retaining scope, query parameters, and fragment across Info pages and refreshes. Return destinations must be local, non-Info workspace routes owned by the committed account; invalid origins fall back to owner Home. Existing destination recovery handles removed resources. Changing facility scope retains the Info page and clears its previous origin. Entry and return retain normal editor leave protection.
+
 ## Application account management
 
 The Account portfolio card on `/v1` opens `/v1/manage-accounts`. This application-level route requires persistence readiness, not a hydrated account workspace, and remains usable after workspace-loading failure. Its catalog shows account type, active ownership, and locally recorded backup initiation. Opening an account uses lifecycle activation through guarded navigation, preserving single-facility versus portfolio destinations and recovering readiness after a failed startup workspace.

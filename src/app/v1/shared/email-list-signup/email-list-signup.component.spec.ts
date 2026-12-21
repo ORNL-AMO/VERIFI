@@ -34,6 +34,38 @@ describe('EmailListSignupComponent', () => {
     expect(component.invalidEmailMessage).toContain('valid email');
   });
 
+  it('submits the typed email through the rendered form', () => {
+    const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    input.value = 'person@example.com';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(submitSubscriberEmail).toHaveBeenCalledWith('person@example.com');
+  });
+
+  it('keeps the Feedback signup labeled and announces sending and opt-in confirmation', () => {
+    fixture.componentRef.setInput('context', 'feedback');
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    expect(fixture.nativeElement.querySelector(`label[for="${input.id}"]`)?.textContent).toBe('Email address');
+    expect(fixture.nativeElement.querySelector('button')?.textContent).toBe('Subscribe to Updates');
+
+    input.value = 'feedback@example.com';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(submitSubscriberEmail).toHaveBeenCalledWith('feedback@example.com');
+
+    submittedStatus.next('sending');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain('Sending subscription request');
+
+    submittedStatus.next('success');
+    fixture.detectChanges();
+    const confirmation = fixture.nativeElement.querySelector('[role="status"]')?.textContent;
+    expect(confirmation).toContain('feedback@example.com');
+    expect(confirmation).toContain('opt-in link');
+  });
+
   it('submits valid email and renders success and error states', () => {
     const component = fixture.componentInstance;
     component.email.setValue('person@example.com');

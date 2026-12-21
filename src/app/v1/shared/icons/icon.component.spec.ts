@@ -117,6 +117,27 @@ describe('IconComponent', () => {
     expect(fixture.nativeElement.querySelector('app-ui-icon path').getAttribute('stroke-width')).toBe('1.75');
   });
 
+  it('renders the filled GitHub brand geometry from its design source', () => {
+    const github = TestBed.createComponent(IconComponent);
+    github.componentRef.setInput('name', 'github');
+    github.componentRef.setInput('size', 20);
+    github.componentRef.setInput('decorative', false);
+    github.componentRef.setInput('label', 'GitHub');
+    github.detectChanges();
+    const source = new DOMParser().parseFromString(
+      readFileSync(join(process.cwd(), 'src/assets/icons/github.svg'), 'utf8'), 'image/svg+xml'
+    );
+    const svg = github.nativeElement.querySelector('svg') as SVGElement;
+    const path = svg.querySelector('path')!;
+    expect(svg.getAttribute('width')).toBe('20');
+    expect(svg.querySelectorAll('path')).toHaveLength(1);
+    expect(path.getAttribute('d')).toBe(source.querySelector('path')?.getAttribute('d'));
+    expect(path.getAttribute('fill')).toBe('currentColor');
+    expect(path.getAttribute('stroke')).toBe('none');
+    expect(github.nativeElement.getAttribute('aria-label')).toBe('GitHub');
+    expect(github.nativeElement.getAttribute('role')).toBe('img');
+  });
+
   it.each([
     { file: 'verifi-chart.svg', index: 4, label: 'Visualization', size: '24', stroke: '2' },
     { file: 'better-plants-report.svg', index: 5, label: 'Better Plants report', size: '16', stroke: '1.75' },

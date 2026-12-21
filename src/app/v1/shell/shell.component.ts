@@ -100,7 +100,8 @@ export class ShellComponent {
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
-  private resolveRouteMotion(url = this.router.url): 'welcome' | 'workspace' {
-    return url.split(/[?#]/, 1)[0].split('/').filter(Boolean).includes('workspace') ? 'workspace' : 'welcome';
+  private resolveRouteMotion(url = this.router.url): 'welcome' | 'workspace' | 'info' {
+    const parts = url.split(/[?#]/, 1)[0].split('/').filter(Boolean);
+    return parts.includes('workspace') ? 'workspace' : parts[1] === 'info' ? 'info' : 'welcome';
   }
 }
