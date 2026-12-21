@@ -116,9 +116,9 @@ export class AccountWorkspaceStore {
   }
 
   /** Cancel an owned load without publishing a new browsing session or failure. */
-  cancelLoad(previous: AccountWorkspaceState): void {
-    this.writableState.set(previous.snapshot
-      ? { ...previous, status: 'ready', error: undefined }
+  cancelLoad(): void {
+    this.writableState.update(current => current.snapshot
+      ? { ...current, status: 'ready', error: undefined }
       : { ...INITIAL_WORKSPACE_STATE });
   }
 

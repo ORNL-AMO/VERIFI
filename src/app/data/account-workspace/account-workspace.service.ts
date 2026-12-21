@@ -28,7 +28,7 @@ export class AccountWorkspaceService {
       const snapshot = await this.loader.load(accountGuid);
       if (token !== this.latestRequestToken) { return 'superseded'; }
       if (!isCurrent()) {
-        this.store.cancelLoad(previous);
+        this.store.cancelLoad();
         return 'superseded';
       }
 
@@ -39,7 +39,7 @@ export class AccountWorkspaceService {
     } catch (error) {
       if (token !== this.latestRequestToken) { return 'superseded'; }
       if (!isCurrent()) {
-        this.store.cancelLoad(previous);
+        this.store.cancelLoad();
         return 'superseded';
       }
       const workspaceError = error instanceof AccountWorkspaceLoadError

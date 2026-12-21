@@ -8,6 +8,9 @@ import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-worksp
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { getNewIdbAccount, IdbAccount } from '@data/models/idbModels/account';
+import { getNewIdbFacility } from '@data/models/idbModels/facility';
+import { FacilitydbService } from '@data/indexedDB/facility-db.service';
+import { facilityReadyGuard } from '@app/routing/workspace-readiness.guards';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { WorkspaceNavigationService } from './workspace-navigation.service';
 
@@ -23,10 +26,11 @@ describe('catalog activation through real navigation, lifecycle, and workspace s
     const repository = { getAll: vi.fn(() => of(accounts)) };
     const loader = { load: vi.fn(async (guid: string) => snapshots.find(item => item.account.guid === guid)!) };
     let accountId: number | undefined;
+    let facilityId: number | undefined;
     const storage = {
-      read: () => ({ accountId }), storeAccount: vi.fn((id: number) => { accountId = id; }),
+      read: () => ({ accountId, facilityId }), storeAccount: vi.fn((id: number) => { accountId = id; }),
       clearAccount: vi.fn(() => { accountId = undefined; }),
-      storeFacility: vi.fn(), clearFacility: vi.fn(),
+      storeFacility: vi.fn((id: number) => { facilityId = id; }), clearFacility: vi.fn(() => { facilityId = undefined; }),
       storeFacilityAnalysis: vi.fn(), clearFacilityAnalysis: vi.fn(),
       storeAccountAnalysis: vi.fn(), clearAccountAnalysis: vi.fn(),
       storeAccountReport: vi.fn(), clearAccountReport: vi.fn(),
@@ -43,11 +47,14 @@ describe('catalog activation through real navigation, lifecycle, and workspace s
       provideRouter([
         { path: 'v1', pathMatch: 'full', component: Destination },
         { path: 'v1/manage-accounts', component: Destination },
-        { path: 'v1/workspace/account/:accountGuid/home', component: Destination }
+        { path: 'v1/workspace/account/:accountGuid/home', component: Destination },
+        { path: 'v1/workspace/facility/:facilityGuid/home', component: Destination, canActivate: [facilityReadyGuard] }
       ]),
       { provide: ApplicationLifecycleService, useValue: lifecycle },
       { provide: AccountWorkspaceService, useValue: workspace },
       { provide: AccountWorkspaceStore, useValue: store },
+      { provide: FacilitydbService, useValue: { getStoredByGuid: async (guid: string) =>
+        snapshots.flatMap(item => item.facilities).find(facility => facility.guid === guid) } },
       { provide: WorkspaceStatusService, useValue: {
         state: signal('idle'), accountTodos: signal([]), discardedItems: signal([])
       } }
@@ -95,6 +102,33 @@ describe('catalog activation through real navigation, lifecycle, and workspace s
     if (phase === 'catalog') expect(context.loader.load).not.toHaveBeenCalledWith('account-b');
   });
 
+  it.each([false, true])('keeps an accepted same-owner facility route and its hints after obsolete loading (fails=%s)', async fails => {
+    const context = await setup();
+    vi.spyOn(context.lifecycle, 'initialize').mockResolvedValue({ status: 'ready' });
+    const firstFacility = context.snapshots[0].facilities[0];
+    const nextFacility = context.snapshots[0].facilities[1];
+    context.workspace.selectFacility(firstFacility.guid);
+    const workspaceRead = deferred<AccountWorkspaceSnapshot>();
+    context.loader.load.mockImplementation(guid => guid === 'account-b'
+      ? workspaceRead.promise : Promise.resolve(context.snapshots[0]));
+    const opening = context.navigation.openCatalogAccount('account-b');
+    await vi.waitFor(() => expect(context.loader.load).toHaveBeenCalledWith('account-b'));
+    const destination = `/v1/workspace/facility/${nextFacility.guid}/home`;
+    await context.router.navigateByUrl(destination);
+    expect(context.store.selectedFacility()?.guid).toBe(nextFacility.guid);
+    expect(context.storage.read().facilityId).toBe(nextFacility.id);
+    const accountLoads = context.loader.load.mock.calls.length;
+    if (fails) workspaceRead.reject(new Error('Obsolete workspace failed'));
+    else workspaceRead.resolve(context.snapshots[1]);
+    await expect(opening).resolves.toBe(false);
+    expect(context.router.url).toBe(destination);
+    expect(context.store.account()?.guid).toBe('account-a');
+    expect(context.store.selectedFacility()?.guid).toBe(nextFacility.guid);
+    expect(context.storage.read().facilityId).toBe(nextFacility.id);
+    expect(context.store.status()).toBe('ready');
+    expect(context.loader.load).toHaveBeenCalledTimes(accountLoads);
+  });
+
   it('invalidates an activation when the accepted source changes even if its caller remains alive', async () => {
     const context = await setup();
     const catalogRead = new Subject<IdbAccount[]>();
@@ -127,9 +161,11 @@ describe('catalog activation through real navigation, lifecycle, and workspace s
 });
 
 function snapshot(guid: string, id: number): AccountWorkspaceSnapshot {
+  const account = { ...getNewIdbAccount(), guid, id, name: guid };
   return {
-    account: { ...getNewIdbAccount(), guid, id, name: guid },
-    facilities: [], meters: [], meterData: [], meterGroups: [], predictors: [], predictorData: [],
+    account,
+    facilities: [1, 2].map(index => ({ ...getNewIdbFacility(account), id: id * 10 + index, guid: `${guid}-facility-${index}` })),
+    meters: [], meterData: [], meterGroups: [], predictors: [], predictorData: [],
     facilityAnalyses: [], accountAnalyses: [], accountReports: [], facilityReports: [],
     customEmissions: [], customFuels: [], customGWPs: [], energyUseGroups: [], energyUseEquipment: [],
     savedVisualizations: [], homeDashboards: [], homeOwners: []

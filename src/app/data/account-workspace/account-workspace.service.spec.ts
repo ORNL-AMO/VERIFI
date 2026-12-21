@@ -90,6 +90,37 @@ describe('AccountWorkspaceService', () => {
     expect(storage.storeAccount).toHaveBeenCalledTimes(hintWrites);
   });
 
+  it.each([false, true])('preserves a newer same-account facility selection when a canceled load settles (fails=%s)', async fails => {
+    const pending = deferred<AccountWorkspaceSnapshot>();
+    const accountA = createSnapshot('account-a', 1);
+    const secondFacility = { ...accountA.facilities[0], id: 12, guid: 'account-a-second-facility' };
+    const loader = { load: vi.fn().mockResolvedValue({ ...accountA, facilities: [...accountA.facilities, secondFacility] }) };
+    const store = new AccountWorkspaceStore();
+    const storage = createSelectionStorage();
+    const service = new AccountWorkspaceService(loader as any, store, storage as any);
+    await service.selectAccount('account-a');
+    service.selectFacility(accountA.facilities[0].guid);
+    loader.load.mockReturnValueOnce(pending.promise);
+    let current = true;
+    const opening = service.selectAccount('account-b', () => current);
+    current = false;
+    // A same-owner facility route can select the retained facility without a new account load.
+    service.selectFacility(secondFacility.guid);
+    const latestSelections = store.selections();
+    const session = store.sessionRevision();
+    if (fails) pending.reject(new Error('Obsolete workspace failed'));
+    else pending.resolve(createSnapshot('account-b', 2));
+    await expect(opening).resolves.toBe('superseded');
+    expect(store.status()).toBe('ready');
+    expect(store.account()?.guid).toBe('account-a');
+    expect(store.selectedFacility()?.guid).toBe(secondFacility.guid);
+    expect(store.selections()).toBe(latestSelections);
+    expect(store.sessionRevision()).toBe(session);
+    expect(storage.storeFacility).toHaveBeenLastCalledWith(secondFacility.id);
+    expect(storage.storeFacility).toHaveBeenCalledTimes(2);
+    expect(store.error()).toBeUndefined();
+  });
+
   it.each(['selection', 'reload', 'clear'] as const)('never rolls back a newer %s when an obsolete load settles', async action => {
     const pending = deferred<AccountWorkspaceSnapshot>();
     const loader = { load: vi.fn().mockResolvedValue(createSnapshot('account-a', 1)) };
