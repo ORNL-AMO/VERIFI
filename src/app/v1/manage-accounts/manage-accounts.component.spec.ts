@@ -50,6 +50,23 @@ describe('ManageAccountsComponent', () => {
     expect(navigation.openCatalogAccount).toHaveBeenCalledWith('a', expect.any(Function));
   });
 
+  it('allows returning to Welcome while an account is opening and suppresses late feedback after departure', async () => {
+    let finish!: (opened: boolean) => void;
+    navigation.openCatalogAccount.mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = resolve; }));
+    const opening = fixture.componentInstance.open({ ...getNewIdbAccount(), ...account });
+    fixture.detectChanges();
+    expect(button('Back to welcome').disabled).toBe(false);
+    expect(button('Back up account').disabled).toBe(true);
+    expect(fixture.componentInstance.canLeave()).toBe(true);
+    button('Back to welcome').click();
+    expect(navigation.showWelcome).toHaveBeenCalledOnce();
+    commands.pendingAccountGuid.set(account.guid); fixture.detectChanges();
+    expect(button('Back to welcome').disabled).toBe(true);
+    fixture.destroy();
+    finish(false); await opening;
+    expect(fixture.componentInstance.error()).toBe('');
+  });
+
   it('offers a single JSON backup action', async () => {
     expect(fixture.nativeElement.textContent).not.toContain('ZIP');
     button('Back up account').click(); await fixture.whenStable();

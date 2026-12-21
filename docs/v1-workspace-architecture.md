@@ -30,6 +30,8 @@ The Account portfolio card on `/v1` opens `/v1/manage-accounts`. This applicatio
 
 Manage Accounts presents a responsive account-card grid with account names as guarded open actions and a single JSON backup action per account. It reuses the existing creation/import panels and manual download workflow. Routed panels and named deletion confirmations use the shell modal portal; creation/import submission blocks routed departure. Inactive-account downloads never select that account. Deletion-marked records expose only deletion status/recovery. Removing the active account clears ownership and selection hints without opening another account; the final deletion leaves the catalog's create/import empty state.
 
+Users may leave the catalog while an account is opening. Navigation validates the latest opening request, accepted source URL, and caller lifetime through activation and workspace publication. Obsolete reads may finish, but cannot change ownership or saved selections, navigate, or surface a stale failure.
+
 Backup and deletion outcomes use transient success and failure toasts. Backup success confirms download initiation. Deletion feedback survives departure from the catalog, announces success only after the cascade and catalog reconciliation complete, and retains inline retry controls for recoverable failures.
 
 Account deletion markers are processed by the shared deletion service from the v1 shell, independently of legacy UI. Transaction failures retain marked records for explicit retry. If deletion committed but catalog publication failed, retry refreshes publication only. Account-facilities Excel export and database reset/recovery are separate workflows.

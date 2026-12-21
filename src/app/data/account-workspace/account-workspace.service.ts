@@ -18,7 +18,8 @@ export class AccountWorkspaceService {
     private selectionStorage: WorkspaceSelectionStorageService
   ) { }
 
-  async selectAccount(accountGuid: string): Promise<WorkspaceLoadResult> {
+  async selectAccount(accountGuid: string, isCurrent: () => boolean = () => true): Promise<WorkspaceLoadResult> {
+    if (!isCurrent()) { return 'superseded'; }
     const token = ++this.latestRequestToken;
     const switching = this.store.isReady() && this.store.account()?.guid !== accountGuid;
     const previous = this.store.beginLoad(switching);
@@ -26,6 +27,10 @@ export class AccountWorkspaceService {
     try {
       const snapshot = await this.loader.load(accountGuid);
       if (token !== this.latestRequestToken) { return 'superseded'; }
+      if (!isCurrent()) {
+        this.store.cancelLoad(previous);
+        return 'superseded';
+      }
 
       const selections = restoreSelections(snapshot, this.selectionStorage.read());
       this.store.publish(snapshot, selections);
@@ -33,6 +38,10 @@ export class AccountWorkspaceService {
       return 'published';
     } catch (error) {
       if (token !== this.latestRequestToken) { return 'superseded'; }
+      if (!isCurrent()) {
+        this.store.cancelLoad(previous);
+        return 'superseded';
+      }
       const workspaceError = error instanceof AccountWorkspaceLoadError
         ? error.workspaceError
         : {

@@ -45,8 +45,9 @@ export class ManageAccountsComponent {
   readonly feedback = signal('');
   readonly panel = signal<'create' | 'import' | null>(null);
   readonly reviewedAccount = signal<IdbAccount | null>(null);
-  readonly busy = computed(() => this.loading() || !!this.openingGuid() || !!this.commands.pendingAccountGuid()
+  readonly backDisabled = computed(() => this.loading() || !!this.commands.pendingAccountGuid()
     || this.backups.preparing() || this.deleting());
+  readonly busy = computed(() => this.backDisabled() || !!this.openingGuid());
   readonly accounts = computed(() => this.lifecycle.accountCatalog().map(account => {
     const backup = getBackupReminder(account.lastBackup, new Date());
     return {

@@ -83,7 +83,7 @@ Refresh the catalog after an account add, update, or delete:
 await this.lifecycle.refreshAccountCatalog();
 ```
 
-Refreshing the catalog does not replace the active workspace. If the active account was also changed, refresh both at the appropriate orchestration boundary.
+Refreshing the catalog does not replace the active workspace. If the active account was also changed, refresh both at the appropriate orchestration boundary. Catalog opening passes caller validity through lifecycle activation and workspace selection: obsolete reads cannot publish ownership, selection hints, or lifecycle readiness. Canceling an owned load restores the retained workspace without a new browsing session or error; newer selections, reloads, and clears take precedence.
 
 When an account has just been created or imported and should immediately become active, use the lifecycle operation that keeps the catalog, workspace, and startup state consistent:
 

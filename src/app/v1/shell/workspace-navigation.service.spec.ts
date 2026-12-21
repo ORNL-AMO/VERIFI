@@ -156,7 +156,7 @@ describe('WorkspaceNavigationService', () => {
     accountSignal.set({ guid: 'account-a', name: 'Account', isSingleFacilityCompany: single });
     facilitiesSignal.set([{ guid: 'facility-a', accountId: 'account-a' }]);
     await service.openCatalogAccount('account-a');
-    expect(TestBed.inject(ApplicationLifecycleService).activatePersistedAccount).toHaveBeenCalledWith('account-a');
+    expect(TestBed.inject(ApplicationLifecycleService).activatePersistedAccount).toHaveBeenCalledWith('account-a', expect.any(Function));
     expect(router.navigate).toHaveBeenCalledWith(['/v1', 'workspace', single ? 'facility' : 'account', single ? 'facility-a' : 'account-a', 'home']);
   });
 

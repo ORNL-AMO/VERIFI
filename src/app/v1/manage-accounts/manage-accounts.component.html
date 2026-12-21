@@ -1,6 +1,6 @@
 @let accountCount = accounts().length;
 <main class="manage-accounts" aria-labelledby="manage-accounts-title">
-  <button type="button" class="v1-btn v1-btn--quiet manage-accounts__back" [disabled]="busy()" (click)="navigation.showWelcome()">
+  <button type="button" class="v1-btn v1-btn--quiet manage-accounts__back" [disabled]="backDisabled()" (click)="navigation.showWelcome()">
     <app-ui-icon name="arrowLeft"/>Back to welcome
   </button>
   <header class="manage-accounts__heading">

@@ -22,6 +22,7 @@ const FACILITY_SETTINGS_DETAILS = new Set(['profile', 'units', 'goals', 'financi
 /** Guarded navigation commands and the stable shell-facing facade. */
 @Injectable({ providedIn: 'root' })
 export class WorkspaceNavigationService {
+  private catalogOpeningSequence = 0;
   private readonly router = inject(Router);
   private readonly workspace = inject(AccountWorkspaceStore);
   private readonly workspaceService = inject(AccountWorkspaceService);
@@ -193,13 +194,20 @@ export class WorkspaceNavigationService {
   /** Lifecycle activation also recovers a failed startup workspace before route readiness. */
   async openCatalogAccount(accountGuid: string, isCurrent: () => boolean = () => true): Promise<boolean> {
     const origin = this.router.url;
-    if (!await this.unsavedChanges.resolveNavigationPreflight()) return false;
-    if (!await this.unsavedChanges.flushPendingChanges() || !this.unsavedChanges.confirmDiscard()) return false;
-    if (!isCurrent() || this.router.url !== origin || this.workspace.hasPending()) return false;
-    await this.lifecycle.activatePersistedAccount(accountGuid);
+    const request = ++this.catalogOpeningSequence;
+    const current = () => request === this.catalogOpeningSequence && isCurrent() && this.router.url === origin;
+    if (!await this.unsavedChanges.resolveNavigationPreflight() || !current()) return false;
+    if (!await this.unsavedChanges.flushPendingChanges() || !current() || !this.unsavedChanges.confirmDiscard()) return false;
+    if (this.workspace.hasPending()) return false;
+    try {
+      await this.lifecycle.activatePersistedAccount(accountGuid, current);
+    } catch (error) {
+      if (!current()) return false;
+      throw error;
+    }
     const account = this.workspace.account();
     const facilities = this.workspace.facilities();
-    if (!isCurrent() || this.router.url !== origin || account?.guid !== accountGuid) return false;
+    if (!current() || account?.guid !== accountGuid) return false;
     return this.router.navigate(account.isSingleFacilityCompany && facilities.length === 1
       ? this.facilityRoute(facilities[0].guid) : this.accountRoute(accountGuid));
   }

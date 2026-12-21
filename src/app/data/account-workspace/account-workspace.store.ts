@@ -115,6 +115,13 @@ export class AccountWorkspaceStore {
     return previous;
   }
 
+  /** Cancel an owned load without publishing a new browsing session or failure. */
+  cancelLoad(previous: AccountWorkspaceState): void {
+    this.writableState.set(previous.snapshot
+      ? { ...previous, status: 'ready', error: undefined }
+      : { ...INITIAL_WORKSPACE_STATE });
+  }
+
   publish(snapshot: AccountWorkspaceSnapshot, selections: WorkspaceSelections = {}): void {
     this.sessionSequence.update(value => value + 1);
     const normalizedSnapshot = copySnapshot(snapshot);
