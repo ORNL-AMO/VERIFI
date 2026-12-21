@@ -12,6 +12,7 @@ export interface AccountDeletionError {
   storeName: VerifiStoreName;
   message: string;
   cause: unknown;
+  persistenceCommitted?: boolean;
 }
 
 @Injectable({
@@ -32,6 +33,7 @@ export class DeleteDataService {
   private activeDeletion: Promise<void>;
   private activeStoreName: VerifiStoreName = 'accounts';
   private deletionSuspensionCount = 0;
+  private deletionCommitted = false;
 
   constructor(
     private cascadeDeleteService: IndexedDbCascadeDeleteService,
@@ -52,9 +54,12 @@ export class DeleteDataService {
   async setAccountToDelete(allDeleteAccounts: Array<IdbAccount>): Promise<void> {
     if (this.activeDeletion) {
       await this.activeDeletion;
+      // Another catalog observer may have queued an older list while this account committed.
+      allDeleteAccounts = this.applicationLifecycle.accountCatalog().filter(account => account.deleteAccount);
     }
     if (allDeleteAccounts.length > 0 && !this.accountToDelete) {
       this.accountToDelete = allDeleteAccounts[0];
+      this.deletionCommitted = false;
       await this.gatherAndDelete();
     }
   }
@@ -102,20 +107,26 @@ export class DeleteDataService {
     this.deletionError.next(undefined);
 
     try {
-      await this.cascadeDeleteService.deleteAccount(account, phase => {
-        this.activeStoreName = phase.storeName;
-        this.setDeletingMessage(phase.index, phase.total, phase.message);
-      });
-      await this.applicationLifecycle.refreshAccountCatalog();
+      if (!this.deletionCommitted) {
+        await this.cascadeDeleteService.deleteAccount(account, phase => {
+          this.activeStoreName = phase.storeName;
+          this.setDeletingMessage(phase.index, phase.total, phase.message);
+        });
+        this.deletionCommitted = true;
+      }
       if (this.workspaceStore.account()?.guid === account.guid) {
         this.workspaceService.clear();
       }
+      await this.applicationLifecycle.reconcileAccountRemoval(account.guid);
       this.resetDeletionState();
     } catch (error) {
       this.deletionError.next({
         accountGuid: account.guid,
         storeName: this.activeStoreName,
-        message: `Account deletion rolled back while processing ${this.activeStoreName}. Retry to try again.`,
+        message: this.deletionCommitted
+          ? 'Account deleted, but the account list could not refresh. Retry refresh to see the saved changes.'
+          : `Account deletion rolled back while processing ${this.activeStoreName}. Retry to try again.`,
+        persistenceCommitted: this.deletionCommitted,
         cause: error
       });
     }
@@ -126,5 +137,6 @@ export class DeleteDataService {
     this.deletionError.next(undefined);
     this.isDeleting.next(false);
     this.accountToDelete = undefined;
+    this.deletionCommitted = false;
   }
 }

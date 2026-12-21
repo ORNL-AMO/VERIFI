@@ -17,6 +17,7 @@ describe('WelcomeComponent', () => {
     openWorkspace: ReturnType<typeof vi.fn>;
     openFacility: ReturnType<typeof vi.fn>;
     openAccountData: ReturnType<typeof vi.fn>;
+    showManageAccounts: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -27,7 +28,8 @@ describe('WelcomeComponent', () => {
     navigation = {
       openWorkspace: vi.fn().mockResolvedValue(undefined),
       openFacility: vi.fn().mockResolvedValue(undefined),
-      openAccountData: vi.fn().mockResolvedValue(undefined)
+      openAccountData: vi.fn().mockResolvedValue(undefined),
+      showManageAccounts: vi.fn().mockResolvedValue(true)
     };
 
     TestBed.configureTestingModule({
@@ -86,6 +88,15 @@ describe('WelcomeComponent', () => {
 
     expect(navigation.openFacility).toHaveBeenCalledWith('facility-new');
     expect(navigation.openWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('offers account management inside the portfolio card, including an empty catalog', () => {
+    usableAccounts.set([]);
+    fixture.detectChanges();
+    const button = [...fixture.nativeElement.querySelectorAll('.v1-welcome__portfolio button')]
+      .find((element: HTMLButtonElement) => element.textContent.includes('Manage accounts')) as HTMLButtonElement;
+    button.click();
+    expect(navigation.showManageAccounts).toHaveBeenCalledOnce();
   });
 
   it('mounts the notification host and shows account creation feedback', async () => {

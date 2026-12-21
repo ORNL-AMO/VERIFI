@@ -64,6 +64,10 @@ Available account-scoped signals include facilities, meters and meter data, mete
 
 ### Account catalog versus active account
 
+Application-level account management uses `AccountCatalogCommands` for GUID-scoped deletion markers and detached-account backup dates. This command entry point requires persistence readiness, rejects overlapping workspace writes, and merges the latest durable account inside a native transaction. Active backup-date updates retain the workspace command boundary and committed patch publication. Catalog actions do not select an inactive account merely to write its metadata.
+
+`ApplicationLifecycleService.reconcileAccountRemoval` clears matching active ownership/selection hints and refreshes the catalog without loading a replacement. `AccountDeletionQueue` starts marked-account processing in the v1 shell. `DeleteDataService` retains whether its cascade transaction committed: a post-commit catalog failure retries reconciliation without replaying deletion. A committed marker whose publication failed similarly retains a refresh-only receipt in the catalog command service.
+
 The account catalog intentionally includes deletion-marked records because deletion and recovery workflows may need them. Normal navigation uses the filtered catalog.
 
 ```ts

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
+import { AccountCatalogCommands } from '@app/application-lifecycle/account-catalog-commands.service';
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
@@ -20,6 +21,7 @@ describe('ManualBackupDownloadService', () => {
   let edits: { flushPendingChanges: ReturnType<typeof vi.fn>; hasUnsavedChanges: ReturnType<typeof vi.fn> };
   let exports: {
     buildActiveAccountBackup: ReturnType<typeof vi.fn>;
+    buildAccountBackupByGuid: ReturnType<typeof vi.fn>;
     buildFacilityBackup: ReturnType<typeof vi.fn>;
     buildProductionAccountBackup: ReturnType<typeof vi.fn>;
     deliverToBrowser: ReturnType<typeof vi.fn>;
@@ -39,6 +41,7 @@ describe('ManualBackupDownloadService', () => {
     edits = { flushPendingChanges: vi.fn(async () => true), hasUnsavedChanges: vi.fn(() => false) };
     exports = {
       buildActiveAccountBackup: vi.fn(() => builder.buildAccountBackup(store.snapshot()!)),
+      buildAccountBackupByGuid: vi.fn(async guid => builder.buildAccountBackup(snapshot(guid))),
       buildFacilityBackup: vi.fn(guid => builder.buildFacilityBackup(store.snapshot()!, guid)),
       buildProductionAccountBackup: vi.fn(() => prepareProductionAccountBackup(builder.buildAccountBackup(store.snapshot()!))),
       deliverToBrowser: vi.fn(async () => undefined),
@@ -58,6 +61,7 @@ describe('ManualBackupDownloadService', () => {
       { provide: WorkspaceCommandBoundary, useValue: commands },
       { provide: AccountCommandHandler, useValue: handler },
       { provide: ApplicationLifecycleService, useValue: lifecycle },
+      { provide: AccountCatalogCommands, useValue: { assertUsable: vi.fn(async () => undefined), recordBackupDate: vi.fn(async () => undefined) } },
       { provide: UnsavedChangesService, useValue: edits },
       { provide: NotificationService, useValue: notifications }
     ] });
@@ -269,6 +273,48 @@ describe('ManualBackupDownloadService', () => {
     expect(service.reminder().tone).toBe('overdue');
     store.publish(snapshot('account-b'));
     expect(service.reminder().label).toBe('No backup recorded');
+  });
+
+  it('shows a success toast after backing up the active catalog account', async () => {
+    const result = await service.downloadCatalogAccount('account-a', 'json', new AbortController().signal);
+    expect(result.status).toBe('started');
+    expect(exports.deliverToBrowser).toHaveBeenCalledOnce();
+    expect(store.account()?.lastBackup).toEqual(new Date());
+    expect(lifecycle.refreshAccountCatalog).toHaveBeenCalledOnce();
+    expect(notifications.success).toHaveBeenCalledWith('Backup download started for Account A.', expect.anything());
+  });
+  it.each(['json', 'zip'] as const)('exports inactive %s without replacing the active workspace', async format => {
+    const before = store.snapshot();
+    const result = await service.downloadCatalogAccount('account-b', format, new AbortController().signal);
+    expect(result.status).toBe('started');
+    expect(exports.buildAccountBackupByGuid).toHaveBeenCalledWith('account-b');
+    expect(exports.deliverToBrowser).toHaveBeenCalledWith(expect.objectContaining({ account: expect.objectContaining({ guid: 'account-b' }) }), format === 'zip', expect.any(AbortSignal));
+    expect(store.snapshot()).toBe(before);
+    expect(TestBed.inject(AccountCatalogCommands).recordBackupDate).toHaveBeenCalledWith('account-b', new Date());
+    expect(notifications.success).toHaveBeenCalledOnce();
+  });
+
+  it('can download an account with no hydrated workspace and distinguishes metadata failure', async () => {
+    store.clear();
+    vi.mocked(TestBed.inject(AccountCatalogCommands).recordBackupDate).mockRejectedValueOnce(new Error('Write failed'));
+    const result = await service.downloadCatalogAccount('account-b', 'json', new AbortController().signal);
+    expect(result.status).toBe('warning');
+    expect(exports.deliverToBrowser).toHaveBeenCalledOnce();
+    expect(store.account()).toBeUndefined();
+  });
+
+  it('shows a failure toast when the active catalog account is already marked for deletion', async () => {
+    store.publishCommittedPatch({ account: { ...store.account()!, deleteAccount: true } });
+    expect((await service.downloadCatalogAccount('account-a', 'json', new AbortController().signal)).status).toBe('failed');
+    expect(exports.deliverToBrowser).not.toHaveBeenCalled();
+    expect(notifications.danger).toHaveBeenCalledOnce();
+    expect(notifications.success).not.toHaveBeenCalled();
+  });
+  it('rejects deletion-marked catalog accounts before download', async () => {
+    vi.mocked(TestBed.inject(AccountCatalogCommands).assertUsable).mockRejectedValueOnce(new Error('Unavailable'));
+    const result = await service.downloadCatalogAccount('account-b', 'json', new AbortController().signal);
+    expect(result.status).toBe('failed');
+    expect(exports.deliverToBrowser).not.toHaveBeenCalled();
   });
 });
 

@@ -76,7 +76,7 @@ describe('WorkspaceNavigationService', () => {
       providers: [
         WorkspaceNavigationService,
         { provide: Router, useValue: router },
-        { provide: ApplicationLifecycleService, useValue: { usableAccounts } },
+        { provide: ApplicationLifecycleService, useValue: { usableAccounts, activatePersistedAccount: vi.fn(async () => undefined) } },
         { provide: AccountWorkspaceStore, useValue: workspaceStore },
         { provide: AccountWorkspaceService, useValue: workspaceService },
         {
@@ -104,6 +104,34 @@ describe('WorkspaceNavigationService', () => {
     release();
     await service.openWorkspace('account-b');
     expect(workspaceService.selectAccount).toHaveBeenCalledWith('account-b');
+  });
+
+  it.each([true, false])('activates a catalog account through lifecycle and honors single-facility routing: %s', async single => {
+    accountSignal.set({ guid: 'account-a', name: 'Account', isSingleFacilityCompany: single });
+    facilitiesSignal.set([{ guid: 'facility-a', accountId: 'account-a' }]);
+    await service.openCatalogAccount('account-a');
+    expect(TestBed.inject(ApplicationLifecycleService).activatePersistedAccount).toHaveBeenCalledWith('account-a');
+    expect(router.navigate).toHaveBeenCalledWith(['/v1', 'workspace', single ? 'facility' : 'account', single ? 'facility-a' : 'account-a', 'home']);
+  });
+
+  it('preserves catalog ownership when navigation preflight is cancelled', async () => {
+    const release = TestBed.inject(UnsavedChangesService).registerNavigationPreflight(async () => false);
+    expect(await service.openCatalogAccount('account-a')).toBe(false);
+    expect(TestBed.inject(ApplicationLifecycleService).activatePersistedAccount).not.toHaveBeenCalled();
+    release();
+  });
+
+  it('suppresses late navigation after the catalog host is destroyed', async () => {
+    let finish!: () => void;
+    let current = true;
+    vi.mocked(TestBed.inject(ApplicationLifecycleService).activatePersistedAccount)
+      .mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+    const pending = service.openCatalogAccount('account-a', () => current);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    current = false;
+    finish();
+    expect(await pending).toBe(false);
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('switches from a visualization workbench to the target Dashboard without retargeting saved identity', async () => {

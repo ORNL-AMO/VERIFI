@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, Injector, computed, effect, inject, signal } from '@angular/core';
+import { AccountCatalogCommands, CatalogPublicationError } from '@app/application-lifecycle/account-catalog-commands.service';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
@@ -17,6 +18,11 @@ export type ManualBackupRequest =
 export interface ProductionBackupReview {
   readonly accountName: string;
   readonly warnings: readonly string[];
+}
+
+export interface ManualBackupOutcome {
+  readonly status: 'started' | 'cancelled' | 'failed' | 'warning';
+  readonly message?: string;
 }
 
 interface ProductionBackupRequest {
@@ -37,12 +43,14 @@ export class ManualBackupDownloadService {
   private readonly notifications = inject(NotificationService);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly clock = signal(new Date());
   private readonly activeRequest = signal<ManualBackupRequest | null>(null);
   private controller?: AbortController;
   private midnightTimer: ReturnType<typeof setTimeout>;
+  readonly catalogAccountGuid = signal<string | null>(null);
 
-  readonly preparing = computed(() => this.activeRequest() !== null);
+  readonly preparing = computed(() => this.activeRequest() !== null || this.catalogAccountGuid() !== null);
   readonly available = computed(() => this.workspace.isReady() && !this.workspace.hasPending() && !this.preparing());
   readonly reminder = computed(() => getBackupReminder(this.workspace.account()?.lastBackup, this.clock()));
 
@@ -65,9 +73,12 @@ export class ManualBackupDownloadService {
     });
   }
 
-  async download(request: ManualBackupRequest | ProductionBackupRequest): Promise<void> {
-    if (!this.available() || this.workspace.account()?.guid !== request.accountGuid) return;
+  async download(request: ManualBackupRequest | ProductionBackupRequest, cancellation?: AbortSignal): Promise<ManualBackupOutcome> {
+    if (!this.available() || this.workspace.account()?.guid !== request.accountGuid) return { status: 'cancelled' };
     const controller = new AbortController();
+    const cancel = () => controller.abort();
+    cancellation?.addEventListener('abort', cancel, { once: true });
+    if (cancellation?.aborted) controller.abort();
     this.controller = controller;
     this.activeRequest.set(request);
     let name = request.scope === 'facility'
@@ -84,13 +95,13 @@ export class ManualBackupDownloadService {
       if ('confirmProduction' in request) {
         const { backup, warnings } = this.exports.buildProductionAccountBackup();
         name = backup.account.name;
-        if (!await request.confirmProduction({ accountName: name, warnings }, controller.signal)) return;
+        if (!await request.confirmProduction({ accountName: name, warnings }, controller.signal)) return { status: 'cancelled' };
         this.assertCurrent(request, controller.signal);
         this.exports.deliverProductionAccountToBrowser(backup, controller.signal);
         this.notifications.success(`Production export started for ${name}.`, {
           message: 'Check your downloads to find the backup file.'
         });
-        return;
+        return { status: 'started' };
       }
       const backup = request.scope === 'account'
         ? this.exports.buildActiveAccountBackup()
@@ -116,6 +127,7 @@ export class ManualBackupDownloadService {
       this.notifications.success(`Backup download started for ${name}.`, {
         message: 'Check your downloads to find the backup file.'
       });
+      return { status: 'started' };
     } catch (error) {
       if (delivered) {
         this.notifications.warning(dateRecorded
@@ -123,6 +135,9 @@ export class ManualBackupDownloadService {
           : 'Download started, but the backup date could not be recorded.', {
           message: `Check your downloads for ${name}. ${dateRecorded ? 'Reopen the account list to refresh it.' : 'The backup reminder may still show the previous date.'}`
         });
+        return { status: 'warning', message: dateRecorded
+          ? 'Download started, but the account list could not be refreshed.'
+          : 'Download started, but the backup date could not be recorded.' };
       } else if (!controller.signal.aborted) {
         this.notifications.danger('confirmProduction' in request
           ? `Production export could not be downloaded for ${name}.`
@@ -132,9 +147,56 @@ export class ManualBackupDownloadService {
             : 'Save any pending changes, then try downloading the backup again.'
         });
       }
+      return { status: controller.signal.aborted ? 'cancelled' : 'failed', message: 'Backup could not be downloaded. Try again.' };
     } finally {
+      cancellation?.removeEventListener('abort', cancel);
       this.activeRequest.set(null);
       this.controller = undefined;
+      this.updateClock();
+    }
+  }
+
+  /** Export a catalog record without selecting it or requiring a healthy workspace. */
+  async downloadCatalogAccount(accountGuid: string, format: 'json' | 'zip', signal: AbortSignal): Promise<ManualBackupOutcome> {
+    if (this.preparing()) return { status: 'cancelled' };
+    if (this.workspace.account()?.guid === accountGuid && this.workspace.account()?.deleteAccount) {
+      const message = 'This account is marked for deletion and cannot be backed up.';
+      this.notifications.danger(message);
+      return { status: 'failed', message };
+    }
+    if (this.workspace.isReady() && this.workspace.account()?.guid === accountGuid) {
+      return this.download({ scope: 'account', accountGuid, format }, signal);
+    }
+    const commands = this.injector.get(AccountCatalogCommands);
+    this.catalogAccountGuid.set(accountGuid);
+    let delivered = false;
+    try {
+      signal.throwIfAborted();
+      await commands.assertUsable(accountGuid);
+      const backup = await this.exports.buildAccountBackupByGuid(accountGuid);
+      signal.throwIfAborted();
+      await commands.assertUsable(accountGuid);
+      await this.exports.deliverToBrowser(backup, format === 'zip', signal);
+      delivered = true;
+      await commands.recordBackupDate(accountGuid, new Date());
+      this.notifications.success(`Backup download started for ${backup.account.name}.`, {
+        message: 'Check your downloads to find the backup file.'
+      });
+      return { status: 'started' };
+    } catch (error) {
+      if (delivered) {
+        const message = error instanceof CatalogPublicationError
+          ? 'Download started, but the account list could not be refreshed.'
+          : 'Download started, but the backup date could not be recorded.';
+        this.notifications.warning(message, { message: 'Check your downloads before trying another backup.' });
+        return { status: 'warning', message };
+      }
+      if (signal.aborted) return { status: 'cancelled' };
+      const message = 'Backup could not be downloaded. Check that the account is available, then try again.';
+      this.notifications.danger(message);
+      return { status: 'failed', message };
+    } finally {
+      this.catalogAccountGuid.set(null);
       this.updateClock();
     }
   }

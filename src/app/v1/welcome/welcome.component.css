@@ -6,6 +6,8 @@
   padding: clamp(1rem, 3vw, 2.5rem) 0 3rem;
 }
 
+.v1-welcome__portfolio-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+
 .v1-welcome__notifications {
   position: fixed;
   right: clamp(.75rem, 2vw, 1.25rem);

@@ -83,8 +83,15 @@ import { FacilityAnalysisGroupMonthlyChartComponent } from '@app/v1/analysis/fac
 import { FacilityAnalysisMonthlyTableComponent } from '@app/v1/analysis/facility/workbench/results/facility/monthly-table/facility-analysis-monthly-table.component';
 import { FacilityAnalysisMonthlyChartComponent } from '@app/v1/analysis/facility/workbench/results/facility/monthly-chart/facility-analysis-monthly-chart.component';
 import { FacilityAnalysisGroupContributionsComponent } from '@app/v1/analysis/facility/workbench/results/facility/group-contributions/facility-analysis-group-contributions.component';
+import { persistenceReadyGuard } from '@app/routing/workspace-readiness.guards';
+import { ManageAccountsComponent, manageAccountsLeaveGuard } from '@app/v1/manage-accounts/manage-accounts.component';
 
 describe('V1Routes facility data meters routes', () => {
+  it('allows account management with persistence readiness alone, outside the workspace', () => {
+    expect(V1Routes[0].children?.find(route => route.path === 'manage-accounts')).toMatchObject({
+      component: ManageAccountsComponent, canActivate: [persistenceReadyGuard], canDeactivate: [manageAccountsLeaveGuard]
+    });
+  });
   it('protects every Data inventory leaf and Analysis while retaining Reports leave protection', () => {
     const data = accountPortfolioRoute().children ?? [];
     for (const resource of ['facilities', 'meters', 'predictors', 'energy-uses']) {

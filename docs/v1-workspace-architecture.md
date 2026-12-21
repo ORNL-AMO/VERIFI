@@ -16,6 +16,16 @@ Path exits from Data inventory leaves and Analysis use registration-backed leave
 
 Async completions check captured ownership and component lifetime before navigation, output, error, or focus effects. Durable commits are not undone when their view disappears. Successful creation/copy releases blocking state, closes the parent drawer, then opens the committed record; failed navigation must not offer to create it again.
 
+## Application account management
+
+The Account portfolio card on `/v1` opens `/v1/manage-accounts`. This application-level route requires persistence readiness, not a hydrated account workspace, and remains usable after workspace-loading failure. Its catalog shows account type, active ownership, and locally recorded backup initiation. Opening an account uses lifecycle activation through guarded navigation, preserving single-facility versus portfolio destinations and recovering readiness after a failed startup workspace.
+
+Manage Accounts presents a responsive account-card grid with account names as guarded open actions and a single JSON backup action per account. It reuses the existing creation/import panels and manual download workflow. Routed panels and named deletion confirmations use the shell modal portal; creation/import submission blocks routed departure. Inactive-account downloads never select that account. Deletion-marked records expose only deletion status/recovery. Removing the active account clears ownership and selection hints without opening another account; the final deletion leaves the catalog's create/import empty state.
+
+Backup and deletion outcomes use transient success and failure toasts. Backup success confirms download initiation. Deletion feedback survives departure from the catalog, announces success only after the cascade and catalog reconciliation complete, and retains inline retry controls for recoverable failures.
+
+Account deletion markers are processed by the shared deletion service from the v1 shell, independently of legacy UI. Transaction failures retain marked records for explicit retry. If deletion committed but catalog publication failed, retry refreshes publication only. Account-facilities Excel export and database reset/recovery are separate workflows.
+
 ## Panel sizing
 
 `WorkspaceLayoutService` owns device-local panel widths separately from navigation/open state and account data. Navigation defaults to 17rem (14–26rem), support to 22rem (18–36rem). Versioned `v1WorkspaceLayout` local-storage preferences use rem and survive routes, account changes, and restarts; unavailable storage leaves resizing usable in memory. Widths never enter IndexedDB or backups.

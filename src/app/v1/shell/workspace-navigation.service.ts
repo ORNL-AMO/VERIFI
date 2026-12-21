@@ -8,6 +8,7 @@ import { isWorkspaceDataDestination } from '@app/v1/shared/navigation/workspace-
 import { FacilityScope, ContextMode, SectionId, facilityScopeQuery } from '@app/v1/routing/workspace-route';
 import * as routes from '@app/v1/routing/workspace-route';
 import { WorkspaceContextService } from './workspace-context.service';
+import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { WORKSPACE_SECTIONS } from './primary-rail/workspace-sections';
 import { PanelTabId, SUPPORT_PANEL_TABS, buildWorkspacePanelContent } from './support-panel/workspace-support-panel.view';
 
@@ -25,6 +26,7 @@ export class WorkspaceNavigationService {
   private readonly status = inject(WorkspaceStatusService);
   private readonly unsavedChanges = inject(UnsavedChangesService);
   private readonly context = inject(WorkspaceContextService);
+  private readonly lifecycle = inject(ApplicationLifecycleService);
   private readonly currentUrl = this.context.currentUrl;
   private readonly activePanelTabState = signal<PanelTabId>(DEFAULT_PANEL_TAB);
 
@@ -164,6 +166,24 @@ export class WorkspaceNavigationService {
 
   async showWelcome(): Promise<void> {
     await this.navigateScopeDestination(['/v1']);
+  }
+
+  async showManageAccounts(): Promise<boolean> {
+    return this.navigateScopeDestination(['/v1', 'manage-accounts']);
+  }
+
+  /** Lifecycle activation also recovers a failed startup workspace before route readiness. */
+  async openCatalogAccount(accountGuid: string, isCurrent: () => boolean = () => true): Promise<boolean> {
+    const origin = this.router.url;
+    if (!await this.unsavedChanges.resolveNavigationPreflight()) return false;
+    if (!await this.unsavedChanges.flushPendingChanges() || !this.unsavedChanges.confirmDiscard()) return false;
+    if (!isCurrent() || this.router.url !== origin || this.workspace.hasPending()) return false;
+    await this.lifecycle.activatePersistedAccount(accountGuid);
+    const account = this.workspace.account();
+    const facilities = this.workspace.facilities();
+    if (!isCurrent() || this.router.url !== origin || account?.guid !== accountGuid) return false;
+    return this.router.navigate(account.isSingleFacilityCompany && facilities.length === 1
+      ? this.facilityRoute(facilities[0].guid) : this.accountRoute(accountGuid));
   }
 
   readonly isAccountInventory = routes.isAccountInventory;

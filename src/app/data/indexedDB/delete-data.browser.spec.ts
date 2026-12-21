@@ -75,7 +75,7 @@ describe('account deletion in Chromium', () => {
     const cascadeDeleteService = new IndexedDbCascadeDeleteService(transactionService);
     return new DeleteDataService(
       cascadeDeleteService,
-      { refreshAccountCatalog: vi.fn().mockResolvedValue([accountBFixture.account]) } as any,
+      { reconcileAccountRemoval: vi.fn().mockResolvedValue([accountBFixture.account]) } as any,
       { clear: vi.fn() } as any,
       { account: vi.fn().mockReturnValue(accountAFixture.account) } as any
     );

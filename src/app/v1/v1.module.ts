@@ -28,6 +28,7 @@ import { WorkspaceShellComponent } from '@app/v1/shell/workspace-shell/workspace
 import { PanelResizeHandleComponent } from '@app/v1/shell/panel-resize-handle/panel-resize-handle.component';
 import { V1Routes } from '@app/v1/v1.routes';
 import { WelcomeComponent } from '@app/v1/welcome/welcome.component';
+import { ManageAccountsModule } from '@app/v1/manage-accounts/manage-accounts.module';
 
 @NgModule({
   declarations: [
@@ -60,6 +61,7 @@ import { WelcomeComponent } from '@app/v1/welcome/welcome.component';
     AccountSettingsModule,
     FacilitySettingsModule,
     WelcomeComponent,
+    ManageAccountsModule,
     RouterModule.forChild(V1Routes)
   ]
 })
