@@ -1,0 +1,76 @@
+@let fields = form.controls;
+@let selectedAnalysis = analysis();
+<section class="report-section report-setup" aria-label="Performance report setup">
+  @if (!editor.canEdit()) { <p class="v1-alert v1-alert--warning" role="status">Report settings are read-only while workspace editing is unavailable. Saved settings are preserved.</p> }
+  <section class="report-setup-section" aria-labelledby="performance-information-heading">
+    <h2 id="performance-information-heading" class="setup-section-heading">Report information</h2>
+    <div class="report-setup-body report-setup-body--with-period">
+      <div class="report-setup-field report-setup-name">
+        <label for="account-report-name">Name <span class="report-setup-required" aria-hidden="true">*</span></label>
+        <input id="account-report-name" class="v1-input" [formControl]="editor.name" required autocomplete="off" [attr.aria-invalid]="editor.name.invalid ? true : null">
+        @if (editor.name.invalid) { <p class="v1-field-error">Enter a nonblank report name.</p> }
+      </div>
+      <div>
+        <div class="report-setup-fields">
+          <div class="report-setup-field"><span>Baseline year</span><strong>{{ selectedAnalysis?.baselineYear ?? 'Choose an analysis' }}</strong></div>
+          <div class="report-setup-field">
+            <label for="performance-report-year">Report year <span class="report-setup-required" aria-hidden="true">*</span></label>
+            <select id="performance-report-year" class="v1-select" [formControl]="fields.reportYear" required>
+              <option [ngValue]="null">Not selected</option>
+              @if (savedYearUnavailable()) { <option [ngValue]="fields.reportYear.value">{{ fields.reportYear.value }} — saved year unavailable</option> }
+              @for (year of years(); track year) { <option [ngValue]="year">{{ fiscal() ? 'FY ' : '' }}{{ year }}</option> }
+            </select>
+          </div>
+        </div>
+        @if (periodState() === 'evaluating' || periodState() === 'idle') { <p role="status">Finding complete reporting years…</p> }
+        @if (periodState() === 'error') { <p class="v1-field-error" role="alert">Reporting years could not be loaded.</p><button type="button" class="v1-btn v1-btn--secondary" (click)="retryPeriods()">Retry reporting years</button> }
+        @if (periodState() === 'ready' && !years().length) { <p class="v1-alert v1-alert--warning">No complete reporting years are available. Review the account’s meter data.</p> }
+        @if (baselineWarning(); as warning) { <p class="v1-alert v1-alert--warning" role="status">{{ warning }}</p> }
+      </div>
+    </div>
+  </section>
+  <app-account-report-analysis-selection [sectioned]="true"/>
+  <section class="report-setup-section report-content" aria-labelledby="performance-content-heading">
+    <h2 id="performance-content-heading" class="setup-section-heading">Included content</h2>
+    <div class="report-setup-body">
+      <div class="content-presets" role="group" aria-label="Content presets">
+        @for (preset of contentPresets; track preset.id) {
+          <button type="button" class="content-preset v1-segmented__btn" [attr.aria-pressed]="contentPreset() === preset.id"
+            [disabled]="!editor.canEdit()" (click)="setContentPreset(preset.id)">{{ preset.label }}</button>
+        }
+        @if (contentPreset() === 'custom') { <span class="performance-custom">Custom selection</span> }
+      </div>
+      <table class="content-matrix" aria-labelledby="performance-content-heading">
+        <colgroup><col class="content-section-column"><col class="content-format-column"><col class="content-format-column"></colgroup>
+        <thead><tr><th scope="col">Section</th><th scope="col" class="content-format">Tables</th><th scope="col" class="content-format">Graphs</th></tr></thead>
+        @for (group of contentGroups; track group.id) {
+          <tbody>
+            <tr class="content-scope"><th colspan="3" scope="rowgroup"><label class="report-setup-option">
+              <input type="checkbox" [formControl]="fields[group.key]" [indeterminate]="partialContentGroups()[group.id]"
+                (change)="setContentGroup(group)" [attr.aria-label]="'Include ' + group.label"><span>{{ group.label }}</span>
+            </label></th></tr>
+            @for (row of group.rows; track row.id) {
+              @if (row.heading) {
+                <tr class="content-detail-heading" [attr.data-content-section]="row.id"><th colspan="3" scope="rowgroup">{{ row.label }}</th></tr>
+              } @else {
+              <tr [attr.data-content-section]="row.id">
+                <th scope="row">{{ row.label }}</th>
+                @if (row.table; as tableKey) {
+                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="fields[tableKey]" (change)="updateContentGroup(group)" [attr.aria-label]="group.label + ': ' + row.label + ' table'"><span class="content-mobile-label">Table</span></label></td>
+                } @else { <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">—</td> }
+                @if (row.chart; as chartKey) {
+                  <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="combinedCharts[row.id] ?? fields[chartKey]" [indeterminate]="partialContentRows()[row.id] ?? false" (change)="updateContentRow(group, row)" [attr.aria-label]="group.label + ': ' + row.label + ' graph'"><span class="content-mobile-label">Graph</span></label></td>
+                } @else { <td class="content-format content-not-applicable report-setup-help" aria-label="Not applicable">—</td> }
+              </tr>
+              }
+            }
+          </tbody>
+        }
+      </table>
+      <div class="performance-performer-option">
+        <label for="performance-count">Top / low performers to highlight</label>
+        <select id="performance-count" class="v1-select" [formControl]="performerCount">@for (count of counts(); track count) { <option [ngValue]="count">{{ count }}</option> }</select>
+      </div>
+    </div>
+  </section>
+</section>

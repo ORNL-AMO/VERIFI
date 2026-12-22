@@ -33,6 +33,7 @@ export async function setupAccountReportWorkbench(snapshot: AccountWorkspaceSnap
     const updated = { ...report,
       ...(changes.endMonth !== undefined ? { endMonth: changes.endMonth ?? undefined } : {}),
       ...(changes.savings ? { accountSavingsReportSetup: mergeAccountSavingsSettings(report.accountSavingsReportSetup, changes.savings) } : {}),
+      ...(changes.performance ? { performanceReportSetup: { ...report.performanceReportSetup, ...changes.performance } } : {}),
       ...(changes.modeling ? { analysisReportSetup: { ...report.analysisReportSetup, ...changes.modeling } } : {}), ...(changes.name !== undefined ? { name: changes.name } : {}),
       ...(changes.startYear !== undefined ? { startYear: changes.startYear ?? undefined } : {}),
       ...(changes.endYear !== undefined ? { endYear: changes.endYear ?? undefined } : {}),
@@ -40,7 +41,7 @@ export async function setupAccountReportWorkbench(snapshot: AccountWorkspaceSnap
       ...(changes.reportYear !== undefined ? { reportYear: changes.reportYear ?? undefined } : {}),
       ...(changes.betterClimate ? { betterClimateReportSetup: mergeEmissionsReportSettings(report.betterClimateReportSetup,
         changes.betterClimate, store.facilities(), store.meterGroups()) } : {}),
-      ...(key && changes.analysis !== undefined ? { [key]: { ...report[key], ...(key === 'analysisReportSetup' ? changes.modeling : {}), analysisItemId: changes.analysis?.analysisGuid } } : {}) };
+      ...(key && changes.analysis !== undefined ? { [key]: { ...report[key], ...(key === 'performanceReportSetup' ? changes.performance : {}), ...(key === 'analysisReportSetup' ? changes.modeling : {}), analysisItemId: changes.analysis?.analysisGuid } } : {}) };
     store.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [updated] }] }); return updated;
   });
   const deleteReport = vi.fn(async (guid: string) => {

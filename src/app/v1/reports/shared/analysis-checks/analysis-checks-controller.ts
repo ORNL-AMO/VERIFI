@@ -19,6 +19,7 @@ export interface AnalysisChecksRequest<T extends CheckedAnalysisReportInputs = A
   readonly reviews?: readonly AnalysisDataCheckReview[];
   readonly blocking?: boolean;
   readonly warnings?: boolean;
+  readonly purpose?: 'performance';
 }
 export interface AnalysisChecksResult<T extends CheckedAnalysisReportInputs = AnalysisReportInputs> {
   readonly inputs: T;
@@ -43,7 +44,7 @@ export class AnalysisChecksController<T extends CheckedAnalysisReportInputs = An
     const contents = request.inputs && request.years ? request.years.map(year => analysisReviewContent(request.inputs!, year)) : [];
     const content = JSON.stringify(contents);
     return { ...request, contents, content,
-      key: JSON.stringify([request.key, request.state, request.message, request.demand, content, request.reviews, request.blocking, request.warnings, this.attempt()]) };
+      key: JSON.stringify([request.key, request.state, request.message, request.demand, request.purpose, content, request.reviews, request.blocking, request.warnings, this.attempt()]) };
   });
   private readonly result = toSignal(toObservable(this.input).pipe(
     distinctUntilChanged((a, b) => a.key === b.key),
@@ -66,7 +67,7 @@ export class AnalysisChecksController<T extends CheckedAnalysisReportInputs = An
             if (this.cache?.content === input.content) return of(project(this.cache.checks));
             if (input.demand === 'freshness') return of(project());
             if (input.demand === 'gate' && reviewed) return of(project());
-            return this.calculations.execute({ operation: 'checks', inputs: input.inputs!, years: input.years! }).pipe(map(response => {
+            return this.calculations.execute({ operation: 'checks', inputs: input.inputs!, years: input.years!, ...(input.purpose ? { purpose: input.purpose } : {}) }).pipe(map(response => {
               if (response.ok === false) throw new Error(response.message);
               if (response.operation !== 'checks') throw new Error('Analysis checks returned an unexpected result.');
               this.cache = { content: input.content, checks: response.value };

@@ -1,0 +1,31 @@
+@import './performance-report-headings.css';
+/* Use the same muted surfaces and compact typography as other v1 reports. */
+:host {
+  display: block;
+  min-width: 0;
+  --performance-usage-fill: color-mix(in srgb, var(--v1-warning) 22%, var(--v1-surface));
+  --performance-positive-fill: var(--v1-success);
+  --performance-negative-fill: var(--v1-danger);
+}
+.table-scroll { overflow: auto; max-width: 100%; min-width: 0; }
+.table-scroll:focus-visible { outline: 2px solid var(--v1-focus); outline-offset: 2px; }
+.table-scroll thead tr > th:first-child, .table-scroll tbody tr > th:first-child, .table-scroll tfoot tr > th:first-child {
+  position: sticky; inset-inline-start: 0; z-index: 1; box-shadow: 1px 0 0 var(--v1-border);
+}
+.table-scroll thead tr > th:first-child { z-index: 2; }
+.table-scroll tbody tr > th:first-child, .table-scroll tfoot tr > th:first-child { background: var(--v1-surface); }
+table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+th, td { border: 1px solid var(--v1-border); padding: .5rem; vertical-align: middle; }
+thead th { background: color-mix(in srgb, var(--v1-facility) 12%, var(--v1-surface)); color: var(--v1-text); text-align: center; font-weight: 700; }
+thead tr + tr th { background: var(--v1-surface); }
+th button { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; padding: .15rem; text-decoration: none; }
+th button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+tbody th, tfoot th { text-align: left; font-weight: 700; }
+td { text-align: center; }
+tfoot { background: transparent; font-weight: 700; }
+.positive { background-color: color-mix(in srgb, var(--performance-positive-fill) calc(var(--performance-strength) * 28%), var(--v1-surface)); }
+.negative { background-color: color-mix(in srgb, var(--performance-negative-fill) calc(var(--performance-strength) * 28%), var(--v1-surface)); }
+.usage { background-image: linear-gradient(to right, var(--performance-usage-fill), var(--performance-usage-fill)); background-repeat: no-repeat; }
+@media print {
+  .table-scroll thead tr > th:first-child, .table-scroll tbody tr > th:first-child, .table-scroll tfoot tr > th:first-child { position: static; box-shadow: none; }
+}

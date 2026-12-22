@@ -37,6 +37,8 @@ import {
   LegendComponentOption,
   MarkAreaComponent,
   MarkAreaComponentOption,
+  MarkLineComponent,
+  MarkLineComponentOption,
   TitleComponent,
   TitleComponentOption,
   ToolboxComponent,
@@ -68,6 +70,7 @@ echarts.use([
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
+  MarkLineComponent,
   TitleComponent,
   ToolboxComponent,
   TooltipComponent,
@@ -96,6 +99,7 @@ export type V1EChartsOption = echarts.ComposeOption<
   | GridComponentOption
   | LegendComponentOption
   | MarkAreaComponentOption
+  | MarkLineComponentOption
   | TitleComponentOption
   | ToolboxComponentOption
   | TooltipComponentOption

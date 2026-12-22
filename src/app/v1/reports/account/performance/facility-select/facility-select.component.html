@@ -1,0 +1,22 @@
+<span class="facility-label">Facilities</span>
+<div cdkOverlayOrigin #origin="cdkOverlayOrigin">
+  <button #trigger type="button" class="v1-select facility-trigger" aria-haspopup="dialog" [attr.aria-expanded]="open()"
+    [attr.aria-label]="'Choose facility: ' + selectedLabel()" [disabled]="disabled() || !options().length" (click)="toggle()">
+    <span>{{ selectedLabel() }}</span>
+  </button>
+</div>
+<ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin" [cdkConnectedOverlayOpen]="open()"
+  [cdkConnectedOverlayWidth]="menuWidth" [cdkConnectedOverlayHasBackdrop]="true" [cdkConnectedOverlayFlexibleDimensions]="true"
+  [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="12" cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop" (backdropClick)="close()">
+  <div class="facility-select-surface" [class]="theme()">
+    <div #menu class="facility-menu" role="dialog" aria-label="Choose facility" (keydown)="onKeydown($event)">
+      <input #searchInput type="search" class="v1-input" [formControl]="query" aria-label="Search facilities" placeholder="Search facilities" autocomplete="off"/>
+      <button type="button" class="facility-option" [attr.aria-pressed]="!control().value" (click)="select('')">All facilities</button>
+      <div class="facility-options">
+        @for (option of choices(); track option.id) {
+          <button type="button" class="facility-option" [attr.aria-pressed]="control().value === option.id" (click)="select(option.id)">{{ option.label }}</button>
+        } @empty { <p role="status">No matching facilities.</p> }
+      </div>
+    </div>
+  </div>
+</ng-template>

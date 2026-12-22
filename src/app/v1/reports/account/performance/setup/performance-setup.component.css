@@ -1,0 +1,13 @@
+@import '../../../shared/workbench/report-workbench-stage.css';
+@import '../../../shared/editing/report-setup.css';
+@import '../../../shared/editing/report-content.css';
+.report-setup-fields { align-items: start; }
+.performance-custom { align-self: center; padding: .35rem .5rem; color: var(--v1-muted); font-size: .875rem; }
+.performance-performer-option { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; width: 100%; max-width: 52rem; box-sizing: border-box; gap: .65rem 1rem; margin: 1.25rem 0 0; padding: .85rem 1rem; border: 1px solid var(--v1-border); background: var(--v1-content-block); }
+.performance-performer-option label { margin: 0; color: var(--v1-text); font-size: 1rem; font-weight: 800; }
+.performance-performer-option .v1-select { width: 5rem; min-width: 5rem; font-weight: 700; }
+.report-content .report-setup-option { align-items: center; }
+.report-content .report-setup-option input[type=checkbox] { align-self: center; margin: 0; }
+.content-matrix .content-section-column { width: auto; }
+.content-matrix .content-detail-heading th { grid-column: 1 / -1; padding-block-start: 1rem; padding-inline-start: 2rem; font-weight: 700; color: var(--v1-text); }
+.content-matrix .content-detail-heading ~ tr th[scope=row] { padding-inline-start: 2.5rem; }

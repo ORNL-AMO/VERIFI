@@ -1,0 +1,9 @@
+<h4>{{ heading() }}</h4>
+<div class="performance-detail-tables">
+  @for (table of tables(); track table.id) {
+    <app-performance-table [label]="labelPrefix() + table.title" [nameHeader]="nameHeader()" [showUtility]="scope() === 'group'" [columns]="table.columns" [rows]="table.rows" [totals]="table.totals"/>
+  }
+  @if (!tables().length) {
+    <p class="performance-details-empty" role="status">{{ emptyMessage() }}</p>
+  }
+</div>

@@ -28,6 +28,8 @@ export interface TableSection extends BaseSection {
     columnWidths?: number[];
     /** Keep columns together; rows may continue vertically. */
     fitColumns?: boolean;
+    /** Leading identifiers retained on each PDF column band; defaults to one. */
+    repeatLeadingColumns?: number;
     equation?: ReportEquation;
 }
 

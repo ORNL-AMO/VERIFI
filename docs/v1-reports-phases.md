@@ -18,14 +18,17 @@ Account and facility Modeling have Setup, Report, Present mode, PDF, and PowerPo
 
 Facility and Account Savings provide Setup, Data Checks, Report, Present, PDF, and PowerPoint. They share neutral savings period helpers, tables, charts, and document composition. Account Savings adds portfolio totals, facility breakdowns, and facility performance using the existing account and performance calculations.
 
+Account Performance has typed Setup, selected-year Data Checks, and complete in-app utility/facility/group content, including rankings and metric detail tables. Baseline-only reports remain supported. PDF and fullscreen/window presentation use the shared report output and presentation workflows. PowerPoint, dedicated browser printing and issue-owned release acceptance remain follow-up work.
+
 ## Remaining migrations and dependencies
 
 | Owner | Work |
 | --- | --- |
 | Facility reports | Data Overview [#2792](https://github.com/ORNL-AMO/VERIFI/issues/2792) and Cost Savings [#2796](https://github.com/ORNL-AMO/VERIFI/issues/2796). Reuse current lifecycle and report adapters. |
-| Account reports | Data Overview [#2799](https://github.com/ORNL-AMO/VERIFI/issues/2799), Performance [#2802](https://github.com/ORNL-AMO/VERIFI/issues/2802), Other Impacts [#2805](https://github.com/ORNL-AMO/VERIFI/issues/2805). |
+| Account reports | Data Overview [#2799](https://github.com/ORNL-AMO/VERIFI/issues/2799), Other Impacts [#2805](https://github.com/ORNL-AMO/VERIFI/issues/2805). |
 | Implemented reports | Better Plants [#2804](https://github.com/ORNL-AMO/VERIFI/issues/2804), Facility Analysis [#2793](https://github.com/ORNL-AMO/VERIFI/issues/2793), Data Quality [#2797](https://github.com/ORNL-AMO/VERIFI/issues/2797), facility Emission Factors [#2798](https://github.com/ORNL-AMO/VERIFI/issues/2798), account Emission Factors [#2803](https://github.com/ORNL-AMO/VERIFI/issues/2803), facility Modeling [#2795](https://github.com/ORNL-AMO/VERIFI/issues/2795), account Savings [#2800](https://github.com/ORNL-AMO/VERIFI/issues/2800), and account Modeling [#2801](https://github.com/ORNL-AMO/VERIFI/issues/2801) retain issue-owned remaining acceptance; implementation is not automatic issue closure. |
 | Shared output | [#2791](https://github.com/ORNL-AMO/VERIFI/issues/2791) supplies the implemented PDF/PPTX/XLSX foundation; later reports provide their own adapters. Final cross-report output verification belongs to [#2806](https://github.com/ORNL-AMO/VERIFI/issues/2806). |
+| Performance follow-up | Account Performance [#2802](https://github.com/ORNL-AMO/VERIFI/issues/2802) retains PowerPoint, dedicated browser printing and issue-owned release acceptance. |
 
 ## Acceptance gaps
 

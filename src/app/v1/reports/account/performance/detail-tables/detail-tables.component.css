@@ -1,0 +1,5 @@
+@import '../performance-report-headings.css';
+:host { display: block; min-width: 0; }
+.performance-detail-tables { display: grid; min-width: 0; gap: var(--performance-inner-gap, 2.5rem); }
+app-performance-table { display: block; min-width: 0; }
+.performance-details-empty { margin: 0; padding: 1rem; border: 1px solid var(--v1-border); color: var(--v1-muted); }

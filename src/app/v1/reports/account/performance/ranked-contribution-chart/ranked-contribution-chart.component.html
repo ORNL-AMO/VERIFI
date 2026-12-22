@@ -1,0 +1,24 @@
+@let current = pageView();
+<figure>
+  <figcaption>
+    <h4 class="ranked-chart-heading">Ranked Facility Contributions</h4>
+    <button type="button" class="v1-icon-btn" title="Download current page as PNG" aria-label="Download current page of ranked facility contributions as PNG"
+      [disabled]="!current.rows.length" (click)="downloadPng()"><app-ui-icon name="download"/></button>
+  </figcaption>
+  <p class="ranked-range v1-sr-only" role="status">{{ current.summary }}</p>
+  @if (current.rows.length) {
+    <div class="ranked-key"><span class="ranked-key--negative">← Reduces savings</span><span aria-hidden="true">0</span><span class="ranked-key--positive">Adds savings →</span></div>
+    <div class="ranked-chart" [style.height.px]="height()" [appV1ECharts]="option()" [deferUntilVisible]="true" role="img"
+      [attr.aria-label]="'Ranked facility contributions in percentage points. ' + current.summary + '. Bars start at zero. Accessible values follow.'"></div>
+    <div class="v1-sr-only"><table>
+      <caption>Ranked Facility Contributions: {{ current.summary }}</caption>
+      <thead><tr><th scope="col">Rank</th><th scope="col">Facility</th><th scope="col">Impact (percentage points)</th></tr></thead>
+      <tbody>@for (row of accessibleRows(); track row.id) { <tr><td>{{ row.rank }}</td><th scope="row">{{ row.label }}</th><td>{{ row.impact }}</td></tr> }</tbody>
+    </table></div>
+  } @else if (pageSize() === 0) {
+    <p class="ranked-empty" role="status">The performer count is set to 0. Select a higher count in Setup to show ranked facility contributions.</p>
+  } @else { <p class="ranked-empty" role="status">No facilities match these filters.</p> }
+  @if (pageSize() > 0) {
+    <app-pagination [collectionSize]="rows().length" [pageSize]="pageSize()" [page]="page()" ariaLabel="Ranked facility chart pages" (pageChange)="page.set($event)"/>
+  }
+</figure>
