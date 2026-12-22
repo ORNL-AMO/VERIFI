@@ -7,5 +7,6 @@ export class SavingsFigureComponent {
   readonly figureId = input.required<string>();
   readonly showHeading = input(true);
   readonly option = computed(() => savingsChartOption(this.chart()));
+  readonly digits = computed(() => this.chart().unit === '$' ? '1.2-2' : '1.4-4');
   readonly dataSeries = computed(() => [...this.chart().series, ...(this.chart().bands ?? [])]);
 }

@@ -2,6 +2,14 @@ import { getCostSavingsReportSettings } from '@data/models/idbModels/facilityRep
 import { mergeCostSavingsSettings } from './cost-savings-report-setup';
 
 describe('Cost Savings setup patches', () => {
+  it('rejects excessive entered precision while retaining full-precision calculated bill costs', () => {
+    const saved = getCostSavingsReportSettings();
+    expect(() => mergeCostSavingsSettings(saved, { unitCostTable: { 2023: { group: .1234 } } })).toThrow('two decimal places');
+    const merged = mergeCostSavingsSettings(saved, { unitCostTable: { 2023: { group: .29 } }, calendarizedMetersActualCost: { 2023: { group: 123.45678 } } });
+    expect(merged.unitCostTable[2023].group).toBe(.29);
+    expect(merged.calendarizedMetersActualCost[2023].group).toBe(123.45678);
+  });
+
   it.each([true, false])('preserves older combined comparison choices (%s) when saving unrelated settings', combined => {
     const saved = getCostSavingsReportSettings();
     delete saved.groupActualVsAdjustedGraph;

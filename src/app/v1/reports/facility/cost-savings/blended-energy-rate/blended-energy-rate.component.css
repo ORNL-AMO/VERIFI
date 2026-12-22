@@ -11,7 +11,7 @@
 .calculator-table tbody th { font-weight: 500; }
 .calculator-table tfoot { background: color-mix(in srgb, var(--v1-success) 8%, var(--v1-surface)); }
 .calculator-table tfoot th { text-align: center; }
-.unit-field { display: flex; align-items: stretch; min-width: 0; }
+.unit-field { display: flex; align-items: stretch; min-width: 0; --cost-rate-end-radius: 0px; }
 .unit-field .v1-input { flex: 1 1 0; width: 0; min-width: 0; border-radius: var(--v1-radius-sm) 0 0 var(--v1-radius-sm); }
 .unit-field > span { display: inline-flex; align-items: center; padding: .4rem .5rem; border: 1px solid var(--v1-control-border); border-left: 0; border-radius: 0 var(--v1-radius-sm) var(--v1-radius-sm) 0; background: var(--v1-control-addon-surface); color: var(--v1-text); white-space: nowrap; }
 .calculator-table tfoot .v1-input, .calculator-table tfoot span { font-weight: 700; }

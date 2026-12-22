@@ -1,6 +1,7 @@
 import { CostSavingsReportSettings, getCostSavingsReportSettings, YearGroupData } from '@data/models/idbModels/facilityReport';
 import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import { WorkspaceWriteError } from './workspace-commands.models';
+import { validCostSavingsRate } from '@domain/reports/cost-savings-report';
 
 export type CostSavingsFlag = { [K in keyof CostSavingsReportSettings]: CostSavingsReportSettings[K] extends boolean ? K : never }[keyof CostSavingsReportSettings];
 export type CostSavingsSetupChanges = Partial<Omit<CostSavingsReportSettings, 'endMonth' | 'endYear' | 'isDataComplete'>> & {
@@ -36,6 +37,9 @@ export function mergeCostSavingsSettings(saved: CostSavingsReportSettings, chang
         table[year] ??= {};
         for (const [group, cost] of Object.entries(cells)) {
           if (!group || ['__proto__', 'prototype', 'constructor'].includes(group) || cost !== null && !Number.isFinite(cost)) invalid();
+          if (key === 'unitCostTable' && cost !== null && !validCostSavingsRate(cost)) {
+            throw new WorkspaceWriteError('validation-failed', 'Enter unit costs with no more than two decimal places.');
+          }
           table[year][group] = cost;
         }
       }

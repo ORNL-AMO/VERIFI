@@ -1,4 +1,4 @@
-import { costSavingsAnalysisEligible, costSavingsRatesComplete } from '@domain/reports/cost-savings-report';
+import { costSavingsAnalysisEligible, costSavingsRatesComplete, validCostSavingsRate } from '@domain/reports/cost-savings-report';
 import { costSavingsSettingsChanges } from './cost-savings-report-settings';
 import { DestroyRef, Injectable, computed, inject } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
@@ -38,7 +38,8 @@ export class CostSavingsReportEditor implements ReportEditor {
     read: () => this.read(),
     normalize: draft => ({ ...draft, name: draft.name.trim() }),
     valid: draft => !!draft.name.trim() && (draft.settings.endMonth === null || validSavingsEndMonth(draft.settings.endMonth))
-      && (draft.settings.endYear === null || validSavingsEndYear(draft.settings.endYear)),
+      && (draft.settings.endYear === null || validSavingsEndYear(draft.settings.endYear))
+      && Object.values(draft.settings.unitCostTable).every(cells => Object.values(cells).every(rate => rate === null || validCostSavingsRate(rate))),
     hydrate: draft => {
       this.hydrated = draft ?? costSavingsDraft();
       this.form.reset(this.hydrated, { emitEvent: false });

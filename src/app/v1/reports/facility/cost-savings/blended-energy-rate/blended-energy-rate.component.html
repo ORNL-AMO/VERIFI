@@ -13,7 +13,8 @@
             <th scope="row">{{ meter.name }}</th>
             <td>{{ meter.weight | percent:'1.2-2' }}</td>
             <td><div class="unit-field">
-              <input class="v1-input" type="number" step="any" [formControl]="controls.controls[meter.guid]" [attr.aria-label]="meter.name + ' Unit cost ($/' + meter.unit + ')'">
+              <app-cost-rate-input [formControl]="controls.controls[meter.guid]" [label]="meter.name + ' Unit cost ($/' + meter.unit + ')'"
+                [invalid]="controls.controls[meter.guid].invalid"/>
               <span>$/{{ meter.unit }}</span>
             </div></td>
             <td><div class="unit-field">

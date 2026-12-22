@@ -20,6 +20,7 @@ describe('Cost Savings durable setup transactions', () => {
       handler.updateFacilityReportSetup(f.facility.guid, f.report.guid, changes, account.guid);
     await update({ costSavingsReportSettings: { unitCostTable: { 2023: { group: 0 } }, endMonth: 0 } });
     await update({ costSavingsReportSettings: { monthlySavingsTable: true, groupActualVsAdjustedGraph: false } });
+    await expect(update({ name: 'Should roll back', costSavingsReportSettings: { unitCostTable: { 2023: { group: 1.234 } } } })).rejects.toMatchObject({ code: 'validation-failed' });
     await expect(update({ name: 'Should roll back', costSavingsReportSettings: { unitCostTable: { 2023: { foreign: 10 } } } })).rejects.toMatchObject({ code: 'validation-failed' });
     const source = { ...f.analysis, id: 99, guid: 'source-analysis', energyIsSource: true };
     await harness.seed({ analysisItems: [source] });

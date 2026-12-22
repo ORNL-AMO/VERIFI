@@ -6,7 +6,7 @@ import { SavingsChart } from '@app/v1/reports/shared/savings/savings-charts';
 import { SavingsDataTable, SavingsDocument, SavingsEntry, SavingsSection } from '@app/v1/reports/shared/savings/savings-document';
 
 type Table = Record<string, Record<string, number>>;
-const currency = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const currency = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const rateNumber = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const useNumber = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const monthName = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
@@ -44,8 +44,8 @@ export function costSavingsDocument(report: IdbFacilityReport, facility: IdbFaci
     return { kind: 'chart', id, title: heading, unit: '$', type: monthly ? 'line' : 'bar', grouping: monthly ? 'grouped' : 'total-overlay',
       labels: keys.map(key => monthly ? monthLabel(key) : key),
       series: [...groups.map((group, index) => ({ name: title(group.idbGroupId), color: `var(--v1-chart-series-${index % 6 + 1})`,
-        values: keys.map(key => Number.isFinite(table[key]?.[group.idbGroupId]) ? Math.round(table[key][group.idbGroupId]) : null) })),
-        ...(!monthly ? [{ name: 'Total', total: true, color: 'var(--v1-muted)', values: keys.map(key => Math.round(sum(table, key))) }] : [])] };
+        values: keys.map(key => Number.isFinite(table[key]?.[group.idbGroupId]) ? table[key][group.idbGroupId] : null) })),
+        ...(!monthly ? [{ name: 'Total', total: true, color: 'var(--v1-muted)', values: keys.map(key => sum(table, key)) }] : [])] };
   };
   if (s.includeFacility && s.includeAnnual) {
     if (s.annualSavingsTable) entries.push(overview('annual-savings', 'Annual Avoided Cost Savings', t.costSavingsTable));
@@ -75,6 +75,7 @@ export function costSavingsDocument(report: IdbFacilityReport, facility: IdbFaci
     }
     if (report.costSavingsReportSettings?.groupActualVsAdjustedGraph ?? s.groupActualVsAdjustedTable) {
       const chart: SavingsChart = { kind: 'chart', id: 'comparison-chart', title: 'Actual vs Adjusted Costs', unit: '$', type: 'line', scaleYAxis: true, labels: result.years.map(String),
+        savingsArea: { actualSeries: 0, adjustedSeries: 1 },
         series: [{ name: 'Actual Cost', color: 'var(--v1-chart-series-1)', values: result.years.map(year => t.estimatedEnergyCostTable[year]?.[id] ?? null) },
           { name: 'Adjusted Cost', color: 'var(--v1-chart-series-2)', values: result.years.map(year => t.expectedEnergyCostTable[year]?.[id] ?? null) }] };
       groupEntries.push(chart);

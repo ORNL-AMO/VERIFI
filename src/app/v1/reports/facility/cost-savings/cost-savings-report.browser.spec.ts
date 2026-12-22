@@ -76,7 +76,7 @@ describe('Cost Savings through the v1 workbench', () => {
     await view.open('report');
     await expect.element(page.getByRole('heading', { name: 'Annual Avoided Cost Savings', exact: true })).toBeVisible();
     expect(view.execute).toHaveBeenCalledOnce();
-    expect(view.harness.routeNativeElement!.textContent).toContain('$ 483');
+    expect(view.harness.routeNativeElement!.textContent).toContain('$ 483.00');
     expect(view.harness.routeNativeElement!.querySelector('app-savings-figure .visually-hidden table')).not.toBeNull();
     const exports = view.harness.routeNativeElement!.querySelector('footer app-report-output-actions')!;
     expect(exports.textContent).toContain('PDF');
@@ -131,6 +131,32 @@ describe('Cost Savings through the v1 workbench', () => {
     await rate.fill('');
     expect(report.editor.setupValid()).toBe(false);
     expect(await report.editor.flush()).toBe(true);
+  });
+
+  it.each(['typed', 'pasted'] as const)('ignores %s costs beyond two decimals without showing a message', async method => {
+    const view = await setup(), report = await view.open();
+    const rate = page.getByLabelText('Utilities rate for 2023 ($/MMBtu)');
+    await rate.fill('12.34');
+    if (method === 'typed') {
+      await userEvent.keyboard('{End}5');
+    } else {
+      const input = rate.element() as HTMLInputElement;
+      input.value = '12.345';
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: '12.345' }));
+      TestBed.tick();
+    }
+    await expect.element(rate).toHaveValue('12.34');
+    expect(view.harness.routeNativeElement!.textContent).not.toContain('Use no more than 2 decimal places.');
+    expect(report.editor.draft().settings.unitCostTable[2023].group).toBe(12.34);
+    expect(report.editor.setupValid()).toBe(true);
+    expect(await report.editor.flush()).toBe(true);
+    expect(view.updateSetup).toHaveBeenLastCalledWith(view.facility.guid, view.report.guid, {
+      costSavingsReportSettings: { unitCostTable: { 2023: { group: 12.34 } } }
+    });
+    expect(report.editor.needsProtection()).toBe(false);
+    await rate.fill('98.76'); await userEvent.keyboard('{End}0');
+    await expect.element(rate).toHaveValue('98.76');
+    expect(report.editor.draft().settings.unitCostTable[2023].group).toBe(98.76);
   });
 
   it('calculates rates explicitly, reports zero-cost evidence, and cancels stale rate delivery', async () => {
@@ -218,9 +244,16 @@ describe('Cost Savings through the v1 workbench', () => {
       await expect.element(dialog.getByRole('table', { name: 'Meter rates and blended totals' })).toBeVisible();
       const tableScroll = dialog.element().querySelector<HTMLElement>('.calculator-table-scroll')!;
       expect(tableScroll.scrollWidth).toBe(tableScroll.clientWidth);
-      const inputs = dialog.element().querySelectorAll<HTMLInputElement>('input[type=number]');
+      const inputs = dialog.element().querySelectorAll<HTMLInputElement>('app-cost-rate-input input');
       inputs[0].value = '2'; inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
       inputs[1].value = '4'; inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
+      TestBed.tick();
+      inputs[0].value = '2.001'; inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
+      TestBed.tick();
+      expect(inputs[0].value).toBe('2');
+      await expect.element(dialog.getByRole('button', { name: 'Apply', exact: true })).toBeEnabled();
+      expect(dialog.element().textContent).not.toContain('Use no more than 2 decimal places.');
+      inputs[0].value = '2'; inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
       TestBed.tick();
       await expect.element(dialog.getByLabelText('Blended Rate', { exact: true })).toHaveValue('3.00');
       await expect.element(dialog.getByLabelText('Converted Blended Rate', { exact: true })).toHaveValue('3.00');
@@ -382,7 +415,7 @@ describe('Cost Savings through the v1 workbench', () => {
     const rate = page.getByLabelText('Utilities rate for 2023 ($/MMBtu)').element().getBoundingClientRect();
     const calculator = page.getByRole('button', { name: 'Calculate blended energy rate for Utilities in 2023' }).element().getBoundingClientRect();
     expect(Math.abs(rate.top - calculator.top)).toBeLessThanOrEqual(1);
-    expect(Math.abs(rate.height - calculator.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(rate.height - calculator.height), JSON.stringify({ rateHeight: rate.height, calculatorHeight: calculator.height })).toBeLessThanOrEqual(1);
     const panel = root.querySelector<HTMLElement>('.cost-basis-panel')!.getBoundingClientRect();
     const toggle = page.getByRole('switch', { name: 'Use calculated costs instead of bill data for baseline comparison' }).element().getBoundingClientRect();
     expect(toggle.left).toBeGreaterThanOrEqual(panel.left); expect(toggle.bottom).toBeLessThanOrEqual(panel.bottom);

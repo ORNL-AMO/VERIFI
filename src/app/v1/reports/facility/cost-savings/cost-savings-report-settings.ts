@@ -1,7 +1,11 @@
-import { FormControl, FormGroup } from '@angular/forms';
+import { FormControl, FormGroup, ValidatorFn } from '@angular/forms';
+import { validCostSavingsRate } from '@domain/reports/cost-savings-report';
 import { CostSavingsFlag, CostSavingsSetupChanges } from '@data/account-workspace/cost-savings-report-setup';
 import { CostSavingsReportSettings, getCostSavingsReportSettings, IdbFacilityReport, YearGroupData } from '@data/models/idbModels/facilityReport';
 import { changedReportFields } from '@app/v1/reports/shared/editing/report-draft-fields';
+
+export const costSavingsRatePrecisionValidator: ValidatorFn = control =>
+  control.value == null || validCostSavingsRate(control.value) ? null : { costPrecision: true };
 
 export const COST_SAVINGS_OPTIONS: readonly { key: Exclude<CostSavingsFlag, 'isDataComplete'>; label: string; parent?: CostSavingsFlag }[] = [
   { key: 'includeFacility', label: 'Facility Reports' },

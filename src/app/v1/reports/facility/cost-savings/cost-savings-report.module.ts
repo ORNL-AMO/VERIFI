@@ -12,9 +12,10 @@ import { AnalysisDetailsSlideoutComponent } from '@app/v1/analysis/facility/deta
 import { CostSavingsSetupComponent } from './setup/cost-savings-setup.component';
 import { CostSavingsDataChecksComponent } from './data-checks/cost-savings-data-checks.component';
 import { CostSavingsPreviewComponent } from './preview/cost-savings-preview.component';
+import { CostRateInputComponent } from './cost-rate-input/cost-rate-input.component';
 
 @NgModule({
-  declarations: [BlendedEnergyRateComponent, CostSavingsSetupComponent, CostSavingsDataChecksComponent, CostSavingsPreviewComponent],
+  declarations: [CostRateInputComponent, BlendedEnergyRateComponent, CostSavingsSetupComponent, CostSavingsDataChecksComponent, CostSavingsPreviewComponent],
   imports: [IconComponent, PortalModule, WorkspaceSlideoutComponent, CommonModule, ReactiveFormsModule, RouterModule, ReportsSharedModule, SavingsReportSharedModule, AnalysisDetailsSlideoutComponent]
 })
 export class CostSavingsReportModule {}

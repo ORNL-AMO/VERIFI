@@ -7,6 +7,24 @@ import { blendedCostSavingsRate, calculateBlendedCostSavingsRate, calculateCostS
 import { costSavingsReportFixture } from './testing/cost-savings-report-fixture';
 
 describe('Cost Savings calculation compatibility', () => {
+  it.each([12, 12.3, 12.34, .29, -12.34, 0, 1e-2])('accepts entered rate %s without changing its value', rate => {
+    const { request } = costSavingsReportFixture();
+    request.settings.unitCostTable[2023].group = rate;
+    expect(costSavingsRatesComplete(request.inputs.analysis, request.settings)).toBe(true);
+    expect(calculateCostSavingsReport(request).convertedRates[2023].group).toBe(rate);
+  });
+
+  it.each([12.345, -.001, 1e-3])('rejects entered rate %s rather than silently rounding it', rate => {
+    const { request } = costSavingsReportFixture();
+    request.settings.unitCostTable[2023].group = rate;
+    expect(costSavingsRatesComplete(request.inputs.analysis, request.settings)).toBe(false);
+    expect(() => calculateCostSavingsReport(request)).toThrow('no more than two decimal places');
+    const meter = request.inputs.meters[0];
+    const blend = calculateBlendedCostSavingsRate(request.inputs, [{ guid: meter.guid, name: meter.name, unit: 'MMBtu', weight: 1 }], { [meter.guid]: rate });
+    expect(Number.isFinite(blend.blendedRate)).toBe(false);
+    expect(request.settings.unitCostTable[2023].group).toBe(rate);
+  });
+
   it.each(['__proto__', 'constructor', 'prototype', '', null, 42])('rejects unsafe group identity %s before preparing or calculating costs', groupId => {
     const { request } = costSavingsReportFixture();
     request.inputs.analysis.groups[0].idbGroupId = groupId as unknown as string;
@@ -155,9 +173,9 @@ describe('Cost Savings calculation compatibility', () => {
     const result = calculateBlendedCostSavingsRate(inputs, [
       { guid: first.guid, name: 'Thousands of gallons', unit: 'kgal', weight: .25 },
       { guid: 'gallons', name: 'Gallons', unit: 'gal', weight: .75 }
-    ], { [first.guid]: 2, gallons: .004 });
+    ], { [first.guid]: 2, gallons: .01 });
     expect(result.unit).toBe('kgal'); expect(result.convertedUnit).toBe('kgal');
-    expect(result.meters[1].convertedRate).toBeCloseTo(4, 8);
-    expect(result.blendedRate).toBe(3.5); expect(result.convertedBlendedRate).toBe(3.5);
+    expect(result.meters[1].convertedRate).toBeCloseTo(10, 8);
+    expect(result.blendedRate).toBe(8); expect(result.convertedBlendedRate).toBe(8);
   });
 });

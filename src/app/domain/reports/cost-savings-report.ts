@@ -61,11 +61,16 @@ function validCostSavingsGroupId(id: unknown): id is string {
   return typeof id === 'string' && id.length > 0 && id !== '__proto__' && id !== 'constructor' && id !== 'prototype';
 }
 
+/** Entered rates are cent-precision; converted rates and calculated costs retain full precision. */
+export function validCostSavingsRate(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.round(value * 100) / 100 === value;
+}
+
 export function costSavingsRatesComplete(analysis: IdbAnalysisItem | undefined, settings: CostSavingsReportSettings): boolean {
   const years = costSavingsYears(analysis, settings), groups = costSavingsGroups(analysis);
   return costSavingsAnalysisEligible(analysis) && years.length > 0 && groups.length > 0
     && groups.every(group => validCostSavingsGroupId(group.idbGroupId))
-    && years.every(year => groups.every(group => Number.isFinite(settings?.unitCostTable?.[year]?.[group.idbGroupId])));
+    && years.every(year => groups.every(group => validCostSavingsRate(settings?.unitCostTable?.[year]?.[group.idbGroupId])));
 }
 
 function assertRequest({ inputs, settings }: CostSavingsRequest): void {
@@ -137,7 +142,8 @@ export function calculateBlendedCostSavingsRate(inputs: FacilityAnalysisReportIn
   const sameUnit = new Set(meters.map(meter => meter.unit)).size <= 1;
   const rows = meters.map(entry => {
     const meter = inputs.meters.find(item => item.guid === entry.guid);
-    const rate = rates[entry.guid] ?? 0;
+    const entered = rates[entry.guid] ?? 0;
+    const rate = validCostSavingsRate(entered) ? entered : NaN;
     return { ...entry, rate, convertedRate: meter ? convertConsumptionRate(meter, rate, unit, inputs.analysis.analysisCategory) : NaN };
   });
   const converted = rows.reduce((sum, meter) => sum + meter.weight * meter.convertedRate, 0);
@@ -153,7 +159,7 @@ export function blendedCostSavingsRate(inputs: FacilityAnalysisReportInputs, met
 export function calculateCostSavingsReport(request: CostSavingsRequest): CostSavingsResult {
   assertRequest(request);
   const { inputs, settings } = request, analysis = inputs.analysis;
-  if (!costSavingsRatesComplete(analysis, settings)) throw new Error('Enter a rate for each reporting year and included group.');
+  if (!costSavingsRatesComplete(analysis, settings)) throw new Error('Enter a rate with no more than two decimal places for each reporting year and included group.');
   const convertedRates = structuredClone(settings.unitCostTable);
   const unit = analysis.analysisCategory === 'water' ? analysis.waterUnit : analysis.energyUnit;
   for (const year of Object.keys(convertedRates)) {

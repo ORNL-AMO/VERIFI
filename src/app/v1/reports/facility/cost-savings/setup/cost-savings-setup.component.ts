@@ -1,11 +1,11 @@
 import { TemplatePortal } from '@angular/cdk/portal';
 import { firstValueFrom } from 'rxjs';
-import { CostRateMeter, CostRatePreparation, CostSavingsRequest, costSavingsAnalysisEligible, costSavingsGroups, costSavingsYears } from '@domain/reports/cost-savings-report';
+import { CostRateMeter, CostRatePreparation, CostSavingsRequest, costSavingsAnalysisEligible, costSavingsGroups, costSavingsYears, validCostSavingsRate } from '@domain/reports/cost-savings-report';
 import { buildFacilityAnalysisReportInputs } from '@domain/reports/analysis-report-inputs';
 import { getGroupUnit } from '@shared/sharedHelperFunctions';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { COST_SAVINGS_CONTENT, COST_SAVINGS_PRESETS, CostSavingsPreset, costSavingsPresetChanges, matchingCostSavingsPreset } from '../cost-savings-report-content';
-import { COST_SAVINGS_OPTIONS } from '../cost-savings-report-settings';
+import { COST_SAVINGS_OPTIONS, costSavingsRatePrecisionValidator } from '../cost-savings-report-settings';
 import { CostSavingsCalculationService } from '../cost-savings-calculation.service';
 import { Component, computed, effect, inject, signal, DestroyRef, TemplateRef, ViewChild, ViewContainerRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -105,7 +105,8 @@ export class CostSavingsSetupComponent {
       for (const key of Object.keys(this.rateControls.controls)) if (!keys.has(key)) this.rateControls.removeControl(key, { emitEvent: false });
       this.rateRows.set(years.map(year => ({ year, cells: groups.map(group => {
         const key = year + ':' + group.id;
-        if (!this.rateControls.controls[key]) this.rateControls.addControl(key, new FormControl<number | null>(null), { emitEvent: false });
+        if (!this.rateControls.controls[key]) this.rateControls.addControl(key, new FormControl<number | null>(null,
+          { validators: costSavingsRatePrecisionValidator }), { emitEvent: false });
         const control = this.rateControls.controls[key];
         if (control.value !== (table[year]?.[group.id] ?? null)) control.setValue(table[year]?.[group.id] ?? null, { emitEvent: false });
         if (enabled && control.disabled) control.enable({ emitEvent: false });
@@ -186,7 +187,7 @@ export class CostSavingsSetupComponent {
 
   applyBlendedRate(value: { rate: number; unit: string }): void {
     const state = this.calculatorState();
-    if (!state || !Number.isFinite(value.rate) || !this.editor.canEdit()) return;
+    if (!state || !validCostSavingsRate(value.rate) || !this.editor.canEdit()) return;
     if (JSON.stringify(state.input) !== JSON.stringify(this.request())) {
       this.rateError.set('The report inputs changed. Open the calculator again to use current consumption.');
       this.closeCalculator();

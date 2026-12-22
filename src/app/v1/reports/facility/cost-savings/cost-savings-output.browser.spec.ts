@@ -25,6 +25,7 @@ describe('Cost Savings PDF delivery', () => {
     ] });
     const output = TestBed.inject(CostSavingsOutputService).output;
     expect(document.querySelector('app-savings-document')).toBeNull();
+    const pdfBuild = vi.spyOn(TestBed.inject(PdfReportWriter), 'build');
     await output.generate('pdf');
     expect(downloaded).toHaveLength(1);
     expect(flush).toHaveBeenCalledOnce();
@@ -34,6 +35,10 @@ describe('Cost Savings PDF delivery', () => {
     const text = new TextDecoder().decode(await pdf.blob.arrayBuffer());
     expect(text).toContain('%PDF-'); expect(text).toContain('/DCTDecode'); expect(text).toContain('/Outlines');
     expect(text).toContain('Water intake');
+    expect(pdfBuild.mock.calls[0][0].sections).toContainEqual(expect.objectContaining({
+      type: 'table', title: 'Annual Avoided Cost Savings', rows: [['2023', '$ 483.00', '$ 483.00']]
+    }));
+    pdfBuild.mockRestore();
     let finish!: (value: Blob) => void;
     const held = new Promise<Blob>(resolve => { finish = resolve; });
     const build = vi.spyOn(TestBed.inject(PdfReportWriter), 'build').mockReturnValueOnce(held);

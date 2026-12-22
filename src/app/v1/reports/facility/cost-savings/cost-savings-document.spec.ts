@@ -6,6 +6,34 @@ import { SavingsChart, savingsChartOption, nativeSavingsChart } from '@app/v1/re
 import { costSavingsDocument } from './cost-savings-document';
 
 describe('Cost Savings presentation and PDF projection', () => {
+  it('retains cents in chart data and formats every monetary table column to two decimals for preview and PDF', () => {
+    const { request, report, facility, analysis } = costSavingsReportFixture();
+    Object.assign(report.costSavingsReportSettings, { monthlySavingsTable: true, monthlySavingsGraph: true, groupMonthlyTable: true });
+    const result = calculateCostSavingsReport(request);
+    result.tables.costSavingsTable[2023].group = 1234.56789;
+    result.tables.monthlyCostSavingsTable['2023-0'].group = -12.345;
+    result.tables.monthlyEnergyUseTable['2023-0'].group = 80.1234;
+    const view = costSavingsDocument(report, facility, analysis, result, {});
+    const facilityEntries = view.sections[0].entries;
+    const annual = facilityEntries.find(entry => entry.id === 'annual-savings') as SavingsDataTable;
+    expect(annual.rows[0]).toEqual(['2023', '$ 1,234.57', '$ 1,234.57']);
+    const monthly = facilityEntries.find(entry => entry.id === 'monthly-savings') as SavingsDataTable;
+    expect(monthly.rows[0]).toEqual(['January, 2023', '$ -12.35', '$ -12.35']);
+    expect((facilityEntries.find(entry => entry.id === 'annual-savings-chart') as SavingsChart).series[0].values).toEqual([1234.56789]);
+    expect((facilityEntries.find(entry => entry.id === 'monthly-savings-chart') as SavingsChart).series[0].values[0]).toBe(-12.345);
+    const details = view.sections.find(section => section.id === 'group')!.entries.find(entry => entry.id === 'monthly-details') as SavingsDataTable;
+    const january = details.rows.find(row => row[0] === 'January, 2023')!;
+    expect(january[1]).toBe('80.1234'); expect(january[6]).toBe('-12.35');
+    for (const section of view.sections) for (const entry of section.entries) {
+      if (entry.kind !== 'data-table') continue;
+      const monetary = entry.id.endsWith('-details') ? [2, 4, 6, 7] : entry.headers.slice(1).map((_, column) => column + 1);
+      for (const row of entry.rows) for (const column of monetary) {
+        if (row[column] !== '\u2014') expect(row[column]).toMatch(/^(?:\$ )?-?[\d,]+\.\d{2}$/);
+      }
+    }
+    expect(savingsPdf(view, () => async () => 'chart').sections).toContainEqual(expect.objectContaining({ type: 'table', title: annual.title, rows: annual.rows }));
+  });
+
   it.each(['energy', 'water'] as const)('keeps units on their own header rows, labels full months, and separates calendar years for %s', category => {
     const { request, report, facility, analysis } = costSavingsReportFixture(category);
     Object.assign(report.costSavingsReportSettings, { monthlySavingsTable: true, monthlyCumulativeSavingsTable: true, groupMonthlyTable: true, endYear: 2024, endMonth: 0 });
@@ -34,6 +62,7 @@ describe('Cost Savings presentation and PDF projection', () => {
     expect(pdf.sections).toContainEqual(expect.objectContaining({ type: 'table', title: 'Summary of Calculated Costs', subHeaders: ['', '$/' + result.unit] }));
     const chart = view.sections.find(section => section.id === 'group')!.entries.find(entry => entry.id === 'comparison-chart') as SavingsChart;
     expect(chart.type).toBe('line');
+    expect(chart.savingsArea).toEqual({ actualSeries: 0, adjustedSeries: 1 });
     expect(savingsChartOption(chart).yAxis).toMatchObject({ scale: true });
     expect(savingsChartOption(chart).series).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: 'line', name: 'Actual Cost', data: result.years.map(year => result.tables.estimatedEnergyCostTable[year]?.group ?? null) }),
@@ -65,7 +94,7 @@ describe('Cost Savings presentation and PDF projection', () => {
     const view = costSavingsDocument(report, facility, analysis, calculateCostSavingsReport(request), { group: 'Electricity' });
     const entries = view.sections[0].entries;
     const annual = entries.find(entry => entry.id === 'annual-savings') as SavingsDataTable;
-    expect(annual.rows).toEqual([['2023', '$ 483', '$ 483']]);
+    expect(annual.rows).toEqual([['2023', '$ 483.00', '$ 483.00']]);
     expect(entries.find(entry => entry.id === 'annual-savings-chart')).toMatchObject({ labels: ['2023'] });
     const pdf = savingsPdf(view, () => async () => 'chart');
     expect(pdf.sections).toContainEqual(expect.objectContaining({ type: 'table', title: annual.title, rows: annual.rows }));
@@ -94,7 +123,7 @@ describe('Cost Savings presentation and PDF projection', () => {
       tables: { ...calculated.tables, costSavingsTable: { ...calculated.tables.costSavingsTable, 2023: { group: first, second } } } };
     const view = costSavingsDocument(report, facility, analysis, result, {});
     const chart = view.sections[0].entries.find(entry => entry.id === 'annual-savings-chart') as SavingsChart;
-    expect(chart.series.at(-1)).toMatchObject({ name: 'Total', total: true, values: [Math.round(first + second)] });
+    expect(chart.series.at(-1)).toMatchObject({ name: 'Total', total: true, values: [first + second] });
     const option = savingsChartOption(chart);
     expect(option.yAxis).toMatchObject({ scale: false });
     expect(option.xAxis).toHaveLength(2);

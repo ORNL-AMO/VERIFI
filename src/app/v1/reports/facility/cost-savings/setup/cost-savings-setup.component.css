@@ -21,8 +21,7 @@
 .rate-table tbody th { width: 6rem; text-align: center; font-weight: 600; }
 .rate-table .rate-unit { padding-top: .3rem; padding-bottom: .4rem; font-size: .85rem; font-style: italic; font-weight: 500; }
 .rate-cell { display: flex; width: 100%; min-width: 9rem; }
-.rate-cell .v1-input { flex: 1 1 0; width: 0; min-width: 0; }
-.rate-cell:has(.calculator-button) .v1-input { border-radius: var(--v1-radius-sm) 0 0 var(--v1-radius-sm); }
+.rate-cell:has(.calculator-button) { --cost-rate-end-radius: 0px; }
 .calculator-button { display: inline-flex; flex: 0 0 2.75rem; align-items: center; justify-content: center; padding: .5rem; border: 1px solid var(--v1-border); border-left: 0; border-radius: 0 var(--v1-radius-sm) var(--v1-radius-sm) 0; background: var(--v1-content-block); color: var(--v1-link); }
 .calculator-button:hover:not(:disabled) { background: var(--v1-panel); }
 .calculator-button:focus-visible { outline: 2px solid var(--v1-focus); outline-offset: 2px; }

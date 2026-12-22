@@ -74,8 +74,9 @@
           </thead>
           <tbody>@for (row of rateRows(); track row.year) { <tr><th scope="row">{{ row.year }}</th>
             @for (cell of row.cells; track cell.group) { <td><div class="rate-cell">
-              <input class="v1-input" type="number" step="any" placeholder="Enter cost" [formControl]="cell.control"
-                [attr.aria-label]="cell.name + ' rate for ' + row.year + ' ($/' + cell.unit + ')'" [attr.aria-invalid]="cell.control.value === null || null">
+              <app-cost-rate-input [formControl]="cell.control" placeholder="Enter cost"
+                [label]="cell.name + ' rate for ' + row.year + ' ($/' + cell.unit + ')'"
+                [invalid]="cell.control.value === null || cell.control.invalid"/>
               @if (cell.multiple) {
                 <button type="button" class="calculator-button" [disabled]="!editor.canEdit()" [attr.aria-disabled]="busy() || null"
                   [attr.aria-busy]="preparingCalculator() || null" (click)="openCalculator(row.year, cell.group)"

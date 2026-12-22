@@ -31,6 +31,13 @@ describe('Cost Savings native Worker', () => {
     expect(await execute({ operation: 'report', input: request })).toMatchObject({ ok: false, message: expect.stringContaining('Enter a rate') });
   });
 
+  it('rejects an over-precise entered rate in the native report Worker', async () => {
+    const { request } = costSavingsReportFixture();
+    request.settings.unitCostTable[2023].group = .123;
+    expect(await execute({ operation: 'report', input: request })).toMatchObject({ ok: false,
+      message: expect.stringContaining('two decimal places') });
+  });
+
   it.each(['__proto__', 'constructor', 'prototype'])('returns typed failures for reserved group identity %s', async groupId => {
     const { request } = costSavingsReportFixture();
     request.inputs.analysis.groups[0].idbGroupId = groupId;
