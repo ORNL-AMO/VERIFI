@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Output, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, EventEmitter, Output, inject } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
@@ -18,6 +18,8 @@ import { IconComponent } from '@app/v1/shared/icons/icon.component';
   standalone: true
 })
 export class CreateAccountComponent {
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
   @Output() closed = new EventEmitter<void>();
   @Output() completed = new EventEmitter<CreateAccountResult>();
 
@@ -101,6 +103,7 @@ export class CreateAccountComponent {
         : 'Workspace could not be created. Please try again.';
     } finally {
       this.isCreating = false;
+      if (!this.destroyRef.destroyed) this.changeDetector.markForCheck();
     }
   }
 

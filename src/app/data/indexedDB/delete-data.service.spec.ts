@@ -29,7 +29,7 @@ describe('DeleteDataService', () => {
 
   function setup(deleteAccount = vi.fn().mockResolvedValue(undefined)) {
     const cascadeDeleteService = { deleteAccount };
-    const applicationLifecycle = { refreshAccountCatalog: vi.fn().mockResolvedValue([accountB]) };
+    const applicationLifecycle = { reconcileAccountRemoval: vi.fn().mockResolvedValue([accountB]), accountCatalog: vi.fn(() => [accountB]) };
     const workspaceService = { clear: vi.fn() };
     const workspaceStore = { account: vi.fn().mockReturnValue(accountA) };
     const service = new DeleteDataService(
@@ -50,13 +50,13 @@ describe('DeleteDataService', () => {
     await Promise.resolve();
 
     expect(deleteAccount).toHaveBeenCalledWith(accountA, expect.any(Function));
-    expect(applicationLifecycle.refreshAccountCatalog).not.toHaveBeenCalled();
+    expect(applicationLifecycle.reconcileAccountRemoval).not.toHaveBeenCalled();
     expect(service.isDeleting.getValue()).toBe(true);
 
     transaction.resolve();
     await deletion;
 
-    expect(applicationLifecycle.refreshAccountCatalog).toHaveBeenCalledOnce();
+    expect(applicationLifecycle.reconcileAccountRemoval).toHaveBeenCalledOnce();
     expect(workspaceService.clear).toHaveBeenCalledOnce();
     expect(service.accountToDelete).toBeUndefined();
     expect(service.isDeleting.getValue()).toBe(false);
@@ -80,7 +80,7 @@ describe('DeleteDataService', () => {
 
     await service.setAccountToDelete([accountA]);
 
-    expect(applicationLifecycle.refreshAccountCatalog).not.toHaveBeenCalled();
+    expect(applicationLifecycle.reconcileAccountRemoval).not.toHaveBeenCalled();
     expect(workspaceService.clear).not.toHaveBeenCalled();
     expect(service.accountToDelete).toBe(accountA);
     expect(service.isDeleting.getValue()).toBe(true);
@@ -92,7 +92,7 @@ describe('DeleteDataService', () => {
     await service.retryDelete();
 
     expect(deleteAccount).toHaveBeenCalledTimes(2);
-    expect(applicationLifecycle.refreshAccountCatalog).toHaveBeenCalledOnce();
+    expect(applicationLifecycle.reconcileAccountRemoval).toHaveBeenCalledOnce();
     expect(workspaceService.clear).toHaveBeenCalledOnce();
     expect(service.deletionError.getValue()).toBeUndefined();
     expect(service.isDeleting.getValue()).toBe(false);
@@ -106,18 +106,18 @@ describe('DeleteDataService', () => {
     await service.setAccountToDelete([accountA]);
 
     expect(cascadeDeleteService.deleteAccount).not.toHaveBeenCalled();
-    expect(applicationLifecycle.refreshAccountCatalog).not.toHaveBeenCalled();
+    expect(applicationLifecycle.reconcileAccountRemoval).not.toHaveBeenCalled();
     expect(service.accountToDelete).toBe(accountA);
 
     await service.resumeQueuedDeletion();
 
     expect(cascadeDeleteService.deleteAccount).not.toHaveBeenCalled();
-    expect(applicationLifecycle.refreshAccountCatalog).not.toHaveBeenCalled();
+    expect(applicationLifecycle.reconcileAccountRemoval).not.toHaveBeenCalled();
 
     await service.resumeQueuedDeletion();
 
     expect(cascadeDeleteService.deleteAccount).toHaveBeenCalledOnce();
-    expect(applicationLifecycle.refreshAccountCatalog).toHaveBeenCalledOnce();
+    expect(applicationLifecycle.reconcileAccountRemoval).toHaveBeenCalledOnce();
   });
 
   it('does not clear the active workspace when deleting an inactive account', async () => {
@@ -127,5 +127,41 @@ describe('DeleteDataService', () => {
     await service.setAccountToDelete([accountA]);
 
     expect(workspaceService.clear).not.toHaveBeenCalled();
+  });
+
+  it('retries only catalog publication after deletion has committed', async () => {
+    const { service, applicationLifecycle, cascadeDeleteService } = setup();
+    applicationLifecycle.reconcileAccountRemoval.mockRejectedValueOnce(new Error('Read failed'));
+    await service.setAccountToDelete([accountA]);
+    expect(service.deletionError.getValue()).toMatchObject({ persistenceCommitted: true });
+    await service.retryDelete();
+    expect(cascadeDeleteService.deleteAccount).toHaveBeenCalledOnce();
+    expect(applicationLifecycle.reconcileAccountRemoval).toHaveBeenCalledTimes(2);
+    expect(service.deletionError.getValue()).toBeUndefined();
+  });
+
+  it('rechecks caller eligibility after waiting for another cascade before choosing the next account', async () => {
+    const transaction = deferred<void>();
+    const { service, applicationLifecycle, workspaceStore, workspaceService, cascadeDeleteService } = setup(vi.fn(() => transaction.promise));
+    applicationLifecycle.accountCatalog.mockReturnValue([accountA]);
+    const eligible = (account: IdbAccount) => account.guid !== workspaceStore.account()?.guid;
+    const inactive = { ...accountB, deleteAccount: true };
+    const first = service.setAccountToDelete([inactive], eligible);
+    const waiting = service.setAccountToDelete([], eligible);
+    transaction.resolve();
+    await Promise.all([first, waiting]);
+    expect(cascadeDeleteService.deleteAccount).toHaveBeenCalledExactlyOnceWith(inactive, expect.any(Function));
+    expect(workspaceService.clear).not.toHaveBeenCalled();
+    expect(service.accountToDelete).toBeUndefined();
+  });
+
+  it('does not replay deletion when a second observer queued the pre-commit catalog', async () => {
+    const transaction = deferred<void>();
+    const { service, cascadeDeleteService } = setup(vi.fn(() => transaction.promise));
+    const first = service.setAccountToDelete([accountA]);
+    const second = service.setAccountToDelete([accountA]);
+    transaction.resolve();
+    await Promise.all([first, second]);
+    expect(cascadeDeleteService.deleteAccount).toHaveBeenCalledOnce();
   });
 });

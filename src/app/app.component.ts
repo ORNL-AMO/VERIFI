@@ -3,7 +3,6 @@ import { Router } from '@angular/router';
 import { AnalyticsService } from '@platform/analytics/analytics.service';
 import { ApplicationLifecycleService } from './application-lifecycle/application-lifecycle.service';
 import { AppStartupState } from './application-lifecycle/application-lifecycle.models';
-import { WorkspaceStatus } from '@data/account-workspace/account-workspace.models';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 
 @Component({
@@ -14,7 +13,7 @@ import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace
 })
 export class AppComponent {
   readonly startupState: Signal<AppStartupState>;
-  readonly workspaceStatus: Signal<WorkspaceStatus>;
+  readonly workspaceSwitchBlocking: Signal<boolean>;
 
   constructor(
     public router: Router,
@@ -23,7 +22,7 @@ export class AppComponent {
     private analyticsService: AnalyticsService
   ) {
     this.startupState = this.lifecycle.state;
-    this.workspaceStatus = this.workspace.status;
+    this.workspaceSwitchBlocking = this.workspace.isBlockingSwitch;
     this.analyticsService.initialize();
   }
 

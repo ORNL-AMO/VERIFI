@@ -77,14 +77,18 @@ export class ApplicationLifecycleService {
     return accounts;
   }
 
-  async activatePersistedAccount(accountGuid: string): Promise<void> {
+  async activatePersistedAccount(accountGuid: string, isCurrent?: () => boolean): Promise<void> {
+    const current = isCurrent ?? (() => true);
+    if (!current()) { return; }
     await this.refreshAccountCatalog();
+    if (!current()) { return; }
     const account = this.usableAccounts().find(item => item.guid === accountGuid);
     if (!account) {
       throw new Error('The requested account is not available in the account catalog.');
     }
 
-    const result = await this.workspace.selectAccount(accountGuid);
+    const result = await (isCurrent ? this.workspace.selectAccount(accountGuid, isCurrent) : this.workspace.selectAccount(accountGuid));
+    if (!current()) { return; }
     if (result !== 'published') {
       throw new Error('The requested account workspace was superseded before it could be loaded.');
     }
@@ -141,6 +145,22 @@ export class ApplicationLifecycleService {
       throw new Error('The replacement account workspace was superseded before it could be loaded.');
     }
     this.writableState.set({ status: 'ready' });
+    return accounts;
+  }
+
+  /** Catalog management leaves the user in the catalog instead of loading a replacement. */
+  async reconcileAccountRemoval(accountGuid: string): Promise<readonly IdbAccount[]> {
+    const removed = this.accountCatalog().find(account => account.guid === accountGuid);
+    if (this.workspaceStore.account()?.guid === accountGuid) {
+      this.workspace.clear();
+      this.selectionStorage.clearAccount();
+    } else if (removed?.id !== undefined && this.selectionStorage.read().accountId === removed.id) {
+      this.selectionStorage.clearAccount();
+    }
+    const accounts = await this.refreshAccountCatalog();
+    if (!this.hasAccounts()) {
+      this.writableState.set({ status: 'empty', message: 'No accounts are available.' });
+    }
     return accounts;
   }
 

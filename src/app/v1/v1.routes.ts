@@ -63,6 +63,7 @@ import { singleSiteAccountRedirectGuard, singleFacilityBackupCanonicalGuard } fr
 import { ShellComponent } from '@app/v1/shell/shell.component';
 import { WorkspaceShellComponent } from '@app/v1/shell/workspace-shell/workspace-shell.component';
 import { WelcomeComponent } from '@app/v1/welcome/welcome.component';
+import { ManageAccountsComponent, manageAccountsLeaveGuard } from '@app/v1/manage-accounts/manage-accounts.component';
 import { predictorCanonicalRouteGuard } from '@app/v1/data/predictors/predictor-canonical-route.guard';
 import { ImportUploadComponent } from '@app/v1/account/imports/import-upload/import-upload.component';
 import { ImportWizardComponent } from '@app/v1/account/imports/import-wizard/import-wizard.component';
@@ -116,6 +117,7 @@ export const V1Routes: Routes = [
     children: [
       { path: '', component: WelcomeComponent, canActivate: [persistenceReadyGuard] },
       INFO_ROUTE,
+      { path: 'manage-accounts', component: ManageAccountsComponent, canActivate: [persistenceReadyGuard], canDeactivate: [manageAccountsLeaveGuard] },
       { path: 'workspace', pathMatch: 'full', redirectTo: '' },
       {
         path: 'workspace/account/:accountGuid',

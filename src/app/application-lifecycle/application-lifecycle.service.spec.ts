@@ -4,6 +4,31 @@ import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace
 import { ApplicationLifecycleService } from './application-lifecycle.service';
 
 describe('ApplicationLifecycleService', () => {
+  it('clears a removed active account without selecting a replacement and keeps the final empty state valid', async () => {
+    const dependencies = createDependencies([]);
+    const lifecycle = createLifecycle(dependencies);
+    await lifecycle.initialize();
+    dependencies.workspace.selectAccount.mockClear();
+    dependencies.accounts.getAll.mockReturnValue(of([{ id: 2, guid: 'account-b', name: 'Other account' }]));
+    await lifecycle.reconcileAccountRemoval('account-a');
+    expect(dependencies.workspaceStore.account()).toBeUndefined();
+    expect(dependencies.selectionStorage.clearAccount).toHaveBeenCalled();
+    expect(dependencies.workspace.selectAccount).not.toHaveBeenCalled();
+    dependencies.accounts.getAll.mockReturnValue(of([]));
+    await lifecycle.reconcileAccountRemoval('account-b');
+    expect(lifecycle.state().status).toBe('empty');
+    expect(lifecycle.hasAccounts()).toBe(false);
+  });
+
+  it('recovers readiness when a healthy account is opened after startup workspace failure', async () => {
+    const dependencies = createDependencies([]);
+    const lifecycle = createLifecycle(dependencies);
+    dependencies.workspace.selectAccount.mockRejectedValueOnce(new Error('Workspace failed'));
+    await lifecycle.initialize();
+    expect(lifecycle.state().status).toBe('error');
+    await lifecycle.activatePersistedAccount('account-a');
+    expect(lifecycle.state().status).toBe('ready');
+  });
   it('shares concurrent initialization and follows the required startup order', async () => {
     const order: string[] = [];
     const dependencies = createDependencies(order);

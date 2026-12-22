@@ -64,6 +64,10 @@ Available account-scoped signals include facilities, meters and meter data, mete
 
 ### Account catalog versus active account
 
+Application-level account management uses `AccountCatalogCommands` for GUID-scoped deletion markers and detached-account backup dates. This command entry point requires persistence readiness, rejects overlapping workspace writes, and merges the latest durable account inside a native transaction. Active backup-date updates retain the workspace command boundary and committed patch publication. Catalog actions do not select an inactive account merely to write its metadata.
+
+`ApplicationLifecycleService.reconcileAccountRemoval` clears matching active ownership/selection hints and refreshes the catalog without loading a replacement. `AccountDeletionQueue` starts marked-account processing in the v1 shell once the marked account is no longer the active owner; existing Settings reconciliation can finish selecting its replacement first. Eligibility is rechecked against current ownership after waiting for a prior cascade. `DeleteDataService` retains whether its cascade transaction committed: a post-commit catalog failure retries reconciliation without replaying deletion. A committed marker whose publication failed similarly retains a refresh-only receipt in the catalog command service.
+
 The account catalog intentionally includes deletion-marked records because deletion and recovery workflows may need them. Normal navigation uses the filtered catalog.
 
 ```ts
@@ -79,7 +83,7 @@ Refresh the catalog after an account add, update, or delete:
 await this.lifecycle.refreshAccountCatalog();
 ```
 
-Refreshing the catalog does not replace the active workspace. If the active account was also changed, refresh both at the appropriate orchestration boundary.
+Refreshing the catalog does not replace the active workspace. If the active account was also changed, refresh both at the appropriate orchestration boundary. Catalog opening passes caller validity through lifecycle activation and workspace selection: obsolete reads cannot publish ownership, selection hints, or lifecycle readiness. Canceling an owned load restores the retained workspace without a new browsing session or error; newer selections, reloads, and clears take precedence.
 
 When an account has just been created or imported and should immediately become active, use the lifecycle operation that keeps the catalog, workspace, and startup state consistent:
 
