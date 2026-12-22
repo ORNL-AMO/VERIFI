@@ -69,7 +69,7 @@
       </table>
       <div class="performance-performer-option">
         <label for="performance-count">Top / low performers to highlight</label>
-        <select id="performance-count" class="v1-select" [formControl]="fields.numberOfTopPerformers">@for (count of counts; track count) { <option [ngValue]="count">{{ count }}</option> }</select>
+        <select id="performance-count" class="v1-select" [formControl]="performerCount">@for (count of counts(); track count) { <option [ngValue]="count">{{ count }}</option> }</select>
       </div>
     </div>
   </section>

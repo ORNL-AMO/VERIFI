@@ -3,13 +3,17 @@ import { AccountReportWorkbenchContext } from '../../workbench/account-report-wo
 import { PerformanceReportService } from '../performance-report.service';
 import { performanceDraft } from '../editing/performance-editor.service';
 import { performanceDocumentSections } from '../performance-document.view';
+import { effectivePerformanceSetup } from '../performance-performers';
 
 @Component({ selector: 'app-performance-preview', standalone: false, templateUrl: './performance-preview.component.html', styleUrls: ['./performance-preview.component.css'] })
 export class PerformancePreviewComponent {
   readonly context = inject(AccountReportWorkbenchContext);
   readonly report = inject(PerformanceReportService);
   readonly setupRoute = computed(() => this.context.navigation.accountReportWorkbenchRoute(this.context.accountGuid()!, this.context.guid()));
-  readonly contentSettings = computed(() => performanceDraft(this.context.report()));
+  readonly contentSettings = computed(() => {
+    const settings = performanceDraft(this.context.report()), state = this.report.state();
+    return state.state === 'ready' && state.value?.performance ? effectivePerformanceSetup(settings, state.value.performance) : settings;
+  });
   readonly canPresent = computed(() => !!this.overview() || this.sections().length > 0);
   readonly overview = computed(() => {
     const state = this.report.state(), saved = this.context.report(), account = this.context.workspace.account();

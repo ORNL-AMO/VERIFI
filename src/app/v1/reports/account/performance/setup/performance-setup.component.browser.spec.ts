@@ -61,6 +61,16 @@ describe('Performance Setup, checks and report in Chromium', () => {
     Object.assign(root.style, { display: 'block', width: '100%', '--v1-rail-width': '0px', '--v1-section-nav-width': '0px', '--v1-support-panel-width': '0px', '--v1-header-height': '0px' });
     const session = workbench.workbench.session()!, coordinator = session.injector.get(PerformanceReportService), editor = session.injector.get(PerformanceEditor);
     expect(execute).not.toHaveBeenCalled(); expect(view.updateSetup).not.toHaveBeenCalled();
+    const performers = root.querySelector<HTMLSelectElement>('#performance-count')!;
+    expect([...performers.options].map(option => option.textContent?.trim())).toEqual(['0', '1']);
+    expect(performers.selectedOptions[0].textContent?.trim()).toBe('1');
+    expect(editor.form.controls.performance.controls.numberOfTopPerformers.value).toBe(5);
+    for (const count of [0, 1]) {
+      await page.getByRole('combobox', { name: 'Top / low performers to highlight', exact: true })
+        .selectOptions([...performers.options].find(option => option.textContent?.trim() === String(count))!.value);
+      view.harness.detectChanges(); await editor.flush();
+      expect(view.store.accountReports()[0].performanceReportSetup.numberOfTopPerformers).toBe(count);
+    }
     expect(root.querySelector('.content-matrix thead')!.textContent).toContain('Tables');
     expect(root.querySelector('.content-matrix thead')!.textContent).toContain('Graphs');
     expect(root.querySelector('.performance-table-columns')).toBeNull();

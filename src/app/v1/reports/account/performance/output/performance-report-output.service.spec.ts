@@ -10,6 +10,7 @@ import { EChartsImageService } from '@app/v1/shared/charts/echarts-image.service
 import { PerformanceReportOutputService } from './performance-report-output.service';
 import { PerformancePdfDocument } from './performance-report-pdf';
 import { performanceExportFixture } from './performance-export.testing';
+import { performanceSummaryResult } from '../testing/performance-summary-fixture';
 
 function setup() {
   const fixture = performanceExportFixture(), workspace = new AccountWorkspaceStore(); workspace.publish(fixture.workspace);
@@ -33,6 +34,19 @@ function setup() {
 }
 describe('Performance PDF export lifecycle', () => {
   afterEach(() => TestBed.resetTestingModule());
+  it('exports the capped count and facility ranking rows without changing the saved preference', async () => {
+    const view = setup();
+    view.state.set({ ...view.ready, value: { ...view.ready.value, performance: performanceSummaryResult([3, -1, 2]) } });
+    const source = view.service.source();
+    expect(source.state).toBe('ready');
+    if (source.state !== 'ready') throw new Error('Expected an exportable report.');
+    expect(source.value.count).toBe(3);
+    expect(source.value.sections.find(section => section.id === 'facility')!.rankings.every(ranking => ranking.rows.length === 3)).toBe(true);
+    await view.output.generate('pdf');
+    expect(view.download).toHaveBeenCalledOnce();
+    expect(view.build.mock.calls[0][0].sections.some(section => section.title?.startsWith('Top 5 / Low 5'))).toBe(false);
+    expect(view.workspace.accountReports()[0].performanceReportSetup.numberOfTopPerformers).toBe(5);
+  });
   it('flushes edits, captures independent charts, and starts one named PDF download', async () => {
     const view = setup();
     view.flush.mockImplementationOnce(async () => {

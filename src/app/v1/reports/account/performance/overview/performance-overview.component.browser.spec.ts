@@ -100,6 +100,22 @@ describe('Performance summary charts in Chromium', () => {
             charts.push(chart);
             await vi.waitFor(() => expect(Math.abs(chart.getWidth() - chart.getDom().clientWidth)).toBeLessThanOrEqual(1));
             expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+            const filters = root.querySelector('.overview-filters')!;
+            const facility = filters.querySelector<HTMLButtonElement>('.facility-trigger')!;
+            const facilityLabel = filters.querySelector<HTMLElement>('.facility-label')!;
+            const appearance = (element: Element, properties: readonly string[]) => {
+              const style = getComputedStyle(element);
+              return properties.map(property => style.getPropertyValue(property));
+            };
+            const typography = ['font-family', 'font-size', 'font-weight', 'line-height', 'color'];
+            const controlStyle = [...typography, 'padding', 'border', 'border-radius', 'background-color',
+              'background-image', 'background-position', 'background-size', 'box-shadow', 'min-height'];
+            for (const select of filters.querySelectorAll<HTMLSelectElement>('select')) {
+              expect(appearance(facility, controlStyle)).toEqual(appearance(select, controlStyle));
+              expect(appearance(facilityLabel, typography)).toEqual(appearance(select.parentElement!, typography));
+              expect(Math.abs(facility.getBoundingClientRect().width - select.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+              expect(Math.abs(facility.getBoundingClientRect().height - select.getBoundingClientRect().height)).toBeLessThanOrEqual(1);
+            }
             const preview = root.querySelector<HTMLElement>('.overview-preview-controls')!.getBoundingClientRect();
             const dropdown = year.getBoundingClientRect();
             const note = root.querySelector<HTMLElement>('#performance-preview-note')!.getBoundingClientRect();

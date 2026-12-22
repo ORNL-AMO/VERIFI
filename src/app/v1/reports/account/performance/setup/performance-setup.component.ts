@@ -1,12 +1,13 @@
 import { Component, computed, effect, inject } from '@angular/core';
 import { FormControl } from '@angular/forms';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AccountReportWorkbenchContext } from '../../workbench/account-report-workbench-context.service';
 import { PerformanceEditor } from '../editing/performance-editor.service';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { getYearsWithFullDataAccount } from '@domain/calculations/shared-calculations/calculationsHelpers';
 import { matchingPerformanceContentPreset, PERFORMANCE_CONTENT_GROUPS, PERFORMANCE_CONTENT_PRESETS, PerformanceContentPreset, performanceContentKeys, performanceContentPresetChanges } from './performance-content-options';
+import { performanceFacilityCount, performancePerformerLimit } from '../performance-performers';
 
 type ContentGroup = (typeof PERFORMANCE_CONTENT_GROUPS)[number];
 type ContentRow = ContentGroup['rows'][number];
@@ -17,7 +18,8 @@ export class PerformanceSetupComponent {
   readonly context = inject(AccountReportWorkbenchContext);
   readonly editor = inject(PerformanceEditor);
   readonly form = this.editor.form.controls.performance;
-  readonly counts = Array.from({ length: 11 }, (_, index) => index);
+  readonly performerCount = new FormControl(0, { nonNullable: true });
+  readonly counts = computed(() => Array.from({ length: performancePerformerLimit(this.includedFacilityCount()) + 1 }, (_, index) => index));
   // Keep these as live reads when the setup is initialized from a shared lazy bundle.
   get contentGroups(): typeof PERFORMANCE_CONTENT_GROUPS { return PERFORMANCE_CONTENT_GROUPS; }
   get contentPresets(): typeof PERFORMANCE_CONTENT_PRESETS { return PERFORMANCE_CONTENT_PRESETS; }
@@ -42,6 +44,18 @@ export class PerformanceSetupComponent {
     }));
   });
   constructor() {
+    this.performerCount.valueChanges.pipe(takeUntilDestroyed()).subscribe(value => {
+      if (this.editor.canEdit() && this.includedFacilityCount() > 0 && this.counts().includes(value)) {
+        this.form.controls.numberOfTopPerformers.setValue(value);
+      }
+    });
+    effect(() => {
+      const preferred = this.current().performance.numberOfTopPerformers;
+      const count = this.includedFacilityCount();
+      this.performerCount.setValue(Math.min(preferred, performancePerformerLimit(count)), { emitEvent: false });
+      if (this.editor.canEdit() && count > 0) this.performerCount.enable({ emitEvent: false });
+      else this.performerCount.disable({ emitEvent: false });
+    });
     effect(() => {
       const settings = this.current().performance, enabled = this.editor.canEdit();
       for (const row of this.linkedRows) {
@@ -82,6 +96,12 @@ export class PerformanceSetupComponent {
     return choice?.scope === 'facility'
       ? this.context.workspace.facilityAnalyses().find(item => item.guid === choice.analysisGuid && item.facilityId === choice.facilityGuid)
       : this.context.workspace.accountAnalyses().find(item => item.guid === choice?.analysisGuid);
+  });
+  readonly includedFacilityCount = computed(() => {
+    const available = this.context.analysisOptions().some(option => option.value === this.current().analysis && !option.unavailable);
+    const workspace = this.context.workspace;
+    return available && workspace.isReady() ? performanceFacilityCount(this.analysis(), workspace.account()?.guid,
+      workspace.facilities(), workspace.facilityAnalyses()) : 0;
   });
   readonly water = computed(() => this.analysis()?.analysisCategory === 'water');
   private readonly projection = computed(() => {

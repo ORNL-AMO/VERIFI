@@ -101,9 +101,13 @@ describe('Performance preview', () => {
     expect(presentation.available()).toBe(true);
     fixture.destroy(); expect(presentation.available()).toBe(false);
   });
-  it.each([undefined, 0, 1, 7, 10])('uses the saved performer count %s for ranked facility and group pages', async count => {
+  it.each([
+    ...[undefined, 0, 1, 7, 10].map(count => ({ count, facilities: 18, effective: count ?? 5 })),
+    { count: 5, facilities: 1, effective: 1 }, { count: 5, facilities: 3, effective: 3 },
+    { count: undefined, facilities: 3, effective: 3 }
+  ])('uses $effective performers for $facilities facilities while preserving preference $count', async ({ count, facilities, effective }) => {
     const { workspace, state } = await setupPerformancePresentation();
-    state.update(current => ({ ...current, value: { ...current.value!, performance: performanceSummaryResult(Array(18).fill(.1)) } }));
+    state.update(current => ({ ...current, value: { ...current.value!, performance: performanceSummaryResult(Array(facilities).fill(.1)) } }));
     const saved = workspace.accountReports()[0];
     const updated = { ...saved, performanceReportSetup: { ...saved.performanceReportSetup, numberOfTopPerformers: count, includeGroupPerformanceDetails: true } };
     workspace.publishCommittedPatch({ collections: [{ collection: 'accountReports', upsert: [updated] }] });
@@ -112,10 +116,12 @@ describe('Performance preview', () => {
     [...root.querySelectorAll<HTMLButtonElement>('.overview-graph-switch button')]
       .find(button => button.textContent?.trim() === 'Ranked Facility Contributions')!.click(); fixture.detectChanges();
     const ranked = root.querySelector('app-ranked-contribution-chart')!;
-    expect(ranked.querySelectorAll('tbody tr')).toHaveLength(count ?? 5);
-    expect(ranked.querySelector('.ranked-chart') !== null).toBe((count ?? 5) > 0);
+    expect(ranked.querySelectorAll('tbody tr')).toHaveLength(effective);
+    expect(ranked.querySelector('.ranked-chart') !== null).toBe(effective > 0);
     const groups = fixture.debugElement.query(By.directive(GroupChartsComponent)).componentInstance as GroupChartsComponent;
-    expect(groups.pageSize()).toBe(count ?? 5);
+    expect(groups.pageSize()).toBe(effective);
+    expect(fixture.componentInstance.sections().find(section => section.id === 'facility')!.rankings.every(ranking => ranking.rows.length === effective)).toBe(true);
+    expect(workspace.accountReports()[0].performanceReportSetup.numberOfTopPerformers).toBe(count);
   });
   it.each([[true, true], [true, false], [false, true], [false, false]])(
     'adds Group chart comparisons independently of Summary with Savings=%s and Contribution=%s', async (savings, contribution) => {

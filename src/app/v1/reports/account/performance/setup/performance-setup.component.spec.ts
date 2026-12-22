@@ -3,6 +3,8 @@ import { of } from 'rxjs';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { accountReportSnapshot } from '../../testing/account-report-test-fixtures';
 import { setupAccountReportWorkbench } from '../../testing/account-report-workbench-test-setup';
+import { PerformanceEditor } from '../editing/performance-editor.service';
+import { reportAnalysisToken } from '../../workbench/account-report-workbench.models';
 
 describe('Performance setup baseline comparison', () => {
   afterEach(() => TestBed.resetTestingModule());
@@ -61,4 +63,80 @@ describe('Performance setup baseline comparison', () => {
       expect(view.updateSetup).not.toHaveBeenCalled();
     });
   }
+});
+
+describe('Performance setup performer count', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function setup(count: number, selected = true) {
+    const snapshot = accountReportSnapshot(), facility = snapshot.facilities[0], analysis = snapshot.facilityAnalyses[0];
+    snapshot.facilities = Array.from({ length: count }, (_, index) => ({ ...facility, id: 100 + index, guid: `facility-${index}` }));
+    snapshot.facilityAnalyses = snapshot.facilities.map((item, index) => ({ ...analysis, id: 200 + index,
+      guid: `analysis-${index}`, facilityId: item.guid }));
+    snapshot.accountAnalyses[0].facilityAnalysisItems = snapshot.facilityAnalyses.map(item => ({ facilityId: item.facilityId, analysisItemId: item.guid }));
+    snapshot.accountReports[0].reportType = 'performance';
+    snapshot.accountReports[0].performanceReportSetup.analysisItemId = selected ? snapshot.accountAnalyses[0].guid : undefined;
+    snapshot.accountReports[0].performanceReportSetup.numberOfTopPerformers = 5;
+    const view = await setupAccountReportWorkbench(snapshot, [{ provide: WorkspaceCalendarizationService, useValue: {
+      calendarizeBase: () => of({ state: 'ready', meters: [] }), project: () => ({ state: 'ready', meters: [] })
+    } }]);
+    const workbench = await view.open(); view.harness.detectChanges();
+    const editor = workbench.workbench.session()!.injector.get(PerformanceEditor);
+    const select = view.harness.fixture.nativeElement.querySelector('#performance-count') as HTMLSelectElement;
+    const options = () => [...select.options].map(option => Number(option.textContent));
+    const current = () => Number(select.selectedOptions[0]?.textContent);
+    const choose = (value: number) => {
+      select.value = [...select.options].find(option => Number(option.textContent) === value)!.value;
+      select.dispatchEvent(new Event('change', { bubbles: true })); view.harness.detectChanges();
+    };
+    return { ...view, editor, select, options, current, choose };
+  }
+
+  it.each([1, 3, 10, 18])('offers only available counts for %s facilities without saving its effective default', async count => {
+    const view = await setup(count);
+    expect(view.options()).toEqual(Array.from({ length: Math.min(10, count) + 1 }, (_, index) => index));
+    expect(view.current()).toBe(Math.min(5, count));
+    expect(view.select.disabled).toBe(false);
+    expect(view.editor.form.controls.performance.controls.numberOfTopPerformers.value).toBe(5);
+    expect(view.updateSetup).not.toHaveBeenCalled();
+  });
+
+  it('preserves the preference through unrelated saves and inclusion changes, and persists explicit count choices', async () => {
+    const view = await setup(3);
+    view.editor.name.setValue('Renamed'); await view.editor.flush(); view.harness.detectChanges();
+    expect(view.updateSetup).toHaveBeenCalledExactlyOnceWith('account-report', { name: 'Renamed' });
+    expect(view.current()).toBe(3);
+    const analysis = view.store.accountAnalyses()[0];
+    const reduced = { ...analysis, facilityAnalysisItems: analysis.facilityAnalysisItems.slice(0, 1) };
+    view.store.publishCommittedPatch({ collections: [{ collection: 'accountAnalyses', upsert: [reduced] }] }); view.harness.detectChanges();
+    expect(view.options()).toEqual([0, 1]); expect(view.current()).toBe(1);
+    view.store.publishCommittedPatch({ collections: [{ collection: 'accountAnalyses', upsert: [analysis] }] }); view.harness.detectChanges();
+    expect(view.current()).toBe(3); expect(view.updateSetup).toHaveBeenCalledTimes(1);
+    view.choose(2); await view.editor.flush(); view.harness.detectChanges();
+    expect(view.updateSetup).toHaveBeenLastCalledWith('account-report', { performance: { numberOfTopPerformers: 2 } });
+    expect(view.store.accountReports()[0].performanceReportSetup.numberOfTopPerformers).toBe(2);
+    await view.open('account-report', 'setup'); view.harness.detectChanges(); expect(view.current()).toBe(2);
+    view.choose(0); await view.editor.flush(); view.harness.detectChanges();
+    expect(view.current()).toBe(0); expect(view.store.accountReports()[0].performanceReportSetup.numberOfTopPerformers).toBe(0);
+  });
+
+  it('restores the larger saved preference when switching back to an analysis with more facilities', async () => {
+    const view = await setup(8), original = view.store.accountAnalyses()[0];
+    const smaller = { ...original, id: 400, guid: 'smaller-analysis', name: 'Smaller analysis',
+      facilityAnalysisItems: original.facilityAnalysisItems.slice(0, 3) };
+    view.store.publishCommittedPatch({ collections: [{ collection: 'accountAnalyses', upsert: [smaller] }] }); view.harness.detectChanges();
+    view.editor.form.controls.analysis.setValue(reportAnalysisToken({ scope: 'account', analysisGuid: smaller.guid }));
+    await view.editor.flush(); view.harness.detectChanges(); expect(view.current()).toBe(3);
+    expect(view.updateSetup).toHaveBeenLastCalledWith('account-report', { analysis: { scope: 'account', analysisGuid: smaller.guid } });
+    view.editor.form.controls.analysis.setValue(reportAnalysisToken({ scope: 'account', analysisGuid: original.guid }));
+    await view.editor.flush(); view.harness.detectChanges(); expect(view.current()).toBe(5);
+    expect(view.store.accountReports()[0].performanceReportSetup.numberOfTopPerformers).toBe(5);
+  });
+
+  it.each([[0, true], [3, false]] as const)('disables the picker with %s facilities and selected analysis=%s', async (count, selected) => {
+    const view = await setup(count, selected);
+    expect(view.select.disabled).toBe(true); expect(view.options()).toEqual([0]);
+    expect(view.updateSetup).not.toHaveBeenCalled();
+    expect(view.editor.form.controls.performance.controls.numberOfTopPerformers.value).toBe(5);
+  });
 });

@@ -9,6 +9,7 @@ import { PerformanceReportService } from '../performance-report.service';
 import { performanceDocumentSections } from '../performance-document.view';
 import { performanceOverview } from '../overview/performance-overview.view';
 import { PerformanceExportSnapshot, PerformancePdfChart, performancePdfDocument } from './performance-report-pdf';
+import { effectivePerformanceSetup } from '../performance-performers';
 
 @Injectable()
 export class PerformanceReportOutputService {
@@ -24,7 +25,7 @@ export class PerformanceReportOutputService {
       state: 'unavailable', message: state.message || 'Prepare a ready report before exporting.',
       transient: onReport && valid && ['waiting', 'loading'].includes(state.state)
     };
-    const result = state.value.performance, analysis = state.value.inputs.analysis, setup = performanceDraft(report);
+    const result = state.value.performance, analysis = state.value.inputs.analysis, setup = effectivePerformanceSetup(performanceDraft(report), result);
     const water = analysis.analysisCategory === 'water', context = {
       baselineYear: analysis.baselineYear, fiscal: account.fiscalYear === 'nonCalendarYear', water,
       unit: water ? analysis.waterUnit : analysis.energyUnit,

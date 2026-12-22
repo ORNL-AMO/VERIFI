@@ -8,7 +8,7 @@
 .overview-graph-controls { margin-block-start: var(--performance-subsection-gap, 3rem); padding: 2rem 1.25rem 0; border-block-start: 1px solid var(--v1-border); }
 .overview-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .875rem; margin-block-start: 1.5rem; }
 .overview-filters label { display: grid; flex: 1 1 10rem; min-width: 0; gap: .35rem; margin: 0; color: var(--v1-text); font-size: .8125rem; font-weight: 600; }
-.overview-filters .overview-search { flex: 2 1 13rem; }
+.overview-filters .overview-search { flex: 1 1 10rem; }
 .overview-filters input, .overview-filters select { width: 100%; min-width: 0; max-width: 100%; font-weight: 400; }
 .overview-empty { margin: 1rem 1.25rem; padding: 1.25rem; border: 1px solid var(--v1-border); color: var(--v1-muted); text-align: center; }
 .overview-summary-panel { container: performance-summary / inline-size; padding: 1.25rem; }
@@ -42,6 +42,9 @@ figure:first-child, .overview-unavailable:first-child, app-ranked-contribution-c
   .overview-graph-controls { padding-inline: .75rem; }
   .overview-summary-panel { padding: .75rem; }
   figure, .overview-unavailable { padding: .65rem; }
+}
+@container performance-overview (max-width: 40rem) {
+  .overview-filters label, .overview-filters .overview-search { flex-basis: 100%; }
 }
 @container performance-summary (max-width: 40rem) {
   .overview-metrics { grid-template-columns: minmax(0, 1fr); }

@@ -6,6 +6,7 @@ import { performanceChart, performanceColumns, performanceRankings, performanceS
 import { FacilityExplorerInput } from './facility-explorer/facility-explorer.view';
 import { GroupChartsInput } from './group-charts/group-charts.view';
 import { OverviewContext } from './overview/performance-overview.view';
+import { effectivePerformanceSetup } from './performance-performers';
 
 export interface PerformanceDocumentContext extends OverviewContext {
   readonly goal: number;
@@ -15,6 +16,7 @@ export interface PerformanceDocumentContext extends OverviewContext {
 
 /** One selected-content projection for preview, Present and file output. */
 export function performanceDocumentSections(result: PerformanceReportResult, setup: PerformanceDraft & Pick<PerformanceReportSetup, 'analysisItemId'>, context: PerformanceDocumentContext) {
+  setup = effectivePerformanceSetup(setup, result);
   return performanceSections(result, setup, context.facilities, context.groupNames).map(section => {
     const tableMetrics = section.id === 'facility'
       ? { includeActual: setup.includeFacilityActualTable, includeAdjusted: setup.includeFacilityAdjustedTable, includeSavings: false, includeContribution: false }

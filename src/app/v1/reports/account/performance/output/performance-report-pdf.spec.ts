@@ -31,11 +31,11 @@ describe('Performance PDF composition', () => {
     expect(rankings.map(ranking => ranking.metric)).toEqual(['savings', 'contribution', 'changeInAdjustedBaseline', 'changeInContribution']);
     const tables = document.sections.filter(section => section.type === 'table') as TableSection[];
     expect(tables.map(table => table.title)).toEqual(rankings.map(ranking => ranking.title));
-    expect(tables.every(table => table.rows.length === count)).toBe(true);
+    expect(tables.every(table => table.rows.length === Math.min(count, 3))).toBe(true);
     expect(tables.filter(table => table.tocInclude).map(table => table.tocLabel)).toEqual(['Facility Top / Low Performers']);
     expect(tables[1].headers).toEqual(['Rank', 'Top performer', 'Value', 'Low performer', 'Value']);
     expect(tables[1].rows[0]).toEqual(['1', 'Plant 1', '3 %', 'Plant 2', '-1 %']);
-    if (count > 3) expect(tables[1].rows[3]).toEqual(['4', '-', '-', '-', '-']);
+    expect(tables.every(table => table.rows.every(row => row[1] !== '-' && row[3] !== '-'))).toBe(true);
     const excluded = performanceDocumentSections(result, { ...fixture.report.performanceReportSetup, ...settings, includeFacilityRankings: false }, fixture.context);
     expect(excluded).toHaveLength(0);
   });
