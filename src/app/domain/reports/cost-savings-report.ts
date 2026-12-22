@@ -57,9 +57,14 @@ export function costSavingsYears(analysis: IdbAnalysisItem | undefined, settings
     ? getYearsArray(analysis.baselineYear, settings.endYear) : [];
 }
 
+function validCostSavingsGroupId(id: unknown): id is string {
+  return typeof id === 'string' && id.length > 0 && id !== '__proto__' && id !== 'constructor' && id !== 'prototype';
+}
+
 export function costSavingsRatesComplete(analysis: IdbAnalysisItem | undefined, settings: CostSavingsReportSettings): boolean {
   const years = costSavingsYears(analysis, settings), groups = costSavingsGroups(analysis);
   return costSavingsAnalysisEligible(analysis) && years.length > 0 && groups.length > 0
+    && groups.every(group => validCostSavingsGroupId(group.idbGroupId))
     && years.every(year => groups.every(group => Number.isFinite(settings?.unitCostTable?.[year]?.[group.idbGroupId])));
 }
 
@@ -68,6 +73,9 @@ function assertRequest({ inputs, settings }: CostSavingsRequest): void {
     || !costSavingsYears(inputs.analysis, settings).length
     || savingsPeriodEndsBeforeBaseline(inputs.facilities[0], inputs.analysis, settings)) {
     throw new Error('Choose a site-energy or water analysis and a reporting period at or after its baseline.');
+  }
+  if (costSavingsGroups(inputs.analysis).some(group => !validCostSavingsGroupId(group.idbGroupId))) {
+    throw new Error('The selected analysis contains an invalid rate group. Review Analysis setup.');
   }
 }
 
@@ -82,14 +90,14 @@ export function prepareCostSavingsRates(request: CostSavingsRequest): CostRatePr
   assertRequest(request);
   const { inputs, settings } = request, analysis = inputs.analysis;
   const calendarized = calendarize(inputs), groups = costSavingsGroups(analysis), years = costSavingsYears(analysis, settings);
-  const rates: YearGroupData = {}, actualCosts: YearGroupData = {}, groupUnits: Record<string, string> = {};
-  const meters: CostRatePreparation['meters'] = {};
+  const rates: YearGroupData = Object.create(null), actualCosts: YearGroupData = Object.create(null), groupUnits: Record<string, string> = Object.create(null);
+  const meters: CostRatePreparation['meters'] = Object.create(null);
   const missing = new Map<string, { meterGuid: string; meterName: string; dates: Date[] }>();
   for (const group of groups) {
     const groupMeters = inputs.meters.filter(meter => meter.groupId === group.idbGroupId);
     groupUnits[group.idbGroupId] = getGroupUnit(groupMeters, analysis);
     for (const year of years) {
-      rates[year] ??= {}; actualCosts[year] ??= {}; meters[year] ??= {};
+      rates[year] ??= Object.create(null); actualCosts[year] ??= Object.create(null); meters[year] ??= Object.create(null);
       let cost = 0, consumption = 0;
       const contributions = groupMeters.map(meter => {
         const rows = calendarized.find(item => item.meter.guid === meter.guid)?.monthlyData.filter(row => row.year === year) ?? [];

@@ -7,6 +7,48 @@ import { blendedCostSavingsRate, calculateBlendedCostSavingsRate, calculateCostS
 import { costSavingsReportFixture } from './testing/cost-savings-report-fixture';
 
 describe('Cost Savings calculation compatibility', () => {
+  it.each(['__proto__', 'constructor', 'prototype', '', null, 42])('rejects unsafe group identity %s before preparing or calculating costs', groupId => {
+    const { request } = costSavingsReportFixture();
+    request.inputs.analysis.groups[0].idbGroupId = groupId as unknown as string;
+    request.inputs.meters[0].groupId = groupId as unknown as string;
+    request.settings.unitCostTable = Object.fromEntries([2022, 2023].map(year => [year, Object.fromEntries([[groupId, 2]])]));
+    request.settings.groupUnits = Object.fromEntries([[groupId, 'MMBtu']]);
+    const original = structuredClone(request), prototype = Object.getOwnPropertyDescriptors(Object.prototype);
+    expect(costSavingsRatesComplete(request.inputs.analysis, request.settings)).toBe(false);
+    expect(() => prepareCostSavingsRates(request)).toThrow('invalid rate group');
+    expect(() => calculateCostSavingsReport(request)).toThrow('invalid rate group');
+    expect(request).toEqual(original);
+    expect(Object.getOwnPropertyDescriptors(Object.prototype)).toEqual(prototype);
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype'])('rejects prototype-shaped reporting years (%s)', year => {
+    for (const field of ['baselineYear', 'endYear'] as const) {
+      const { request } = costSavingsReportFixture();
+      Object.assign(field === 'baselineYear' ? request.inputs.analysis : request.settings, { [field]: year });
+      const original = structuredClone(request), prototype = Object.getOwnPropertyDescriptors(Object.prototype);
+      expect(costSavingsRatesComplete(request.inputs.analysis, request.settings)).toBe(false);
+      expect(() => prepareCostSavingsRates(request)).toThrow('reporting period');
+      expect(() => calculateCostSavingsReport(request)).toThrow('reporting period');
+      expect(request).toEqual(original);
+      expect(Object.getOwnPropertyDescriptors(Object.prototype)).toEqual(prototype);
+    }
+  });
+
+  it.each(['energy', 'water'] as const)('uses prototype-free %s rate dictionaries whose data survives serialization', category => {
+    const { request } = costSavingsReportFixture(category);
+    const prepared = prepareCostSavingsRates(request);
+    for (const table of [prepared.rates, prepared.actualCosts, prepared.meters]) {
+      expect(Object.getPrototypeOf(table)).toBeNull();
+      for (const row of Object.values(table)) expect(Object.getPrototypeOf(row)).toBeNull();
+    }
+    expect(Object.getPrototypeOf(prepared.groupUnits)).toBeNull();
+    for (const serialized of [JSON.parse(JSON.stringify(prepared)), structuredClone(prepared)]) {
+      for (const field of ['rates', 'actualCosts', 'meters', 'groupUnits'] as const) {
+        expect(serialized[field]).toEqual(prepared[field]);
+      }
+    }
+  });
+
   it.each([
     ['energy', 'kWh', .00682425644, false], ['energy', 'kWh', .00682425644, true],
     ['water', 'gal', .002, false], ['water', 'gal', .002, true]

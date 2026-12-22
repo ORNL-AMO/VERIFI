@@ -31,6 +31,18 @@ describe('Cost Savings native Worker', () => {
     expect(await execute({ operation: 'report', input: request })).toMatchObject({ ok: false, message: expect.stringContaining('Enter a rate') });
   });
 
+  it.each(['__proto__', 'constructor', 'prototype'])('returns typed failures for reserved group identity %s', async groupId => {
+    const { request } = costSavingsReportFixture();
+    request.inputs.analysis.groups[0].idbGroupId = groupId;
+    request.inputs.meters[0].groupId = groupId;
+    request.settings.unitCostTable = JSON.parse(`{"2022":{"${groupId}":2},"2023":{"${groupId}":2}}`);
+    request.settings.groupUnits = JSON.parse(`{"${groupId}":"MMBtu"}`);
+    for (const operation of ['rates', 'report'] as const) {
+      expect(await execute({ operation, input: request })).toEqual({ ok: false,
+        message: 'The selected analysis contains an invalid rate group. Review Analysis setup.' });
+    }
+  });
+
   it('terminates a cancelled native job', () => {
     const { request } = costSavingsReportFixture();
     const worker = new Worker(new URL('./cost-savings-v1.worker', import.meta.url), { type: 'module' });
