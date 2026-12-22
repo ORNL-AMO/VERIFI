@@ -3,12 +3,14 @@ import { monthlySavingsChartView, monthlyUseChartRows } from '@app/v1/shared/ana
 import type { V1EChartsOption } from '@app/v1/shared/charts/echarts';
 import { finiteAnalysisResultValue } from '@app/v1/shared/analysis-results/columns/analysis-result-columns';
 import { ChartSlide, getPptAxisSpec } from '@shared/report-output/ppt-slide';
+import type { CustomSeriesOption } from 'echarts';
 
 interface SavingsSeries {
   readonly name: string;
   readonly color: string;
   readonly values: readonly (number | null)[];
   readonly selected?: boolean;
+  readonly total?: boolean;
 }
 
 interface TargetBand extends SavingsSeries {
@@ -25,7 +27,11 @@ export interface SavingsChart {
   readonly type: 'line' | 'bar';
   readonly series: readonly SavingsSeries[];
   readonly bands?: readonly TargetBand[];
-  readonly grouping?: 'grouped' | 'stacked';
+  readonly grouping?: 'grouped' | 'stacked' | 'total-overlay';
+  /** Fit the value axis to the data rather than forcing zero into its range. */
+  readonly scaleYAxis?: boolean;
+  /** Shade the positive adjusted-minus-actual gap between these line series. */
+  readonly savingsArea?: { readonly actualSeries: number; readonly adjustedSeries: number };
 }
 
 export function annualSavingsCharts(rows: readonly AnnualAnalysisSummary[], unit: string): SavingsChart[] {
@@ -99,9 +105,51 @@ export function rollingSavingsChart(rows: readonly MonthlyAnalysisSummaryData[],
     series: [{ name: title, color: 'var(--v1-chart-series-1)', values: actual }], bands };
 }
 
+const costNumber = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const costLabel = (value: unknown): string => typeof value === 'number' && Number.isFinite(value) ? costNumber.format(value) : '\u2014';
+
+function savingsAreaSeries(chart: SavingsChart, lineOffset: number): CustomSeriesOption | undefined {
+  const area = chart.savingsArea;
+  if (!area || chart.type !== 'line') return undefined;
+  const actual = chart.series[area.actualSeries], adjusted = chart.series[area.adjustedSeries];
+  if (!actual || !adjusted) return undefined;
+  const data: number[][] = [];
+  for (let index = 0; index < chart.labels.length - 1; index++) {
+    const a0 = actual.values[index], a1 = actual.values[index + 1];
+    const b0 = adjusted.values[index], b1 = adjusted.values[index + 1];
+    if (![a0, a1, b0, b1].every(value => typeof value === 'number' && Number.isFinite(value))) continue;
+    const d0 = b0 - a0, d1 = b1 - a1;
+    if (![d0, d1].every(Number.isFinite) || d0 <= 0 && d1 <= 0) continue;
+    const crossing = d0 / (d0 - d1);
+    const start = d0 < 0 ? crossing : 0, end = d1 < 0 ? crossing : 1;
+    const actualStart = start === 0 ? a0 : a0 + (a1 - a0) * start;
+    const actualEnd = end === 1 ? a1 : a0 + (a1 - a0) * end;
+    data.push([index, index + 1, start, end, actualStart, start > 0 ? actualStart : b0,
+      actualEnd, end < 1 ? actualEnd : b1]);
+  }
+  return { type: 'custom', coordinateSystem: 'cartesian2d', id: 'positive-savings-area', z: 1, silent: true, clip: true,
+    dimensions: ['left', 'right', 'start', 'end', 'actualStart', 'adjustedStart', 'actualEnd', 'adjustedEnd'],
+    // The original lines own the value-axis extent, including when a legend item is hidden.
+    encode: { x: [0, 1], y: -1, tooltip: [] }, data,
+    tooltip: { show: false, trigger: 'none' }, itemStyle: { color: 'var(--v1-success)' },
+    renderItem: (_params, api) => {
+      const visible = api.currentSeriesIndices();
+      if (!visible.includes(lineOffset + area.actualSeries) || !visible.includes(lineOffset + area.adjustedSeries)) return;
+      const left = api.coord([api.value(0), api.value(4)]), right = api.coord([api.value(1), api.value(6)]);
+      const width = right[0] - left[0];
+      const startX = left[0] + width * Number(api.value(2)), endX = left[0] + width * Number(api.value(3));
+      return { type: 'polygon', shape: { points: [
+        [startX, left[1]], [endX, right[1]],
+        [endX, api.coord([api.value(1), api.value(7)])[1]], [startX, api.coord([api.value(0), api.value(5)])[1]]
+      ] }, style: { fill: api.visual('color') as string, opacity: .18 } };
+    } };
+}
+
 export function savingsChartOption(chart: SavingsChart): V1EChartsOption {
   const series: NonNullable<V1EChartsOption['series']> = [];
   const hasBands = !!chart.bands?.length;
+  const overlayTotal = chart.type === 'bar' && chart.grouping === 'total-overlay';
+  const groupCount = chart.series.filter(series => !series.total).length;
   if (chart.bands?.length) {
     // Stack the distance between the original target boundaries over an invisible offset.
     series.push({ type: 'line', name: 'Target offset', stack: 'targets', stackStrategy: 'all',
@@ -125,12 +173,22 @@ export function savingsChartOption(chart: SavingsChart): V1EChartsOption {
       labelLayout: { moveOverlap: 'shiftY' }
     });
   }
+  const lineOffset = series.length;
   for (const row of chart.series) {
     const common = { name: row.name, data: [...row.values], itemStyle: { color: row.color }, z: 3 };
+    if (overlayTotal) {
+      series.push(row.total ? { ...common, type: 'bar', xAxisIndex: 1, z: 1, barWidth: '60%',
+        itemStyle: { color: row.color, opacity: .18, borderColor: row.color, borderWidth: 1 },
+        label: { show: true, position: 'outside', formatter: chart.unit === '$' ? params => '$' + costLabel(params.value) : chart.unit + '{c}', color: 'var(--v1-text)', opacity: 1 } }
+        : { ...common, type: 'bar', xAxisIndex: 0, barWidth: (52 / (Math.max(1, groupCount) * 1.08)) + '%', barGap: '8%' });
+      continue;
+    }
     series.push(chart.type === 'bar' ? { ...common, type: 'bar', stack: chart.grouping === 'grouped' ? undefined : 'savings' }
       : { ...common, type: 'line', symbol: 'circle', symbolSize: 5, showSymbol: true, showAllSymbol: true,
         connectNulls: false, lineStyle: { color: row.color, width: 2 } });
   }
+  const savingsArea = savingsAreaSeries(chart, lineOffset);
+  if (savingsArea) series.push(savingsArea);
   // The band series contain widths. Use the original targets for the axis tooltip.
   chart.bands?.forEach((band, index) => {
     series.push({
@@ -148,17 +206,21 @@ export function savingsChartOption(chart: SavingsChart): V1EChartsOption {
     tooltip: {
       trigger: 'axis',
       renderMode: hasBands ? 'html' : 'auto',
-      valueFormatter: value => typeof value === 'number' && Number.isFinite(value)
+      valueFormatter: value => chart.unit === '$' ? costLabel(value) : typeof value === 'number' && Number.isFinite(value)
         ? value.toFixed(4) + (chart.unit === '%' ? '%' : '') : '—'
     },
-    xAxis: { type: 'category', data: [...chart.labels], boundaryGap: !hasBands, axisLabel: { hideOverlap: true } },
-    yAxis: { type: 'value', name: chart.unit, nameLocation: 'end', axisLabel: { hideOverlap: true } },
+    xAxis: overlayTotal ? [
+      { type: 'category', data: [...chart.labels], boundaryGap: true, axisLabel: { hideOverlap: true } },
+      { type: 'category', data: [...chart.labels], boundaryGap: true, show: false }
+    ] : { type: 'category', data: [...chart.labels], boundaryGap: !hasBands, axisLabel: { hideOverlap: true } },
+    yAxis: { type: 'value', name: chart.unit, nameLocation: 'end', scale: chart.scaleYAxis ?? false,
+      axisLabel: { hideOverlap: true, ...(chart.unit === '$' ? { formatter: costLabel } : {}) } },
     series
   };
 }
 
 export function nativeSavingsChart(chart: SavingsChart, title: string): ChartSlide | undefined {
-  if (chart.bands?.length || !chart.series.every(series => series.values.every(value => typeof value === 'number' && Number.isFinite(value)))) {
+  if (chart.savingsArea || chart.scaleYAxis || chart.grouping === 'total-overlay' || chart.bands?.length || !chart.series.every(series => series.values.every(value => typeof value === 'number' && Number.isFinite(value)))) {
     return undefined;
   }
   const colors: Record<string, string> = {

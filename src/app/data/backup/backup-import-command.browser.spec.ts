@@ -11,6 +11,9 @@ import { dataQualityReport, dataQualityPredictorReadingsSnapshot } from '@app/v1
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { IdbAccountAnalysisItem } from '@data/models/idbModels/accountAnalysisItem';
 import { getNewIdbFacilityReport } from '@data/models/idbModels/facilityReport';
+import { costSavingsReportFixture } from '@domain/reports/testing/cost-savings-report-fixture';
+import { buildFacilityAnalysisReportInputs } from '@domain/reports/analysis-report-inputs';
+import { calculateCostSavingsReport } from '@domain/reports/cost-savings-report';
 
 describe('BackupImportCommandService restore transactions in Chromium', () => {
   let harness: IndexedDbTestHarness;
@@ -115,6 +118,41 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
       { predictor: { ...predictor, id: restoredPredictor.guid }, display: false, usedInAnalysis: true },
       { predictor: { ...predictor, id: 'deleted-predictor' }, display: true, usedInAnalysis: false }
     ]);
+  });
+
+  it.each(['Account', 'Facility'] as const)('restores and re-exports Cost Savings rates with their new group GUIDs from a %s backup', async scope => {
+    const f = costSavingsReportFixture(), builder = new WorkspaceBackupSnapshotBuilder(), preparation = new BackupPreparationService();
+    f.report.costSavingsReportSettings.calendarizedMetersActualCost = { 2023: { group: 100 } };
+    f.report.costSavingsReportSettings.groupActualVsAdjustedGraph = false;
+    const expected = calculateCostSavingsReport(f.request);
+    const raw = scope === 'Account' ? builder.buildAccountBackup(f.snapshot) : builder.buildFacilityBackup(f.snapshot, f.facility.guid);
+    const backup = preparation.prepare(JSON.parse(JSON.stringify(raw)));
+    if (scope === 'Account') await createService().importAccountBackupFile(backup, 0);
+    else {
+      await harness.seed({ accounts: [f.snapshot.account] });
+      await createService().importFacilityBackupFile(backup, f.snapshot.account.guid, 0);
+    }
+    await harness.reopen();
+    const [report] = await harness.getAll<typeof f.report & Record<string, unknown>>('facilityReports');
+    const [facility] = await harness.getAll<typeof f.facility & Record<string, unknown>>('facilities');
+    const analyses = await harness.getAll<IdbAnalysisItem & Record<string, unknown>>('analysisItems');
+    const linked = analyses.find(item => item.guid === report.analysisItemId)!;
+    const group = linked.groups[0].idbGroupId;
+    expect(group).not.toBe('group');
+    expect(report.costSavingsReportSettings.unitCostTable).toEqual({ 2022: { [group]: 2 }, 2023: { [group]: 2 } });
+    expect(report.costSavingsReportSettings.groupUnits).toEqual({ [group]: 'MMBtu' });
+    expect(report.costSavingsReportSettings.calendarizedMetersActualCost).toEqual({ 2023: { [group]: 100 } });
+    expect(report.costSavingsReportSettings.groupActualVsAdjustedGraph).toBe(false);
+    const restored = { ...f.snapshot, account: (await harness.getAll<typeof f.snapshot.account & Record<string, unknown>>('accounts'))[0],
+      facilities: [facility], facilityReports: [report], facilityAnalyses: analyses,
+      meters: await harness.getAll<typeof f.snapshot.meters[number] & Record<string, unknown>>('utilityMeter'),
+      meterData: await harness.getAll<typeof f.snapshot.meterData[number] & Record<string, unknown>>('utilityMeterData'),
+      meterGroups: await harness.getAll<typeof f.snapshot.meterGroups[number] & Record<string, unknown>>('utilityMeterGroups') };
+    const calculated = calculateCostSavingsReport({ inputs: buildFacilityAnalysisReportInputs(restored, facility.guid, linked.guid), settings: report.costSavingsReportSettings });
+    expect(calculated.tables.costSavingsTable[2023][group]).toBe(expected.tables.costSavingsTable[2023].group);
+    const exported = builder.buildAccountBackup(restored);
+    expect(exported.facilityReports[0].costSavingsReportSettings).toEqual(report.costSavingsReportSettings);
+    expect(f.report.costSavingsReportSettings.unitCostTable[2023]).toEqual({ group: 2 });
   });
 
   it('rolls back account restore when a later store write fails', async () => {

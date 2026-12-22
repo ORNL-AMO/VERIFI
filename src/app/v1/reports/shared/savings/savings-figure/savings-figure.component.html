@@ -1,9 +1,12 @@
 @let figure = chart();
 @let series = dataSeries();
 <figure [attr.aria-labelledby]="figureId()">
-  <figcaption class="savings-subheading" [id]="figureId()">{{ figure.title }}</figcaption>
+  <figcaption class="savings-subheading" [class.visually-hidden]="!showHeading()" [id]="figureId()">{{ figure.title }}</figcaption>
   <div class="savings-chart" [appV1ECharts]="option()" [deferUntilVisible]="true" role="img"
-    [attr.aria-labelledby]="figureId()"></div>
+    [attr.aria-labelledby]="figureId()" [attr.aria-describedby]="figure.savingsArea ? figureId() + '-savings-area' : null"></div>
+  @if (figure.savingsArea) {
+    <p class="visually-hidden" [id]="figureId() + '-savings-area'">Green shading indicates Actual Cost is below Adjusted Cost.</p>
+  }
   <div class="visually-hidden">
     <table>
       <caption>{{ figure.title }} data ({{ figure.unit }})</caption>
@@ -18,7 +21,7 @@
           <tr>
             <th scope="row">{{ label }}</th>
             @for (item of series; track item.name) {
-              <td>{{ item.values[month] == null ? '—' : (item.values[month] | number:'1.4-4') }}</td>
+              <td>{{ item.values[month] == null ? '—' : (item.values[month] | number:digits()) }}</td>
             }
           </tr>
         }

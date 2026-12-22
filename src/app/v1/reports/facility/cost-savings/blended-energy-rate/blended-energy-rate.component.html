@@ -1,0 +1,38 @@
+@let selected = context();
+@let result = calculation();
+<app-workspace-slideout title="Calculate Blended Energy Rate" [description]="selected.groupName + ' - ' + selected.year"
+  size="large" [hasFooter]="true" (closed)="cancelled.emit()">
+  <div class="calculator-table-scroll" role="region" aria-label="Blended energy rate calculations" tabindex="0">
+    <table class="calculator-table">
+      <caption class="visually-hidden">Meter rates and blended totals</caption>
+      <colgroup><col class="meter-column"><col class="contribution-column"><col><col></colgroup>
+      <thead><tr><th scope="col">Meters</th><th scope="col">Consumption Contribution</th><th scope="col">Unit cost</th><th scope="col">Converted Unit cost</th></tr></thead>
+      <tbody>
+        @for (meter of result.meters; track meter.guid) {
+          <tr>
+            <th scope="row">{{ meter.name }}</th>
+            <td>{{ meter.weight | percent:'1.2-2' }}</td>
+            <td><div class="unit-field">
+              <app-cost-rate-input [formControl]="controls.controls[meter.guid]" [label]="meter.name + ' Unit cost ($/' + meter.unit + ')'"
+                [invalid]="controls.controls[meter.guid].invalid"/>
+              <span>$/{{ meter.unit }}</span>
+            </div></td>
+            <td><div class="unit-field">
+              <input class="v1-input" type="text" [value]="meter.convertedRate | number:'1.2-2'" disabled [attr.aria-label]="meter.name + ' Converted Unit cost ($/' + result.convertedUnit + ')'">
+              <span>$/{{ result.convertedUnit }}</span>
+            </div></td>
+          </tr>
+        }
+      </tbody>
+      <tfoot><tr>
+        <th scope="row" colspan="2">Blended Rate</th>
+        <td><div class="unit-field"><input class="v1-input" type="text" [value]="result.blendedRate | number:'1.2-2'" disabled aria-label="Blended Rate"><span>$/{{ result.unit }}</span></div></td>
+        <td><div class="unit-field"><input class="v1-input" type="text" [value]="result.convertedBlendedRate | number:'1.2-2'" disabled aria-label="Converted Blended Rate"><span>$/{{ result.convertedUnit }}</span></div></td>
+      </tr></tfoot>
+    </table>
+  </div>
+  <div slideoutFooter>
+    <button type="button" class="v1-btn v1-btn--quiet" (click)="cancelled.emit()">Cancel</button>
+    <button type="button" class="v1-btn v1-btn--primary" [disabled]="!valid()" (click)="apply()">Apply</button>
+  </div>
+</app-workspace-slideout>

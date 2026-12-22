@@ -119,13 +119,18 @@ function savingsTableColumnLayout(table: SavingsTable) {
 
 export function savingsPdf(document: SavingsDocument, capture: ChartProvider): ReportDocument {
   const sections: ReportSection[] = [];
+  if (document.introduction) sections.push({ type: 'styledText', content: [{ text: document.introduction, fontSize: 14, bold: true, spaceAfter: 8 }] });
   for (const section of document.sections) {
-    sections.push({ type: 'styledText', verticalCenter: true, pageBreakBefore: true, pageBreakAfter: true,
-      content: [{ text: section.title, fontSize: 16, bold: true, align: 'center' }],
+    if (!section.hideTitle) sections.push({ type: 'styledText', verticalCenter: true, pageBreakBefore: true, pageBreakAfter: true,
+      content: [{ text: section.title, fontSize: 16, bold: true, align: 'center' },
+        ...(section.description ? [{ text: section.description, fontSize: 11, align: 'center' as const }] : [])],
       tocInclude: true, tocLabel: section.title, bookmarkLevel: 0 });
+    let previousTitle: string | undefined;
     for (const entry of section.entries) {
+      const continuation = section.groupRelatedContent && entry.kind !== 'notice' && previousTitle === entry.title;
+      previousTitle = entry.kind === 'notice' ? undefined : entry.title;
       if (entry.kind === 'chart') {
-        sections.push({ type: 'chart', ...savingsPdfBookmark(entry.title), imageDataProvider: capture(entry) });
+        sections.push({ type: 'chart', ...(!continuation ? savingsPdfBookmark(entry.title) : {}), imageDataProvider: capture(entry) });
       } else if (entry.kind === 'notice') {
         sections.push({ type: 'text', content: entry.message });
       } else if (entry.kind === 'data-table') {
@@ -135,7 +140,9 @@ export function savingsPdf(document: SavingsDocument, capture: ChartProvider): R
           const bookmark = index === 0 ? savingsPdfBookmark(block.title, entry.title) : { title: block.title, pageBreakBefore: true };
           sections.push({ type: 'table', ...bookmark,
             headers: projectTableHeaders(headers, block.columns, cell => cell.colSpan ?? 1, (cell, colSpan) => ({ ...cell, colSpan })),
-            subHeaders: entry.headerGroups ? block.columns.map(index => entry.headers[index]) : undefined,
+            subHeaders: entry.headerGroups ? block.columns.map(index => entry.headers[index]) : entry.units ? block.columns.map(index => entry.units[index]) : undefined,
+            ...(entry.rowGroupKeys ? { rowDividers: entry.rowGroupKeys.flatMap((key, index) => index > 0 && key !== entry.rowGroupKeys[index - 1] ? [index] : []) } : {}),
+            ...(entry.shadedColumns ? { shadedColumns: block.columns.flatMap((column, index) => entry.shadedColumns.includes(column) ? [index] : []) } : {}),
             rows: entry.rows.map(row => block.columns.map(index => row[index])) });
         }
       } else {
@@ -170,11 +177,11 @@ export function savingsPowerPoint(document: SavingsDocument, capture: ChartProvi
     }
   }
   for (const section of document.sections) {
-    slides.push({ type: 'title', title: section.title, layout: 'section' });
+    slides.push({ type: 'title', title: section.title, subtitle: section.description, layout: 'section' });
     for (const entry of section.entries) {
       if (entry.kind === 'notice') slides.push({ type: 'table', title: 'Report Note', headers: ['Report note'], rows: [[entry.message]] });
       else if (entry.kind === 'data-table') slides.push({ type: 'table', title: entry.title, headers: entry.headerGroups?.map(group => ({ content: group.label, colspan: group.span })) ?? [...entry.headers],
-        subHeaders: entry.headerGroups ? [...entry.headers] : undefined, rows: entry.rows.map(row => [...row]) });
+        subHeaders: entry.headerGroups ? [...entry.headers] : entry.units ? [...entry.units] : undefined, rows: entry.rows.map(row => [...row]) });
       else {
         const { title } = entry;
         if (entry.kind === 'chart') slides.push(nativeSavingsChart(entry, title)

@@ -5,9 +5,11 @@ import { AnalysisReportSettings, DataQualityReportSettings, ModelingReportSettin
   getAnalysisReportSettings, getDataQualityReportSettings, getModelingReportSettings, getSavingsReportSettings } from '@data/models/idbModels/facilityReport';
 import { validEmissionFactorYear } from '@domain/reports/emission-factors/emission-factors-period';
 import { WorkspaceWriteError } from './workspace-commands.models';
+import { CostSavingsSetupChanges } from './cost-savings-report-setup';
 
 /** Omitted fields survive concurrent edits; null explicitly clears a selection. */
 export interface FacilityReportSetupChanges {
+  readonly costSavingsReportSettings?: CostSavingsSetupChanges;
   readonly name?: string;
   readonly analysisItemId?: string | null;
   readonly analysisReportSettings?: Partial<Omit<AnalysisReportSettings, 'analysisTableColumns' | 'reportYear'>> & {
