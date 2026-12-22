@@ -18,8 +18,8 @@
 .manage-accounts { width: min(1160px, calc(100% - 64px)); margin: 0 auto; padding: 12px 0 24px; color: var(--v1-text); font-size: max(1rem, 14px); line-height: 1.5; }
 .manage-accounts :is(h1, h2, h3, p, dl, dd) { margin: 0; }
 .manage-accounts .v1-btn { min-height: 38px; padding: 8px 12px; font-size: inherit; font-weight: 600; gap: 8px; }
-.manage-accounts__heading { margin-bottom: 16px; padding: 20px; border: 1px solid var(--v1-border); border-radius: var(--v1-radius); background: var(--v1-surface); color: var(--v1-text); box-shadow: 0 4px 12px var(--v1-shadow-soft); }
-.manage-accounts .manage-accounts__guidance { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--v1-divider); color: var(--v1-muted); font-size: max(.95rem, 14px); line-height: 1.6; }
+.manage-accounts__heading { margin-bottom: 16px; padding: 20px; border: 1px solid color-mix(in srgb, var(--v1-account) 30%, var(--v1-border)); border-inline-start: 4px solid var(--v1-account); border-radius: var(--v1-radius); background: color-mix(in srgb, var(--v1-account) 10%, var(--v1-surface)); color: var(--v1-text); box-shadow: 0 4px 12px var(--v1-shadow-soft); }
+.manage-accounts .manage-accounts__guidance { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--v1-divider); color: color-mix(in srgb, var(--v1-text) 82%, var(--v1-surface)); font-size: max(.95rem, 14px); line-height: 1.6; }
 .manage-accounts__guidance a { display: inline-block; max-width: 100%; color: var(--v1-link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .manage-accounts__heading-main { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
 .manage-accounts__back.v1-btn { min-height: 32px; margin-bottom: 10px; padding: 4px 0; border: 0; border-radius: 0; background: transparent; color: var(--manage-accounts-heading-color, var(--v1-text)); }
@@ -31,7 +31,7 @@
 .manage-accounts__back { -webkit-text-stroke: var(--manage-accounts-heading-stroke, 2px) var(--manage-accounts-heading-edge, var(--v1-bg)); paint-order: stroke fill; text-shadow: var(--manage-accounts-heading-shadow, none); }
 .manage-accounts__intro h1 { color: var(--v1-text); font-size: max(1.75rem, 28px); line-height: 1.25; font-weight: 700; }
 .manage-accounts__actions { display: flex; flex-wrap: wrap; gap: 10px; flex-shrink: 0; }
-.manage-accounts .manage-accounts__count { display: flex; align-items: baseline; gap: 5px; margin-top: 4px; color: var(--v1-muted); font-size: 16px; }
+.manage-accounts .manage-accounts__count { display: flex; align-items: baseline; gap: 5px; margin-top: 4px; color: color-mix(in srgb, var(--v1-text) 82%, var(--v1-surface)); font-size: 16px; }
 .manage-accounts__count strong { color: var(--v1-text); font-size: 20px; font-weight: 650; }
 .manage-accounts__back { -webkit-text-stroke-width: var(--manage-accounts-small-heading-stroke, 3px); }
 .manage-accounts__actions .v1-btn { font-size: 14px; }
