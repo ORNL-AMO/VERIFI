@@ -122,6 +122,10 @@ The facility Data Quality report uses `dataQualityReport`, pairing the report
 page with a magnifying glass examining data rows. Its source is
 [`data-quality-report.svg`](../../../../assets/icons/data-quality-report.svg).
 
+The account Performance report uses `performanceReport`, pairing the report
+page with a three-place ranking podium and a star above the leading position.
+Its source is [`performance-report.svg`](../../../../assets/icons/performance-report.svg).
+
 Use `reportIcon(report)` when preparing report cards, sidebar entries, switcher
 options, linked-report rows, or workflow stages. It returns the current `report`
 page icon when the report has no custom icon, its saved type is unrecognized, or
