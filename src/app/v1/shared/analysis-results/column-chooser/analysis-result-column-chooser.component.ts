@@ -33,10 +33,21 @@ export class AnalysisResultColumnChooserComponent {
   private readonly display = inject(AnalysisResultsDisplayService);
   private readonly controls = new Map<keyof AnalysisTableColumns, FormControl<boolean>>();
   private readonly predictorControls = new Map<string, FormControl<boolean>>();
-  private editingProfile?: AnalysisResultTableProfile;
+  private editingConfiguration?: string;
   private resetPredictors = false;
   private readonly predictors = computed(() => this.profile()?.predictors ?? this.predictorVariables());
-  private readonly closeOnScopeChange = effect(() => {
+  private readonly tableConfiguration = computed(() => {
+    const profile = this.profile();
+    if (!profile) return undefined;
+    return JSON.stringify({
+      table: profile.id,
+      scope: profile.predictorScopeId,
+      metrics: this.viewOptions().map(({ id }) => id),
+      defaultMetrics: profile.defaultMetrics,
+      predictors: profile.predictors.map(({ id }) => [id, profile.defaultPredictors.has(id)])
+    });
+  });
+  private readonly closeOnConfigurationChange = effect(() => {
     if (this.open() && !this.isEditingCurrentTable()) this.closeSlideout();
   });
   readonly pickerSections = computed<readonly AnalysisColumnSection[]>(() => {
@@ -64,7 +75,7 @@ export class AnalysisResultColumnChooserComponent {
     for (const predictor of columns.predictors) {
       this.predictorControl(predictor.predictor.id).setValue(predictor.display, { emitEvent: false });
     }
-    this.editingProfile = profile;
+    this.editingConfiguration = this.tableConfiguration();
     this.resetPredictors = false;
     this.open.set(true);
   }
@@ -128,8 +139,7 @@ export class AnalysisResultColumnChooserComponent {
     return this.profile()?.defaultPredictors.has(predictor.id) ?? predictor.productionInAnalysis;
   }
   private isEditingCurrentTable(): boolean {
-    const profile = this.profile();
-    return this.editingProfile?.id === profile?.id && this.editingProfile?.predictorScopeId === profile?.predictorScopeId;
+    return this.editingConfiguration === this.tableConfiguration();
   }
   private setAll(visible: boolean): void {
     for (const option of this.viewOptions()) this.control(option.id).setValue(visible, { emitEvent: false });

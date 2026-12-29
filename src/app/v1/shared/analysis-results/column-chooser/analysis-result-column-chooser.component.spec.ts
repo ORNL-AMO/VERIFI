@@ -117,13 +117,18 @@ describe('AnalysisResultColumnChooserComponent', () => {
     expect(display.tableColumns(profile).predictors[0].display).toBe(false);
   });
 
-  it('closes a draft when navigation changes its group scope', () => {
+  it.each(['group scope', 'model defaults', 'banking options'])('closes a draft when its %s change', change => {
+    const predictor = { id: 'production', name: 'Production', production: true, productionInAnalysis: true,
+      unit: 'units', regressionCoefficient: 1 };
     const profile = { id: 'group:monthly', period: 'monthly' as const, defaultMetrics: ['actualEnergy'] as const,
-      predictors: [], defaultPredictors: new Set<string>(), predictorScopeId: 'group-a' };
+      predictors: [predictor], defaultPredictors: new Set<string>(), predictorScopeId: 'group-a' };
+    fixture.componentRef.setInput('period', 'monthly');
     fixture.componentRef.setInput('profile', profile);
     fixture.detectChanges();
     clickButton('Choose Columns'); clickButton('Hide All');
-    fixture.componentRef.setInput('profile', { ...profile, predictorScopeId: 'group-b' });
+    if (change === 'group scope') fixture.componentRef.setInput('profile', { ...profile, predictorScopeId: 'group-b' });
+    if (change === 'model defaults') fixture.componentRef.setInput('profile', { ...profile, defaultPredictors: new Set([predictor.id]) });
+    if (change === 'banking options') fixture.componentRef.setInput('hasBanking', true);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-analysis-column-picker')).toBeNull();
     expect(storage.store).not.toHaveBeenCalled();
