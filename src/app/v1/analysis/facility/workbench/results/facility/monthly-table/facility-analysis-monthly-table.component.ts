@@ -39,10 +39,9 @@ export class FacilityAnalysisMonthlyTableComponent {
   });
   readonly hasMissingValues = computed(() => this.rows().some(row => row.missingValueWarning));
   readonly hasBanking = computed(() => this.context.analysis()?.hasBanking === true);
-  readonly rowViews = computed(() => this.rows().map((row, index, rows) => ({
+  readonly rowViews = computed(() => this.rows().map(row => ({
     row,
-    markers: this.facilityMonthlyMarkers(row.date),
-    isFiscalYearEnd: rows[index + 1]?.fiscalYear !== row.fiscalYear
+    markers: this.facilityMonthlyMarkers(row.date)
   })));
   readonly legendMarkers = computed(() => orderedUniqueResultMarkers(this.rowViews().flatMap(view => view.markers)));
   readonly paging = new FacilityAnalysisMonthlyTablePage(this.rowViews);

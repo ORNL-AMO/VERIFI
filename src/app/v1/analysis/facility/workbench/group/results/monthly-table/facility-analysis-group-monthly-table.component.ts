@@ -33,10 +33,9 @@ export class FacilityAnalysisGroupMonthlyTableComponent {
     const state = this.results.state();
     return state.state === 'ready' ? state.monthly : [];
   });
-  readonly rowViews = computed(() => this.rows().map((row, index, rows) => ({
+  readonly rowViews = computed(() => this.rows().map(row => ({
     row,
-    markers: monthlyResultMarkers(row, this.groupContext.group()),
-    isFiscalYearEnd: rows[index + 1]?.fiscalYear !== row.fiscalYear
+    markers: monthlyResultMarkers(row, this.groupContext.group())
   })));
   readonly legendMarkers = computed(() => orderedUniqueResultMarkers(this.rowViews().flatMap(view => view.markers)));
   readonly paging = new FacilityAnalysisMonthlyTablePage(this.rowViews);

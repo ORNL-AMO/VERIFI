@@ -67,6 +67,9 @@ describe('FacilityAnalysisGroupMonthlyTableComponent', () => {
     expect(month.parentElement?.getAttribute('aria-sort')).toBe('descending');
     expect(firstMonth()).toBe('Jun 2026');
     expect(root.querySelectorAll('tbody tr')).toHaveLength(12);
+    const yearDivider = root.querySelector('tbody tr.v1-analysis-results__fiscal-year-end');
+    expect(yearDivider?.querySelector('th')?.textContent?.trim()).toBe('Jan 2026');
+    expect(yearDivider?.nextElementSibling?.querySelector('th')?.textContent?.trim()).toBe('Dec 2025');
 
     selectPageSize(root, 'All');
     fixture.detectChanges();

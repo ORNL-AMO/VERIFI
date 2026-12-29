@@ -9,13 +9,15 @@
         }
       </select>
     </label>
-    <app-analysis-result-column-chooser
-      period="monthly"
-      [hasBanking]="hasBanking()"
-      [showModeled]="false"
-      [profile]="profile()"
-      [category]="context.analysis()?.analysisCategory">
-    </app-analysis-result-column-chooser>
+    @if (state.state === 'ready' && !context.hasBlockingErrors() && rows().length) {
+      <app-analysis-result-column-chooser
+        period="monthly"
+        [hasBanking]="hasBanking()"
+        [showModeled]="false"
+        [profile]="profile()"
+        [category]="context.analysis()?.analysisCategory">
+      </app-analysis-result-column-chooser>
+    }
   </div>
 
   @if (context.hasBlockingErrors() || state.state !== 'ready' || !rows().length) {

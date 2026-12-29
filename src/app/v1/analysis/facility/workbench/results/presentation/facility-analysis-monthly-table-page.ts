@@ -10,7 +10,7 @@ export function showMonthlyFiscalYear(facility: Pick<IdbFacility, 'fiscalYear' |
   return facility?.fiscalYear === 'nonCalendarYear' && facility.fiscalYearMonth > 0;
 }
 
-export class FacilityAnalysisMonthlyTablePage<Row extends { readonly row: { readonly date: Date } }> {
+export class FacilityAnalysisMonthlyTablePage<Row extends { readonly row: { readonly date: Date; readonly fiscalYear: number } }> {
   readonly pageSizeOptions = [...TIME_PERIOD_PAGE_SIZE_OPTIONS, 'all'] as const;
   readonly pageSizeControl = new FormControl<number | 'all'>(DEFAULT_TIME_PERIOD_PAGE_SIZE, { nonNullable: true });
   readonly pageSize = toSignal(this.pageSizeControl.valueChanges, { initialValue: this.pageSizeControl.value });
@@ -29,7 +29,12 @@ export class FacilityAnalysisMonthlyTablePage<Row extends { readonly row: { read
   });
   private readonly orderedRows = computed(() => {
     const order = this.direction() === 'ascending' ? 1 : -1;
-    return [...this.rows()].sort((first, second) => order * (new Date(first.row.date).getTime() - new Date(second.row.date).getTime()));
+    const ordered = [...this.rows()].sort((first, second) => order * (new Date(first.row.date).getTime() - new Date(second.row.date).getTime()));
+    // The divider is drawn after the row, so identify year changes in display order before paging.
+    return ordered.map((view, index) => ({
+      ...view,
+      isFiscalYearEnd: index + 1 < ordered.length && ordered[index + 1].row.fiscalYear !== view.row.fiscalYear
+    }));
   });
   readonly displayedRows = computed(() => {
     const size = this.effectivePageSize();

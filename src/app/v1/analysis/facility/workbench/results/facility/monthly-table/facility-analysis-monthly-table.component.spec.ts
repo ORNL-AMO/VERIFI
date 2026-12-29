@@ -70,6 +70,9 @@ describe('FacilityAnalysisMonthlyTableComponent', () => {
     expect(root.querySelector('tbody tr th')?.textContent?.trim()).toBe('Jun 2026');
     expect(root.querySelector('tbody tr td')?.textContent?.trim()).toBe('2026');
     expect(root.querySelector('app-pagination')).toBeNull();
+    const yearDivider = root.querySelector('tbody tr.v1-analysis-results__fiscal-year-end');
+    expect(yearDivider?.querySelector('th')?.textContent?.trim()).toBe('Jul 2025');
+    expect(yearDivider?.nextElementSibling?.querySelector('th')?.textContent?.trim()).toBe('Jun 2025');
     context.facility.set({ fiscalYear: 'nonCalendarYear', fiscalYearMonth: 0 });
     fixture.detectChanges();
     expect(headers()).not.toContain('Fiscal Year');
@@ -78,20 +81,49 @@ describe('FacilityAnalysisMonthlyTableComponent', () => {
 
   it('shows each predictor used by the included groups once and omits unavailable Modeled values', () => {
     const context = TestBed.inject(FacilityAnalysisWorkbenchContext) as any;
-    context.workspace.facilityPredictors.set(['Production', 'Weather', 'Unused'].map(name => ({ guid: name, name })));
+    context.workspace.facilityPredictors.set(['Production', 'Weather', 'Volume', 'Work orders', 'Unused'].map(name => ({ guid: name, name })));
     const groupResults = [
       { analysisType: 'regression', isGeneratedModel: true, selectedModelId: 'selected',
         models: [{ modelId: 'selected', predictorVariables: [{ id: 'Production' }] }] },
       { analysisType: 'regression', isGeneratedModel: false,
         predictorVariables: [{ id: 'Production', productionInAnalysis: true }, { id: 'Weather', productionInAnalysis: true }] },
+      { analysisType: 'energyIntensity',
+        predictorVariables: [{ id: 'Volume', productionInAnalysis: true }, { id: 'Unused', productionInAnalysis: false }] },
+      { analysisType: 'modifiedEnergyIntensity',
+        predictorVariables: [{ id: 'Work orders', productionInAnalysis: true }] },
       { analysisType: 'skipAnalysis', predictorVariables: [{ id: 'Unused', productionInAnalysis: true }] }
     ].map(group => ({ group, monthlyAnalysisSummaryData: [] }));
     (TestBed.inject(FacilityAnalysisResultsService) as any).state.set({ state: 'ready', monthly: monthlyRows(2), groups: groupResults });
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(Array.from(root.querySelectorAll('thead tr:last-child th'), header => header.textContent?.trim())).toEqual([
-      'Month', 'Actual', 'Adjusted baseline use', 'Production', 'Weather', 'Savings', 'Rolling 12-month improvement'
+      'Month', 'Actual', 'Adjusted baseline use', 'Production', 'Weather', 'Volume', 'Work orders', 'Savings', 'Rolling 12-month improvement'
     ]);
+  });
+
+  it('opens the chooser only when the facility result and predictor defaults are available', () => {
+    const results = TestBed.inject(FacilityAnalysisResultsService) as any;
+    const root = fixture.nativeElement as HTMLElement;
+    const context = TestBed.inject(FacilityAnalysisWorkbenchContext) as any;
+    context.workspace.facilityPredictors.set([{ guid: 'production', name: 'Production' }]);
+    results.state.set({ state: 'loading' });
+    fixture.detectChanges();
+    expect(root.querySelector('app-analysis-result-column-chooser')).toBeNull();
+
+    results.state.set({ state: 'ready', monthly: monthlyRows(2), groups: [{
+      group: { analysisType: 'energyIntensity', predictorVariables: [{ id: 'production', productionInAnalysis: true }] },
+      monthlyAnalysisSummaryData: []
+    }] });
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('app-analysis-result-column-chooser button')!.click();
+    fixture.detectChanges();
+    const section = root.querySelector('section[aria-labelledby="column-options-predictors"]');
+    expect(section?.querySelector('input')?.checked).toBe(true);
+
+    results.state.set({ state: 'loading' });
+    fixture.detectChanges();
+    expect(root.querySelector('app-analysis-result-column-chooser')).toBeNull();
+    expect(vi.mocked(TestBed.inject(LocalStorageService).store)).not.toHaveBeenCalled();
   });
 
   it('aggregates banking markers from group results and suppresses facility transition-derived values', () => {

@@ -27,10 +27,17 @@ export function productionVariablesInUse(predictors: readonly AnalysisGroupPredi
 }
 
 export function monthlyModelPredictors(group: AnalysisGroup | undefined): readonly string[] {
-  if (group?.analysisType !== 'regression') return [];
-  const predictors = group.isGeneratedModel ? getSelectedRegressionModel(group)?.predictorVariables ?? []
-    : (group.predictorVariables ?? []).filter(predictor => predictor.productionInAnalysis);
-  return predictors.map(predictor => predictor.id);
+  if (group?.analysisType === 'regression' && group.isGeneratedModel) {
+    return (getSelectedRegressionModel(group)?.predictorVariables ?? []).map(predictor => predictor.id);
+  }
+  switch (group?.analysisType) {
+    case 'regression':
+    case 'energyIntensity':
+    case 'modifiedEnergyIntensity':
+      return [...productionVariablesInUse(group.predictorVariables ?? [])];
+    default:
+      return [];
+  }
 }
 
 export function facilityPredictorOptions(predictors: readonly IdbPredictor[]): AnalysisGroupPredictorVariable[] {
