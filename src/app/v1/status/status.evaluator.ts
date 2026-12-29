@@ -123,12 +123,15 @@ export function evaluateWorkspaceFacilityStatus(
     if (energyGoal.state === 'ready'
       && !snapshot.facilityAnalyses.some(analysis => analysis.facilityId === facility.guid && analysis.analysisCategory === 'energy')) {
       const energyGroupIds = new Set(facilityGroups.filter(group => group.groupType === 'Energy').map(group => group.guid));
-      const groupedEnergy = facilityCalendarized.filter(({ meter }) =>
+      const groupedEnergy = facilityMeters.filter(meter =>
         !meter.noLongerInUse && energyGroupIds.has(meter.groupId) && isCategoryMeter(meter, 'energy'));
-      const usableEnergy = groupedEnergy.map(item => ({
-        ...item, monthlyData: item.monthlyData.filter(month => hasUsableGoalData(month, 'energy'))
-      }));
-      const baselineYears = getYearsWithFullData(usableEnergy, facility);
+      const meterYears = groupedEnergy.map(meter => {
+        const item = calendarizedByMeter.get(meter.guid);
+        if (!item) return new Set<number>();
+        const monthlyData = item.monthlyData.filter(month => hasUsableGoalData(month, 'energy'));
+        return new Set(getYearsWithFullData([{ ...item, monthlyData }], facility));
+      });
+      const baselineYears = [...(meterYears[0] ?? [])].filter(year => meterYears.every(years => years.has(year)));
       const baselineYear = baselineYears.find(year => year === energyGoal.baseline) ?? baselineYears.at(-1);
       if (baselineYear !== undefined) {
         findings.push(makeFinding('facility.analysis.energy.create', 'warning', 'readiness', entity, { baselineYear }));

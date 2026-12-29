@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { accountAFixture, accountBFixture, twoAccountPersistenceSeed } from '@data/indexedDB/testing/indexed-db-test-fixtures';
 import { IndexedDbTestHarness } from '@data/indexedDB/testing/indexed-db-test-harness';
@@ -21,6 +22,20 @@ describe('Analysis edit merges in Chromium', () => {
 
   afterEach(async () => {
     await harness.destroy();
+  });
+
+  it('rejects a guided duplicate even when both requests reached persistence', async () => {
+    await harness.seed({ ...twoAccountPersistenceSeed, analysisItems: [] });
+    const handler = TestBed.inject(AnalysisCommandHandler);
+    const source = { ...accountAFixture.facilityAnalysis, analysisCategory: 'energy' } as IdbAnalysisItem;
+    const results = await Promise.allSettled([
+      handler.addFacilityAnalysisWithSingleSitePair(source, source.accountId, true),
+      handler.addFacilityAnalysisWithSingleSitePair({ ...source, guid: 'another-analysis' }, source.accountId, true)
+    ]);
+
+    expect(results[0].status).toBe('fulfilled');
+    expect(results[1]).toMatchObject({ status: 'rejected', reason: { code: 'validation-failed' } });
+    expect(await harness.getAll('analysisItems')).toHaveLength(1);
   });
 
   it('persists queued setup, model and facility-link edits without replacing other saved values after reopen', async () => {

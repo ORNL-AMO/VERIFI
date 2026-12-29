@@ -84,7 +84,7 @@ Account progress includes owned facilities with the corresponding goal enabled, 
 
 | Section order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
-| 1 GP.{category}-facilities | Facility progress table, Full; account only | Each owned facility's category goal + reporting selection / L | Keep missing/invalid rows with setup links; dates remain per row. No facility produces creation guidance. | H04, H07 |
+| 1 GP.{category}-facilities | Facility progress table, Full; account only | Each owned facility's category goal + reporting selection / L | Keep enabled-goal rows with incomplete setup or unavailable results and link to the appropriate setup. Dates remain per row. No facility produces creation guidance. | H04, H07 |
 | 2–3 GP.{category}-goal, GP.{category}-rolling | Goal summary, Half; rolling improvement line, Half | Owner category goal + Reporting analysis / L, R | Same goal prerequisites as Home. The trend projects `rolling12MonthImprovement` with its original sign and exclusions, using the existing built-in recipe without saved-chart creation. | H07, H09 |
 | 4 GP.{category}-monthly | Actual and calculated use, monthly lines, Full | Reporting category, actual + calculated / R | Requires valid results; calculated is adjusted modeled use. No baseline edits or source-basis conversions. | H08 |
 | 5 GP.{category}-savings | Savings/loss percentage bars, Half | Reporting category, existing monthly savings/loss measures / R | Keep losses negative and banking exclusions authoritative; no dollar-savings conversion. | H09 |

@@ -40,12 +40,17 @@ describe('v1 workspace status evaluator', () => {
     const months = Array.from({ length: 12 }, (_, index) => monthlyData({
       year: 2024, monthNumValue: 6 + index, hasMeterData: true, energyUse: 100
     }));
-    const finding = (input: AccountWorkspaceSnapshot, data = months, readingMeter = energy) =>
-      evaluate(input, [calendarizedMeter(readingMeter, data)]).findings.find(item => item.code === 'facility.analysis.energy.create');
+    const finding = (input: AccountWorkspaceSnapshot, data = months) =>
+      evaluate(input, [calendarizedMeter(energy, data)]).findings.find(item => item.code === 'facility.analysis.energy.create');
     expect(finding(value, months.slice(0, 6))).toBeUndefined();
     expect(finding(value, months.map((month, index) => index === 6 ? { ...month, hasMeterData: false } : month))).toBeUndefined();
     expect(finding(value)).toMatchObject({ evidence: { baselineYear: 2025 } });
-    expect(finding(value, months, { ...energy, groupId: undefined })).toBeUndefined();
+    expect(finding({ ...value, meters: [{ ...energy, groupId: undefined }] })).toBeUndefined();
+    const secondMeter = meter({ guid: 'meter-b', groupId: 'group-a' });
+    const twoMeters = { ...value, meters: [energy, secondMeter] };
+    const complementaryMonths = [calendarizedMeter(energy, months.slice(0, 6)), calendarizedMeter(secondMeter, months.slice(6))];
+    expect(codes(evaluate(twoMeters, complementaryMonths))).not.toContain('facility.analysis.energy.create');
+    expect(finding(twoMeters)).toBeUndefined();
     expect(finding({ ...value, meterGroups: [] })).toBeUndefined();
     expect(finding({ ...value, facilityAnalyses: [facilityAnalysis('analysis-a', [])] })).toBeUndefined();
     expect(finding({ ...value, facilities: [{ ...value.facilities[0],
