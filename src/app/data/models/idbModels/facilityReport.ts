@@ -297,6 +297,7 @@ export function getCostSavingsReportSettings(): CostSavingsReportSettings {
         userCostSummary: true,
         calculatedCostSummary: true,
         groupActualVsAdjustedTable: true,
+        groupActualVsAdjustedGraph: true,
         groupAnnualTable: true,
         groupMonthlyTable: false,
         includeFacility: true,
@@ -325,6 +326,8 @@ export interface CostSavingsReportSettings {
     userCostSummary: boolean,
     calculatedCostSummary: boolean,
     groupActualVsAdjustedTable: boolean,
+    /** Absent in older reports: follows groupActualVsAdjustedTable (the legacy combined choice). */
+    groupActualVsAdjustedGraph?: boolean,
     groupAnnualTable: boolean,
     groupMonthlyTable: boolean,
     includeFacility: boolean,

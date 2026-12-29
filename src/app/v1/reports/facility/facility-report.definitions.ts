@@ -1,3 +1,4 @@
+import { FACILITY_COST_SAVINGS_REPORT } from './cost-savings/cost-savings-report.definition';
 import { inject } from '@angular/core';
 import { ReportFeatureDefinition, REPORT_RUNTIME } from '@app/v1/reports/shared/workbench/report-runtime.models';
 import { PendingReportStageComponent } from '@app/v1/reports/shared/workbench/pending-stage/pending-report-stage.component';
@@ -10,7 +11,7 @@ import { FacilityReportEditor } from './workbench/editing/facility-report-editor
 import { FacilityReportSetupComponent } from './workbench/setup/facility-report-setup.component';
 
 export const FACILITY_REPORT_FEATURES: readonly ReportFeatureDefinition[] = [FACILITY_ANALYSIS_REPORT, FACILITY_DATA_QUALITY_REPORT,
-  FACILITY_MODELING_REPORT, FACILITY_EMISSION_FACTORS_REPORT, FACILITY_SAVINGS_REPORT];
+  FACILITY_MODELING_REPORT, FACILITY_EMISSION_FACTORS_REPORT, FACILITY_SAVINGS_REPORT, FACILITY_COST_SAVINGS_REPORT];
 export const PENDING_FACILITY_REPORT: ReportFeatureDefinition = {
   type: 'pending', providers: [FacilityReportEditor,
     { provide: REPORT_RUNTIME, useFactory: () => ({ editor: inject(FacilityReportEditor), gateSetup: false }) }],
