@@ -52,10 +52,10 @@ describe('RegressionModelValidationComponent', () => {
     };
     await TestBed.configureTestingModule({ imports: [RegressionModelValidationComponent] }).compileComponents();
     const fixture = TestBed.createComponent(RegressionModelValidationComponent);
-    fixture.componentRef.setInput('analysis', { analysisCategory: 'energy', energyUnit: 'MMBtu' } as IdbAnalysisItem);
-    fixture.componentRef.setInput('group', {} as AnalysisGroup);
+    fixture.componentRef.setInput('analysis', { analysisCategory: 'energy', energyUnit: 'MMBtu', baselineYear: 2020 } as IdbAnalysisItem);
+    fixture.componentRef.setInput('group', { regressionStartYear: 2024 } as AnalysisGroup);
     fixture.componentRef.setInput('state', {
-      state: 'ready', source: 'user-defined',
+      state: 'ready', source: 'generated',
       model: { SEPValidation: [observedLimit], SEPValidationPass: true },
       monthly: []
     });
@@ -68,7 +68,7 @@ describe('RegressionModelValidationComponent', () => {
     const checkRow = (label: string) => [...host.querySelectorAll<HTMLTableRowElement>('tbody tr')]
       .find(row => row.cells[0].textContent?.trim() === label)!;
     const advisory = checkRow('Model maximum').cells[1].querySelector('.v1-regression-validation__limit-note');
-    expect(advisory?.textContent).toBe('Latest complete-year mean exceeds the model maximum.');
+    expect(advisory?.textContent).toBe('Advisory: Latest complete-year mean exceeds the model maximum.');
     expect(advisory?.classList.contains('v1-regression-validation__limit-note--review')).toBe(false);
     expect(host.textContent).toContain('Validation passed');
 
@@ -80,14 +80,14 @@ describe('RegressionModelValidationComponent', () => {
     fixture.detectChanges();
 
     expect(host.textContent).toContain('Review validation');
+    expect(host.textContent).toContain('Mean for the model start year (2024)');
+    expect(host.textContent).not.toContain('Mean for the baseline year');
     const observedMinimumNote = checkRow('Model minimum').cells[2].querySelector('.v1-regression-validation__limit-note')!;
-    expect(observedMinimumNote.textContent).toBe('Baseline-year mean is below the model minimum.');
+    expect(observedMinimumNote.textContent).toBe('Advisory: Model start-year mean is below the model minimum.');
     expect(observedMinimumNote.classList.contains('v1-regression-validation__limit-note--review')).toBe(false);
-    expect(observedMinimumNote.previousElementSibling?.textContent?.trim()).toBe('Advisory.');
     const failedNote = checkRow('Model average − 3 standard deviations').cells[2]
       .querySelector('.v1-regression-validation__limit-note--review');
-    expect(failedNote?.textContent).toBe('Baseline-year mean is below the lower three-standard-deviation limit.');
-    expect(failedNote?.previousElementSibling?.textContent?.trim()).toBe('Failed check.');
+    expect(failedNote?.textContent).toBe('Failed check: Model start-year mean is below the lower three-standard-deviation limit.');
     expect([...host.querySelectorAll('tfoot td')].map(cell => cell.textContent?.trim())).toEqual(['Pass', 'Review']);
   });
 });

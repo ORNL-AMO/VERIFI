@@ -51,13 +51,22 @@ export class RegressionModelValidationComponent {
     const state = this.state();
     return state.state === 'ready' ? state.model.SEPValidation ?? [] : [];
   });
+  readonly referenceYear = computed(() => {
+    if (this.state().source !== 'user-defined') return { label: 'baseline year', mean: 'Baseline-year mean' };
+    const year = this.group().regressionStartYear;
+    return {
+      label: Number.isInteger(year) && year > 0 ? `model start year (${year})` : 'model start year',
+      mean: 'Model start-year mean'
+    };
+  });
   readonly rangeMeasures = computed(() => {
     const predictors = this.predictorChecks();
+    const referenceYear = this.referenceYear();
     return PREDICTOR_RANGE_MEASURES.map(({ label, field, limit }) => ({
-      label,
+      label: field === 'meanBaselineYear' ? `Mean for the ${referenceYear.label}` : label,
       cells: predictors.map(predictor => {
         const value = predictor[field];
-        const note = limit && predictor[limit.flag] === false ? rangeLimitNote(predictor, value, limit) : undefined;
+        const note = limit && predictor[limit.flag] === false ? rangeLimitNote(predictor, value, limit, referenceYear.mean) : undefined;
         return { display: formatRegressionNumber(value, '—'), note, needsReview: limit?.affectsResult === true && !predictor.isValid };
       })
     }));
@@ -75,15 +84,15 @@ export class RegressionModelValidationComponent {
   });
 }
 
-function rangeLimitNote(predictor: SEPValidation, value: number, limit: PredictorRangeLimit): string {
+function rangeLimitNote(predictor: SEPValidation, value: number, limit: PredictorRangeLimit, referenceMean: string): string {
   const lower = limit.direction === 'lower';
   const outside = (mean: number) => Number.isFinite(value) && Number.isFinite(mean) && (lower ? mean < value : mean > value);
   const latestOutside = outside(predictor.meanReportYear);
   const baselineOutside = outside(predictor.meanBaselineYear);
-  if (!latestOutside && !baselineOutside) return 'This limit was flagged for review.';
+  if (!latestOutside && !baselineOutside) return 'A range flag was recorded for this limit.';
   if (latestOutside && baselineOutside) {
     return `Both year means ${lower ? 'are below' : 'exceed'} ${limit.name}.`;
   }
-  const year = latestOutside ? 'Latest complete-year' : 'Baseline-year';
-  return `${year} mean ${lower ? 'is below' : 'exceeds'} ${limit.name}.`;
+  const mean = latestOutside ? 'Latest complete-year mean' : referenceMean;
+  return `${mean} ${lower ? 'is below' : 'exceeds'} ${limit.name}.`;
 }

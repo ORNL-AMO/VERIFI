@@ -3,7 +3,7 @@
   <div class="v1-regression-validation__heading">
     <div>
       <h3 id="model-validation-heading">{{ detailsOnly() ? 'Predictor range validation' : 'Model validation' }}</h3>
-      <p>Compare the model range with predictor values from the baseline year and the latest complete year.</p>
+      <p>Compare the model range with predictor values from the {{ referenceYear().label }} and the latest complete year.</p>
     </div>
     @if (validationState.state === 'ready' && !detailsOnly()) {
       <span class="v1-chip v1-chip--{{ passed() ? 'success' : 'warning' }}">
@@ -51,8 +51,7 @@
                   <td class="v1-regression-validation__number">
                     {{ cell.display }}
                     @if (cell.note) {
-                      <span class="visually-hidden">{{ cell.needsReview ? 'Failed check. ' : 'Advisory. ' }}</span>
-                      <span class="v1-regression-validation__limit-note" [class.v1-regression-validation__limit-note--review]="cell.needsReview">{{ cell.note }}</span>
+                      <span class="v1-regression-validation__limit-note" [class.v1-regression-validation__limit-note--review]="cell.needsReview">{{ cell.needsReview ? 'Failed check: ' : 'Advisory: ' }}{{ cell.note }}</span>
                     }
                   </td>
                 }

@@ -77,9 +77,11 @@ describe('user-defined regression workflow in Chromium', () => {
       await page.viewport(1200, 850);
       const region = host.querySelector<HTMLElement>('[aria-label="Predictor range validation"]')!;
       const advisoryNote = [...region.querySelectorAll<HTMLElement>('.v1-regression-validation__limit-note')]
-        .find(note => note.textContent?.startsWith('Latest complete-year mean'))!;
+        .find(note => note.textContent?.startsWith('Advisory: Latest complete-year mean'))!;
       const failedNote = region.querySelector<HTMLElement>('.v1-regression-validation__limit-note--review')!;
-      expect(advisoryNote.textContent).toBe('Latest complete-year mean exceeds the model maximum.');
+      expect(region.textContent).toContain('Mean for the model start year (2024)');
+      expect(advisoryNote.textContent).toBe('Advisory: Latest complete-year mean exceeds the model maximum.');
+      expect(failedNote.textContent).toBe('Failed check: Model start-year mean is below the lower three-standard-deviation limit.');
       expect(getComputedStyle(advisoryNote).color).not.toBe(getComputedStyle(failedNote).color);
       expect([...region.querySelectorAll('tfoot td')].map(cell => cell.textContent?.trim())).toEqual(['Pass', 'Review']);
 
@@ -111,7 +113,7 @@ async function setup() {
     providers: [
       FacilityAnalysisRegressionController,
       { provide: FacilityAnalysisRegressionFacade, useValue: {
-        group, analysis: signal({ analysisCategory: 'energy' }), draftResetVersion: signal(0),
+        group, analysis: signal({ analysisCategory: 'energy', baselineYear: 2020 }), draftResetVersion: signal(0),
         months: [{ name: 'January', monthNumValue: 0 }, { name: 'December', monthNumValue: 11 }],
         yearOptions: signal([2024]), hasUserDefinedDataIssue: signal(false), generatedModels: signal([]),
         validation: { state: validation, retry: vi.fn() },
