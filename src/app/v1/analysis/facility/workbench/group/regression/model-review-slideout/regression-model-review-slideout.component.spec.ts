@@ -16,7 +16,7 @@ describe('RegressionModelReviewSlideoutComponent', () => {
     fixture.componentRef.setInput('group', {
       selectedModelId: 'current', predictorVariables: [{ id: 'production', name: 'Production' }]
     } as AnalysisGroup);
-    fixture.componentRef.setInput('currentModel', { ...model, modelId: 'current', modelYear: 2023 });
+    fixture.componentRef.setInput('currentModel', { ...model, modelId: 'current', modelYear: 2023, R2: 0.8, modelPValue: 0.1000000123456789 });
     fixture.componentRef.setInput('analysis', { analysisCategory: 'water', waterUnit: 'gal' } as IdbAnalysisItem);
     fixture.componentRef.setInput('validationState', { state: 'loading', source: 'generated' });
     fixture.detectChanges();
@@ -28,7 +28,10 @@ describe('RegressionModelReviewSlideoutComponent', () => {
     expect(element.textContent).toContain('Modeled Water');
     expect(element.querySelector('app-model-equation figure')?.getAttribute('aria-label')).toBe('Modeled Water equation');
     expect(element.textContent).toContain('1.2346 + (2.3457 × Production)');
-    expect(element.textContent).toContain('0.91235');
+    expect(element.textContent).toContain('0.912');
+    expect(element.textContent).toContain('0.800');
+    expect(element.textContent).toContain('0.01234567');
+    expect(element.textContent).toContain('0.1000000123456789');
     expect(element.textContent).toContain('Candidate model');
     expect(element.querySelector('.v1-regression-review__stats')).toBeNull();
     expect(element.querySelector('.v1-regression-review__comparison')?.textContent).toContain('Model year');
@@ -45,7 +48,7 @@ describe('RegressionModelReviewSlideoutComponent', () => {
     await TestBed.configureTestingModule({ imports: [RegressionModelReviewSlideoutComponent] }).compileComponents();
     const fixture = TestBed.createComponent(RegressionModelReviewSlideoutComponent);
     const model = {
-      modelId: 'selected', modelYear: 2022, coef: [2], predictorVariables: [],
+      modelId: 'selected', modelYear: 2022, coef: [2], predictorVariables: [], R2: 0.8, adjust_R2: 0.75, modelPValue: 1.23e-12,
       isValid, SEPValidationPass, modelNotes: ['HDD coef < 0', 'HDD coef < 0'],
       modelValidationNotes: isValid ? [] : ['Model p-value exceeds threshold'],
       dataValidationNotes: SEPValidationPass ? [] : ['Production is outside the model range'],
@@ -63,6 +66,8 @@ describe('RegressionModelReviewSlideoutComponent', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
+    expect([...element.querySelectorAll('.v1-regression-review__stats dd')].map(value => value.textContent?.trim()))
+      .toEqual(['0.750', '0.800', '0.00000000000123', '2022']);
     expect(element.querySelector('.v1-regression-review__status .v1-chip--warning')?.textContent?.trim()).toBe(label);
     const warnings = element.querySelector('section[aria-labelledby="model-warnings-heading"]')!;
     expect([...warnings.querySelectorAll('strong')].map(chip => chip.textContent?.trim())).toEqual(severities);

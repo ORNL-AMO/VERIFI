@@ -3,7 +3,7 @@
   <div class="v1-regression-validation__heading">
     <div>
       <h3 id="model-validation-heading">{{ detailsOnly() ? 'Predictor range validation' : 'Model validation' }}</h3>
-      <p>Compare the model range with baseline and latest complete-year predictor values.</p>
+      <p>Compare the model range with predictor values from the baseline year and the latest complete year.</p>
     </div>
     @if (validationState.state === 'ready' && !detailsOnly()) {
       <span class="v1-chip v1-chip--{{ passed() ? 'success' : 'warning' }}">
@@ -33,24 +33,32 @@
     @if (!detailsOnly() && (validationState.model.modelValidationNotes?.length || validationState.model.dataValidationNotes?.length || validationState.model.modelNotes?.length)) {
       <div class="v1-regression-validation__findings" aria-label="Model validation findings">
         @for (issue of validationState.model.modelValidationNotes ?? []; track issue) { <p class="v1-regression-validation__finding v1-regression-validation__finding--danger"><app-ui-icon name="danger"></app-ui-icon><span><strong>Critical:</strong> {{ issue }}</span></p> }
-        @for (issue of validationState.model.dataValidationNotes ?? []; track issue) { <p class="v1-regression-validation__finding v1-regression-validation__finding--warning"><app-ui-icon name="warning"></app-ui-icon><span><strong>Validation:</strong> {{ issue }}</span></p> }
-        @for (note of validationState.model.modelNotes ?? []; track note) { <p class="v1-regression-validation__finding"><app-ui-icon name="info"></app-ui-icon><span>{{ note }}</span></p> }
+        @for (issue of validationState.model.dataValidationNotes ?? []; track issue) { <p class="v1-regression-validation__finding v1-regression-validation__finding--warning"><app-ui-icon name="warning"></app-ui-icon><span><strong>Moderate:</strong> {{ issue }}</span></p> }
+        @for (note of validationState.model.modelNotes ?? []; track note) { <p class="v1-regression-validation__finding"><app-ui-icon name="info"></app-ui-icon><span><strong>Minor:</strong> {{ note }}</span></p> }
       </div>
     }
 
-    @if (validationRows().length) {
+    @let predictors = predictorChecks();
+    @if (predictors.length) {
       <div class="v1-table-scroll" tabindex="0" role="region" aria-label="Predictor range validation">
         <table>
-          <thead><tr><th scope="col">Validation measure</th>@for (row of validationRows(); track row.predictorVariable) { <th scope="col" class="v1-regression-validation__number">{{ row.predictorVariable }}</th> }</tr></thead>
+          <thead><tr><th scope="col">Validation measure</th>@for (predictor of predictors; track $index) { <th scope="col" class="v1-regression-validation__number">{{ predictor.predictorVariable }}</th> }</tr></thead>
           <tbody>
-            <tr><th scope="row">Latest complete-year mean</th>@for (row of validationRows(); track row.predictorVariable) { <td class="v1-regression-validation__number">{{ row.meanReportYearDisplay }}</td> }</tr>
-            <tr><th scope="row">Baseline-year mean</th>@for (row of validationRows(); track row.predictorVariable) { <td class="v1-regression-validation__number">{{ row.meanBaselineYearDisplay }}</td> }</tr>
-            <tr><th scope="row">Model minimum</th>@for (row of validationRows(); track row.predictorVariable) { <td class="v1-regression-validation__number" [class.v1-regression-validation__failed]="!row.modelMinValid">{{ row.modelMinDisplay }} @if (!row.modelMinValid) { <span class="visually-hidden">Failed validation</span><app-ui-icon name="warning"></app-ui-icon> }</td> }</tr>
-            <tr><th scope="row">Model maximum</th>@for (row of validationRows(); track row.predictorVariable) { <td class="v1-regression-validation__number" [class.v1-regression-validation__failed]="!row.modelMaxValid">{{ row.modelMaxDisplay }} @if (!row.modelMaxValid) { <span class="visually-hidden">Failed validation</span><app-ui-icon name="warning"></app-ui-icon> }</td> }</tr>
-            <tr><th scope="row">Model average − 3 standard deviations</th>@for (row of validationRows(); track row.predictorVariable) { <td class="v1-regression-validation__number" [class.v1-regression-validation__failed]="!row.modelMinus3StdDevValid">{{ row.modelMinus3StdDevDisplay }} @if (!row.modelMinus3StdDevValid) { <span class="visually-hidden">Failed validation</span><app-ui-icon name="warning"></app-ui-icon> }</td> }</tr>
-            <tr><th scope="row">Model average + 3 standard deviations</th>@for (row of validationRows(); track row.predictorVariable) { <td class="v1-regression-validation__number" [class.v1-regression-validation__failed]="!row.modelPlus3StdDevValid">{{ row.modelPlus3StdDevDisplay }} @if (!row.modelPlus3StdDevValid) { <span class="visually-hidden">Failed validation</span><app-ui-icon name="warning"></app-ui-icon> }</td> }</tr>
+            @for (measure of rangeMeasures(); track measure.label) {
+              <tr>
+                <th scope="row">{{ measure.label }}</th>
+                @for (cell of measure.cells; track $index) {
+                  <td class="v1-regression-validation__number">
+                    {{ cell.display }}
+                    @if (cell.note) {
+                      <span class="v1-regression-validation__limit-note" [class.v1-regression-validation__limit-note--review]="cell.needsReview">{{ cell.note }}</span>
+                    }
+                  </td>
+                }
+              </tr>
+            }
           </tbody>
-          <tfoot><tr><th scope="row">Result</th>@for (row of validationRows(); track row.predictorVariable) { <td class="v1-regression-validation__number"><span class="v1-chip v1-chip--{{ row.isValid ? 'success' : 'warning' }}"><app-ui-icon [name]="row.isValid ? 'success' : 'warning'"></app-ui-icon>{{ row.isValid ? 'Pass' : 'Review' }}</span></td> }</tr></tfoot>
+          <tfoot><tr><th scope="row">Result</th>@for (predictor of predictors; track $index) { <td class="v1-regression-validation__number"><span class="v1-chip v1-chip--{{ predictor.isValid ? 'success' : 'warning' }}"><app-ui-icon [name]="predictor.isValid ? 'success' : 'warning'"></app-ui-icon>{{ predictor.isValid ? 'Pass' : 'Review' }}</span></td> }</tr></tfoot>
         </table>
       </div>
     } @else {

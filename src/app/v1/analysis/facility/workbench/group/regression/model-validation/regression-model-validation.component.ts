@@ -1,11 +1,36 @@
 import { Component, computed, input, output } from '@angular/core';
-import { AnalysisGroup } from '@data/models/analysis';
+import { AnalysisGroup, SEPValidation } from '@data/models/analysis';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { AnalysisChartsModule } from '@app/v1/shared/analysis-results/chart/analysis-charts.module';
 import { AnalysisModelComparisonData } from '@app/v1/shared/analysis-results/model-comparison-chart/analysis-model-comparison-chart.view';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { RegressionModelValidationState } from '../regression-model-validation.service';
 import { formatRegressionNumber } from '@app/v1/analysis/facility/regression-number-format';
+
+interface PredictorRangeLimit {
+  readonly flag: 'modelMinValid' | 'modelMaxValid' | 'modelMinus3StdDevValid' | 'modelPlus3StdDevValid';
+  readonly direction: 'lower' | 'upper';
+  readonly name: string;
+}
+
+const PREDICTOR_RANGE_MEASURES: readonly {
+  label: string;
+  field: 'meanReportYear' | 'meanBaselineYear' | 'modelMin' | 'modelMax' | 'modelMinus3StdDev' | 'modelPlus3StdDev';
+  limit?: PredictorRangeLimit;
+}[] = [
+  { label: 'Mean for the latest complete year', field: 'meanReportYear' },
+  { label: 'Mean for the baseline year', field: 'meanBaselineYear' },
+  { label: 'Model minimum', field: 'modelMin', limit: { flag: 'modelMinValid', direction: 'lower', name: 'the model minimum' } },
+  { label: 'Model maximum', field: 'modelMax', limit: { flag: 'modelMaxValid', direction: 'upper', name: 'the model maximum' } },
+  {
+    label: 'Model average − 3 standard deviations', field: 'modelMinus3StdDev',
+    limit: { flag: 'modelMinus3StdDevValid', direction: 'lower', name: 'the lower three-standard-deviation limit' }
+  },
+  {
+    label: 'Model average + 3 standard deviations', field: 'modelPlus3StdDev',
+    limit: { flag: 'modelPlus3StdDevValid', direction: 'upper', name: 'the upper three-standard-deviation limit' }
+  }
+];
 
 @Component({
   selector: 'app-regression-model-validation',
@@ -21,17 +46,20 @@ export class RegressionModelValidationComponent {
   readonly detailsOnly = input(false);
   readonly retryRequested = output<void>();
 
-  readonly validationRows = computed(() => {
+  readonly predictorChecks = computed(() => {
     const state = this.state();
-    return state.state === 'ready' ? (state.model.SEPValidation ?? []).map(row => ({
-      ...row,
-      meanReportYearDisplay: formatRegressionNumber(row.meanReportYear),
-      meanBaselineYearDisplay: formatRegressionNumber(row.meanBaselineYear),
-      modelMinDisplay: formatRegressionNumber(row.modelMin),
-      modelMaxDisplay: formatRegressionNumber(row.modelMax),
-      modelMinus3StdDevDisplay: formatRegressionNumber(row.modelMinus3StdDev),
-      modelPlus3StdDevDisplay: formatRegressionNumber(row.modelPlus3StdDev)
-    })) : [];
+    return state.state === 'ready' ? state.model.SEPValidation ?? [] : [];
+  });
+  readonly rangeMeasures = computed(() => {
+    const predictors = this.predictorChecks();
+    return PREDICTOR_RANGE_MEASURES.map(({ label, field, limit }) => ({
+      label,
+      cells: predictors.map(predictor => {
+        const value = predictor[field];
+        const note = limit && predictor[limit.flag] === false ? rangeLimitNote(predictor, value, limit) : undefined;
+        return { display: formatRegressionNumber(value, '—'), note, needsReview: !predictor.isValid };
+      })
+    }));
   });
   readonly passed = computed(() => {
     const state = this.state();
@@ -44,4 +72,17 @@ export class RegressionModelValidationComponent {
     return { source: state.source, modelYear: state.model.modelYear, group: this.group(), category: analysis.analysisCategory,
       unit: analysis.analysisCategory === 'water' ? analysis.waterUnit : analysis.energyUnit, monthly: state.monthly, comparison: state.comparison };
   });
+}
+
+function rangeLimitNote(predictor: SEPValidation, value: number, limit: PredictorRangeLimit): string {
+  const lower = limit.direction === 'lower';
+  const outside = (mean: number) => Number.isFinite(value) && Number.isFinite(mean) && (lower ? mean < value : mean > value);
+  const latestOutside = outside(predictor.meanReportYear);
+  const baselineOutside = outside(predictor.meanBaselineYear);
+  if (!latestOutside && !baselineOutside) return 'This limit was flagged for review.';
+  if (latestOutside && baselineOutside) {
+    return `Both year means ${lower ? 'are below' : 'exceed'} ${limit.name}.`;
+  }
+  const year = latestOutside ? 'Latest complete-year' : 'Baseline-year';
+  return `${year} mean ${lower ? 'is below' : 'exceeds'} ${limit.name}.`;
 }

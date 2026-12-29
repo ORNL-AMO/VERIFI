@@ -7,7 +7,7 @@ import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { RegressionModelValidationComponent } from '../model-validation/regression-model-validation.component';
 import { RegressionModelValidationState } from '../regression-model-validation.service';
 import { groupWithGeneratedModel } from '@shared/shared-analysis/calculations/regression-model-projection';
-import { formatRegressionNumber } from '@app/v1/analysis/facility/regression-number-format';
+import { formatModelPValue, formatModelRSquared, formatRegressionNumber } from '@app/v1/analysis/facility/regression-number-format';
 import { modeledQuantityLabel, regressionModelReviewStatus } from '../regression-labels';
 import { ModelEquationModule } from '@app/v1/shared/analysis-results/model-equation/model-equation.module';
 
@@ -53,21 +53,17 @@ export class RegressionModelReviewSlideoutComponent {
     ...this.model().predictorVariables.map((variable, index) => `(${formatRegressionNumber(this.model().coef[index + 1])} × ${variable.name})`)
   ].join(' + '));
   readonly summary = computed(() => ({
-    adjustedR2: formatRegressionNumber(this.model().adjust_R2),
-    r2: formatRegressionNumber(this.model().R2),
-    pValue: formatRegressionNumber(this.model().modelPValue),
+    adjustedR2: formatModelRSquared(this.model().adjust_R2),
+    r2: formatModelRSquared(this.model().R2),
+    pValue: formatModelPValue(this.model().modelPValue, 'review'),
     constant: formatRegressionNumber(this.model().coef[0])
   }));
   readonly comparison = computed(() => ({
-    candidate: {
-      adjustedR2: formatRegressionNumber(this.model().adjust_R2, '—'),
-      r2: formatRegressionNumber(this.model().R2, '—'),
-      pValue: formatRegressionNumber(this.model().modelPValue, '—')
-    },
+    candidate: this.summary(),
     current: {
-      adjustedR2: formatRegressionNumber(this.currentModel()?.adjust_R2, '—'),
-      r2: formatRegressionNumber(this.currentModel()?.R2, '—'),
-      pValue: formatRegressionNumber(this.currentModel()?.modelPValue, '—')
+      adjustedR2: formatModelRSquared(this.currentModel()?.adjust_R2),
+      r2: formatModelRSquared(this.currentModel()?.R2),
+      pValue: formatModelPValue(this.currentModel()?.modelPValue, 'review')
     }
   }));
 }

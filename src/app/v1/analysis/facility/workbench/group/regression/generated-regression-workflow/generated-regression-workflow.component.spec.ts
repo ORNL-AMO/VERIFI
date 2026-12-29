@@ -88,7 +88,8 @@ describe('GeneratedRegressionWorkflowComponent', () => {
     [...element.querySelectorAll<HTMLInputElement>('.v1-generated-regression__issue-filters input')].forEach(filter => filter.click());
     fixture.detectChanges();
     expect(element.textContent).toContain('Critical issue');
-    expect(element.textContent).toContain('Validation issue');
+    expect([...element.querySelectorAll('label')].some(label => label.textContent?.includes('Show moderate warnings'))).toBe(true);
+    expect(element.querySelector('ul[aria-label="Moderate warnings"]')?.textContent).toContain('Validation issue');
     expect(element.querySelector('tbody .v1-chip--warning')?.textContent?.trim()).toBe('Review required');
   });
 
@@ -96,7 +97,47 @@ describe('GeneratedRegressionWorkflowComponent', () => {
     facade.analysis.set({ analysisCategory: 'water' });
     models.set([model(2024)]);
 
-    expect((create().nativeElement as HTMLElement).textContent).toContain('Predictors and Modeled Water Equation');
+    const heading = (create().nativeElement as HTMLElement).querySelector('thead th:has(br)')!;
+    expect(heading.firstChild?.textContent?.trim()).toBe('Predictors and');
+    expect(heading.querySelector('br')?.nextSibling?.textContent?.trim()).toBe('Modeled Water Equation');
+  });
+
+  it('formats model statistics and sorts by their underlying values when visible p-values match', () => {
+    const selected = {
+      ...model(2025), R2: 0.825, adjust_R2: 0.8, modelPValue: 0.1004, isValid: false,
+      modelValidationNotes: ['Model p-Value > .1']
+    };
+    group.set({ ...baseGroup, selectedModelId: selected.modelId });
+    models.set([
+      { ...model(2024), modelPValue: 0.1 },
+      { ...model(2022), modelPValue: 0.009999 },
+      selected,
+      { ...model(2023), modelPValue: 0.01 },
+      { ...model(2021), modelPValue: 0.002 },
+      { ...model(2020), modelPValue: Number.NaN }
+    ]);
+    const fixture = create();
+    const element = fixture.nativeElement as HTMLElement;
+    const renderedRows = () => [...element.querySelectorAll<HTMLTableRowElement>('tbody tr')];
+    const valuesInColumn = (index: number) => renderedRows().map(row => row.cells[index].textContent?.trim());
+    const activeSort = () => element.querySelector('thead [aria-sort]');
+    const pValueSort = button(element, 'Model p-value');
+
+    expect(activeSort()?.textContent?.trim()).toBe('Adjusted R²');
+    pValueSort.click();
+    fixture.detectChanges();
+    expect(activeSort()?.getAttribute('aria-sort')).toBe('descending');
+    expect(element.querySelectorAll('thead [aria-sort]')).toHaveLength(1);
+    expect(valuesInColumn(1)).toEqual(['2025', '2024', '2023', '2022', '2021', '2020']);
+    expect(valuesInColumn(3)).toEqual(['0.800', '—', '—', '—', '—', '—']);
+    expect(valuesInColumn(4)).toEqual(['0.825', '—', '—', '—', '—', '—']);
+    expect(valuesInColumn(5)).toEqual(['0.10', '0.10', '0.01', '<0.01', '<0.01', '—']);
+    expect(renderedRows()[0].textContent).toContain('Review required');
+
+    pValueSort.click();
+    fixture.detectChanges();
+    expect(activeSort()?.getAttribute('aria-sort')).toBe('ascending');
+    expect(valuesInColumn(1)).toEqual(['2020', '2021', '2022', '2023', '2024', '2025']);
   });
 
   it('shows minor warnings independently of issue filters, even when the model passes validation', () => {

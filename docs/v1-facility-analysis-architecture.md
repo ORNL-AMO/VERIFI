@@ -147,6 +147,8 @@ User-defined model construction is a shared pure function used by the synchronou
 
 The generated-model selection table always displays informational `modelNotes`, including negative coefficients, separately from critical `modelValidationNotes` and predictor-range `dataValidationNotes`. Issue filters control the latter columns and candidate inclusion; informational notes alone do not change validity or hide a candidate. The table and the model review distinguish models with warnings from models that fail validity or predictor data checks. The review shows each warning once, grouped by severity above the predictor range details.
 
+Generated models display R² and Adjusted R² to three decimal places and show model p-values below 0.01 as **&lt;0.01**. Sorting uses the saved numbers regardless of how they display. Model review shows the full model p-value. The **Show moderate warnings** filter controls the **Moderate warnings** column. Predictor range details explain which year means exceeded a limit. An observed limit can be exceeded while the predictor still passes the three-standard-deviation check, so a passing predictor shows the explanation as an advisory and a failed predictor shows **Review**.
+
 Predictor selection changes invalidate generated models. In user-defined models, they preserve the constant and every predictor coefficient, including excluded predictors; only selected predictors contribute to the equation and validation. Excluded coefficient controls retain their values while disabled, so selecting the predictor again restores its term.
 
 The user-defined model editor uses the shared themed input, select, and textarea controls, including focus and disabled states, to keep values readable in light, dark, and high-contrast modes.

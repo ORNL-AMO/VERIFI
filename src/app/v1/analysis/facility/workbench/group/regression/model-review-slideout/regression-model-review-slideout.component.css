@@ -20,9 +20,9 @@
 .v1-regression-review__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--v1-divider); border: 1px solid var(--v1-divider); }
 .v1-regression-review__stats div { padding: .7rem; background: var(--v1-surface); }
 .v1-regression-review__stats dt { color: var(--v1-muted); font-size: .75rem; font-weight: 750; }
-.v1-regression-review__stats dd { margin: .2rem 0 0; font-weight: 850; }
+.v1-regression-review__stats dd { margin: .2rem 0 0; font-weight: 850; overflow-wrap: anywhere; }
 .v1-regression-review__comparison { display: grid; border: 1px solid var(--v1-divider); }
-.v1-regression-review__comparison > div { display: grid; grid-template-columns: minmax(9rem, 1fr) repeat(2, minmax(7rem, .7fr)); gap: var(--v1-space-2); padding: .55rem .7rem; border-bottom: 1px solid var(--v1-divider); }
+.v1-regression-review__comparison > div { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, .7fr)); gap: var(--v1-space-2); padding: .55rem .7rem; border-bottom: 1px solid var(--v1-divider); overflow-wrap: anywhere; }
 .v1-regression-review__comparison > div:last-child { border-bottom: 0; }
 .v1-regression-review__comparison > div:first-child { background: var(--v1-panel); color: var(--v1-muted); font-size: .75rem; }
 .v1-table-scroll { max-width: 100%; overflow: auto; border: 1px solid var(--v1-divider); background: var(--v1-surface); }
