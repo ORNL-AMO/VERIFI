@@ -145,14 +145,14 @@ export class SettingsFormService {
       displayEmissions: [!!account.displayEmissions],
       assessmentReportVersion: [account.assessmentReportVersion || 'AR6'],
       isBetterPlantsPartner: [!!account.isBetterPlantsPartner],
-      ...this.getSustainabilityQuestionControlConfig(questions)
+      ...this.getSustainabilityQuestionControlConfig(questions, account.sustainabilityQuestions)
     });
   }
 
   getFacilitySustainabilityQuestionsForm(facility: IdbFacility): FacilityGoalsForm {
     const questions = this.normalizeSustainabilityQuestions(facility.sustainabilityQuestions);
     return this.formBuilder.group({
-      ...this.getSustainabilityQuestionControlConfig(questions),
+      ...this.getSustainabilityQuestionControlConfig(questions, facility.sustainabilityQuestions),
       isNewFacility: [!!facility.isNewFacility]
     });
   }
@@ -215,6 +215,7 @@ export class SettingsFormService {
     const questions = this.normalizeSustainabilityQuestions(account.sustainabilityQuestions);
     form.patchValue({
       energyReductionGoal: questions.energyReductionGoal,
+      energyGoalOffConfirmed: !questions.energyReductionGoal && !!form.controls.energyGoalOffConfirmed.value,
       energyReductionPercent: questions.energyReductionPercent,
       energyReductionBaselineYear: questions.energyReductionBaselineYear,
       energyReductionTargetYear: questions.energyReductionTargetYear,
@@ -225,6 +226,7 @@ export class SettingsFormService {
       greenhouseReductionTargetYear: questions.greenhouseReductionTargetYear,
       greenhouseIsAbsolute: questions.greenhouseIsAbsolute,
       waterReductionGoal: questions.waterReductionGoal,
+      waterGoalOffConfirmed: !questions.waterReductionGoal && !!form.controls.waterGoalOffConfirmed.value,
       waterReductionPercent: questions.waterReductionPercent,
       waterReductionBaselineYear: questions.waterReductionBaselineYear,
       waterReductionTargetYear: questions.waterReductionTargetYear,
@@ -295,9 +297,10 @@ export class SettingsFormService {
     };
   }
 
-  private getSustainabilityQuestionControlConfig(questions: SustainabilityQuestions) {
+  private getSustainabilityQuestionControlConfig(questions: SustainabilityQuestions, saved: SustainabilityQuestions | undefined) {
     return {
       energyReductionGoal: [questions.energyReductionGoal],
+      energyGoalOffConfirmed: [!questions.energyReductionGoal && saved?.energyGoalOffConfirmed === true],
       energyReductionPercent: [questions.energyReductionPercent],
       energyReductionBaselineYear: [questions.energyReductionBaselineYear],
       energyReductionTargetYear: [questions.energyReductionTargetYear],
@@ -308,6 +311,7 @@ export class SettingsFormService {
       greenhouseReductionTargetYear: [questions.greenhouseReductionTargetYear],
       greenhouseIsAbsolute: [questions.greenhouseIsAbsolute],
       waterReductionGoal: [questions.waterReductionGoal],
+      waterGoalOffConfirmed: [!questions.waterReductionGoal && saved?.waterGoalOffConfirmed === true],
       waterReductionPercent: [questions.waterReductionPercent],
       waterReductionBaselineYear: [questions.waterReductionBaselineYear],
       waterReductionTargetYear: [questions.waterReductionTargetYear],
@@ -318,6 +322,7 @@ export class SettingsFormService {
   private getSustainabilityQuestionsFromForm(controls: SustainabilityQuestionControls): SustainabilityQuestions {
     return {
       energyReductionGoal: !!controls['energyReductionGoal'].value,
+      ...(!controls.energyReductionGoal.value && controls.energyGoalOffConfirmed.value ? { energyGoalOffConfirmed: true } : {}),
       energyReductionPercent: Number(controls['energyReductionPercent'].value || 0),
       energyReductionBaselineYear: Number(controls['energyReductionBaselineYear'].value || this.currentYear()),
       energyReductionTargetYear: Number(controls['energyReductionTargetYear'].value || this.currentYear() + 10),
@@ -328,6 +333,7 @@ export class SettingsFormService {
       greenhouseReductionTargetYear: Number(controls['greenhouseReductionTargetYear'].value || this.currentYear() + 10),
       greenhouseIsAbsolute: !!controls['greenhouseIsAbsolute'].value,
       waterReductionGoal: !!controls['waterReductionGoal'].value,
+      ...(!controls.waterReductionGoal.value && controls.waterGoalOffConfirmed.value ? { waterGoalOffConfirmed: true } : {}),
       waterReductionPercent: Number(controls['waterReductionPercent'].value || 0),
       waterReductionBaselineYear: Number(controls['waterReductionBaselineYear'].value || this.currentYear()),
       waterReductionTargetYear: Number(controls['waterReductionTargetYear'].value || this.currentYear() + 10),

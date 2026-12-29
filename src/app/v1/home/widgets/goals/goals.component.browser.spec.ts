@@ -14,10 +14,11 @@ import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/
 
 describe('Home goal browser integration', () => {
   afterEach(async () => { vi.restoreAllMocks(); await (cdp() as any).send('Emulation.setEmulatedMedia', {media: ''}); await page.viewport(1200, 900); });
-  it('uses a real reporting Worker, preserves no-goal results, print and owner selection loss without writes', async () => {
+  it('uses a real reporting Worker, prints results and hides the widget when the goal is turned off', async () => {
     const data = accountAnalysisFixture();
     const snapshot = {...data.snapshot, facilities: data.snapshot.facilities.map(f => ({...f, selectedEnergyAnalysisId: f.guid === 'facility-a' ? 'analysis-a' : undefined,
-      sustainabilityQuestions: {...f.sustainabilityQuestions, energyReductionGoal: false}}))};
+      sustainabilityQuestions: {...f.sustainabilityQuestions, energyReductionGoal: true, energyReductionPercent: 25,
+        energyReductionBaselineYear: 2022, energyReductionTargetYear: 2032}}))};
     const base = {state: 'ready', inputFingerprint: 'canonical', meters: data.meters, accountGuid: 'account-a'};
     TestBed.overrideProvider(UtilityDataSession, {useValue: {acquire: async () => ({snapshot: store.snapshot(), base})}});
     TestBed.overrideProvider(WorkspaceCalendarizationService, {useValue: {currentInputFingerprint: () => 'canonical',
@@ -37,8 +38,7 @@ describe('Home goal browser integration', () => {
     const fixture = TestBed.createComponent(HomeDashboardComponent); fixture.nativeElement.className = 'v1-root'; fixture.detectChanges();
     const goal = () => fixture.debugElement.query(By.directive(HomeGoalsComponent)).componentInstance as HomeGoalsComponent;
     await vi.waitFor(() => { fixture.detectChanges(); expect(Object.values(goal().results())[0]?.state).toBe('ready'); });
-    expect(fixture.nativeElement.textContent).toContain('No goal set');
-    expect(fixture.nativeElement.querySelector('a[href*=settings]').getAttribute('href')).toContain('/settings/goals');
+    expect(fixture.nativeElement.textContent).toContain('25% reduction');
     expect(fixture.nativeElement.textContent).toContain('Rolling 12-month improvement');
     expect(workers).toHaveBeenCalledTimes(1); expect(store.savedVisualizations()).toEqual([]);
     await page.viewport(390, 850); expect(fixture.nativeElement.getBoundingClientRect().width).toBeLessThanOrEqual(390);
@@ -47,6 +47,9 @@ describe('Home goal browser integration', () => {
     store.publishCommitted({...store.snapshot()!, facilities: snapshot.facilities.map(f => ({...f, selectedEnergyAnalysisId: undefined}))}, {}); fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Choose an Active for reporting');
     expect(fixture.nativeElement.querySelector('dl')).toBeNull();
+    store.publishCommitted({...store.snapshot()!, facilities: snapshot.facilities.map(f => ({...f,
+      sustainabilityQuestions: {...f.sustainabilityQuestions, energyReductionGoal: false}}))}, {}); fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(HomeGoalsComponent))).toBeNull();
     expect(store.homeDashboards()).toHaveLength(1); expect(store.savedVisualizations()).toEqual([]); fixture.destroy();
   });
 });

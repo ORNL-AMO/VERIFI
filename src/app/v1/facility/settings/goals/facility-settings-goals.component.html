@@ -37,7 +37,7 @@
 
     <div class="v1-settings-goal">
       <label class="v1-settings-choice v1-settings-choice--block">
-        <input type="checkbox" formControlName="energyReductionGoal" (change)="saveGoals()">
+        <input type="checkbox" formControlName="energyReductionGoal" (change)="saveGoalChoice('energy')">
         <span>Energy reduction goal</span>
       </label>
       @if (form.controls['energyReductionGoal'].value) {
@@ -78,7 +78,7 @@
 
     <div class="v1-settings-goal">
       <label class="v1-settings-choice v1-settings-choice--block">
-        <input type="checkbox" formControlName="waterReductionGoal" (change)="saveGoals()">
+        <input type="checkbox" formControlName="waterReductionGoal" (change)="saveGoalChoice('water')">
         <span>Water reduction goal</span>
       </label>
       @if (form.controls['waterReductionGoal'].value) {

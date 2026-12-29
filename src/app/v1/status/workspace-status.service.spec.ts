@@ -4,6 +4,10 @@ import { Router } from '@angular/router';
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
+import { FacilityCommandHandler } from '@data/account-workspace/handlers/facility-command-handler.service';
+import { SingleFacilitySettingsCommandHandler } from '@data/account-workspace/handlers/single-facility-settings-command-handler.service';
+import { applyAccountSettingsChange, applyFacilitySettingsChange } from '@data/account-workspace/facility-settings.models';
+import { getNewIdbAccount } from '@data/models/idbModels/account';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
 import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
 import { account, facility } from '@app/v1/data/meters/facility-meters.testing';
@@ -17,6 +21,41 @@ import { accountReportSnapshot } from '@app/v1/reports/account/testing/account-r
 import { reportFixture } from '@app/v1/reports/facility/testing/report-test-fixtures';
 
 describe('WorkspaceStatusService', () => {
+  it.each(['account', 'facility', 'single facility'] as const)('saves a skipped goal in the %s settings', async scope => {
+    const questions = getNewIdbAccount().sustainabilityQuestions;
+    const snapshot = signal(workspaceSnapshot({
+      account: account({ isSingleFacilityCompany: scope === 'single facility', sustainabilityQuestions: questions }),
+      facilities: [facility({ sustainabilityQuestions: { ...questions, energyReductionPercent: 43 } })]
+    }));
+    const execute = vi.fn(async (_request, persist) => ({ value: await persist() }));
+    const service = setup(snapshot, signal(1), new BehaviorSubject(result('ready')), undefined, execute);
+    const kind = scope === 'account' ? 'account' : 'facility';
+    const guid = kind === 'account' ? 'account-a' : 'facility-a';
+    const finding = makeFinding('goal.water.setup', 'warning', 'readiness', {
+      kind, guid, name: 'Owner', accountGuid: 'account-a', facilityGuid: kind === 'facility' ? guid : undefined
+    });
+    vi.spyOn(service, 'evaluation').mockReturnValue({ accountGuid: 'account-a', revision: 1, evaluatedAt: '', findings: [finding] });
+    const item = service.accountTodos()[0];
+
+    expect(service.goalSetupToSkip(item)).toBe('water');
+    await expect(service.skipGoalSetup(item)).resolves.toBe(true);
+    const patch = (await execute.mock.results[0].value).value;
+    if (scope !== 'facility') {
+      expect(patch.account.sustainabilityQuestions).toEqual({ ...questions, waterGoalOffConfirmed: true });
+    }
+    if (scope !== 'account') {
+      expect(patch.collections[0].upsert[0].sustainabilityQuestions)
+        .toEqual({ ...questions, energyReductionPercent: 43, waterGoalOffConfirmed: true });
+    }
+    snapshot.update(value => ({
+      ...value,
+      account: { ...value.account, sustainabilityQuestions: { ...questions, waterReductionGoal: true } },
+      facilities: value.facilities.map(record => ({ ...record, sustainabilityQuestions: { ...questions, waterReductionGoal: true } }))
+    }));
+    await expect(service.skipGoalSetup(item)).resolves.toBe(false);
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
   it('keeps report-to-analysis navigation in the router so the guard receives the report origin', async () => {
     const snapshot = signal<AccountWorkspaceSnapshot>(accountReportSnapshot(true));
     const service = setup(snapshot, signal(1), new BehaviorSubject(result('ready')));
@@ -368,6 +407,13 @@ function setup(
       },
       { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
       { provide: AccountCommandHandler, useValue: accountHandler },
+      { provide: FacilityCommandHandler, useValue: { update: vi.fn(async updated => updated) } },
+      { provide: SingleFacilitySettingsCommandHandler, useValue: {
+        update: vi.fn(async (accountRecord, facilityRecord, change) => ({
+          account: applyAccountSettingsChange(accountRecord, change),
+          facility: applyFacilitySettingsChange(facilityRecord, change)
+        }))
+      } },
       { provide: WorkspaceCommandBoundary, useValue: commandBoundary }
     ]
   });

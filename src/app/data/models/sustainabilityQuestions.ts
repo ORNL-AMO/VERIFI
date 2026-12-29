@@ -1,5 +1,7 @@
 export interface SustainabilityQuestions {
+    /** Missing off confirmations leave the owner's decision unknown when the corresponding goal is off. */
     energyReductionGoal: boolean,
+    energyGoalOffConfirmed?: boolean,
     energyReductionPercent: number,
     energyReductionBaselineYear: number,
     energyReductionTargetYear: number,
@@ -13,6 +15,7 @@ export interface SustainabilityQuestions {
     greenhouseReductionTargetYear: number,
     greenhouseIsAbsolute: boolean,
     waterReductionGoal: boolean,
+    waterGoalOffConfirmed?: boolean,
     waterReductionPercent: number,
     waterReductionBaselineYear: number,
     waterReductionTargetYear: number,

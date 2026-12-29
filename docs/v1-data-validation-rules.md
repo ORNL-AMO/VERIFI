@@ -42,6 +42,8 @@ Data inventories and their support panel show data findings only: account/facili
 | `facility.meters.missing` | Add utility meters | Error / readiness | The facility has no meters. | Yes; Facility Data > Meters. |
 | `facility.meter-groups.missing` | Add meter groups | Warning / readiness | The facility has meters but no meter groups. | Yes; Facility Data > Meter Grouping. |
 | `facility.predictors.missing` | Add predictors | Error / readiness | The facility has no predictors. This remains a facility-wide readiness finding. | Yes; Facility Data > Predictors. |
+| `goal.energy.setup` / `goal.water.setup` | Set your energy goal / Set your water goal | Warning / readiness | The account or facility has usable calendarized data for the utility and lacks a valid goal or a saved decision to keep it off. Single-facility workspaces use the facility goal. | Yes; the owning account or facility Goals settings. |
+| `facility.analysis.energy.create` | Create an energy analysis | Warning / readiness | The facility has a valid energy goal, an energy meter group, and usable energy readings for a complete year under its reporting calendar. It has no saved energy analysis. | Yes; open the facility-scoped Energy creation panel. |
 
 Account summaries include account findings and all descendant facility, data, analysis, and report findings. Facility summaries include their descendant meter, predictor, analysis, and report findings. Aggregation does not create duplicate parent findings.
 

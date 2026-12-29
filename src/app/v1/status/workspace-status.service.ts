@@ -4,6 +4,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
+import { FacilityCommandHandler } from '@data/account-workspace/handlers/facility-command-handler.service';
+import { SingleFacilitySettingsCommandHandler } from '@data/account-workspace/handlers/single-facility-settings-command-handler.service';
+import { confirmGoalOff } from '@data/account-workspace/facility-settings.models';
+import type { WorkspacePatch } from '@data/account-workspace/account-workspace.models';
+import { goalSettings } from '@domain/home/home-goals';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
 import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
 import { IdbAccount } from '@data/models/idbModels/account';
@@ -34,6 +39,8 @@ export class WorkspaceStatusService {
   private readonly location = inject(Location);
   private readonly commandBoundary = inject(WorkspaceCommandBoundary);
   private readonly accountHandler = inject(AccountCommandHandler);
+  private readonly facilityHandler = inject(FacilityCommandHandler);
+  private readonly singleFacilitySettings = inject(SingleFacilitySettingsCommandHandler);
   private readonly destroyRef = inject(DestroyRef);
   private readonly evaluationDate = signal(startOfToday());
   private readonly coverage = toSignal(this.calendarization.calendarizeBase(), {
@@ -152,6 +159,54 @@ export class WorkspaceStatusService {
     return this.setWarningDiscarded(item, false);
   }
 
+  goalSetupToSkip(item: StatusItem): 'energy' | 'water' | undefined {
+    const category = item.code === 'goal.energy.setup' ? 'energy' : item.code === 'goal.water.setup' ? 'water' : undefined;
+    const snapshot = this.workspace.snapshot();
+    if (!category || !snapshot || snapshot.account.guid !== item.entity.accountGuid) return undefined;
+    const owner = item.entity.kind === 'facility'
+      ? snapshot.facilities.find(facility => facility.guid === item.entity.guid && facility.accountId === snapshot.account.guid)
+      : item.entity.kind === 'account' && item.entity.guid === snapshot.account.guid ? snapshot.account : undefined;
+    const goal = goalSettings(owner?.sustainabilityQuestions, category);
+    return goal.enabled === false && !goal.confirmedOff ? category : undefined;
+  }
+
+  skipGoalSetup(item: StatusItem): Promise<boolean> {
+    const category = this.goalSetupToSkip(item);
+    const { accountGuid, guid: ownerGuid, kind } = item.entity;
+    const current = () => this.state() === 'ready'
+      && this.findings().some(finding => finding.id === item.id && finding.entity.accountGuid === accountGuid)
+      && this.goalSetupToSkip(item) === category;
+    if (!category || !this.canManageWarnings() || !current()) return Promise.resolve(false);
+
+    return this.runWarningAction(item, async () => {
+      const result = await this.commandBoundary.execute<WorkspacePatch | undefined>({
+        entityKind: kind === 'facility' ? 'facility' : 'account',
+        changeKind: 'update',
+        entityGuid: ownerGuid,
+        label: 'Saving goal choice',
+        notification: { suppressSuccessToast: true },
+        isNoop: value => !value,
+        publication: { mode: 'patch', buildPatch: value => value ?? {} }
+      }, async () => {
+        const snapshot = this.workspace.snapshot();
+        if (!snapshot || !current()) return undefined;
+        const account = snapshot.account;
+        if (kind === 'account') {
+          return { account: await this.accountHandler.update(confirmGoalOff(account, category), accountGuid) };
+        }
+        const facility = snapshot.facilities.find(record => record.guid === ownerGuid && record.accountId === accountGuid);
+        if (!facility) return undefined;
+        if (account.isSingleFacilityCompany) {
+          const saved = await this.singleFacilitySettings.update(account, facility, { group: 'goal-off', category }, accountGuid);
+          return { account: saved.account, collections: [{ collection: 'facilities', upsert: [saved.facility] }] };
+        }
+        const saved = await this.facilityHandler.update(confirmGoalOff(facility, category), accountGuid);
+        return { collections: [{ collection: 'facilities', upsert: [saved] }] };
+      });
+      return !!result.value;
+    }, 'Couldn’t save the goal choice. Try again.', 'The goal choice was saved. Reopen this account to refresh To-dos.');
+  }
+
   destinationHref(item: StatusItem): string | undefined {
     // Report inspection needs router state to avoid the ordinary Analysis entry repair.
     if (reportStatusNavigationState(item)) return undefined;
@@ -175,7 +230,9 @@ export class WorkspaceStatusService {
   private destinationLink(destination: StatusDestination) {
     const account = this.workspace.account();
     const route = statusDestinationRoute(destination, account?.guid);
-    const queryParams = destination.kind === 'facility-data' && destination.detail !== 'meter-grouping'
+    const queryParams = destination.kind === 'create-facility-energy-analysis'
+      ? { createEnergyFor: destination.facilityGuid, ...(account?.isSingleFacilityCompany ? {} : { facility: destination.facilityGuid }) }
+      : destination.kind === 'facility-data' && destination.detail !== 'meter-grouping'
       && account?.isSingleFacilityCompany !== true ? { facility: destination.facilityGuid } : undefined;
     return { route, queryParams };
   }
@@ -204,10 +261,7 @@ export class WorkspaceStatusService {
     };
     if (!currentWarning()) return false;
 
-    const action: WarningActionState = { accountGuid, findingId: item.id };
-    this.warningActionState.set(action);
-    this.warningActionErrorState.set(undefined);
-    try {
+    return this.runWarningAction(item, async () => {
       const result = await this.commandBoundary.execute<IdbAccount | undefined>(
         {
           entityKind: 'account',
@@ -230,14 +284,25 @@ export class WorkspaceStatusService {
         }
       );
       return !!result.value;
+    }, discard ? 'Couldn’t discard the warning. Try again.' : 'Couldn’t restore the warning. Try again.',
+    'The warning preference was saved. Reopen this account to refresh To-dos.');
+  }
+
+  private async runWarningAction(item: StatusItem, work: () => Promise<boolean>, failureMessage: string, refreshMessage: string): Promise<boolean> {
+    const { accountGuid } = item.entity;
+    const action: WarningActionState = { accountGuid, findingId: item.id };
+    this.warningActionState.set(action);
+    this.warningActionErrorState.set(undefined);
+    try {
+      return await work();
     } catch (error) {
-      let message = discard ? 'Couldn’t discard the warning. Try again.' : 'Couldn’t restore the warning. Try again.';
+      let message = failureMessage;
       if (error instanceof WorkspaceWriteError && error.persistenceCommitted && this.workspace.account()?.guid === accountGuid) {
         try {
           await this.commandBoundary.recoverCommittedPublication(accountGuid);
           return true;
         } catch {
-          message = 'The warning preference was saved. Reopen this account to refresh To-dos.';
+          message = refreshMessage;
         }
       }
       if (this.warningActionState() === action) {

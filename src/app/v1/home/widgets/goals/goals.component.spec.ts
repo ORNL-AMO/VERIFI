@@ -47,7 +47,7 @@ describe('Home goal demand', () => {
     expect(root.querySelector('button')).toBeNull();
   });
 
-  it('includes every owned facility independently of account chart membership and drops late results', async () => {
+  it('omits off goal rows, includes owned facilities independently of chart membership, and drops late results', async () => {
     const initial = homeSnapshot(), first = initial.facilities[0];
     const analysis = {...getNewIdbAnalysisItem(initial.account, first, [], [], 'energy'), guid: 'analysis'};
     const snapshot = signal({...initial, facilityAnalyses: [analysis], facilities: [{...first, selectedEnergyAnalysisId: 'analysis'},
@@ -61,8 +61,9 @@ describe('Home goal demand', () => {
     ]});
     const fixture = TestBed.createComponent(HomeGoalsComponent);
     fixture.componentRef.setInput('widget', {id: 'progress', kind: 'table', settings: {view: 'facility-progress', measure: 'energy', categories: ['energy', 'water'], period: 'latest-result'}});
-    fixture.detectChanges(); expect(fixture.componentInstance.contexts()).toHaveLength(4); expect(acquire).toHaveBeenCalledTimes(1);
-    expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(4);
+    fixture.detectChanges(); expect(fixture.componentInstance.contexts()).toHaveLength(2); expect(acquire).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelector('tbody')?.textContent).not.toContain('water');
     expect([...fixture.nativeElement.querySelectorAll('a[href*=settings]')].every((a: HTMLAnchorElement) => a.getAttribute('href')!.endsWith('/settings/goals'))).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('No analysis');
     snapshot.set({...snapshot(), facilities: snapshot().facilities.map(f => ({...f, selectedEnergyAnalysisId: undefined}))}); fixture.detectChanges();

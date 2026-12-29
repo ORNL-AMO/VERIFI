@@ -9,7 +9,8 @@ import { InventoryChartDockComponent } from '@app/v1/shared/charts/inventory-cha
 import { TemplatePortal } from '@angular/cdk/portal';
 import { Component, DestroyRef, ElementRef, Injector, OnDestroy, TemplateRef, ViewChild, ViewContainerRef, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { DataEmptyStateComponent } from '@app/v1/shared/data-empty-state/data-empty-state.component';
 import { AccountAnalysisDetailsSlideoutComponent } from '../account/details/account-analysis-details-slideout.component';
@@ -55,6 +56,8 @@ export class AnalysisInventoryComponent implements OnDestroy {
   @ViewChild('selectionToggle') private selectionToggle?: ElementRef<HTMLButtonElement>;
   @ViewChild('bulkDeleteTrigger') private bulkDeleteTrigger?: ElementRef<HTMLButtonElement>;
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly routeQuery = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -157,7 +160,7 @@ export class AnalysisInventoryComponent implements OnDestroy {
     }
     return this.browseKey() ? this.entries().filter(entry => keys.has(entry.key)) : [];
   });
-  readonly browseReady = computed(() => !!this.browseKey() && this.inventory.ready() && !['idle', 'evaluating'].includes(this.workspace.statusState())
+  readonly browseReady = computed(() => !this.createOpen() && !!this.browseKey() && this.inventory.ready() && !['idle', 'evaluating'].includes(this.workspace.statusState())
     && this.resultDemand().every(entry => this.results.states()[entry.key]?.state !== 'loading' && !!this.results.states()[entry.key]));
   readonly resultEntries = computed<readonly AnalysisInventoryResultEntry[]>(() => this.entries().map(entry => {
     const outcome = this.results.states()[entry.key] ?? { state: 'loading' as const, message: 'Results not loaded' };
@@ -191,6 +194,7 @@ export class AnalysisInventoryComponent implements OnDestroy {
     return `${entries.length} of ${this.entries().length} analyses · ${entries.filter(entry => entry.scope === 'account').length} account · ${entries.filter(entry => entry.scope === 'facility').length} facility`;
   });
   readonly createOpen = signal(false);
+  readonly creatingEnergyFromTodo = signal(false);
   readonly saving = signal(false);
   readonly actionError = signal<string | undefined>(undefined);
   readonly canAct = computed(() => this.workspace.canWrite() && !this.workspace.hasPending() && !this.saving() && !!this.browseKey());
@@ -238,6 +242,18 @@ export class AnalysisInventoryComponent implements OnDestroy {
       this.dashboardContext = context;
       untracked(() => this.resetTransientState());
     });
+    let openedEnergyRequest: string | undefined;
+    effect(() => {
+      const guid = this.routeQuery().get('createEnergyFor') ?? undefined;
+      if (!guid) openedEnergyRequest = undefined;
+      if (!guid || guid === openedEnergyRequest || guid !== this.scopedFacilityGuid() || !this.canAct()
+        || !this.creationFacilities().some(facility => facility.guid === guid && facility.energyAvailable)) return;
+      openedEnergyRequest = guid;
+      untracked(() => {
+        this.openCreate();
+        this.creatingEnergyFromTodo.set(true);
+      });
+    });
     let previousSelectionFilters: string | undefined;
     effect(() => {
       if (!this.browseKey()) return;
@@ -270,8 +286,22 @@ export class AnalysisInventoryComponent implements OnDestroy {
     }
   }
   open(entry: AnalysisInventoryEntry): void { void this.navigateRoute(this.tile(entry).route); }
-  openCreate(): void { if (this.canAct()) { this.clearComparison(); this.detailsGuid.set(undefined); this.actionError.set(undefined); this.createOpen.set(true); } }
-  closeCreate(): void { if (!this.saving()) this.createOpen.set(false); }
+  openCreate(): void {
+    if (!this.canAct()) return;
+    this.clearComparison();
+    this.detailsGuid.set(undefined);
+    this.actionError.set(undefined);
+    this.creatingEnergyFromTodo.set(false);
+    this.createOpen.set(true);
+  }
+  closeCreate(): void {
+    if (this.saving()) return;
+    this.createOpen.set(false);
+    if (this.creatingEnergyFromTodo()) {
+      this.creatingEnergyFromTodo.set(false);
+      void this.router.navigate([], { relativeTo: this.route, queryParams: { createEnergyFor: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+  }
   async create(request: AnalysisDraftRequest): Promise<void> {
     const facilityGuid = this.scopedFacilityGuid();
     if (facilityGuid && (request.scope !== 'facility' || request.facilityGuid !== facilityGuid)) {

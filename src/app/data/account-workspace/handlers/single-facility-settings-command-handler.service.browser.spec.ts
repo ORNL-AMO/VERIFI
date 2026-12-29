@@ -24,7 +24,10 @@ describe('atomic single-facility settings in Chromium', () => {
     { group: 'units', change: { group: 'units', values: units }, accountValues: units, facilityValues: units },
     { group: 'goals', change: { group: 'goals', values: { sustainabilityQuestions, isNewFacility: true } },
       accountValues: { sustainabilityQuestions }, facilityValues: { sustainabilityQuestions, isNewFacility: true } },
-    { group: 'financial', change: { group: 'financial', values: financial }, accountValues: financial, facilityValues: financial }
+    { group: 'financial', change: { group: 'financial', values: financial }, accountValues: financial, facilityValues: financial },
+    { group: 'goal-off', change: { group: 'goal-off', category: 'water' },
+      accountValues: { sustainabilityQuestions: { ...account.sustainabilityQuestions, waterGoalOffConfirmed: true } },
+      facilityValues: { sustainabilityQuestions: { ...facility.sustainabilityQuestions, waterGoalOffConfirmed: true } } }
   ];
 
   beforeEach(async () => {

@@ -199,7 +199,8 @@ describe('Home backup/copy/delete native acceptance', () => {
     const singleAccount = { ...account, isSingleFacilityCompany: true };
     await TestBed.inject(IndexedDbTransactionService).runTransaction(['accounts'], 'readwrite', tx => tx.put('accounts', singleAccount));
     const source = await load();
-    const importedGoals = { ...source.facilities[0].sustainabilityQuestions, energyReductionPercent: 63, waterReductionGoal: true };
+    const importedGoals = { ...source.facilities[0].sustainabilityQuestions,
+      energyReductionPercent: 63, waterReductionGoal: false, waterGoalOffConfirmed: true };
     const raw = builder.buildFacilityBackup(source, facility.guid);
     raw.facility.sustainabilityQuestions = importedGoals;
     const replacement = await writer().replaceFacilityBackupFile(prepare(raw), account.guid, source.facilities[0], 0);

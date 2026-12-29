@@ -75,7 +75,7 @@
   }
   @if (createOpen()) {
     <app-analysis-draft-slideout [fixedFacilityGuid]="scopedFacilityGuid()" [facilities]="creationFacilities()"
-      [showCategory]="showCreationCategory()" [energyAvailable]="energyAvailable()" [waterAvailable]="waterAvailable()"
+      [showCategory]="showCreationCategory() && !creatingEnergyFromTodo()" [energyAvailable]="energyAvailable()" [waterAvailable]="waterAvailable()"
       [canAct]="canAct()" [saving]="saving()" [error]="actionError()" (selectionChanged)="actionError.set(undefined)"
       (submitted)="create($event)" (cancelled)="closeCreate()"/>
   }

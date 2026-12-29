@@ -27,6 +27,11 @@ export interface IdbFacility extends IdbEntry, AccountAndFacility {
 
 export function getNewIdbFacility(account: IdbAccount): IdbFacility {
     let idbEntry: IdbEntry = getNewIdbEntry();
+    const sustainabilityQuestions = { ...account.sustainabilityQuestions };
+    if (!account.isSingleFacilityCompany) {
+        delete sustainabilityQuestions.energyGoalOffConfirmed;
+        delete sustainabilityQuestions.waterGoalOffConfirmed;
+    }
     return {
         ...idbEntry,
         accountId: account.guid,
@@ -49,7 +54,7 @@ export function getNewIdbFacility(account: IdbAccount): IdbFacility {
         volumeLiquidUnit: account.volumeLiquidUnit,
         volumeGasUnit: account.volumeGasUnit,
         massUnit: account.massUnit,
-        sustainabilityQuestions: account.sustainabilityQuestions,
+        sustainabilityQuestions,
         fiscalYear: account.fiscalYear,
         fiscalYearMonth: account.fiscalYearMonth,
         fiscalYearCalendarEnd: account.fiscalYearCalendarEnd,

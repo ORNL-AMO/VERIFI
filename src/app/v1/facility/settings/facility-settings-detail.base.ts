@@ -6,7 +6,7 @@ import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-comm
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
 import { FacilityCommandHandler } from '@data/account-workspace/handlers/facility-command-handler.service';
 import { SingleFacilitySettingsCommandHandler } from '@data/account-workspace/handlers/single-facility-settings-command-handler.service';
-import { facilitySettingsChange, FacilitySettingsChange } from '@data/account-workspace/facility-settings.models';
+import { facilitySettingsChange } from '@data/account-workspace/facility-settings.models';
 import { IdbAccount } from '@data/models/idbModels/account';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { SettingsDetailBase, SettingsSaveState } from '@app/v1/shared/settings/settings-detail.base';
@@ -47,7 +47,7 @@ export abstract class FacilitySettingsDetailBase extends SettingsDetailBase {
 
   protected async saveFacility(
     label: string,
-    group: FacilitySettingsChange['group'],
+    group: Parameters<typeof facilitySettingsChange>[0],
     buildFacility: (facility: IdbFacility) => IdbFacility
   ): Promise<void> {
     const account = this.account();

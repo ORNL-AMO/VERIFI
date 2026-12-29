@@ -15,10 +15,11 @@ import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { AnalysisSetupErrors, GroupAnalysisErrors } from '@data/models/validation';
 import { getStatistics } from '@domain/calculations/data-quality/meter-data-quality';
 import { getPredictorDataQualityOutliers } from '@domain/calculations/data-quality/predictor-data-quality';
+import { goalSettings } from '@domain/home/home-goals';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
 import { resolveEmissionsSelection, validEmissionsYear } from '@domain/reports/emissions/emissions-report-selection';
 import { getDataQualityReportSettings } from '@data/models/idbModels/facilityReport';
-import { getLatestCompleteAnalysisYear, getYearsWithFullData } from '@domain/calculations/shared-calculations/calculationsHelpers';
+import { getLatestCompleteAnalysisYear, getYearsWithFullData, isCategoryMeter } from '@domain/calculations/shared-calculations/calculationsHelpers';
 import { getAccountAnalysisSetupErrors } from '@domain/calculations/status-check-calculations/validation/accountAnalysisValidation';
 import { getAccountReportErrors } from '@domain/calculations/status-check-calculations/validation/accountReportValidation';
 import { getAnalysisSetupErrors } from '@domain/calculations/status-check-calculations/validation/analysisValidation';
@@ -84,6 +85,7 @@ export function evaluateWorkspaceStatus(
     evaluatedAt: asOfDate.toISOString(),
     findings: deduplicateFindings([
       ...evaluateAccount(snapshot),
+      ...(!snapshot.account.isSingleFacilityCompany ? evaluateGoals(snapshot.account, accountEntity(snapshot.account), context.calendarizedMeters) : []),
       ...facilityFindings,
       ...accountAnalysisFindings,
       ...evaluateReports(snapshot, facilityErrors, facilityWarnings, accountErrors, accountWarnings)
@@ -115,6 +117,15 @@ export function evaluateWorkspaceFacilityStatus(
     const weatherGapHours = effectiveWeatherGapHours(snapshot.account, facility);
 
     findings.push(...evaluateFacility(snapshot.account, facility, facilityMeters, facilityGroups.length, facilityPredictors));
+    const entity = facilityEntity(snapshot.account, facility);
+    findings.push(...evaluateGoals(facility, entity, facilityCalendarized));
+    if (goalSettings(facility.sustainabilityQuestions).state === 'ready'
+      && facilityGroups.some(group => group.groupType === 'Energy')
+      && !snapshot.facilityAnalyses.some(analysis => analysis.facilityId === facility.guid && analysis.analysisCategory === 'energy')
+      && getYearsWithFullData(facilityCalendarized.filter(item => isCategoryMeter(item.meter, 'energy'))
+        .map(item => ({ ...item, monthlyData: item.monthlyData.filter(month => hasUsableGoalData(month, 'energy')) })), facility).length) {
+      findings.push(makeFinding('facility.analysis.energy.create', 'warning', 'readiness', entity));
+    }
     for (const meter of facilityMeters) {
       findings.push(...evaluateMeter(
         meter,
@@ -138,6 +149,22 @@ export function evaluateWorkspaceFacilityStatus(
   };
   const analysisResult = evaluateFacilityAnalyses(snapshot, calendarizedMeters, recordIndex, predictorDataByFacility, calendarizedByFacility);
   return { ...analysisResult, findings: [...findings, ...analysisResult.findings] };
+}
+
+function evaluateGoals(owner: IdbAccount | IdbFacility, entity: StatusEntityRef, meters: readonly CalanderizedMeter[]): StatusFinding[] {
+  const findings: StatusFinding[] = [];
+  for (const category of ['energy', 'water'] as const) {
+    const goal = goalSettings(owner.sustainabilityQuestions, category);
+    if (goal.state === 'ready' || goal.confirmedOff) continue;
+    const hasData = meters.some(item => isCategoryMeter(item.meter, category)
+      && item.monthlyData.some(month => hasUsableGoalData(month, category)));
+    if (hasData) findings.push(makeFinding(`goal.${category}.setup`, 'warning', 'readiness', entity));
+  }
+  return findings;
+}
+
+function hasUsableGoalData(month: MonthlyData, category: 'energy' | 'water'): boolean {
+  return month.hasMeterData === true && Number.isFinite(category === 'energy' ? month.energyUse : month.energyConsumption);
 }
 
 function evaluateAccount(snapshot: AccountWorkspaceSnapshot): StatusFinding[] {

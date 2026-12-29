@@ -1,5 +1,5 @@
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
-import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal } from '@angular/core';
 import type { StatusItem } from '@app/v1/status/status.models';
 import { todoContext } from '@app/v1/status/status-labels';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
@@ -11,6 +11,8 @@ export class HomeActionsComponent {
   private readonly pageSize = 5;
   readonly home = inject(HomeContext);
   private readonly status = inject(WorkspaceStatusService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   readonly navigation = inject(WorkspaceNavigationService);
   readonly printing = inject(HomePrintState);
   readonly state = computed(() => {
@@ -30,6 +32,8 @@ export class HomeActionsComponent {
     const owner = this.home.owner();
     return owner ? `${owner.kind}:${owner.guid}` : undefined;
   });
+  readonly skipError = linkedSignal<string, string | undefined>({ source: () => this.ownerKey() ?? '', computation: () => undefined });
+  readonly canSkipGoalSetup = this.status.canManageWarnings;
   private readonly requestedPage = linkedSignal({ source: this.ownerKey, computation: () => 1 });
   readonly pageCount = computed(() => Math.max(1, Math.ceil(this.items().length / this.pageSize)));
   readonly page = computed(() => Math.min(this.pageCount(), this.requestedPage()));
@@ -44,7 +48,12 @@ export class HomeActionsComponent {
     const facilities = this.home.owner()?.kind === 'account' && !singleFacility
       ? new Map(this.home.workspace.facilities().map(facility => [facility.guid, facility.name]))
       : undefined;
-    return items.map(item => ({ item, context: todoContext(item, singleFacility, facilities), href: this.status.destinationHref(item) }));
+    return items.map(item => ({
+      item,
+      context: todoContext(item, singleFacility, facilities),
+      href: this.status.destinationHref(item),
+      skipCategory: item.code === 'goal.energy.setup' || item.code === 'goal.water.setup' ? this.status.goalSetupToSkip(item) : undefined
+    }));
   });
 
   changePage(direction: -1 | 1): void {
@@ -60,5 +69,22 @@ export class HomeActionsComponent {
 
   openDestination(item: StatusItem): void {
     void this.status.navigateTo(item);
+  }
+
+  async skipGoalSetup(item: StatusItem): Promise<void> {
+    const owner = this.ownerKey();
+    this.skipError.set(undefined);
+    const skipped = await this.status.skipGoalSetup(item);
+    if (this.ownerKey() !== owner) return;
+    if (!skipped) {
+      this.skipError.set(this.status.warningActionError());
+      return;
+    }
+    afterNextRender(() => {
+      const active = this.host.ownerDocument.activeElement;
+      if (this.ownerKey() === owner && active === this.host.ownerDocument.body) {
+        this.host.querySelector<HTMLElement>('.todo-row, .todo-state--empty')?.focus();
+      }
+    }, { injector: this.injector });
   }
 }

@@ -1,5 +1,5 @@
 @let currentStep = step();
-<app-workspace-slideout title="Add Analysis" [saving]="saving()" [hasFooter]="true"
+<app-workspace-slideout title="Add Analysis" [saving]="saving()" [hasFooter]="true" focusFallback="#v1-account-analysis-title"
   [initialFocus]="currentStep === 'name' ? '#analysis-draft-name' : '#analysis-choice-heading'" (closed)="cancelled.emit()">
   @if (selections().length) {
     <div class="creation-selections" aria-label="Analysis selections">

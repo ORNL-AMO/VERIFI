@@ -483,6 +483,19 @@ describe('account Analysis inventory browser journeys', () => {
     expect(TestBed.inject(WorkspaceNavigationService).routeMotion()).toBe('drill-in');
     view.fixture.destroy();
   });
+  it('opens a facility and energy draft directly from the Home To-do destination', async () => {
+    const view = setup(2);
+    await view.router.navigateByUrl(dashboardUrl + '?facility=facility-a&createEnergyFor=facility-a');
+    await settle(view.fixture);
+    const dialog = page.getByRole('dialog');
+    await expect.element(dialog.getByRole('textbox', { name: 'Analysis name' })).toHaveFocus();
+    await expect.element(dialog.getByText('Energy Analysis', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await settle(view.fixture);
+    expect(view.router.url).toBe(dashboardUrl + '?facility=facility-a');
+    expect(view.facilityActions.createAnalysis).not.toHaveBeenCalled();
+    view.fixture.destroy();
+  });
   it('drills into the owning workbench and restores filters, page, detail, scroll and focus on breadcrumb return and browser Back', async () => {
     await page.viewport(1200, 900);
     const view = setup(); await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);

@@ -51,8 +51,7 @@ import { ExportToExcelTemplateV3Service } from '@shared/helper-services/export-t
 class DefaultHomeHost { readonly modal = inject(ModalPortalService); }
 
 const initialAccount = getNewIdbAccount();
-const account = { ...initialAccount, guid: 'account-a', id: 1, name: 'Account A',
-  sustainabilityQuestions: { ...initialAccount.sustainabilityQuestions, energyReductionGoal: false, waterReductionGoal: false } };
+const account = { ...initialAccount, guid: 'account-a', id: 1, name: 'Account A' };
 const facility = { ...getNewIdbFacility(account), guid: 'facility-a', id: 1, name: 'Facility A' };
 const accountOwner = { kind: 'account' as const, guid: account.guid }, facilityOwner = { kind: 'facility' as const, guid: facility.guid };
 const routes = ['account/:accountGuid', 'facility/:facilityGuid'].map(owner => ({
@@ -187,7 +186,7 @@ describe('complete production Home first entry', () => {
     expect(quickLinks()!.scrollWidth).toBe(quickLinks()!.clientWidth);
     showTodos.set(true); fixture.detectChanges();
     await page.viewport(1200, 900);
-    expect(goals.textContent).toContain('No goal set');
+    expect(goals.textContent).toContain('25%');
     expect(goals.textContent).toContain('Choose a reporting analysis');
     expect(TestBed.inject(HomeContext).owner()).toEqual(accountOwner); // A one-facility portfolio retains account ownership.
     await router.navigate(homeOwnerRoute(facilityOwner)); await settle();
@@ -205,6 +204,10 @@ describe('complete production Home first entry', () => {
     store.publishCommitted({ ...snapshot, facilities: [facility, other], meters: [water] }, {}); await settle();
     expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
     store.publishCommitted({ ...snapshot, meters: [{ ...water, facilityId: facility.guid }] }, {}); await settle();
+    expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
+    const waterOwner = { ...facility, sustainabilityQuestions: { ...facility.sustainabilityQuestions,
+      waterReductionGoal: true, waterReductionPercent: 20 } };
+    store.publishCommitted({ ...store.snapshot()!, facilities: [waterOwner] }, {}); await settle();
     expect(ids()).toEqual(['HOME.energy-goal', 'HOME.water-goal', 'HOME.actions']);
     expect(fixture.nativeElement.querySelector('.home-widget-grid')).toBeNull();
     expect([...fixture.nativeElement.querySelectorAll('.home-goals-grid h2')].map((heading: HTMLElement) => heading.textContent)).toEqual([
@@ -217,6 +220,10 @@ describe('complete production Home first entry', () => {
     expect(waterGoal.width).toBeCloseTo(energy.width);
     expect(energy.bottom).toBeLessThan(waterGoal.top);
     expect(waterGoal.bottom).toBeCloseTo(newGoals.getBoundingClientRect().bottom);
+    store.publishCommitted({ ...store.snapshot()!, facilities: [{ ...waterOwner,
+      sustainabilityQuestions: { ...waterOwner.sustainabilityQuestions, waterReductionGoal: false, waterGoalOffConfirmed: true } }] }, {});
+    await settle();
+    expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
     await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: account.name }).click();
     await vi.waitFor(() => expect(router.url).toBe(`${accountPath}/home`));
     await settle();

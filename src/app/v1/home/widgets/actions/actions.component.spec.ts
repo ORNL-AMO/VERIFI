@@ -3,12 +3,49 @@ import { TestBed } from '@angular/core/testing';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import type { StatusItem } from '@app/v1/status/status.models';
+import { makeFinding } from '@app/v1/status/status.models';
+import { presentFinding } from '@app/v1/status/status.catalog';
 import { HomeContext } from '../../context/home-context.service';
 import { HomeModule } from '../../home.module';
 import { HomeActionsComponent } from './actions.component';
 import { vi } from 'vitest';
 
 describe('Home actions', () => {
+  it('offers Skip setup next to the relevant goal To-do and removes only that row after saving', async () => {
+    const entity = { kind: 'facility' as const, guid: 'f', name: 'North Plant', facilityGuid: 'f', accountGuid: 'a' };
+    const water = presentFinding(makeFinding('goal.water.setup', 'warning', 'readiness', entity));
+    const energy = presentFinding(makeFinding('goal.energy.setup', 'warning', 'readiness', entity));
+    const todos = signal([water, energy]);
+    const skipGoalSetup = vi.fn(async () => { todos.set([energy]); return true; });
+    const navigateTo = vi.fn();
+    TestBed.configureTestingModule({ imports: [HomeModule], providers: [
+      { provide: WorkspaceNavigationService, useValue: { isSingleSiteWorkspace: () => true } },
+      { provide: HomeContext, useValue: { owner: () => ({ kind: 'facility', guid: 'f' }), workspace: { account: () => ({ guid: 'a' }) } } },
+      { provide: WorkspaceStatusService, useValue: { state: () => 'ready', evaluation: () => ({ accountGuid: 'a' }),
+        accountTodos: todos, destinationHref: () => '/settings/goals', navigateTo, canManageWarnings: () => true,
+        goalSetupToSkip: (item: StatusItem) => item === water ? 'water' : undefined, skipGoalSetup } }
+    ] });
+    const fixture = TestBed.createComponent(HomeActionsComponent);
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    const skip = root.querySelector<HTMLButtonElement>('.todo-skip')!;
+    expect(skip.title).toBe('Skip water goal setup');
+    expect(skip.getAttribute('aria-label')).toBe('Skip water goal setup');
+    expect(skip.querySelector('app-ui-icon')).not.toBeNull();
+    const goalLink = skip.parentElement?.querySelector('a')!;
+    expect(goalLink.textContent).toContain('Set your water goal');
+    goalLink.click();
+    expect(navigateTo).toHaveBeenCalledWith(water);
+
+    skip.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(skipGoalSetup).toHaveBeenCalledExactlyOnceWith(water);
+    expect(root.textContent).not.toContain('Set your water goal');
+    expect(root.textContent).toContain('Set your energy goal');
+  });
+
   it('shows five current owner to-dos per page with available links and a fallback for unavailable destinations', () => {
     const owner = signal({ kind: 'facility', guid: 'f' });
     const state = signal('evaluating');
