@@ -76,6 +76,8 @@ Predictor charts use saved histories only, preserving units, duplicate observati
 
 Charts follow all matching items rather than the current page. Offer meter metrics with finite samples, including real zero; trace visibility does not determine availability. A sole available metric needs no toggle; an unavailable choice falls back to the first available metric. Chart demand remains lazy and ends with its route/controller lifetime.
 
+Meter grouping controls appear in the order Individual meters, Meter groups, and Facility totals. Show Meter groups when a chart group combines at least two matching meters. A Meter groups preference falls back to Individual meters while grouping is unavailable and resumes when grouping is available again.
+
 Scope-keyed chart memory retains grouping, metric, visibility, zoom, and Predictor mode. Charts stay open across scope changes while bulk selection clears. Facility-grouped trace metadata separates short names from full owner-qualified labels. Checkboxes control visibility; double-click/keyboard activation isolates a trace or facility, and repeating restores current traces. Collapse retains visibility. Hover/focus changes presentation without recalculation or zoom changes. Narrow trace panels become focus-managed drawers.
 
 The chart sheet keeps the header chooser accessible while the shell dims and makes routed content inert below the actual header. Closing/replacing the portal clears blocking before restoring focus; print omits the backdrop. Comparison sessions keep two ordered choices and clear on context changes.
