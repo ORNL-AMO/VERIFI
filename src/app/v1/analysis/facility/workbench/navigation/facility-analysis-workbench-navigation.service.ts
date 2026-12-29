@@ -47,10 +47,12 @@ export class FacilityAnalysisWorkbenchNavigationService {
   ));
   readonly navigationBlocked = computed(() => ['saving', 'invalid', 'error'].includes(this.autosave.state()));
   readonly modelWarningRoute = computed(() => {
-    if (this.context.hasBlockingErrors() || this.context.status.state() !== 'ready') return undefined;
-    const warnings = this.context.findings().filter(item => item.code === 'analysis-group.model.invalid');
+    if (this.context.status.state() !== 'ready') return undefined;
+    const availableGroups = new Set(this.stages().filter(stage => stage.kind === 'group' && stage.available).map(stage => stage.groupGuid));
+    const warnings = this.context.findings().filter(item => item.code === 'analysis-group.model.invalid'
+      && item.destination.kind === 'facility-analysis' && availableGroups.has(item.destination.groupGuid));
     const groupGuid = this.currentStage()?.groupGuid;
-    const warning = warnings.find(item => groupGuid && item.destination.kind === 'facility-analysis'
+    const warning = warnings.find(item => item.destination.kind === 'facility-analysis'
       && item.destination.groupGuid === groupGuid) ?? warnings[0];
     return warning ? statusDestinationRoute(warning.destination) : undefined;
   });

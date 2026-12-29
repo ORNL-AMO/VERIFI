@@ -54,13 +54,14 @@
           </span>
           @if (context.hasBlockingErrors()) {
             <span class="v1-chip gap-1 v1-chip--danger"><app-ui-icon name="warning"/> Needs attention</span>
-          } @else if (workflow.modelWarningRoute()) {
+          }
+          @if (workflow.modelWarningRoute()) {
             <button type="button" class="v1-chip gap-1 v1-chip--warning"
               [disabled]="workflow.navigationBlocked()" (click)="workflow.openModelWarning()"
-              aria-label="Ready with warnings. Review the selected regression model">
-              <app-ui-icon name="warning"/> Ready with warnings
+              aria-label="Review the selected regression model warnings">
+              <app-ui-icon name="warning"/> {{ context.hasBlockingErrors() ? 'Review model warnings' : 'Ready with warnings' }}
             </button>
-          } @else if (context.status.state() === 'ready') {
+          } @else if (!context.hasBlockingErrors() && context.status.state() === 'ready') {
             <span class="v1-chip gap-1 v1-chip--success"><app-ui-icon name="success"/> Setup complete</span>
           }
           <app-data-workbench-facts-toggle #factsToggle controls="v1-analysis-workbench-facts"></app-data-workbench-facts-toggle>

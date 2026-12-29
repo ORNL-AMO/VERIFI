@@ -200,6 +200,7 @@ describe('facility analysis workbench header', () => {
     hasBlockingErrors.set(true);
     fixture.detectChanges();
     expect(host.querySelector('.v1-chip--danger')?.textContent?.trim()).toBe('Needs attention');
+    expect(reviewButton.textContent?.trim()).toBe('Review model warnings');
     hasBlockingErrors.set(false);
     isActiveForReporting.set(true);
     fixture.detectChanges();

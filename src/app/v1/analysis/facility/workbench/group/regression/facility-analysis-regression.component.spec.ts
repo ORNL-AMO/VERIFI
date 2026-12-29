@@ -175,5 +175,10 @@ describe('facility analysis regression behavior', () => {
     fixture.detectChanges();
     expect(validation.inspectGenerated).toHaveBeenCalledWith(group(), group().models![0], undefined);
     expect(fixture.componentInstance.inspectedModel()?.modelId).toBe('model-1');
+
+    queryParamMap.next(convertToParamMap({}));
+    group.set({ ...group(), idbGroupId: 'another-group', selectedModelId: undefined, models: [] });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.inspectedModel()).toBeUndefined();
   });
 });

@@ -63,15 +63,19 @@ export class FacilityAnalysisRegressionComponent implements OnDestroy {
   readonly modeledQuantityLabel = computed(() => modeledQuantityLabel(this.analysis()?.analysisCategory));
   constructor() {
     effect(() => this.controller.pendingChange() ? this.openConfirmationModal() : this.closeConfirmationModal());
-    let reviewedGroup: string | undefined;
+    let reviewOrigin: { analysisGuid: string; groupGuid: string } | undefined;
     effect(() => {
-      if (this.query().get('reviewSelectedModel') !== '1') {
-        reviewedGroup = undefined;
-        return;
+      const requested = this.query().get('reviewSelectedModel') === '1';
+      const analysis = this.analysis();
+      const group = this.group();
+      if (reviewOrigin && (!requested || reviewOrigin.analysisGuid !== analysis?.guid || reviewOrigin.groupGuid !== group?.idbGroupId)) {
+        reviewOrigin = undefined;
+        untracked(() => this.workflow.clearReview());
       }
-      const group = this.group(), model = this.selectedModel();
-      if (!group || !model || reviewedGroup === group.idbGroupId) return;
-      reviewedGroup = group.idbGroupId;
+      if (!requested || reviewOrigin || !analysis || !group?.isGeneratedModel) return;
+      const model = this.selectedModel();
+      if (!model) return;
+      reviewOrigin = { analysisGuid: analysis.guid, groupGuid: group.idbGroupId };
       untracked(() => this.workflow.inspectModel(model));
     });
   }

@@ -206,7 +206,7 @@ describe('FacilityAnalysisWorkbenchNavigationService', () => {
     const navigate = vi.fn();
     const navigation = configureReadyNavigation(
       '/v1/workspace/facility/facility-a/analysis/workbench/analysis-a/group/group-b/setup',
-      warningFindings, navigate, undefined, { state, flush }
+      [...warningFindings, finding('analysis-group', 'analysis-a:group-a')], navigate, undefined, { state, flush }
     );
 
     await navigation.openModelWarning();
@@ -288,7 +288,6 @@ function configureReadyNavigation(
           stages: signal(stages),
           analysisGuid: signal('analysis-a'),
           findings: liveFindings,
-          hasBlockingErrors: () => liveFindings().some(item => item.severity === 'error'),
           facility: signal({ guid: 'facility-a' }),
           analysis: signal(analysis),
           analyses: signal([analysis]),
