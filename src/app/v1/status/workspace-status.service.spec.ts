@@ -4,9 +4,9 @@ import { Router } from '@angular/router';
 import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
-import { FacilityCommandHandler } from '@data/account-workspace/handlers/facility-command-handler.service';
+import { GoalChoiceCommandHandler } from '@data/account-workspace/handlers/goal-choice-command-handler.service';
 import { SingleFacilitySettingsCommandHandler } from '@data/account-workspace/handlers/single-facility-settings-command-handler.service';
-import { applyAccountSettingsChange, applyFacilitySettingsChange } from '@data/account-workspace/facility-settings.models';
+import { applyAccountSettingsChange, applyFacilitySettingsChange, confirmGoalOff } from '@data/account-workspace/facility-settings.models';
 import { getNewIdbAccount } from '@data/models/idbModels/account';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
 import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
@@ -417,7 +417,11 @@ function setup(
       },
       { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
       { provide: AccountCommandHandler, useValue: accountHandler },
-      { provide: FacilityCommandHandler, useValue: { update: vi.fn(async updated => updated) } },
+      { provide: GoalChoiceCommandHandler, useValue: {
+        confirmOff: vi.fn(async (_accountGuid, category, facilityGuid) => facilityGuid
+          ? { collections: [{ collection: 'facilities', upsert: [confirmGoalOff(snapshot().facilities.find(item => item.guid === facilityGuid)!, category)] }] }
+          : { account: confirmGoalOff(snapshot().account, category) })
+      } },
       { provide: SingleFacilitySettingsCommandHandler, useValue: {
         update: vi.fn(async (accountRecord, facilityRecord, change) => ({
           account: applyAccountSettingsChange(accountRecord, change),

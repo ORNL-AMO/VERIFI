@@ -4,6 +4,7 @@ import { IndexedDbTestHarness, IndexedDbTestRecord } from '@data/indexedDB/testi
 import { getNewIdbAccount, IdbAccount } from '@data/models/idbModels/account';
 import { getNewIdbFacility, IdbFacility } from '@data/models/idbModels/facility';
 import { FacilitySettingsChange } from '../facility-settings.models';
+import { GoalChoiceCommandHandler } from './goal-choice-command-handler.service';
 import { SingleFacilitySettingsCommandHandler } from './single-facility-settings-command-handler.service';
 
 describe('atomic single-facility settings in Chromium', () => {
@@ -95,6 +96,25 @@ describe('atomic single-facility settings in Chromium', () => {
     await harness.reopen();
     expect(await harness.getAll('accounts')).toEqual([current.account]);
     expect(await harness.getAll('facilities')).toEqual([current.facility]);
+  });
+
+  it('preserves newer persisted portfolio settings when confirming an off goal', async () => {
+    const portfolioAccount = { ...account, name: 'Renamed account', isSingleFacilityCompany: false,
+      sustainabilityQuestions: { ...account.sustainabilityQuestions, waterReductionGoal: true } };
+    const updatedFacility = { ...facility, name: 'Renamed facility' };
+    await TestBed.inject(IndexedDbTransactionService).runTransaction(['accounts', 'facilities'], 'readwrite', async transaction => {
+      await transaction.put('accounts', portfolioAccount);
+      await transaction.put('facilities', updatedFacility);
+    });
+
+    const handler = TestBed.inject(GoalChoiceCommandHandler);
+    await expect(handler.confirmOff(account.guid, 'water')).resolves.toEqual({ account: portfolioAccount });
+    await handler.confirmOff(account.guid, 'water', facility.guid);
+    expect(await harness.getAll('accounts')).toEqual([portfolioAccount]);
+    expect(await harness.getAll('facilities')).toEqual([{
+      ...updatedFacility, modifiedDate: expect.any(Date),
+      sustainabilityQuestions: { ...updatedFacility.sustainabilityQuestions, waterGoalOffConfirmed: true }
+    }]);
   });
 
   it('preserves both goals when a legacy account and its facility disagree', async () => {

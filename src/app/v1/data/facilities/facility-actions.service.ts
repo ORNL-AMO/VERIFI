@@ -154,6 +154,8 @@ export class FacilityActionsService {
   }
 
   private applyAccountSettings(account: IdbAccount, facility: IdbFacility): IdbFacility {
+    const goals = this.settingsForms.normalizeSustainabilityQuestions(account.sustainabilityQuestions);
+    const saved = facility.sustainabilityQuestions;
     return {
       ...facility,
       unitsOfMeasure: account.unitsOfMeasure,
@@ -164,7 +166,11 @@ export class FacilityActionsService {
       massUnit: account.massUnit,
       energyIsSource: account.energyIsSource,
       eGridSubregion: account.eGridSubregion,
-      sustainabilityQuestions: structuredClone(this.settingsForms.normalizeSustainabilityQuestions(account.sustainabilityQuestions)),
+      sustainabilityQuestions: {
+        ...goals,
+        ...(!goals.energyReductionGoal && saved?.energyGoalOffConfirmed ? { energyGoalOffConfirmed: true } : {}),
+        ...(!goals.waterReductionGoal && saved?.waterGoalOffConfirmed ? { waterGoalOffConfirmed: true } : {})
+      },
       fiscalYear: account.fiscalYear,
       fiscalYearMonth: account.fiscalYearMonth,
       fiscalYearCalendarEnd: account.fiscalYearCalendarEnd,

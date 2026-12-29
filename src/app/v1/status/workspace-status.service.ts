@@ -4,9 +4,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
-import { FacilityCommandHandler } from '@data/account-workspace/handlers/facility-command-handler.service';
+import { GoalChoiceCommandHandler } from '@data/account-workspace/handlers/goal-choice-command-handler.service';
 import { SingleFacilitySettingsCommandHandler } from '@data/account-workspace/handlers/single-facility-settings-command-handler.service';
-import { confirmGoalOff } from '@data/account-workspace/facility-settings.models';
 import type { WorkspacePatch } from '@data/account-workspace/account-workspace.models';
 import { goalSettings } from '@domain/home/home-goals';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
@@ -39,7 +38,7 @@ export class WorkspaceStatusService {
   private readonly location = inject(Location);
   private readonly commandBoundary = inject(WorkspaceCommandBoundary);
   private readonly accountHandler = inject(AccountCommandHandler);
-  private readonly facilityHandler = inject(FacilityCommandHandler);
+  private readonly goalChoices = inject(GoalChoiceCommandHandler);
   private readonly singleFacilitySettings = inject(SingleFacilitySettingsCommandHandler);
   private readonly destroyRef = inject(DestroyRef);
   private readonly evaluationDate = signal(startOfToday());
@@ -195,7 +194,7 @@ export class WorkspaceStatusService {
         if (!snapshot || !current()) return undefined;
         const account = snapshot.account;
         if (kind === 'account') {
-          return { account: await this.accountHandler.update(confirmGoalOff(account, category), accountGuid) };
+          return this.goalChoices.confirmOff(accountGuid, category);
         }
         const facility = snapshot.facilities.find(record => record.guid === ownerGuid && record.accountId === accountGuid);
         if (!facility) return undefined;
@@ -203,8 +202,7 @@ export class WorkspaceStatusService {
           const saved = await this.singleFacilitySettings.update(account, facility, { group: 'goal-off', category }, accountGuid);
           return { account: saved.account, collections: [{ collection: 'facilities', upsert: [saved.facility] }] };
         }
-        const saved = await this.facilityHandler.update(confirmGoalOff(facility, category), accountGuid);
-        return { collections: [{ collection: 'facilities', upsert: [saved] }] };
+        return this.goalChoices.confirmOff(accountGuid, category, facility.guid);
       });
       return !!result.value;
     }, 'Couldn’t save the goal choice. Try again.', 'The goal choice was saved. Reopen this account to refresh To-dos.');
