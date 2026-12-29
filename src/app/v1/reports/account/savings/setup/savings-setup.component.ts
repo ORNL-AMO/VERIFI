@@ -19,7 +19,7 @@ export class AccountSavingsSetupComponent {
   readonly activePreset = computed(() => matchingAccountSavingsContentPreset(this.editor.draft().settings)?.id ?? 'custom');
   readonly presetControl = new FormControl<AccountSavingsContentPreset['id'] | 'custom'>('custom', { nonNullable: true });
   readonly metrics = [
-    { key: 'includePerformanceActual', label: 'Actual use' }, { key: 'includePerformanceAdjusted', label: 'Adjusted use' },
+    { key: 'includePerformanceActual', label: 'Actual use' }, { key: 'includePerformanceAdjusted', label: 'Adjusted baseline use' },
     { key: 'includePerformanceSavings', label: 'Savings (%)' }, { key: 'includePerformanceContribution', label: 'Contribution (%)' }
   ] as const;
   readonly unavailableMonth = computed(() => {

@@ -22,7 +22,7 @@ describe('Separate utility metric tables', () => {
     const root = fixture.nativeElement as HTMLElement, tables = [...root.querySelectorAll('app-performance-table')];
     expect(root.querySelector('[aria-expanded], [hidden]')).toBeNull();
     expect([...root.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Utility Performance Details']);
-    expect(tables.map(table => table.querySelector('[role=region]')!.getAttribute('aria-label'))).toEqual(['Actual', 'Adjusted', 'Savings', 'Contribution']);
+    expect(tables.map(table => table.querySelector('[role=region]')!.getAttribute('aria-label'))).toEqual(['Actual', 'Adjusted baseline use', 'Savings', 'Contribution']);
     const metrics = [['actual'], ['adjusted'], ['savings', 'changeInSavings'], ['contribution', 'changeInContribution']];
     for (const [index, table] of tables.entries()) {
       const selected = [2023, 2022].map(year => columns.findIndex(column => column.year === year && column.metric === metrics[index][0]));

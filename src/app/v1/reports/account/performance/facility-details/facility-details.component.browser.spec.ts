@@ -28,7 +28,7 @@ describe('Facility details in Chromium', () => {
     expect(tables.map(table => table.querySelectorAll('thead tr:last-child th').length)).toEqual([4, 4]);
     expect([...root.querySelectorAll('thead th')].map(cell => cell.textContent?.trim())).not.toContain('State');
     expect(tables[0].querySelector('thead')!.textContent).toContain('Actual (' + unit + ')');
-    expect(tables[1].querySelector('thead')!.textContent).toContain('Adjusted (' + unit + ')');
+    expect(tables[1].querySelector('thead')!.textContent).toContain('Adjusted baseline use (' + unit + ')');
     const totals = tables.map(table => table.querySelector('tfoot')!.textContent);
     const nameSort = tables[1].querySelector<HTMLButtonElement>('thead tr:last-child th:first-child button')!;
     nameSort.focus(); await userEvent.keyboard(' '); fixture.detectChanges();

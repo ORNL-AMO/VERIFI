@@ -1,4 +1,5 @@
 import { page, userEvent } from 'vitest/browser';
+import { getInstanceByDom } from 'echarts/core';
 import { FACILITY_PREDICTORS_WORKSPACE_PROVIDERS } from '../facility-predictors.providers';
 import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -26,7 +27,7 @@ describe('Predictor workbench identity and sticky facts in Chromium', () => {
     const facility = snapshot.facilities[0];
     const predictor = { ...getNewIdbPredictor(snapshot.account.guid, facility.guid), name: 'Production', unit: 'tons' };
     const predictorData = [1, 2, 4].map(month => ({
-      ...getNewIdbPredictorData(predictor), month, year: 2025, amount: month * 100
+      ...getNewIdbPredictorData(predictor), month, year: 2025, amount: month === 1 ? 0.000000004 : month * 100 + 0.125
     }));
     const paramMap = convertToParamMap({});
     TestBed.configureTestingModule({
@@ -51,7 +52,15 @@ describe('Predictor workbench identity and sticky facts in Chromium', () => {
         expect(root.querySelector('.monthly-patterns-chart canvas')).not.toBeNull();
       });
       expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
-      expect(root.querySelector('.v1-meter-results-chart__accessible-data')?.textContent).toContain('Mar 2025');
+      const accessibleData = root.querySelector('.v1-meter-results-chart__accessible-data')?.textContent;
+      expect(accessibleData).toContain('Mar 2025');
+      expect(accessibleData).toContain('200.125 tons');
+      expect(root.querySelector('app-monthly-patterns-chart table')?.textContent).toContain('0.000000004 tons');
+      const chartHost = root.querySelector<HTMLElement>('.v1-meter-results-chart__chart')!;
+      const chart = getInstanceByDom(chartHost)!;
+      const [x, y] = chart.convertToPixel({ seriesIndex: 0 }, [1, 200.125]) as number[];
+      await userEvent.hover(chartHost.querySelector('canvas')!, { position: { x, y } });
+      await vi.waitFor(() => expect(chartHost.querySelector('.v1-chart-tooltip')?.textContent).toContain('Production: 200.125 tons'));
       const bars = root.querySelector<HTMLButtonElement>('[aria-label="Show Production as bars"]')!;
       bars.focus();
       await userEvent.keyboard('{Enter}');

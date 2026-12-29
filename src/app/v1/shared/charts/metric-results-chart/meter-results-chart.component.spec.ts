@@ -52,11 +52,11 @@ describe('MeterResultsChartComponent', () => {
     expect(option.tooltip.formatter([{ seriesId: 'utility', seriesName: 'Total Energy', value: [3, null] }])).toContain('—');
     fixture.destroy();
   });
-  it('can plot unsmoothed raw monthly readings without changing the default', () => {
+  it('can explicitly request smoothing for shared chart series', () => {
     const fixture = setup(); fixture.componentRef.setInput('showAllMetrics', true); fixture.detectChanges();
-    expect((fixture.componentInstance.chartOption() as any).series[0].smooth).toBe(true);
-    fixture.componentRef.setInput('smoothLines', false); fixture.detectChanges();
     expect((fixture.componentInstance.chartOption() as any).series[0].smooth).toBe(false);
+    fixture.componentRef.setInput('smoothLines', true); fixture.detectChanges();
+    expect((fixture.componentInstance.chartOption() as any).series[0].smooth).toBe(true);
   });
 
   it('highlights a visible trace without changing its values, zoom, or hidden trace membership', () => {
@@ -114,7 +114,7 @@ describe('MeterResultsChartComponent', () => {
     fixture.componentRef.setInput('tooltipMaxRows', 1); fixture.detectChanges();
     const params = [{ seriesId: 'utility', seriesName: 'Total Energy', value: 10, axisValueLabel: 'Jan 2026' }, { seriesId: 'cost', seriesName: 'Total Cost', value: 20 }];
     const format = () => (fixture.componentInstance.chartOption() as any).tooltip.formatter(params);
-    expect(format()).toContain('+1 more meters');
+    expect(format()).toContain('+1 more series');
     expect(format()).toContain('Use the legend to show fewer series.');
     fixture.componentRef.setInput('tooltipOverflowHint', 'Use the legend to show fewer meters.'); fixture.detectChanges();
     expect(format()).toContain('Use the legend to show fewer meters.');
@@ -141,6 +141,15 @@ describe('MeterResultsChartComponent', () => {
     expect(option.yAxis[1].axisLabel).toEqual({ formatter: '${value}' });
     expect(option.xAxis.axisLine).toBeUndefined();
     expect(option.dataZoom).toHaveLength(2);
+  });
+
+  it.each([false, true])('defaults to straight line segments with showAllMetrics=%s', showAllMetrics => {
+    const fixture = setup();
+    fixture.componentRef.setInput('showAllMetrics', showAllMetrics);
+    fixture.detectChanges();
+    const series = (fixture.componentInstance.chartOption() as any).series;
+    expect(series).toHaveLength(showAllMetrics ? fixture.componentInstance.metrics.length : 2);
+    expect(series.every(item => item.type === 'line' && item.smooth === false && item.connectNulls === false)).toBe(true);
   });
 
   it.each([

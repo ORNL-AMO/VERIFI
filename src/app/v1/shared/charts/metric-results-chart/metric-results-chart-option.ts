@@ -72,8 +72,9 @@ export function metricResultsChartOption(options: MetricResultsChartOptions): V1
         yAxisIndex: 0,
         ...metricSeriesData(rows, metric.id),
         connectNulls: false,
-        smooth: (options.smoothLines !== false) && display === 'line' && rows.length > 2 && !comparisonBand,
+        smooth: options.smoothLines === true && display === 'line' && rows.length > 2 && !comparisonBand,
         showSymbol: display === 'line' && (options.showPointSymbols !== false),
+        showAllSymbol: 'auto',
         symbolSize: display === 'line' ? 7 : undefined,
         stack: display === 'bar' && (options.stackSeries ?? false) ? 'results' : undefined,
         itemStyle: { color: metric.color ?? chartSeriesColor(index), opacity: highlighted && metric.id !== highlighted ? .2 : 1 },
@@ -90,7 +91,7 @@ export function metricResultsChartOption(options: MetricResultsChartOptions): V1
       yAxisIndex: 0,
       data: rows.map(row => chartValue(row, utilityMetric.id)),
       connectNulls: false,
-      smooth: leftDisplay === 'line' && rows.length > 2,
+      smooth: options.smoothLines === true && leftDisplay === 'line' && rows.length > 2,
       itemStyle: { color: 'var(--v1-chart-series-1)' },
       lineStyle: { color: 'var(--v1-chart-series-1)', width: 3 },
       ...seriesValueLabel((options.showValueLabels ?? false), utilityMetric, (options.compactValueLabels ?? false))
@@ -107,7 +108,7 @@ export function metricResultsChartOption(options: MetricResultsChartOptions): V1
       yAxisIndex: (options.sharedYAxis ?? false) ? 0 : yAxis.length - 1,
       data: rows.map(row => chartValue(row, costMetric.id)),
       connectNulls: false,
-      smooth: rightDisplay === 'line' && rows.length > 2,
+      smooth: options.smoothLines === true && rightDisplay === 'line' && rows.length > 2,
       itemStyle: { color: 'var(--v1-chart-series-3)' },
       lineStyle: { color: 'var(--v1-chart-series-3)', width: 3 },
       ...seriesValueLabel((options.showValueLabels ?? false), costMetric, (options.compactValueLabels ?? false))
@@ -386,24 +387,24 @@ function formatChartTooltip(
   const rows = tooltipParams.slice(0, limit)
     .map(param => {
       const metric = metrics.find(item => item.id === param.seriesId) ?? metrics.find(item => item.label === param.seriesName);
-      const value = formatChartTooltipValue(param.value, metric?.currency, metric?.unit);
+      const value = formatChartTooltipValue(param.value, metric);
       const row = sourceRows.find(row => row.periodLabel === (param.axisValueLabel ?? param.name));
       const annotation = metric && row?.annotations?.[metric.id];
       return `<div>${param.marker ?? ''}${escapeHtml(param.seriesName ?? '')}: ${escapeHtml(value)}${annotation ? ' · ' + escapeHtml(annotation) : ''}</div>`;
     })
     .join('');
-  const more = omitted ? `<div>+${omitted} more meters. ${escapeHtml(overflowHint)}</div>` : '';
+  const more = omitted ? `<div>+${omitted} more series. ${escapeHtml(overflowHint)}</div>` : '';
   return `${header}${rows}${more}`;
 }
 
-function formatChartTooltipValue(value: unknown, currency = false, unit?: string): string {
+function formatChartTooltipValue(value: unknown, metric?: MeterResultsChartMetric): string {
   if (Array.isArray(value)) value = value[1];
   if (value === null || value === undefined) return '—';
   const numericValue = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(numericValue)) {
     return String(value ?? '');
   }
-  if (currency) {
+  if (metric?.currency) {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
@@ -411,16 +412,21 @@ function formatChartTooltipValue(value: unknown, currency = false, unit?: string
       maximumFractionDigits: 2
     }).format(numericValue);
   }
-  if (unit === '%') {
+  if (metric?.showOriginalValue) {
+    const formatted = numericValue.toLocaleString(undefined, { maximumSignificantDigits: 21 });
+    if (!metric.unit) return formatted;
+    return metric.unit === '%' ? `${formatted}%` : `${formatted} ${metric.unit}`;
+  }
+  if (metric?.unit === '%') {
     return `${numericValue.toLocaleString(undefined, { maximumFractionDigits: 3 })}%`;
   }
   return Math.round(numericValue).toLocaleString();
 }
 
-export function formatChartAccessibleValue(value: unknown, currency = false, unit?: string): string {
+export function formatChartAccessibleValue(value: unknown, metric: MeterResultsChartMetric): string {
   return value === null || value === undefined
     ? 'Unavailable'
-    : formatChartTooltipValue(value, currency, unit);
+    : formatChartTooltipValue(value, metric);
 }
 
 export function clampPercent(value: number, fallback: number): number {

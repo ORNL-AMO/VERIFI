@@ -58,7 +58,7 @@ describe('combined performance table', () => {
     expect(entries).toHaveLength(1);
     const table = entries[0]; if (table.kind !== 'data-table') throw new Error('Expected combined table');
     expect(table.headerGroups).toEqual([{ label: '', span: 2 }, { label: 'Actual (MMBtu)', span: 2 },
-      { label: 'Adjusted (MMBtu)', span: 2 }, { label: 'Savings (%)', span: 2 },
+      { label: 'Adjusted baseline use (MMBtu)', span: 2 }, { label: 'Savings (%)', span: 2 },
       { label: 'Contribution (%)', span: 2 }, { label: 'Change (%)', span: 2 }]);
     expect(table.headers).toEqual(['Facility', 'State', '2023', '2024', '2023', '2024', '2023', '2024', '2023', '2024', 'Savings', 'Contribution']);
     expect(table.rows.every(row => row.length === table.headers.length)).toBe(true);
@@ -102,7 +102,7 @@ describe('performance PDF metric blocks', () => {
     const source = document(unit), before = structuredClone(source);
     const pdf = savingsPdf(source, () => async () => '');
     const tables = pdf.sections.filter((section): section is TableSection => section.type === 'table');
-    expect(tables.map(table => table.title)).toEqual(['Facility performance - Actual', 'Facility performance - Adjusted',
+    expect(tables.map(table => table.title)).toEqual(['Facility performance - Actual', 'Facility performance - Adjusted baseline use',
       'Facility performance - Savings (%)', 'Facility performance - Contribution (%)']);
     expect(tables.map(table => table.subHeaders)).toEqual([
       ['Facility', 'State', '2023', '2024'], ['Facility', 'State', '2023', '2024'],
@@ -114,7 +114,7 @@ describe('performance PDF metric blocks', () => {
     ]);
     expect(tables.map(table => table.headers)).toEqual([
       [{ content: '', colSpan: 2 }, { content: 'Actual (' + unit + ')', colSpan: 2 }],
-      [{ content: '', colSpan: 2 }, { content: 'Adjusted (' + unit + ')', colSpan: 2 }],
+      [{ content: '', colSpan: 2 }, { content: 'Adjusted baseline use (' + unit + ')', colSpan: 2 }],
       [{ content: '', colSpan: 2 }, { content: 'Savings (%)', colSpan: 2 }, { content: 'Change (%)', colSpan: 1 }],
       [{ content: '', colSpan: 2 }, { content: 'Contribution (%)', colSpan: 2 }, { content: 'Change (%)', colSpan: 1 }]
     ]);
@@ -135,9 +135,9 @@ describe('performance PDF metric blocks', () => {
     const tables = savingsPdf(source, () => async () => '').sections.filter((section): section is TableSection => section.type === 'table');
     if (metric === 'Actual' || metric === 'Adjusted') {
       expect(tables).toHaveLength(3);
-      expect(tables.some(table => table.title === 'Facility performance - ' + metric)).toBe(false);
+      expect(tables.some(table => table.title === 'Facility performance - ' + (metric === 'Adjusted' ? 'Adjusted baseline use' : metric))).toBe(false);
     } else {
-      const table = tables.find(table => table.title === 'Facility performance - ' + metric + ' (%)')!;
+      const table = tables.find(table => table.title === 'Facility performance - ' + (metric === 'Adjusted' ? 'Adjusted baseline use' : metric) + ' (%)')!;
       expect(table.subHeaders).toEqual(['Facility', 'State', metric]);
       expect(table.rows[0]).toEqual(['Plant A', 'TN', metric === 'Savings' ? '15%' : '12%']);
     }

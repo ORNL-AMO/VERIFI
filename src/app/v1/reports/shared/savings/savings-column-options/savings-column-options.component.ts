@@ -7,7 +7,7 @@ import { ANALYSIS_RESULT_COLUMNS, AnalysisResultColumnId } from '@app/v1/shared/
 import { SavingsColumnControls, savingsPredictorSelections } from '../savings-columns';
 
 const ADJUSTMENT_COLUMNS = [
-  { id: 'adjusted', label: 'Adjusted use' },
+  { id: 'adjusted', label: 'Adjusted baseline use' },
   { id: 'baselineAdjustmentForNormalization', label: 'Baseline adjustment for normalization' },
   { id: 'baselineAdjustmentForOther', label: 'Baseline adjustment for other' },
   { id: 'baselineAdjustment', label: 'Baseline adjustment' }

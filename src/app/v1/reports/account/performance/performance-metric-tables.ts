@@ -2,7 +2,7 @@ import { PerformanceColumn, PerformanceMetric, PerformanceTableRow, performanceM
 
 const TABLES: readonly { id: string; title: string; metrics: readonly PerformanceMetric[] }[] = [
   { id: 'actual', title: 'Actual', metrics: ['actual'] },
-  { id: 'adjusted', title: 'Adjusted', metrics: ['adjusted'] },
+  { id: 'adjusted', title: 'Adjusted baseline use', metrics: ['adjusted'] },
   { id: 'savings', title: 'Savings', metrics: ['savings', 'changeInSavings'] },
   { id: 'contribution', title: 'Contribution', metrics: ['contribution', 'changeInContribution'] }
 ];

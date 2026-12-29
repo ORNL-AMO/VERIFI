@@ -20,6 +20,7 @@ export interface MeterResultsChartMetric {
   readonly label: string;
   readonly unit?: string;
   readonly currency?: boolean;
+  readonly showOriginalValue?: boolean;
   readonly color?: string;
   readonly lineStyle?: 'solid' | 'dashed' | 'dotted' | readonly number[];
 }

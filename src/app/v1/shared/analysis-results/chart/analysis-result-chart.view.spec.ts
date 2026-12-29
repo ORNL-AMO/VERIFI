@@ -1,6 +1,12 @@
-import { annualImprovementChartRows, annualUseChartRows, monthlySavingsChartView, monthlyUseChartRows } from './analysis-result-chart.view';
+import { annualImprovementChartRows, annualUseChartMetrics, annualUseChartRows, monthlySavingsChartView, monthlyUseChartMetrics, monthlyUseChartRows } from './analysis-result-chart.view';
 
 describe('analysis result chart views', () => {
+  it.each([['energy', 'MMBtu'], ['water', 'kgal']] as const)('labels the %s adjusted baseline consistently in annual and monthly charts', (category, unit) => {
+    for (const metrics of [annualUseChartMetrics(category, unit), monthlyUseChartMetrics(category, unit)]) {
+      expect(metrics.find(metric => metric.id === 'calculated')).toMatchObject({ label: 'Adjusted baseline use', unit });
+    }
+  });
+
   it('preserves zero, negative, and transition values without rounding', () => {
     expect(annualUseChartRows([{ year: 2024, energyUse: 0, adjusted: -2 } as any])[0].values)
       .toEqual({ actual: 0, calculated: -2 });

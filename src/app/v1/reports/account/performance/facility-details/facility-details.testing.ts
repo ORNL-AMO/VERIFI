@@ -1,7 +1,7 @@
 import { PerformanceColumn, PerformanceMetric, PerformanceTableRow } from '../performance-report.view';
 
 export function facilityDetailsFixture(groupByYear = false, unit = 'MMBtu', count = 3) {
-  const labels = { actual: `Actual (${unit})`, adjusted: `Adjusted (${unit})`, savings: 'Savings', contribution: 'Contribution' };
+  const labels = { actual: `Actual (${unit})`, adjusted: `Adjusted baseline use (${unit})`, savings: 'Savings', contribution: 'Contribution' };
   const columns: PerformanceColumn[] = [2021, 2022, 2023].flatMap(year =>
     (Object.keys(labels) as (keyof typeof labels)[]).map(metric => ({ id: `${metric}-${year}`, metric, year,
       label: groupByYear ? labels[metric] : `FY ${year}`, group: groupByYear ? `FY ${year}` : labels[metric] })));

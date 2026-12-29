@@ -61,7 +61,7 @@
                 <div class="v1-analysis-comparison__result-heading" role="heading" aria-level="4">{{ table.analysisName }} ({{ table.unit }})</div>
                 <div class="v1-analysis-comparison__table-scroll" tabindex="0" role="region" [attr.aria-label]="table.analysisName + ' annual results'">
                   <table class="v1-analysis-comparison__annual-table">
-                    <thead><tr><th scope="col">Year</th><th scope="col">Actual</th><th scope="col">Adjusted</th><th scope="col">Savings</th><th scope="col">Annual improvement</th><th scope="col">Total improvement</th></tr></thead>
+                    <thead><tr><th scope="col">Year</th><th scope="col">Actual</th><th scope="col">Adjusted baseline use</th><th scope="col">Savings</th><th scope="col">Annual improvement</th><th scope="col">Total improvement</th></tr></thead>
                     <tbody>
                       @for (row of table.rows; track row.year) {
                         <tr [class.v1-analysis-comparison__incomplete]="row.result?.incomplete">
@@ -93,7 +93,7 @@
                 [sharedYAxis]="true"
                 [yAxisTitle]="comparison.firstUnit"
                 period="yearly"
-                ariaLabel="Actual and adjusted annual results for both analyses"
+                ariaLabel="Actual and adjusted baseline use by year for both analyses"
                 downloadFileName="facility-analysis-use-comparison"
                 [embedded]="true">
               </app-meter-results-chart>

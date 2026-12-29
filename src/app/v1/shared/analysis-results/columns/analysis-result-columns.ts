@@ -4,7 +4,7 @@ import { AnalysisResultsTableCell } from '../results-table/analysis-results-tabl
 const COLUMN_DEFINITIONS = [
   { id: 'actualEnergy', label: 'Actual', selectionLabel: 'Actual use', field: 'energyUse', section: 'use' },
   { id: 'modeledEnergy', label: 'Modeled', selectionLabel: 'Modeled use', field: 'modeledEnergy', section: 'use', period: 'monthly', hideDuringTransition: true },
-  { id: 'adjusted', label: 'Adjusted', field: 'adjusted', section: 'use', hideDuringTransition: true },
+  { id: 'adjusted', label: 'Adjusted baseline use', field: 'adjusted', section: 'use', hideDuringTransition: true },
   { id: 'baselineAdjustmentForNormalization', label: 'Baseline adjustment for normalization', field: 'baselineAdjustmentForNormalization', section: 'use' },
   { id: 'baselineAdjustmentForOther', label: 'Baseline adjustment for other', field: 'baselineAdjustmentForOtherV2', section: 'use', hideDuringTransition: true },
   { id: 'baselineAdjustment', label: 'Total baseline adjustment', field: 'baselineAdjustment', section: 'use', hideDuringTransition: true },

@@ -48,7 +48,7 @@ describe('Performance PDF composition', () => {
     expect(dividers.map(section => section.tocLabel))
       .toEqual(['Performance Summary', 'Facility Performance', 'Utility Performance', 'Group Performance']);
     expect(dividers.every(section => section.pageBreakBefore && section.pageBreakAfter && section.type === 'styledText' && section.verticalCenter)).toBe(true);
-    for (const scope of ['Utility', 'Facility', 'Group']) for (const metric of (scope === 'Facility' ? ['Actual', 'Adjusted'] : ['Actual', 'Adjusted', 'Savings', 'Contribution'])) {
+    for (const scope of ['Utility', 'Facility', 'Group']) for (const metric of (scope === 'Facility' ? ['Actual', 'Adjusted baseline use'] : ['Actual', 'Adjusted baseline use', 'Savings', 'Contribution'])) {
       const table = document.sections.find(section => section.type === 'table' && section.title === `${scope} ${metric}`) as TableSection;
       expect(table.rows.at(-1)![0]).toBe('Totals');
       expect(table.rows.at(-1)!.slice(scope === 'Group' ? 2 : 1).every(value => value !== '')).toBe(true);
@@ -65,9 +65,9 @@ describe('Performance PDF composition', () => {
     expect(facility.headers).not.toContain('State');
     expect(facility.rows[0]).toHaveLength(facility.headers.length);
     expect(document.sections.some(section => section.title === 'Facility Savings' || section.title === 'Facility Contribution')).toBe(false);
-    expect(document.sections.indexOf(document.sections.find(section => section.title === 'Facility Adjusted')!))
+    expect(document.sections.indexOf(document.sections.find(section => section.title === 'Facility Adjusted baseline use')!))
       .toBeLessThan(document.sections.findIndex(section => section.title === 'Savings by facility and year (%)'));
-    for (const metric of ['Actual', 'Adjusted', 'Savings', 'Contribution']) {
+    for (const metric of ['Actual', 'Adjusted baseline use', 'Savings', 'Contribution']) {
       const group = document.sections.find(section => section.title === `Group ${metric}`) as TableSection;
       expect(group.headers.slice(0, 2)).toEqual(['Name', 'Utility']);
       expect(group.repeatLeadingColumns).toBe(2);
@@ -101,7 +101,7 @@ describe('Performance PDF composition', () => {
       const entries = document.sections.filter(section => section.type === 'table' && section.tocInclude && section.tocLabel === `${scope} Performance Details`);
       expect(entries).toHaveLength(1);
       expect(entries[0].title).toBe(`${scope} Actual`);
-      expect(document.sections.some(section => section.tocInclude && ['Actual', 'Adjusted', 'Savings', 'Contribution'].some(metric => section.tocLabel === `${scope} ${metric}`))).toBe(false);
+      expect(document.sections.some(section => section.tocInclude && ['Actual', 'Adjusted baseline use', 'Savings', 'Contribution'].some(metric => section.tocLabel === `${scope} ${metric}`))).toBe(false);
     }
     expect(snapshot).toEqual(before);
   });
@@ -136,7 +136,7 @@ describe('Performance PDF composition', () => {
     const document = performancePdfDocument({ ...fixture.snapshot, overview: undefined, heatmap: true,
       sections: performanceDocumentSections(fixture.result, { ...fixture.report.performanceReportSetup, ...settings }, fixture.context) });
     expect(document.sections.filter(section => section.type === 'table').map(section => section.title))
-      .toEqual(['Facility Adjusted', 'Utility Savings', 'Group Contribution']);
+      .toEqual(['Facility Adjusted baseline use', 'Utility Savings', 'Group Contribution']);
     expect(document.sections.filter(section => section.type === 'chart').map(section => section.title))
       .toEqual(['Contribution by facility and year (pp)']);
     const savings = document.sections.find(section => section.title === 'Utility Savings') as TableSection;
@@ -151,7 +151,7 @@ describe('Performance PDF composition', () => {
       sections: performanceDocumentSections(fixture.result, { ...fixture.report.performanceReportSetup, ...settings }, fixture.context) });
     for (const scope of ['Utility', 'Facility', 'Group']) {
       const entry = document.sections.find(section => section.tocInclude && section.tocLabel === `${scope} Performance Details`)!;
-      expect(entry.title).toBe(`${scope} ${scope === 'Facility' ? 'Actual' : 'Adjusted'}`);
+      expect(entry.title).toBe(`${scope} ${scope === 'Facility' ? 'Actual' : 'Adjusted baseline use'}`);
       expect(document.sections.some(section => section.title === `${scope} Actual`)).toBe(scope === 'Facility');
     }
   });

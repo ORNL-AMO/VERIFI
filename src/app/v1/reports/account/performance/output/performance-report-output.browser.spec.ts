@@ -49,7 +49,7 @@ describe('Performance PDF in Chromium', () => {
       const chapter = outline.find(entry => entry.title === `${scope} Performance`)!.page;
       const details = outline.filter(entry => entry.title === `${scope} Performance Details`);
       expect(details).toHaveLength(1); expect(details[0].page).toBeGreaterThan(chapter);
-      for (const metric of ['Actual', 'Adjusted', 'Savings', 'Contribution']) expect(outline.some(entry => entry.title === `${scope} ${metric}`)).toBe(false);
+      for (const metric of ['Actual', 'Adjusted baseline use', 'Savings', 'Contribution']) expect(outline.some(entry => entry.title === `${scope} ${metric}`)).toBe(false);
       if (scope === 'Utility') {
         expect(details[0].page).toBe(chapter + 1);
         const savings = outline.find(entry => entry.title === 'Savings By Utility')!.page;
