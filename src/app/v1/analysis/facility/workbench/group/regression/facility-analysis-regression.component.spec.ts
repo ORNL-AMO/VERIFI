@@ -1,6 +1,8 @@
 import { TemplatePortal } from '@angular/cdk/portal';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { AnalysisGroup, JStatRegressionModel } from '@data/models/analysis';
 import { RegressionModelsService } from '@shared/shared-analysis/calculations/regression-models.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
@@ -112,10 +114,11 @@ describe('facility analysis regression behavior', () => {
       selectedModelId: 'model-1',
       maxModelVariables: 1,
       predictorVariables: [{ id: 'production', name: 'Production', productionInAnalysis: true }],
-      models: [{ modelId: 'model-1' }]
+      models: [{ modelId: 'model-1', modelYear: 2024, predictorVariables: [], coef: [1] }]
     } as AnalysisGroup);
     const analysis = signal({ groups: [group()] });
     const modalPortal = { show: vi.fn(), hide: vi.fn() };
+    const queryParamMap = new BehaviorSubject(convertToParamMap({}));
     const validation = {
       state: signal({ state: 'idle' }), scheduleUserDefined: vi.fn(), clear: vi.fn(),
       inspectGenerated: vi.fn(), retry: vi.fn()
@@ -124,6 +127,8 @@ describe('facility analysis regression behavior', () => {
     TestBed.configureTestingModule({
       imports: [FacilityAnalysisRegressionComponent],
       providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap, snapshot: { queryParamMap: queryParamMap.value } } },
         {
           provide: FacilityAnalysisGroupContext,
           useValue: {
@@ -165,5 +170,10 @@ describe('facility analysis regression behavior', () => {
     fixture.componentInstance.cancelPendingConfirmation();
     fixture.detectChanges();
     expect(modalPortal.hide).toHaveBeenCalledOnce();
+
+    queryParamMap.next(convertToParamMap({ reviewSelectedModel: '1' }));
+    fixture.detectChanges();
+    expect(validation.inspectGenerated).toHaveBeenCalledWith(group(), group().models![0], undefined);
+    expect(fixture.componentInstance.inspectedModel()?.modelId).toBe('model-1');
   });
 });

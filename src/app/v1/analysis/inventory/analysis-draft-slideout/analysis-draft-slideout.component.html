@@ -56,7 +56,7 @@
         @case ('name') {
           @let invalid = form.controls.name.invalid && form.controls.name.touched;
           <label for="analysis-draft-name">Analysis name</label>
-          <input #nameInput id="analysis-draft-name" class="form-control v1-input" formControlName="name" autocomplete="off" required
+          <input #nameInput id="analysis-draft-name" class="v1-input" formControlName="name" autocomplete="off" required
             [attr.aria-invalid]="invalid" [attr.aria-describedby]="invalid ? 'analysis-draft-name-error' : null">
           @if (invalid) { <p id="analysis-draft-name-error" class="v1-alert v1-alert--danger" role="alert">Enter an analysis name.</p> }
           @if (scope() === 'account') {

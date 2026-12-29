@@ -16,6 +16,7 @@
   border-radius: var(--v1-radius-sm);
   background: var(--v1-control-surface);
   color: var(--v1-text);
+  caret-color: currentColor;
   font: inherit;
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--v1-surface) 70%, transparent);
 }
@@ -45,6 +46,7 @@
   outline-offset: 2px;
   border-color: var(--v1-facility);
   background-color: var(--v1-surface);
+  color: var(--v1-text);
 }
 
 .v1-field__error {

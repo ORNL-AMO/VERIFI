@@ -15,6 +15,20 @@
       }
     </div>
 
+    @if (warnings().length) {
+      <section aria-labelledby="model-warnings-heading">
+        <h3 id="model-warnings-heading">Model warnings</h3>
+        @for (warning of warnings(); track warning.severity) {
+          <div>
+            <strong>{{ warning.severity }}</strong>
+            <ul>
+              @for (note of warning.notes; track $index) { <li>{{ note }}</li> }
+            </ul>
+          </div>
+        }
+      </section>
+    }
+
     @if (!comparisonModel || reviewingCurrentModel) {
       <section aria-labelledby="model-summary-heading">
         <h3 id="model-summary-heading">Model summary</h3>

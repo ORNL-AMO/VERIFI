@@ -2,7 +2,7 @@ import { facilityContextBreadcrumbs } from '@app/v1/shared/page-identity/facilit
 import { analysisDependencyMessage as facilityAnalysisDependencyMessage } from '@app/v1/shared/analysis-results/analysis-dependency-message';
 import { Component, computed, inject } from '@angular/core';
 import { ReportAnalysisReturnService } from '@app/v1/reports/shared/analysis-inspection/report-analysis-return.service';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { DataWorkbenchFactsToggleComponent } from '@app/v1/shared/data-workbench/data-workbench-facts-toggle.component';
 import { DataWorkbenchResourceSwitcherComponent } from '@app/v1/shared/data-workbench/data-workbench-resource-switcher.component';
@@ -23,6 +23,8 @@ import { FacilityAnalysisGroupModelRosterComponent } from '../../group-model-ros
 import { AccountAnalysisReturnService } from '../navigation/account-analysis-return.service';
 import { StatusItem } from '@app/v1/status/status.models';
 import { presentFinding } from '@app/v1/status/status.catalog';
+import { statusDestinationRoute } from '@app/v1/status/status-destination-route';
+import type { AnalysisWorkbenchStage } from '../facility-analysis-workbench.models';
 
 @Component({
   selector: 'app-facility-analysis-workbench-header',
@@ -34,7 +36,8 @@ import { presentFinding } from '@app/v1/status/status.catalog';
     DataWorkbenchResourceSwitcherComponent,
     FacilityAnalysisGroupModelRosterComponent,
     AnalysisStatusNotesComponent,
-    NgbTooltip
+    NgbTooltip,
+    RouterLink
   ],
   templateUrl: './facility-analysis-workbench-header.component.html',
   styleUrls: ['./facility-analysis-workbench-header.component.css']
@@ -55,7 +58,12 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
       { label: 'Analysis', icon: 'analysis', ...this.navigation.facilityInventoryLink(facility.guid, 'analysis') }
     ) : [];
   });
-  readonly statusNotes = computed(() => facilityAnalysisHeaderFindings(this.context.findings()));
+  readonly statusNotes = computed(() => facilityAnalysisHeaderFindings(this.context.findings(), this.context.stages()));
+  readonly modelWarningRoute = computed(() => {
+    if (this.context.hasBlockingErrors() || this.context.status.state() !== 'ready') return undefined;
+    const warning = this.context.findings().find(item => item.code === 'analysis-group.model.invalid');
+    return warning ? statusDestinationRoute(warning.destination) : undefined;
+  });
   readonly analysisResources = computed(() => this.context.analyses().map(analysis => ({
     id: analysis.guid,
     label: analysis.name || 'Untitled analysis',
@@ -92,9 +100,15 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
   }
 }
 
-export function facilityAnalysisHeaderFindings(findings: readonly StatusItem[]): readonly StatusItem[] {
-  const regressionFindings = findings.filter(isRegressionSetupNote);
-  if (regressionFindings.length < 2) return findings;
+function facilityAnalysisHeaderFindings(findings: readonly StatusItem[], stages: readonly AnalysisWorkbenchStage[]): readonly StatusItem[] {
+  const notes = findings.map(finding => {
+    const destination = finding.destination;
+    if (finding.code !== 'analysis-group.model.invalid' || destination.kind !== 'facility-analysis' || !destination.groupGuid) return finding;
+    const group = stages.find(stage => stage.kind === 'group' && stage.groupGuid === destination.groupGuid);
+    return { ...finding, title: `${finding.title} · ${group?.label ?? finding.entity.name}` };
+  });
+  const regressionFindings = notes.filter(isRegressionSetupNote);
+  if (regressionFindings.length < 2) return notes;
 
   const first = regressionFindings[0];
   const reasons = [...new Set<string>(regressionFindings.flatMap(finding => {
@@ -106,7 +120,7 @@ export function facilityAnalysisHeaderFindings(findings: readonly StatusItem[]):
     ...combined,
     description: `${regressionFindings.length} groups need regression setup. ${combined.description}`
   };
-  return findings.flatMap(finding => {
+  return notes.flatMap(finding => {
     if (!isRegressionSetupNote(finding)) return [finding];
     return finding.id === first.id ? [summary] : [];
   });

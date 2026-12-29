@@ -472,7 +472,16 @@ describe('account Analysis inventory browser journeys', () => {
     await dialog.getByRole('button', { name: 'Water Analysis', exact: true }).click(); await settle(view.fixture);
     const name = dialog.getByRole('textbox', { name: 'Analysis name' });
     await expect.element(name).toHaveFocus();
-    await name.fill('Plant water analysis');
+    const input = name.element() as HTMLInputElement;
+    for (const dark of [true, false]) {
+      view.root.classList.toggle('v1-theme-dark', dark);
+      await name.fill('Plant water analysis');
+      const style = getComputedStyle(input);
+      expect(textContrast(input)).toBeGreaterThanOrEqual(4.5);
+      expect(colorContrast(style.caretColor, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+      input.blur();
+      expect(textContrast(input)).toBeGreaterThanOrEqual(4.5);
+    }
     expect(view.selectedFacility().guid).toBe('facility-a');
     const panel = view.root.querySelector<HTMLElement>('.v1-workspace-slideout')!;
     expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth + 1);

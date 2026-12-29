@@ -52,10 +52,17 @@
             <app-ui-icon [name]="isWater ? 'droplet' : 'energy'"/>
             {{ isWater ? 'Water' : 'Energy' }}
           </span>
-          <span class="v1-chip gap-1 v1-chip--{{ context.hasBlockingErrors() ? 'danger' : 'success' }}">
-            <app-ui-icon [name]="context.hasBlockingErrors() ? 'warning' : 'success'"></app-ui-icon>
-            {{ context.hasBlockingErrors() ? 'Needs attention' : 'No Issues' }}
-          </span>
+          @if (context.hasBlockingErrors()) {
+            <span class="v1-chip gap-1 v1-chip--danger"><app-ui-icon name="warning"/> Needs attention</span>
+          } @else if (modelWarningRoute(); as warningRoute) {
+            <a class="v1-chip gap-1 v1-chip--warning" [routerLink]="warningRoute"
+              [queryParams]="{ reviewSelectedModel: '1' }" queryParamsHandling="merge"
+              aria-label="Ready with warnings. Review the selected regression model">
+              <app-ui-icon name="warning"/> Ready with warnings
+            </a>
+          } @else if (context.status.state() === 'ready') {
+            <span class="v1-chip gap-1 v1-chip--success"><app-ui-icon name="success"/> Setup complete</span>
+          }
           <app-data-workbench-facts-toggle #factsToggle controls="v1-analysis-workbench-facts"></app-data-workbench-facts-toggle>
         </div>
       </div>

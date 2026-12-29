@@ -13,6 +13,7 @@ import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { AnalysisSetupErrors, GroupAnalysisErrors } from '@data/models/validation';
+import { regressionModelWarnings } from '@domain/calculations/analysis-calculations/regression-model-warnings';
 import { getStatistics } from '@domain/calculations/data-quality/meter-data-quality';
 import { getPredictorDataQualityOutliers } from '@domain/calculations/data-quality/predictor-data-quality';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
@@ -340,8 +341,14 @@ function evaluateFacilityAnalyses(
           analysisType: group.analysisType
         }));
       }
-      if (errors.hasInvalidRegressionModel) {
-        findings.push(makeFinding('analysis-group.model.invalid', 'warning', 'quality', entity));
+      const selectedModel = group.analysisType === 'regression' && group.isGeneratedModel
+        ? group.models?.find(model => model.modelId === group.selectedModelId) : undefined;
+      const modelWarnings = selectedModel ? regressionModelWarnings(selectedModel) : [];
+      if (selectedModel && modelWarnings.length) {
+        findings.push(makeFinding('analysis-group.model.invalid', 'warning', 'quality', entity, {
+          modelId: selectedModel.modelId,
+          checks: modelWarnings.flatMap(warning => warning.notes.map(note => `${warning.severity}: ${note}`))
+        }));
         groupWarning = true;
       }
       const inputs = groupInputIds(group, facilityMeters);

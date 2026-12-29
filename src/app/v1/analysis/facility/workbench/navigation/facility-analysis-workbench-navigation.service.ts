@@ -8,6 +8,7 @@ import { AnalysisAutosaveState, FacilityAnalysisAutosaveService } from '../editi
 import { FacilityAnalysisWorkbenchContext } from '../facility-analysis-workbench-context.service';
 import {
   ANALYSIS_FACILITY_TABS,
+  AnalysisWorkbenchStage,
   AnalysisWorkbenchTab,
   AnalysisWorkbenchTabId,
   activeAnalysisWorkbenchStageId,
@@ -69,16 +70,7 @@ export class FacilityAnalysisWorkbenchNavigationService {
   readonly contextTabs = computed<readonly AnalysisWorkbenchTab[]>(() => {
     const stage = this.currentStage();
     if (stage?.kind === 'facility') return ANALYSIS_FACILITY_TABS;
-    if (stage?.kind !== 'group' || !stage.groupGuid) return [];
-    const analysis = this.autosave.draft() || this.context.analysis();
-    const group = analysis?.groups.find(item => item.idbGroupId === stage.groupGuid);
-    return tabsForAnalysisGroup(group, analysis?.hasBanking === true, bankingTabAvailable(
-      analysis,
-      group,
-      this.context.analyses(),
-      this.context.status.items(),
-      this.period.bankingLatestCompleteYears(stage.groupGuid)
-    ));
+    return stage?.kind === 'group' ? this.groupTabs(stage.groupGuid) : [];
   });
   readonly contextTabAttention = computed(() => {
     const stage = this.currentStage();
@@ -92,13 +84,34 @@ export class FacilityAnalysisWorkbenchNavigationService {
       stage.groupGuid
     );
   });
-  readonly requirement = computed(() => analysisNavigationRequirement(
-    this.autosave.state(),
-    this.currentStage()?.kind,
-    this.currentStageHasBlockingErrors(),
-    this.nextStage()?.kind,
-    this.nextStage()?.available
-  ));
+  private readonly groupTabIndex = computed(() => this.currentStage()?.kind === 'group'
+    ? this.contextTabs().findIndex(tab => tab.id === this.activeContextTabId()) : -1);
+  private readonly nextGroupTab = computed(() => {
+    const index = this.groupTabIndex();
+    return index < 0 ? undefined : this.contextTabs().slice(index + 1).find(tab => !tab.disabled);
+  });
+  private readonly previousGroupTab = computed(() => {
+    const index = this.groupTabIndex();
+    return index < 1 ? undefined : this.contextTabs().slice(0, index).reverse().find(tab => !tab.disabled);
+  });
+  readonly requirement = computed(() => {
+    const nextGroupTab = this.nextGroupTab();
+    if (nextGroupTab && !this.navigationBlocked()) {
+      if (isGroupResultTab(nextGroupTab.id) && !this.currentNavigationStage()?.completed) {
+        return this.context.status.state() === 'ready'
+          ? 'Complete this meter group before viewing its results.'
+          : 'Checking analysis status before navigation is available.';
+      }
+      return undefined;
+    }
+    return analysisNavigationRequirement(
+      this.autosave.state(),
+      this.currentStage()?.kind,
+      this.currentStageHasBlockingErrors(),
+      this.nextStage()?.kind,
+      this.nextStage()?.available
+    );
+  });
   readonly disabled = computed(() => !!this.requirement());
   private readonly redirectLockedStageEffect = effect(() => {
     if (this.context.status.state() !== 'ready') return;
@@ -119,10 +132,24 @@ export class FacilityAnalysisWorkbenchNavigationService {
     ).subscribe(event => this.syncActiveStage(event.urlAfterRedirects));
   }
 
-  back(): void {
+  async back(): Promise<void> {
     if (this.navigationBlocked()) return;
+    if (this.autosave.state() === 'dirty' && !await this.flushForNavigation()) return;
+    const previousGroupTab = this.previousGroupTab();
+    if (previousGroupTab) {
+      this.openContextTab(previousGroupTab.id);
+      return;
+    }
     const previous = this.previousStage();
     if (previous) {
+      if (previous.kind === 'group') {
+        const lastTab = this.groupTabs(previous.groupGuid).slice().reverse().find(tab =>
+          !tab.disabled && (previous.completed || !isGroupResultTab(tab.id)));
+        if (lastTab) {
+          this.openStageTab(previous, lastTab.id);
+          return;
+        }
+      }
       void this.router.navigate(previous.route, { queryParams: this.reportReturn?.queryParams() });
       return;
     }
@@ -130,8 +157,14 @@ export class FacilityAnalysisWorkbenchNavigationService {
     if (facility) void this.workspaceNavigation.openFacilityInventory(facility.guid, 'analysis');
   }
 
-  continue(): void {
+  async continue(): Promise<void> {
     if (this.disabled()) return;
+    if (this.autosave.state() === 'dirty' && (!await this.flushForNavigation() || this.disabled())) return;
+    const nextGroupTab = this.nextGroupTab();
+    if (nextGroupTab) {
+      this.openContextTab(nextGroupTab.id);
+      return;
+    }
     const next = this.nextStage();
     if (next) void this.router.navigate(next.route, { queryParams: this.reportReturn?.queryParams() });
   }
@@ -146,13 +179,40 @@ export class FacilityAnalysisWorkbenchNavigationService {
     const stage = this.currentStage();
     const tab = this.contextTabs().find(item => item.id === tabId);
     if (!stage || !tab || tab.disabled) return;
+    this.openStageTab(stage, tab.id);
+  }
+
+  private groupTabs(groupGuid: string | undefined): readonly AnalysisWorkbenchTab[] {
+    if (!groupGuid) return [];
+    const analysis = this.autosave.draft() || this.context.analysis();
+    const group = analysis?.groups.find(item => item.idbGroupId === groupGuid);
+    const hasBanking = analysis?.hasBanking === true && group?.applyBanking === true;
+    return tabsForAnalysisGroup(group, hasBanking, hasBanking && bankingTabAvailable(
+      analysis,
+      group,
+      this.context.analyses(),
+      this.context.status.items(),
+      this.period.bankingLatestCompleteYears(groupGuid)
+    ));
+  }
+
+  private openStageTab(stage: AnalysisWorkbenchStage, tabId: AnalysisWorkbenchTabId): void {
     void this.router.navigate([...stage.route.slice(0, -1), tabId], { queryParams: this.reportReturn?.queryParams() });
+  }
+
+  private async flushForNavigation(): Promise<boolean> {
+    const origin = this.router.url;
+    return await this.autosave.flush() && this.router.url === origin && !this.navigationBlocked();
   }
 
   private syncActiveStage(url: string): void {
     this.activeStageState.set(activeAnalysisWorkbenchStageId(url));
     this.activeContextTabState.set(activeAnalysisWorkbenchTabId(url));
   }
+}
+
+function isGroupResultTab(tabId: AnalysisWorkbenchTabId): boolean {
+  return tabId === 'annual' || tabId === 'monthly-table' || tabId === 'monthly-chart';
 }
 
 function activeAnalysisWorkbenchTabId(url: string): AnalysisWorkbenchTabId {
