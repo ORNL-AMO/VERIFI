@@ -20,7 +20,7 @@ export function monthlyPatternsOption(model: MonthlyPatternsModel): V1EChartsOpt
       return params.flatMap(param => {
         for (const panel of model.panels) for (const year of panel.years) if (`${panel.id}:${year.year}` === param.seriesId) {
           const point = year.points[param.dataIndex ?? -1], label = model.years.find(item => item.year === year.year)?.label;
-          return point ? [`${label}: ${observationText(point, panel.unit)} (${point.start} – ${point.end})`] : [];
+          return point ? [`${label}: ${observationText(point, panel.unit, panel.showOriginalValue)} (${point.start} – ${point.end})`] : [];
         }
         return [];
       }).join('\n');

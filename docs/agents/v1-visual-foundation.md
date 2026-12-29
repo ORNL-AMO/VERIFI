@@ -126,7 +126,7 @@ Corner-style and high-contrast options are v1 appearance settings. Palette-match
 ## Chart standards
 
 - Connect consecutive observations or results with straight segments. Leave gaps where data is missing, and preserve an observed zero. Saved Visualizations start with straight segments and may explicitly opt into smoothing as an appearance setting.
-- Show predictor point markers where spacing allows. Dense charts can show fewer markers while keeping every available monthly value in the axis tooltip and accessible data table. Tooltips report the observation and its unit. When multiple predictors share a raw-value axis, keep their individual units in the tooltip.
+- Show predictor point markers where spacing allows. Dense charts can show fewer markers while keeping monthly values available on axis hover and in the accessible data table. Tooltips report the observation and its unit. When multiple predictors share a raw-value axis, keep their individual units in the tooltip. If the tooltip limits how many lines it shows at once, direct users to **Data lines** to narrow the selection.
 - Label the line chooser **Data lines** and retain its visible count. Use **Show all lines** when users can show multiple lines. The mouse instructions read “Double-click a name to show only that line. Double-click it again to show all lines.” Enter and Space provide the same action on the focused name. Use **series** in settings that apply to lines, bars, and areas.
 - Label adjusted energy and water baseline results **Adjusted baseline use** in charts, tooltips, accessible names, tables, and report output. Use the label for the adjusted result and retain the separate modeled-use label where both are shown. Better Plants forms retain their program field labels.
 
