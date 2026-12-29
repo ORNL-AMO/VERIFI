@@ -40,7 +40,7 @@ describe('AnalysisResultsDisplayService', () => {
 
     const facility: AnalysisResultTableProfile = { ...profile, id: 'facility:annual', predictorScopeId: 'facility:analysis-a',
       defaultMetrics: ['actualEnergy', 'adjusted'], defaultPredictors: new Set() };
-    display.applyTableColumns(profile, { savings: true, SEnPI: false }, { a: true });
+    display.applyTableColumns(profile, { savings: true, SEnPI: false }, { a: null });
     display.applyTableColumns(facility, { adjusted: false, savings: true }, { a: true });
 
     const reloaded = new AnalysisResultsDisplayService(storage);
@@ -49,5 +49,20 @@ describe('AnalysisResultsDisplayService', () => {
     expect(reloaded.tableColumns({ ...profile, predictorScopeId: 'group-b', defaultPredictors: new Set() }).predictors[0].display).toBe(false);
     expect(reloaded.annualColumns().SEnPI).toBe(true);
     expect(reloaded.tableColumns({ ...profile, defaultPredictors: new Set() }).predictors[0].display).toBe(false);
+  });
+
+  it('keeps subsequent Account edits out of untouched Facility table profiles', () => {
+    const storage = new Map<string, unknown>([[ANALYSIS_TABLE_COLUMNS_STORAGE_KEY, { savings: true }]]);
+    const localStorage = {
+      retrieve: (key: string) => storage.get(key),
+      store: (key: string, value: unknown) => storage.set(key, structuredClone(value))
+    } as unknown as LocalStorageService;
+    const account = new AnalysisResultsDisplayService(localStorage);
+    account.setColumn('monthly', 'actualEnergy', false);
+    account.setColumn('monthly', 'savings', false);
+    const display = new AnalysisResultsDisplayService(localStorage);
+    expect(display.monthlyColumns()).toMatchObject({ actualEnergy: false, savings: false });
+    expect(display.tableColumns({ id: 'facility:monthly', period: 'monthly', defaultMetrics: ['actualEnergy'],
+      predictors: [], defaultPredictors: new Set(), predictorScopeId: '' })).toMatchObject({ actualEnergy: true, savings: true });
   });
 });

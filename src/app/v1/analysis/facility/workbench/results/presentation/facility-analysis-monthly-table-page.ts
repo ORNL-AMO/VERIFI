@@ -6,8 +6,8 @@ import { DEFAULT_TIME_PERIOD_PAGE_SIZE, TIME_PERIOD_PAGE_SIZE_OPTIONS } from '@s
 
 type MonthSortDirection = 'ascending' | 'descending';
 
-export function showMonthlyFiscalYear(facility: Pick<IdbFacility, 'fiscalYear' | 'fiscalYearMonth'> | undefined): boolean {
-  return facility?.fiscalYear === 'nonCalendarYear' && facility.fiscalYearMonth > 0;
+export function showMonthlyFiscalYear(facility: Pick<IdbFacility, 'fiscalYear' | 'fiscalYearMonth' | 'fiscalYearCalendarEnd'> | undefined): boolean {
+  return facility?.fiscalYear === 'nonCalendarYear' && (facility.fiscalYearMonth > 0 || facility.fiscalYearCalendarEnd === true);
 }
 
 export class FacilityAnalysisMonthlyTablePage<Row extends { readonly row: { readonly date: Date; readonly fiscalYear: number } }> {

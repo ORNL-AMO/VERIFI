@@ -95,6 +95,40 @@ describe('AnalysisResultColumnChooserComponent', () => {
     expect(storage.store).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps explicit predictor choices across model changes until Use Defaults is applied', () => {
+    const predictor = { id: 'predictor-a', name: 'Production', unit: 'units', production: true,
+      productionInAnalysis: true, regressionCoefficient: 1 };
+    const profile = { id: 'group:monthly', period: 'monthly' as const, defaultMetrics: ['actualEnergy'] as const,
+      predictors: [predictor], defaultPredictors: new Set<string>(), predictorScopeId: 'group-a' };
+    const persisted = new Map<string, unknown>();
+    storage.store.mockImplementation((key, value) => { persisted.set(key, value); });
+    storage.retrieve.mockImplementation(key => persisted.get(key));
+    fixture.componentRef.setInput('period', 'monthly');
+    fixture.componentRef.setInput('profile', profile);
+    fixture.detectChanges();
+    clickButton('Choose Columns'); clickButton('Hide All'); clickButton('Apply');
+
+    const changedModel = { ...profile, defaultPredictors: new Set([predictor.id]) };
+    fixture.componentRef.setInput('profile', changedModel);
+    fixture.detectChanges();
+    expect(display.tableColumns(changedModel).predictors[0].display).toBe(false);
+    clickButton('Choose Columns'); clickButton('Use Defaults'); clickButton('Apply');
+    expect(display.tableColumns(changedModel).predictors[0].display).toBe(true);
+    expect(display.tableColumns(profile).predictors[0].display).toBe(false);
+  });
+
+  it('closes a draft when navigation changes its group scope', () => {
+    const profile = { id: 'group:monthly', period: 'monthly' as const, defaultMetrics: ['actualEnergy'] as const,
+      predictors: [], defaultPredictors: new Set<string>(), predictorScopeId: 'group-a' };
+    fixture.componentRef.setInput('profile', profile);
+    fixture.detectChanges();
+    clickButton('Choose Columns'); clickButton('Hide All');
+    fixture.componentRef.setInput('profile', { ...profile, predictorScopeId: 'group-b' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-analysis-column-picker')).toBeNull();
+    expect(storage.store).not.toHaveBeenCalled();
+  });
+
   function clickButton(label: string): void {
     const button = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(item => item.textContent?.trim() === label);
     expect(button).toBeDefined(); button!.click(); fixture.detectChanges();

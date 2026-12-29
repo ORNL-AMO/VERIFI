@@ -77,6 +77,14 @@ describe('FacilityAnalysisMonthlyTableComponent', () => {
     fixture.detectChanges();
     expect(headers()).not.toContain('Fiscal Year');
     expect(root.querySelector('tbody tr td')?.textContent?.trim()).toBe('29');
+
+    context.facility.set({ fiscalYear: 'nonCalendarYear', fiscalYearMonth: 0, fiscalYearCalendarEnd: true });
+    (TestBed.inject(FacilityAnalysisResultsService) as any).state.set({
+      state: 'ready', monthly: rows.map(row => ({ ...row, fiscalYear: row.date.getFullYear() + 1 }))
+    });
+    fixture.detectChanges();
+    expect(headers()).toContain('Fiscal Year');
+    expect(root.querySelector('tbody tr td')?.textContent?.trim()).toBe('2027');
   });
 
   it('shows each predictor used by the included groups once and omits unavailable Modeled values', () => {
