@@ -114,6 +114,7 @@ export class WorkspaceNavigationService {
 
   readonly scopeChangePending = signal(false);
   readonly scopeNotice = signal('');
+  readonly uploadNavigationState = computed<UploadNavigationState>(() => ({ uploadCancelUrl: this.currentUrl() }));
   readonly uploadQuery = computed(() => {
     const state = this.routeState();
     const facility = this.contextFacility();
@@ -355,7 +356,7 @@ export class WorkspaceNavigationService {
     if (account && sectionId === 'imports') {
       const inUpload = this.activeSection() === 'imports';
       const query = inUpload ? this.router.parseUrl(this.currentUrl()).queryParams : this.uploadQuery();
-      const state = inUpload ? this.importSession.uploadNavigationState() : { uploadCancelUrl: this.currentUrl() };
+      const state = inUpload ? this.importSession.uploadNavigationState() : this.uploadNavigationState();
       await this.navigateScopeDestination(this.accountImportsRoute(account.guid), query, inUpload, state);
       return;
     }
