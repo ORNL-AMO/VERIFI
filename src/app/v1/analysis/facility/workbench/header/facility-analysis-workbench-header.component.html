@@ -56,9 +56,9 @@
             <span class="v1-chip gap-1 v1-chip--danger"><app-ui-icon name="warning"/> Needs attention</span>
           }
           @if (workflow.modelWarningRoute()) {
-            <button type="button" class="v1-chip gap-1 v1-chip--warning"
+            <button id="v1-facility-model-warning" type="button" class="v1-chip gap-1 v1-chip--warning"
               [disabled]="workflow.navigationBlocked()" (click)="workflow.openModelWarning()"
-              aria-label="Review the selected regression model warnings">
+              aria-description="Opens the selected regression model review">
               <app-ui-icon name="warning"/> {{ context.hasBlockingErrors() ? 'Review model warnings' : 'Ready with warnings' }}
             </button>
           } @else if (!context.hasBlockingErrors() && context.status.state() === 'ready') {

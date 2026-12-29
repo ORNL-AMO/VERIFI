@@ -106,7 +106,9 @@ export class FacilityAnalysisWorkbenchNavigationService {
   });
   private readonly previousGroupTab = computed(() => {
     const index = this.groupTabIndex();
-    return index < 1 ? undefined : this.contextTabs().slice(0, index).reverse().find(tab => !tab.disabled);
+    if (index < 1) return undefined;
+    const complete = this.currentNavigationStage()?.completed;
+    return this.contextTabs().slice(0, index).reverse().find(tab => !tab.disabled && (complete || !isGroupResultTab(tab.id)));
   });
   readonly requirement = computed(() => {
     const nextGroupTab = this.nextGroupTab();

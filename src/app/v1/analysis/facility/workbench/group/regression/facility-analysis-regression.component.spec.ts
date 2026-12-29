@@ -116,7 +116,13 @@ describe('facility analysis regression behavior', () => {
       predictorVariables: [{ id: 'production', name: 'Production', productionInAnalysis: true }],
       models: [{ modelId: 'model-1', modelYear: 2024, predictorVariables: [], coef: [1] }]
     } as AnalysisGroup);
-    const analysis = signal({ groups: [group()] });
+    const firstGroup = group();
+    const groupGuid = signal(firstGroup.idbGroupId);
+    const analysis = signal({ guid: 'analysis-1', groups: [firstGroup] });
+    const update = vi.fn();
+    let completeGeneration!: (models: JStatRegressionModel[]) => void;
+    const generateModels = vi.fn(() => new Promise<JStatRegressionModel[]>((resolve) => { completeGeneration = resolve; }));
+    const applyGeneratedModelsToGroup = vi.fn();
     const modalPortal = { show: vi.fn(), hide: vi.fn() };
     const queryParamMap = new BehaviorSubject(convertToParamMap({}));
     const validation = {
@@ -133,13 +139,13 @@ describe('facility analysis regression behavior', () => {
           provide: FacilityAnalysisGroupContext,
           useValue: {
             group,
-            groupGuid: signal('group-1'),
+            groupGuid,
             meters: signal([]),
             findings: signal([]),
-            autosave: { draft: analysis, update: vi.fn(), draftResetVersion: signal(0) },
+            autosave: { draft: analysis, update, draftResetVersion: signal(0) },
             workbench: {
               analysisGuid: signal('analysis-1'),
-              account: signal(undefined), facility: signal(undefined),
+              account: signal({}), facility: signal({}),
               workspace: {
                 facilityMeters: signal([]), facilityMeterData: signal([]), facilityPredictorData: signal([])
               }
@@ -147,7 +153,7 @@ describe('facility analysis regression behavior', () => {
           }
         },
         { provide: RegressionCandidateStore, useValue: { modelsFor: vi.fn(() => []), set: vi.fn(), clear: vi.fn() } },
-        { provide: RegressionModelsService, useValue: {} },
+        { provide: RegressionModelsService, useValue: { generateModels, applyGeneratedModelsToGroup } },
         { provide: ModalPortalService, useValue: modalPortal }
       ]
     });
@@ -176,9 +182,18 @@ describe('facility analysis regression behavior', () => {
     expect(validation.inspectGenerated).toHaveBeenCalledWith(group(), group().models![0], undefined);
     expect(fixture.componentInstance.inspectedModel()?.modelId).toBe('model-1');
 
+    const generation = fixture.componentInstance.workflow.generateModels();
+    expect(generateModels).toHaveBeenCalledOnce();
     queryParamMap.next(convertToParamMap({}));
-    group.set({ ...group(), idbGroupId: 'another-group', selectedModelId: undefined, models: [] });
+    groupGuid.set('another-group');
+    group.set({ ...group(), idbGroupId: groupGuid(), selectedModelId: undefined, models: [] });
     fixture.detectChanges();
     expect(fixture.componentInstance.inspectedModel()).toBeUndefined();
+
+    completeGeneration(firstGroup.models!);
+    await generation;
+    expect(applyGeneratedModelsToGroup).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.generating()).toBe(false);
   });
 });

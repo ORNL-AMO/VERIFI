@@ -189,6 +189,11 @@ describe('FacilityAnalysisWorkbenchNavigationService', () => {
     groupFindings.set([]);
     await navigation.continue();
     expect(navigate).toHaveBeenLastCalledWith(['/group-a', 'annual'], { queryParams: undefined });
+
+    groupFindings.set([finding('analysis-group', 'analysis-a:group-a')]);
+    events.next(new NavigationEnd(4, '', `${url}/monthly-chart`));
+    await navigation.back();
+    expect(navigate).toHaveBeenLastCalledWith(['/group-a', 'regression'], { queryParams: undefined });
   });
 
   it('opens the current group’s model warning only after safe navigation', async () => {
