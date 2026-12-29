@@ -11,6 +11,7 @@ interface PredictorRangeLimit {
   readonly flag: 'modelMinValid' | 'modelMaxValid' | 'modelMinus3StdDevValid' | 'modelPlus3StdDevValid';
   readonly direction: 'lower' | 'upper';
   readonly name: string;
+  readonly affectsResult?: true;
 }
 
 const PREDICTOR_RANGE_MEASURES: readonly {
@@ -24,11 +25,11 @@ const PREDICTOR_RANGE_MEASURES: readonly {
   { label: 'Model maximum', field: 'modelMax', limit: { flag: 'modelMaxValid', direction: 'upper', name: 'the model maximum' } },
   {
     label: 'Model average − 3 standard deviations', field: 'modelMinus3StdDev',
-    limit: { flag: 'modelMinus3StdDevValid', direction: 'lower', name: 'the lower three-standard-deviation limit' }
+    limit: { flag: 'modelMinus3StdDevValid', direction: 'lower', name: 'the lower three-standard-deviation limit', affectsResult: true }
   },
   {
     label: 'Model average + 3 standard deviations', field: 'modelPlus3StdDev',
-    limit: { flag: 'modelPlus3StdDevValid', direction: 'upper', name: 'the upper three-standard-deviation limit' }
+    limit: { flag: 'modelPlus3StdDevValid', direction: 'upper', name: 'the upper three-standard-deviation limit', affectsResult: true }
   }
 ];
 
@@ -57,7 +58,7 @@ export class RegressionModelValidationComponent {
       cells: predictors.map(predictor => {
         const value = predictor[field];
         const note = limit && predictor[limit.flag] === false ? rangeLimitNote(predictor, value, limit) : undefined;
-        return { display: formatRegressionNumber(value, '—'), note, needsReview: !predictor.isValid };
+        return { display: formatRegressionNumber(value, '—'), note, needsReview: limit?.affectsResult === true && !predictor.isValid };
       })
     }));
   });

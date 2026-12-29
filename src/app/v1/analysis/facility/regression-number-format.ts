@@ -7,5 +7,8 @@ export function formatModelRSquared(value: number | undefined): string {
 export function formatModelPValue(value: number | undefined, display: 'table' | 'review'): string {
   if (value === undefined || !Number.isFinite(value)) return '—';
   if (display === 'review') return value.toLocaleString(undefined, { useGrouping: false, maximumSignificantDigits: 21 });
-  return value < 0.01 ? '<0.01' : value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  const threshold = 0.01;
+  const belowThreshold = value < threshold;
+  const formatted = (belowThreshold ? threshold : value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  return belowThreshold ? `<${formatted}` : formatted;
 }

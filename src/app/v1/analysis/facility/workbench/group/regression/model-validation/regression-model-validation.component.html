@@ -51,6 +51,7 @@
                   <td class="v1-regression-validation__number">
                     {{ cell.display }}
                     @if (cell.note) {
+                      <span class="visually-hidden">{{ cell.needsReview ? 'Failed check. ' : 'Advisory. ' }}</span>
                       <span class="v1-regression-validation__limit-note" [class.v1-regression-validation__limit-note--review]="cell.needsReview">{{ cell.note }}</span>
                     }
                   </td>
