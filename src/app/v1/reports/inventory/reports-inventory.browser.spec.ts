@@ -30,6 +30,8 @@ import { accountReportSnapshot } from '@app/v1/reports/account/testing/account-r
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { WorkspaceCalendarizationBaseResult } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { AccountCommandHandler } from '@data/account-workspace/handlers/account-command-handler.service';
+import { GoalChoiceCommandHandler } from '@data/account-workspace/handlers/goal-choice-command-handler.service';
+import { SingleFacilitySettingsCommandHandler } from '@data/account-workspace/handlers/single-facility-settings-command-handler.service';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
 import { ReportCommandHandler } from '@data/account-workspace/handlers/report-command-handler.service';
 import { AccountReportDbService } from '@data/indexedDB/account-report-db.service';
@@ -77,7 +79,10 @@ function setup(count = 30, realStatus = false, existingStore?: AccountWorkspaceS
     { provide: ApplicationLifecycleService, useValue: { usableAccounts: () => [reportAccount] } },
     ...(realStatus ? [WorkspaceStatusService,
       { provide: WorkspaceCalendarizationService, useValue: { calendarizeBase: () => coverage.asObservable(), currentInputFingerprint: () => 'reports-status', project: () => ({ state: 'ready', meters: [] }), retry: vi.fn() } },
-      { provide: AccountCommandHandler, useValue: {} }, { provide: WorkspaceCommandBoundary, useValue: {} }]
+      { provide: AccountCommandHandler, useValue: {} },
+      { provide: GoalChoiceCommandHandler, useValue: {} },
+      { provide: SingleFacilitySettingsCommandHandler, useValue: {} },
+      { provide: WorkspaceCommandBoundary, useValue: {} }]
       : [{ provide: WorkspaceStatusService, useValue: { state: status, items: findingItems } }]),
     { provide: AccountReportActionsService, useValue: accountActions }, { provide: FacilityReportActionsService, useValue: {} },
     { provide: SingleFacilityAnalysisPairService, useValue: { ensurePairs: vi.fn(async () => true) } },
