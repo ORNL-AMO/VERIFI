@@ -2,7 +2,7 @@ import { facilityContextBreadcrumbs } from '@app/v1/shared/page-identity/facilit
 import { analysisDependencyMessage as facilityAnalysisDependencyMessage } from '@app/v1/shared/analysis-results/analysis-dependency-message';
 import { Component, computed, inject } from '@angular/core';
 import { ReportAnalysisReturnService } from '@app/v1/reports/shared/analysis-inspection/report-analysis-return.service';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { DataWorkbenchFactsToggleComponent } from '@app/v1/shared/data-workbench/data-workbench-facts-toggle.component';
 import { DataWorkbenchResourceSwitcherComponent } from '@app/v1/shared/data-workbench/data-workbench-resource-switcher.component';
@@ -23,7 +23,7 @@ import { FacilityAnalysisGroupModelRosterComponent } from '../../group-model-ros
 import { AccountAnalysisReturnService } from '../navigation/account-analysis-return.service';
 import { StatusItem } from '@app/v1/status/status.models';
 import { presentFinding } from '@app/v1/status/status.catalog';
-import { statusDestinationRoute } from '@app/v1/status/status-destination-route';
+import { FacilityAnalysisWorkbenchNavigationService } from '../navigation/facility-analysis-workbench-navigation.service';
 import type { AnalysisWorkbenchStage } from '../facility-analysis-workbench.models';
 
 @Component({
@@ -36,8 +36,7 @@ import type { AnalysisWorkbenchStage } from '../facility-analysis-workbench.mode
     DataWorkbenchResourceSwitcherComponent,
     FacilityAnalysisGroupModelRosterComponent,
     AnalysisStatusNotesComponent,
-    NgbTooltip,
-    RouterLink
+    NgbTooltip
   ],
   templateUrl: './facility-analysis-workbench-header.component.html',
   styleUrls: ['./facility-analysis-workbench-header.component.css']
@@ -46,6 +45,7 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
   private readonly router = inject(Router);
   readonly context = inject(FacilityAnalysisWorkbenchContext);
   readonly navigation = inject(WorkspaceNavigationService);
+  readonly workflow = inject(FacilityAnalysisWorkbenchNavigationService);
   readonly autosave = inject(FacilityAnalysisAutosaveService);
   readonly results = inject(FacilityAnalysisResultsService);
   readonly accountAnalysisReturn = inject(AccountAnalysisReturnService);
@@ -59,11 +59,6 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
     ) : [];
   });
   readonly statusNotes = computed(() => facilityAnalysisHeaderFindings(this.context.findings(), this.context.stages()));
-  readonly modelWarningRoute = computed(() => {
-    if (this.context.hasBlockingErrors() || this.context.status.state() !== 'ready') return undefined;
-    const warning = this.context.findings().find(item => item.code === 'analysis-group.model.invalid');
-    return warning ? statusDestinationRoute(warning.destination) : undefined;
-  });
   readonly analysisResources = computed(() => this.context.analyses().map(analysis => ({
     id: analysis.guid,
     label: analysis.name || 'Untitled analysis',

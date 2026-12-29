@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { ReportAnalysisReturnService } from '@app/v1/reports/shared/analysis-inspection/report-analysis-return.service';
+import { statusDestinationRoute } from '@app/v1/status/status-destination-route';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { AnalysisAutosaveState, FacilityAnalysisAutosaveService } from '../editing/facility-analysis-autosave.service';
 import { FacilityAnalysisWorkbenchContext } from '../facility-analysis-workbench-context.service';
@@ -45,6 +46,14 @@ export class FacilityAnalysisWorkbenchNavigationService {
     this.currentStage(), this.context.analysisGuid(), this.context.findings()
   ));
   readonly navigationBlocked = computed(() => ['saving', 'invalid', 'error'].includes(this.autosave.state()));
+  readonly modelWarningRoute = computed(() => {
+    if (this.context.hasBlockingErrors() || this.context.status.state() !== 'ready') return undefined;
+    const warnings = this.context.findings().filter(item => item.code === 'analysis-group.model.invalid');
+    const groupGuid = this.currentStage()?.groupGuid;
+    const warning = warnings.find(item => groupGuid && item.destination.kind === 'facility-analysis'
+      && item.destination.groupGuid === groupGuid) ?? warnings[0];
+    return warning ? statusDestinationRoute(warning.destination) : undefined;
+  });
   readonly stages = computed(() => {
     const stages = this.context.stages();
     const attention = buildAnalysisWorkbenchStageAttention(
@@ -88,7 +97,10 @@ export class FacilityAnalysisWorkbenchNavigationService {
     ? this.contextTabs().findIndex(tab => tab.id === this.activeContextTabId()) : -1);
   private readonly nextGroupTab = computed(() => {
     const index = this.groupTabIndex();
-    return index < 0 ? undefined : this.contextTabs().slice(index + 1).find(tab => !tab.disabled);
+    if (index < 0) return undefined;
+    const nextStage = this.nextStage();
+    const skipResults = !this.currentNavigationStage()?.completed && nextStage?.kind === 'group' && nextStage.available;
+    return this.contextTabs().slice(index + 1).find(tab => !tab.disabled && (!skipResults || !isGroupResultTab(tab.id)));
   });
   private readonly previousGroupTab = computed(() => {
     const index = this.groupTabIndex();
@@ -130,6 +142,13 @@ export class FacilityAnalysisWorkbenchNavigationService {
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(event => this.syncActiveStage(event.urlAfterRedirects));
+  }
+
+  async openModelWarning(): Promise<void> {
+    if (this.navigationBlocked()) return;
+    if (this.autosave.state() === 'dirty' && !await this.flushForNavigation()) return;
+    const route = this.modelWarningRoute();
+    if (route) await this.router.navigate(route, { queryParams: { reviewSelectedModel: '1' }, queryParamsHandling: 'merge' });
   }
 
   async back(): Promise<void> {

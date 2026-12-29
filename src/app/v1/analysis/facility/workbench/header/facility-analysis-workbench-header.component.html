@@ -54,12 +54,12 @@
           </span>
           @if (context.hasBlockingErrors()) {
             <span class="v1-chip gap-1 v1-chip--danger"><app-ui-icon name="warning"/> Needs attention</span>
-          } @else if (modelWarningRoute(); as warningRoute) {
-            <a class="v1-chip gap-1 v1-chip--warning" [routerLink]="warningRoute"
-              [queryParams]="{ reviewSelectedModel: '1' }" queryParamsHandling="merge"
+          } @else if (workflow.modelWarningRoute()) {
+            <button type="button" class="v1-chip gap-1 v1-chip--warning"
+              [disabled]="workflow.navigationBlocked()" (click)="workflow.openModelWarning()"
               aria-label="Ready with warnings. Review the selected regression model">
               <app-ui-icon name="warning"/> Ready with warnings
-            </a>
+            </button>
           } @else if (context.status.state() === 'ready') {
             <span class="v1-chip gap-1 v1-chip--success"><app-ui-icon name="success"/> Setup complete</span>
           }

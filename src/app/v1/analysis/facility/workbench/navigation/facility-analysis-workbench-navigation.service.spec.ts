@@ -169,7 +169,7 @@ describe('FacilityAnalysisWorkbenchNavigationService', () => {
     expect(navigate).toHaveBeenLastCalledWith(stages[0].route, { queryParams: undefined });
   });
 
-  it('opens Regression from Visualization and waits there until the current group can show results', async () => {
+  it('skips unavailable results on the way to the next group and restores the last available tab on Back', async () => {
     const url = '/v1/workspace/facility/facility-a/analysis/workbench/analysis-a/group/group-a';
     const navigate = vi.fn();
     const groupFindings = signal<readonly StatusItem[]>([finding('analysis-group', 'analysis-a:group-a')]);
@@ -179,13 +179,47 @@ describe('FacilityAnalysisWorkbenchNavigationService', () => {
     await navigation.continue();
     expect(navigate).toHaveBeenLastCalledWith(['/group-a', 'regression'], { queryParams: undefined });
     events.next(new NavigationEnd(1, '', `${url}/regression`));
-    expect(navigation.disabled()).toBe(true);
     await navigation.continue();
-    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenLastCalledWith(stages[2].route, { queryParams: undefined });
+    events.next(new NavigationEnd(2, '', `${url.replace('group-a', 'group-b')}/setup`));
+    await navigation.back();
+    expect(navigate).toHaveBeenLastCalledWith(['/group-a', 'regression'], { queryParams: undefined });
+    events.next(new NavigationEnd(3, '', `${url}/regression`));
 
     groupFindings.set([]);
     await navigation.continue();
     expect(navigate).toHaveBeenLastCalledWith(['/group-a', 'annual'], { queryParams: undefined });
+  });
+
+  it('opens the current group’s model warning only after safe navigation', async () => {
+    const warningFindings = ['group-a', 'group-b'].map((groupGuid): StatusItem => ({
+      ...finding('analysis-group', `analysis-a:${groupGuid}`),
+      code: 'analysis-group.model.invalid',
+      severity: 'warning',
+      destination: { kind: 'facility-analysis', scope: 'group', analysisGuid: 'analysis-a', facilityGuid: 'facility-a', groupGuid, tab: 'regression' }
+    }));
+    const state = signal<AnalysisAutosaveState>('invalid');
+    const flush = vi.fn(async () => {
+      state.set('saved');
+      return true;
+    });
+    const navigate = vi.fn();
+    const navigation = configureReadyNavigation(
+      '/v1/workspace/facility/facility-a/analysis/workbench/analysis-a/group/group-b/setup',
+      warningFindings, navigate, undefined, { state, flush }
+    );
+
+    await navigation.openModelWarning();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(flush).not.toHaveBeenCalled();
+
+    state.set('dirty');
+    await navigation.openModelWarning();
+    expect(flush).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+      ['/v1', 'workspace', 'facility', 'facility-a', 'analysis', 'workbench', 'analysis-a', 'group', 'group-b', 'regression'],
+      { queryParams: { reviewSelectedModel: '1' }, queryParamsHandling: 'merge' }
+    );
   });
 
   it('goes straight between Visualization and Annual when the group does not use Regression', async () => {
@@ -254,6 +288,7 @@ function configureReadyNavigation(
           stages: signal(stages),
           analysisGuid: signal('analysis-a'),
           findings: liveFindings,
+          hasBlockingErrors: () => liveFindings().some(item => item.severity === 'error'),
           facility: signal({ guid: 'facility-a' }),
           analysis: signal(analysis),
           analyses: signal([analysis]),

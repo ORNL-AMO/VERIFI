@@ -74,6 +74,8 @@ describe('facility analysis workbench header', () => {
     }]);
     const factsExpanded = signal(true);
     const hasBlockingErrors = signal(false);
+    const navigationBlocked = signal(false);
+    const openModelWarning = vi.fn();
     const isActiveForReporting = signal(false);
     const singleSite = signal(false);
     const returnOrigin = signal({ accountGuid: 'account-a', accountAnalysisGuid: 'account-analysis-a', facilityGuid: 'facility-a' });
@@ -119,7 +121,8 @@ describe('facility analysis workbench header', () => {
         },
         {
           provide: FacilityAnalysisWorkbenchNavigationService,
-          useValue: { currentStageFindings: signal([]) }
+          useValue: { currentStageFindings: signal([]), modelWarningRoute: () => findings().some(item => item.code === 'analysis-group.model.invalid'),
+            navigationBlocked, openModelWarning }
         },
         {
           provide: AccountAnalysisReturnService,
@@ -186,7 +189,14 @@ describe('facility analysis workbench header', () => {
     expect(summaryChips.map(chip => chip.nativeElement.textContent.trim())).toEqual(['Exploratory', 'Energy', 'Ready with warnings']);
     expect(summaryChips.map(chip => chip.query(By.css('app-ui-icon')).componentInstance.name))
       .toEqual(['exploratoryAnalysis', 'energy', 'warning']);
-    expect(summaryChips[2].nativeElement.getAttribute('href')).toBe('/v1/workspace/facility/facility-a/analysis/workbench/analysis-a/group/group-a/regression?reviewSelectedModel=1');
+    const reviewButton = summaryChips[2].nativeElement as HTMLButtonElement;
+    navigationBlocked.set(true);
+    fixture.detectChanges();
+    expect(reviewButton.disabled).toBe(true);
+    navigationBlocked.set(false);
+    fixture.detectChanges();
+    reviewButton.click();
+    expect(openModelWarning).toHaveBeenCalledOnce();
     hasBlockingErrors.set(true);
     fixture.detectChanges();
     expect(host.querySelector('.v1-chip--danger')?.textContent?.trim()).toBe('Needs attention');
