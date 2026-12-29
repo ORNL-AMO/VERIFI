@@ -1,5 +1,5 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import { ModalFocusTrapDirective } from '@app/v1/shared/a11y/modal-focus-trap.directive';
+import { ModalFocusTrapDirective, type ModalFocusFallback } from '@app/v1/shared/a11y/modal-focus-trap.directive';
 import { IconComponent } from '../icons/icon.component';
 
 let nextSlideoutId = 0;
@@ -19,7 +19,7 @@ export class WorkspaceSlideoutComponent {
   @Input() size: 'default' | 'large' = 'default';
   @Input() hasFooter = false;
   @Input() initialFocus?: string;
-  @Input() focusFallback?: string | readonly string[];
+  @Input() focusFallback?: ModalFocusFallback;
   @Output() closed = new EventEmitter<void>();
 
   requestClose(): void {

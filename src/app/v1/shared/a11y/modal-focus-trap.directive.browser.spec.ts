@@ -2,12 +2,13 @@ import { Component, afterNextRender, effect, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { page, userEvent } from 'vitest/browser';
-import { ModalFocusTrapDirective } from './modal-focus-trap.directive';
+import { ModalFocusTrapDirective, type ModalFocusFallback } from './modal-focus-trap.directive';
 import { ConfirmationDialogComponent } from './confirmation-dialog.component';
 
 @Component({ standalone: true, imports: [ModalFocusTrapDirective, ReactiveFormsModule], template: `
   <button id="modal-opener" [hidden]="hideOpener()" [disabled]="disableOpener()" (click)="shown.set(true)">Open modal</button>
   <button id="modal-fallback">Fallback</button>
+  <button id="other-control">Other control</button>
   <button id="preferred-fallback" [disabled]="disablePreferredFallback()">Preferred fallback</button>
   @if (shown()) {
     <section id="test-modal" role="dialog" aria-modal="true" aria-labelledby="modal-heading" appModalFocusTrap
@@ -38,7 +39,7 @@ class ModalHost {
   readonly hideOpener = signal(false);
   readonly disableOpener = signal(false);
   readonly disablePreferredFallback = signal(false);
-  readonly fallback = signal<string | readonly string[]>('#modal-fallback');
+  readonly fallback = signal<ModalFocusFallback>('#modal-fallback');
   readonly busy = signal(false);
   constructor() {
     effect(() => {
@@ -146,15 +147,16 @@ describe('CDK-backed modal focus', () => {
   });
 
   it.each([
-    { preferredDisabled: false, expected: 'preferred-fallback' },
-    { preferredDisabled: true, expected: 'modal-fallback' }
-  ])('returns focus to $expected when focus is lost before the modal opens', async ({ preferredDisabled, expected }) => {
+    { preferredDisabled: false, focusMoved: false, expected: 'preferred-fallback' },
+    { preferredDisabled: false, focusMoved: true, expected: 'preferred-fallback' },
+    { preferredDisabled: true, focusMoved: false, expected: 'modal-fallback' }
+  ])('returns focus to $expected after the workflow blurs the initiating control', async ({ preferredDisabled, focusMoved, expected }) => {
     TestBed.configureTestingModule({ imports: [ModalHost] });
     const fixture = TestBed.createComponent(ModalHost);
     const host = fixture.componentInstance;
     const find = (id: string) => (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(`#${id}`)!;
     try {
-      host.fallback.set(['#preferred-fallback', '#modal-fallback']);
+      host.fallback.set({ preferred: '#preferred-fallback', fallbacks: ['#modal-fallback'] });
       host.disablePreferredFallback.set(preferredDisabled);
       fixture.detectChanges();
       const opener = find('modal-opener');
@@ -162,6 +164,7 @@ describe('CDK-backed modal focus', () => {
       host.disableOpener.set(true);
       fixture.detectChanges();
       opener.blur();
+      if (focusMoved) find('other-control').focus();
       host.shown.set(true);
       fixture.detectChanges();
       await fixture.whenStable();

@@ -36,11 +36,10 @@ export class RegressionModelReviewSlideoutComponent {
     notes: [...new Set(warning.notes)]
   })));
   readonly status = computed(() => regressionModelReviewStatus(this.model(), this.warnings().length > 0));
-  readonly focusFallback = computed(() => [
-    ...(this.reviewFromWarningGroup() ? ['.v1-analysis-workbench__model-warning-group--current:not(:disabled)'] : []),
-    '#v1-facility-model-warning:not(:disabled)',
-    '.v1-analysis-workbench__model-warning-group:not(:disabled)'
-  ]);
+  readonly focusFallback = computed(() => ({
+    preferred: this.reviewFromWarningGroup() ? '.v1-analysis-workbench__model-warning-group--current:not(:disabled)' : undefined,
+    fallbacks: ['#v1-facility-model-warning:not(:disabled)', '.v1-analysis-workbench__model-warning-group:not(:disabled)']
+  }));
   readonly modeledQuantityLabel = computed(() => modeledQuantityLabel(this.analysis().analysisCategory));
   readonly reviewGroup = computed(() => groupWithGeneratedModel(this.group(), this.model()));
   readonly coefficients = computed(() => this.model().predictorVariables.map((variable, index) => ({
