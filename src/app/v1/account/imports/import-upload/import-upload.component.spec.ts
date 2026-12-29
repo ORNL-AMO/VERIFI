@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter, Router, RouterStateSnapshot } from '@angular/router';
@@ -25,6 +26,7 @@ describe('ImportUploadComponent', () => {
     addDrafts: ReturnType<typeof vi.fn>;
     reprocessCompletedDraft: ReturnType<typeof vi.fn>;
     begin: ReturnType<typeof vi.fn>;
+    origin: ReturnType<typeof vi.fn>;
     clear: ReturnType<typeof vi.fn>;
     removeDraft: ReturnType<typeof vi.fn>;
   };
@@ -52,6 +54,7 @@ describe('ImportUploadComponent', () => {
       addDrafts: vi.fn(),
       reprocessCompletedDraft: vi.fn((id, create) => create(draft.file, draft.workbook)),
       begin: vi.fn(),
+      origin: vi.fn(() => session.begin.mock.lastCall?.[0] ?? {}),
       clear: vi.fn(),
       removeDraft: vi.fn(() => true)
     };
@@ -83,8 +86,8 @@ describe('ImportUploadComponent', () => {
 
   it('cancels back to the original VERIFI page with its query intact', async () => {
     const destination = '/v1/workspace/facility/facility-a/settings/goals?tab=water';
-    vi.spyOn(TestBed.inject(ActivatedRoute).snapshot.queryParamMap, 'get')
-      .mockImplementation(key => key === 'cancelUrl' ? destination : null);
+    vi.spyOn(TestBed.inject(Location), 'getState').mockReturnValue({ uploadCancelUrl: destination });
+    component.ngOnInit();
     const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
     await component.cancel();
@@ -99,8 +102,14 @@ describe('ImportUploadComponent', () => {
     ['https://example.test/v1/workspace/account/account-1/home', null, 'account', 'account-1'],
     ['/v1/workspace/facility/foreign-facility/home', 'facility-a', 'facility', 'facility-a']
   ])('uses scoped Home when Cancel has no valid origin (%s, %s)', async (origin, facility, scope, guid) => {
-    const params = { cancelUrl: origin, facilityGuid: facility } as Record<string, string | null>;
+    // A copied or manually entered URL has no trusted navigation history state.
+    const params: Record<string, string | null> = {
+      facilityGuid: facility,
+      returnUrl: '/v1/workspace/account/account-1/data/portfolio/meters'
+    };
     vi.spyOn(TestBed.inject(ActivatedRoute).snapshot.queryParamMap, 'get').mockImplementation(key => params[key] ?? null);
+    vi.spyOn(TestBed.inject(Location), 'getState').mockReturnValue({ uploadCancelUrl: origin });
+    component.ngOnInit();
 
     await component.cancel();
 

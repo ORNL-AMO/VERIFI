@@ -114,7 +114,10 @@ export class ImportWizardComponent implements OnInit, OnDestroy, HasUnsavedChang
 
   openUpload(): void {
     const accountGuid = this.state.workspace.account()?.guid;
-    void this.router.navigate(['/v1/workspace/account', accountGuid, 'imports', 'upload'], { queryParamsHandling: 'preserve' });
+    void this.router.navigate(['/v1/workspace/account', accountGuid, 'imports', 'upload'], {
+      queryParamsHandling: 'preserve',
+      state: this.session.uploadNavigationState()
+    });
   }
 
   private syncChildStep(): void {

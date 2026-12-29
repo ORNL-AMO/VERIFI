@@ -5,6 +5,7 @@
       [class.active]="navigation.activeDetail() === 'upload'"
       [routerLink]="navigation.accountImportsRoute(account.guid)"
       queryParamsHandling="preserve"
+      [state]="uploadNavigationState()"
       [attr.aria-current]="navigation.activeDetail() === 'upload' ? 'page' : null">
       <app-ui-icon name="uploadData"></app-ui-icon>
       Upload Files

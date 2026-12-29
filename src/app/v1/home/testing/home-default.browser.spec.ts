@@ -1,3 +1,5 @@
+import { Location } from '@angular/common';
+import { ImportUploadComponent } from '@app/v1/account/imports/import-upload/import-upload.component';
 import { Component, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -58,7 +60,11 @@ const accountOwner = { kind: 'account' as const, guid: account.guid }, facilityO
 const routes = ['account/:accountGuid', 'facility/:facilityGuid'].map(owner => ({
   path: `v1/workspace/${owner}`,
   canActivateChild: owner.startsWith('account') ? [singleSiteAccountRedirectGuard] : undefined,
-  children: [HOME_ROUTE, { path: '**', redirectTo: 'home' }]
+  children: [
+    HOME_ROUTE,
+    ...(owner.startsWith('account') ? [{ path: 'imports/upload', component: ImportUploadComponent }] : []),
+    { path: '**', redirectTo: 'home' }
+  ]
 }));
 
 describe('complete production Home first entry', () => {
@@ -123,7 +129,7 @@ describe('complete production Home first entry', () => {
     const destinations = [
       ['Meters', '/data/portfolio/meters'], ['Predictors', '/data/portfolio/predictors'], ['Energy Uses', '/data/portfolio/energy-uses'],
       ['Analysis', '/analysis/dashboard'], ['Reports', '/reports/dashboard'], ['Visualizations', '/visualization/dashboard'],
-      ['Upload Data', `/imports/upload?cancelUrl=${encodeURIComponent(accountPath + '/home')}`], ['Settings', '/settings/profile']
+      ['Upload Data', '/imports/upload'], ['Settings', '/settings/profile']
     ];
     const links = quickLinkAnchors();
     expect(links.map(link => [link.textContent?.trim(), link.getAttribute('href')])).toEqual(
@@ -197,7 +203,7 @@ describe('complete production Home first entry', () => {
     expect(titleIcon()).toBe('facility');
     expect(quickLinkAnchors().map(link => link.getAttribute('href'))).toEqual([
       ...destinations.slice(0, 6).map(([, path]) => `${accountPath}${path}?facility=facility-a`),
-      `${accountPath}/imports/upload?cancelUrl=${encodeURIComponent('/v1/workspace/facility/facility-a/home')}&facilityGuid=facility-a`,
+      `${accountPath}/imports/upload?facilityGuid=facility-a`,
       '/v1/workspace/facility/facility-a/settings/profile'
     ]);
     const snapshot = store.snapshot()!;
@@ -240,6 +246,19 @@ describe('complete production Home first entry', () => {
     expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
     expect(quickLinks()).not.toBeNull();
     expect(await database()).toEqual(before);
+  });
+
+  it('returns from Upload to filtered Home using navigation state', async () => {
+    await start({ accounts: [account], facilities: [facility] });
+    const origin = '/v1/workspace/facility/facility-a/home?review=upload';
+    await router.navigateByUrl(origin); await settle();
+
+    await page.getByRole('link', { name: 'Upload Data', exact: true }).click(); await settle();
+    expect(router.url).toBe('/v1/workspace/account/account-a/imports/upload?facilityGuid=facility-a');
+    expect(TestBed.inject(Location).getState()).toMatchObject({ uploadCancelUrl: origin });
+
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click(); await settle();
+    expect(router.url).toBe(origin);
   });
 
   it('opens scaffold links and handles unavailable deep links and sole-site routes without writes', async () => {

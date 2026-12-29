@@ -1,4 +1,6 @@
+import { Location } from '@angular/common';
 import { signal } from '@angular/core';
+import { ImportSessionService } from '@app/v1/account/imports/import-session.service';
 import { TestBed } from '@angular/core/testing';
 import { makeFinding } from '@app/v1/status/status.models';
 import { presentFindings } from '@app/v1/status/status.catalog';
@@ -81,13 +83,14 @@ describe('contextual workspace navigation', () => {
     expect(uploadParams.get('facilityGuid')).toBe('facility-b');
     expect(uploadParams.get('facility')).toBeNull();
     expect(uploadParams.get('returnUrl')).toBe(origin);
+    expect(TestBed.inject(Location).getState()).toMatchObject({ uploadCancelUrl: origin });
     expect(navigation.headerFacility()?.guid).toBe('facility-b');
     await router.navigateByUrl(origin);
     await navigation.openSection('settings');
     expect(router.url).toBe('/v1/workspace/facility/facility-b/settings/profile');
     await navigation.changeFacilityScope({ kind: 'all' });
     expect(router.url).toBe('/v1/workspace/account/account-a/settings/profile');
-    expect(navigation.uploadQuery()).toEqual({ cancelUrl: router.url });
+    expect(navigation.uploadQuery()).toEqual({});
   });
 
   it.each([
@@ -95,18 +98,20 @@ describe('contextual workspace navigation', () => {
     ['/v1/workspace/facility/facility-a/settings/profile', 'facility-a']
   ])('uses non-data Upload origins for cancellation only: %s', async (url, facilityGuid) => {
     const { navigation, router } = await setup(url!);
-    expect(navigation.uploadQuery()).toEqual({ cancelUrl: url, ...(facilityGuid ? { facilityGuid } : {}) });
+    expect(navigation.uploadQuery()).toEqual(facilityGuid ? { facilityGuid } : {});
     await navigation.openSection('imports');
     const params = router.parseUrl(router.url).queryParamMap;
     expect(params.get('returnUrl')).toBeNull();
-    expect(params.get('cancelUrl')).toBe(url);
+    expect(params.get('cancelUrl')).toBeNull();
     expect(params.get('facilityGuid')).toBe(facilityGuid ?? null);
+    expect(TestBed.inject(Location).getState()).toMatchObject({ uploadCancelUrl: url });
   });
 
   it('changes or clears the facility on the same Upload route without discarding the active draft', async () => {
     const origin = '/v1/workspace/account/account-a/data/portfolio/meters?facility=facility-a';
     const path = '/v1/workspace/account/account-a/imports/file/draft-1/worksheet';
     const { navigation, router } = await setup(`${path}?facilityGuid=facility-a&returnUrl=${encodeURIComponent(origin)}`);
+    TestBed.inject(ImportSessionService).begin({ returnUrl: origin, uploadCancelUrl: origin });
     const changes = TestBed.inject(UnsavedChangesService);
     const discard = vi.fn();
     const blocked = signal(false);
@@ -131,6 +136,7 @@ describe('contextual workspace navigation', () => {
     await navigation.openSection('imports');
     expect(navigation.activeDetail()).toBe('upload');
     expect(router.parseUrl(router.url).queryParamMap.get('returnUrl')).toBe(origin);
+    expect(TestBed.inject(Location).getState()).toMatchObject({ uploadCancelUrl: origin });
     expect(confirmDiscard).not.toHaveBeenCalled();
     expect(discard).not.toHaveBeenCalled();
   });

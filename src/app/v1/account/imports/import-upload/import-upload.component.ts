@@ -1,4 +1,4 @@
-import { CommonModule } from '@angular/common';
+import { CommonModule, Location } from '@angular/common';
 import { Component, ElementRef, HostListener, Injector, OnDestroy, OnInit, afterNextRender, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink, RouterStateSnapshot } from '@angular/router';
 import { SpreadsheetImportDraftService } from '@data/import/spreadsheet-import-draft.service';
@@ -7,6 +7,7 @@ import { importFormat } from '@data/import/spreadsheet-import-format.registry';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { ImportSessionService } from '../import-session.service';
+import { readUploadCancelUrl } from '../upload-navigation-state';
 import { stepsForDraft } from '../import-workflow.config';
 import { HasUnsavedChanges } from '@app/v1/shared/navigation/unsaved-changes.guard';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
@@ -25,6 +26,7 @@ interface UploadFailure { name: string; message: string; }
 export class ImportUploadComponent implements OnInit, OnDestroy, HasUnsavedChanges {
   private readonly parser = inject(SpreadsheetImportDraftService);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly route = inject(ActivatedRoute);
   private readonly unsaved = inject(UnsavedChangesService);
   private readonly injector = inject(Injector);
@@ -54,7 +56,8 @@ export class ImportUploadComponent implements OnInit, OnDestroy, HasUnsavedChang
   ngOnInit(): void {
     this.sessionLost.set(this.route.snapshot.queryParamMap.get('sessionLost') === '1');
     const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') ?? undefined;
-    this.session.begin({ returnUrl });
+    const uploadCancelUrl = readUploadCancelUrl(this.location.getState());
+    this.session.begin(uploadCancelUrl ? { returnUrl, uploadCancelUrl } : { returnUrl });
     this.unregisterUnsaved = this.unsaved.register(
       () => this.hasUnsavedChanges(),
       () => this.session.clear(),
@@ -74,7 +77,7 @@ export class ImportUploadComponent implements OnInit, OnDestroy, HasUnsavedChang
     if (!accountGuid || this.queueLocked()) return;
     const query = this.route.snapshot.queryParamMap;
     const facilities = this.workspace.facilities();
-    const origin = workspaceReturnUrl(query.get('cancelUrl') ?? query.get('returnUrl'),
+    const origin = workspaceReturnUrl(this.session.origin().uploadCancelUrl ?? null,
       accountGuid, facilities.map(facility => facility.guid), 'imports');
     if (origin) {
       await this.router.navigateByUrl(origin, { replaceUrl: true });
