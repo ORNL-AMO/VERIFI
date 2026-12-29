@@ -123,6 +123,13 @@ Neon and Aurora are supported as experimental v1 palettes. Every theme must be b
 
 Corner-style and high-contrast options are v1 appearance settings. Palette-matched background patterns are supported for the promoted theme set: Default and Blueprint use Blueprint grid, Steel uses Machined hatch, Neon uses Neon grid, Aurora uses Aurora flow, and Forest uses Topographic contours. Backgrounds remain secondary and must never reduce readability or status clarity. Add glow effects only when an explicitly scoped production workflow requires them.
 
+## Chart standards
+
+- Connect consecutive observations or results with straight segments. Leave gaps where data is missing, and preserve an observed zero. Saved Visualizations start with straight segments and may explicitly opt into smoothing as an appearance setting.
+- Show predictor point markers where spacing allows. Dense charts can show fewer markers while keeping every available monthly value in the axis tooltip and accessible data table. Tooltips report the observation and its unit. When multiple predictors share a raw-value axis, keep their individual units in the tooltip.
+- Label the line chooser **Data lines** and retain its visible count. Use **Show all lines** when users can show multiple lines. The mouse instructions read “Double-click a name to show only that line. Double-click it again to show all lines.” Enter and Space provide the same action on the focused name. Use **series** in settings that apply to lines, bars, and areas.
+- Label adjusted energy and water baseline results **Adjusted baseline use** in charts, tooltips, accessible names, tables, and report output. Use the label for the adjusted result and retain the separate modeled-use label where both are shown.
+
 ## Accessibility and responsive expectations
 
 Every durable v1 pattern should support:

@@ -198,7 +198,7 @@ describe('unified inventory charts in Chromium',()=>{
       await userEvent.keyboard('{Enter}'); await settle(fixture); expect(chart.view().hiddenGuids).toEqual([]);
       await userEvent.dblClick(panel.querySelector<HTMLButtonElement>('.chart-traces__group-name')!); await settle(fixture);
       expect(renderer.visibleMetrics()).toHaveLength(12);
-      await page.getByRole('checkbox', { name: 'All traces', exact: true }).click(); await settle(fixture); expect(chart.view().hiddenGuids).toEqual([]);
+      await page.getByRole('checkbox', { name: 'Show all lines', exact: true }).click(); await settle(fixture); expect(chart.view().hiddenGuids).toEqual([]);
       const row = name.closest<HTMLElement>('.chart-traces__row')!;
       row.dispatchEvent(new MouseEvent('mouseenter')); await settle(fixture);
       expect(renderer.highlightedMetricId).toBe('ma');
@@ -207,10 +207,10 @@ describe('unified inventory charts in Chromium',()=>{
       await page.getByRole('button', { name: 'Collapse Facility A', exact: true }).click(); await settle(fixture);
       expect(chart.view().hiddenGuids).toEqual([]); expect(scope()).toBeUndefined();
       await finishChartAnimation(root);
-      await page.getByRole('button', { name: 'Hide traces', exact: true }).click(); await settle(fixture);
+      await page.getByRole('button', { name: 'Hide data lines', exact: true }).click(); await settle(fixture);
       measurements.push(await sizing.stable('traces hidden'));
       expect(root.querySelector('app-chart-trace-panel')).toBeNull();
-      await page.getByRole('button', { name: /^Traces / }).click(); await settle(fixture);
+      await page.getByRole('button', { name: /^Data lines / }).click(); await settle(fixture);
       measurements.push(await sizing.stable('traces restored'));
       expect(root.querySelector('#trace-facility-facility-a')?.hasAttribute('hidden')).toBe(true);
       await page.getByRole('button', { name: 'Cost', exact: true }).click(); await settle(fixture);
@@ -239,15 +239,15 @@ describe('unified inventory charts in Chromium',()=>{
       const body = root.querySelector<HTMLElement>('.workspace-bottom-sheet__body')!;
       await vi.waitFor(() => expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth + 1));
       expect(stage.getBoundingClientRect().top).toBeCloseTo(header.getBoundingClientRect().bottom, 0);
-      const traceToggle = page.getByRole('button', { name: /^Traces / });
+      const traceToggle = page.getByRole('button', { name: /^Data lines / });
       await traceToggle.click(); await settle(fixture);
-      const drawer = root.querySelector<HTMLElement>('[role="dialog"][aria-label="Choose traces"]')!;
+      const drawer = root.querySelector<HTMLElement>('[role="dialog"][aria-label="Choose data lines"]')!;
       expect(drawer).not.toBeNull(); expect(drawer.contains(document.activeElement)).toBe(true);
       expect(drawer.querySelectorAll('.chart-traces__group-name')).toHaveLength(0);
       expect(drawer.querySelector('.chart-traces__facility')?.textContent).toContain('Other plant');
       await finishChartAnimation(root);
       await userEvent.keyboard('{Escape}'); await settle(fixture);
-      expect(root.querySelector('[aria-label="Choose traces"]')).toBeNull();
+      expect(root.querySelector('[aria-label="Choose data lines"]')).toBeNull();
       expect(chart.open()).toBe(true); expect(document.activeElement).toBe(traceToggle.element());
       await page.viewport(1300, 950); await settle(fixture);
       measurements.push(await sizing.stable('wide viewport restored'));
@@ -305,12 +305,12 @@ describe('unified inventory charts in Chromium',()=>{
       const name = page.getByRole('button', { name: `${target.title} (°F)`, exact: true });
       await name.dblClick(); await settle(fixture); expect(renderer.visibleMetrics().map(trace => trace.id)).toEqual(['p1']);
       await name.dblClick(); await settle(fixture); expect(renderer.visibleMetrics()).toHaveLength(24);
-      await page.getByRole('checkbox', { name: 'All traces', exact: true }).click(); await settle(fixture);
-      expect(renderer.visibleMetrics()).toHaveLength(0); expect(root.textContent).toContain('No traces visible');
+      await page.getByRole('checkbox', { name: 'Show all lines', exact: true }).click(); await settle(fixture);
+      expect(renderer.visibleMetrics()).toHaveLength(0); expect(root.textContent).toContain('No data lines visible');
       expect(page.getByRole('button', { name: 'Download chart', exact: true }).element().hasAttribute('disabled')).toBe(true);
       await multiple.click(); await settle(fixture); expect(chart.view().metric).toBe('p1'); expect(renderer.visibleMetrics()).toHaveLength(1);
       await multiple.click(); await settle(fixture); expect(renderer.visibleMetrics()).toHaveLength(0);
-      await page.getByRole('checkbox', { name: 'All traces', exact: true }).click(); await settle(fixture);
+      await page.getByRole('checkbox', { name: 'Show all lines', exact: true }).click(); await settle(fixture);
       for (const palette of PORTFOLIO_PALETTES) for (const dark of [false, true]) {
         root.className = `v1-root v1-palette-${palette}${dark ? ' v1-theme-dark' : ''} v1-contrast-strong`; await settle(fixture);
         expect(textContrast(root.querySelector<HTMLElement>('.inventory-tools__multiple')!, root)).toBeGreaterThanOrEqual(4.5);
@@ -321,8 +321,8 @@ describe('unified inventory charts in Chromium',()=>{
       scope.set(undefined); await settle(fixture); expect(chart.multiplePredictors()).toBe(true);
       expect(chart.charts()[0].metrics).toHaveLength(24);
       await page.viewport(390, 844); await settle(fixture);
-      const toggle = page.getByRole('button', { name: /^Traces / }); await toggle.click(); await settle(fixture);
-      const drawer = root.querySelector<HTMLElement>('[role="dialog"][aria-label="Choose traces"]')!;
+      const toggle = page.getByRole('button', { name: /^Data lines / }); await toggle.click(); await settle(fixture);
+      const drawer = root.querySelector<HTMLElement>('[role="dialog"][aria-label="Choose data lines"]')!;
       expect(drawer.contains(document.activeElement)).toBe(true);
       expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
       await finishChartAnimation(root);
@@ -344,7 +344,7 @@ describe('unified inventory charts in Chromium',()=>{
     const reading = (predictorId: string, guid: string, month: number, amount: number) => inventoryReading(predictorId,
       { guid, month, amount, accountId: original.account.guid, facilityId: facility.guid });
     store.publish({ ...original, predictors, predictorData: [reading('duplicate', 'a', 1, 1), reading('duplicate', 'b', 1, 2), reading('duplicate', 'c', 2, 3),
-      reading('independent', 'd', 1, 10), reading('independent', 'e', 2, 20), reading('independent', 'f', 4, 30)] });
+      reading('independent', 'd', 1, 10), reading('independent', 'e', 2, 20.125), reading('independent', 'f', 4, 30)] });
     TestBed.configureTestingModule({ imports: [ToolsHost], providers: [provideRouter([]), ModalPortalService,
       { provide: AccountWorkspaceStore, useValue: store }, { provide: WorkspaceNavigationService, useValue: { inventoryFacilityGuid: scope } }] });
     const fixture = TestBed.createComponent(ToolsHost); fixture.componentInstance.resource.set('predictors');
@@ -356,15 +356,49 @@ describe('unified inventory charts in Chromium',()=>{
       await finishChartAnimation(root);
       const instance = echarts.getInstanceByDom(root.querySelector<HTMLElement>('.v1-meter-results-chart__chart')!)!;
       const series = (instance.getOption() as any).series;
-      expect(series.find((item: any) => item.id === 'independent').data).toEqual([[0, 10], [2, 20], [3, null], [4, 30]]);
+      expect(series.find((item: any) => item.id === 'independent').data).toEqual([[0, 10], [2, 20.125], [3, null], [4, 30]]);
       expect(series.find((item: any) => item.id === 'independent').connectNulls).toBe(false);
       expect(series.find((item: any) => item.id === 'duplicate').data).toEqual([[0, 1], [1, 2], [2, 3]]);
       const tooltip = (renderer.chartOption() as any).tooltip.formatter;
-      expect(tooltip([{ seriesId: 'independent', seriesName: `${facility.name} / independent (tons)`, value: [2, 20], axisValueLabel: 'Feb 2025' }])).toContain('independent (tons): 20');
+      expect(tooltip([{ seriesId: 'independent', seriesName: `${facility.name} / independent (tons)`, value: [2, 20.125], axisValueLabel: 'Feb 2025' }])).toContain('independent (tons): 20.125');
       const columns = renderer.accessibleColumns();
       const savedGap = renderer.accessibleRows().find(row => row.periodLabel === 'Mar 2025');
       expect(columns.some(column => column.id === 'independent')).toBe(true);
       expect(savedGap?.cells.find(cell => cell.metricId === 'independent')?.valueLabel).toBe('Unavailable');
+    } finally { fixture.destroy(); }
+  });
+
+  it('shows the saved value on hover at a predictor month whose marker is hidden', async () => {
+    await page.viewport(800, 800); scope.set(undefined);
+    const store = new AccountWorkspaceStore(), original = reportSnapshot(), facility = original.facilities[0];
+    const predictor = { ...getNewIdbPredictor(original.account.guid, facility.guid), guid: 'production', name: 'Production', unit: 'tons' };
+    const predictorData = Array.from({ length: 180 }, (_, index) => inventoryReading(predictor.guid, {
+      guid: `production-${index}`, accountId: original.account.guid, facilityId: facility.guid,
+      year: 2005 + Math.floor(index / 12), month: index % 12 + 1, amount: index + 100.25
+    }));
+    store.publish({ ...original, predictors: [predictor], predictorData });
+    TestBed.configureTestingModule({ imports: [ToolsHost], providers: [provideRouter([]), ModalPortalService,
+      { provide: AccountWorkspaceStore, useValue: store }, { provide: WorkspaceNavigationService, useValue: { inventoryFacilityGuid: scope } }] });
+    const fixture = TestBed.createComponent(ToolsHost); fixture.componentInstance.resource.set('predictors');
+    try {
+      await settle(fixture); await page.getByRole('button', { name: 'Charts', exact: true }).click(); await settle(fixture);
+      const root = fixture.nativeElement.querySelector('.v1-root') as HTMLElement;
+      const host = root.querySelector<HTMLElement>('.v1-meter-results-chart__chart')!;
+      await vi.waitFor(() => expect(echarts.getInstanceByDom(host)?.getOption().series).toHaveLength(1));
+      const chart = echarts.getInstanceByDom(host)!;
+      chart.setOption({ animation: false });
+      chart.getZr().refreshImmediately();
+      const model = chart as unknown as { getModel(): { getSeriesByIndex(index: number): { getData(): { getItemGraphicEl(index: number): unknown } } } };
+      const series = model.getModel().getSeriesByIndex(0).getData();
+      expect(series.getItemGraphicEl(0)).toBeDefined();
+      const month = predictorData.findIndex((_, index) => index > 10 && !series.getItemGraphicEl(index));
+      expect(month).toBeGreaterThan(10);
+      const value = predictorData[month].amount;
+      const [x, y] = chart.convertToPixel({ seriesIndex: 0 }, [month, value]) as number[];
+      await userEvent.hover(host.querySelector('canvas')!, { position: { x, y } });
+      await vi.waitFor(() => expect(host.querySelector('.v1-chart-tooltip')?.textContent).toContain(`Production: ${value} tons`));
+      const renderer = fixture.debugElement.query(By.directive(MeterResultsChartComponent)).componentInstance as MeterResultsChartComponent;
+      expect(renderer.accessibleRows()[month].cells[0].valueLabel).toBe(`${value} tons`);
     } finally { fixture.destroy(); }
   });
 

@@ -11,10 +11,10 @@ import { performanceContentPresetChanges } from '../setup/performance-content-op
 describe('Performance preview', () => {
   afterEach(() => TestBed.resetTestingModule());
   it.each([
-    ['includeFacilityActualTable', 'Facility Actual'], ['includeFacilityAdjustedTable', 'Facility Adjusted'],
-    ['includeUtilityActualTable', 'Utility Actual'], ['includeUtilityAdjustedTable', 'Utility Adjusted'],
+    ['includeFacilityActualTable', 'Facility Actual'], ['includeFacilityAdjustedTable', 'Facility Adjusted baseline use'],
+    ['includeUtilityActualTable', 'Utility Actual'], ['includeUtilityAdjustedTable', 'Utility Adjusted baseline use'],
     ['includeUtilitySavingsTable', 'Utility Savings'], ['includeUtilityContributionTable', 'Utility Contribution'],
-    ['includeGroupActualTable', 'Group Actual'], ['includeGroupAdjustedTable', 'Group Adjusted'],
+    ['includeGroupActualTable', 'Group Actual'], ['includeGroupAdjustedTable', 'Group Adjusted baseline use'],
     ['includeGroupSavingsTable', 'Group Savings'], ['includeGroupContributionTable', 'Group Contribution']
   ] as const)('includes only the selected %s table', async (key, label) => {
     const { workspace } = await setupPerformancePresentation(), saved = workspace.accountReports()[0];
@@ -188,7 +188,7 @@ describe('Performance preview', () => {
     expect(details).not.toBeNull();
     expect(section.querySelectorAll('app-performance-table')).toHaveLength(2);
     expect(details.querySelectorAll('app-performance-table')).toHaveLength(2);
-    expect([...details.querySelectorAll('caption')].map(caption => caption.textContent)).toEqual(['Facility Actual', 'Facility Adjusted']);
+    expect([...details.querySelectorAll('caption')].map(caption => caption.textContent)).toEqual(['Facility Actual', 'Facility Adjusted baseline use']);
     expect(details.compareDocumentPosition(section.querySelector('.explorer-heatmap')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(section.querySelector('.explorer-heatmap')!.compareDocumentPosition(section.querySelector('.explorer-focus')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect([...section.querySelectorAll('h4')].filter(heading => heading.textContent === 'Facility Performance Details')).toHaveLength(1);

@@ -307,7 +307,7 @@ describe('Performance Setup, checks and report in Chromium', () => {
     const facilityTables = details.querySelectorAll('app-performance-table');
     expect(facilityTables).toHaveLength(2);
     expect([...facilityTables].map(table => table.querySelector('[role=region]')!.getAttribute('aria-label')))
-      .toEqual(['Facility Actual', 'Facility Adjusted']);
+      .toEqual(['Facility Actual', 'Facility Adjusted baseline use']);
     expect(facilityTables[0].querySelector('thead')!.textContent).toContain('2022');
     expect(facilityTables[0].querySelector('thead')!.textContent).toContain('2023');
     expect(view.updateSetup).toHaveBeenCalledTimes(setupSaveCount);

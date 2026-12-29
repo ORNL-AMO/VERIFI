@@ -1,10 +1,11 @@
+import { ADJUSTED_BASELINE_USE_LABEL } from '@shared/shared-analysis/analysis-result-labels';
 import { AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from '@data/models/analysis';
 import { AnalysisResultsTableCell } from '../results-table/analysis-results-table.models';
 
 const COLUMN_DEFINITIONS = [
   { id: 'actualEnergy', label: 'Actual', selectionLabel: 'Actual use', field: 'energyUse', section: 'use' },
   { id: 'modeledEnergy', label: 'Modeled', selectionLabel: 'Modeled use', field: 'modeledEnergy', section: 'use', period: 'monthly', hideDuringTransition: true },
-  { id: 'adjusted', label: 'Adjusted', field: 'adjusted', section: 'use', hideDuringTransition: true },
+  { id: 'adjusted', label: ADJUSTED_BASELINE_USE_LABEL, field: 'adjusted', section: 'use', hideDuringTransition: true },
   { id: 'baselineAdjustmentForNormalization', label: 'Baseline adjustment for normalization', field: 'baselineAdjustmentForNormalization', section: 'use' },
   { id: 'baselineAdjustmentForOther', label: 'Baseline adjustment for other', field: 'baselineAdjustmentForOtherV2', section: 'use', hideDuringTransition: true },
   { id: 'baselineAdjustment', label: 'Total baseline adjustment', field: 'baselineAdjustment', section: 'use', hideDuringTransition: true },

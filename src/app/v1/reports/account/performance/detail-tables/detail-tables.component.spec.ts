@@ -25,7 +25,7 @@ describe('Performance detail tables', () => {
     const primary = [...root.querySelectorAll('.performance-detail-tables > app-performance-table')];
     const prefix = scope === 'utility' ? '' : scope[0].toUpperCase() + scope.slice(1) + ' ';
     expect(primary.map(table => table.querySelector('caption')!.textContent))
-      .toEqual(['Actual', 'Adjusted', 'Savings', 'Contribution'].map(label => prefix + label));
+      .toEqual(['Actual', 'Adjusted baseline use', 'Savings', 'Contribution'].map(label => prefix + label));
     expect(root.querySelector('[aria-expanded], [hidden]')).toBeNull();
     expect(root.querySelectorAll('h4')).toHaveLength(1);
     const headers = [...primary[0].querySelectorAll('thead tr:last-child th')].map(cell => cell.textContent?.trim());
@@ -41,7 +41,7 @@ describe('Performance detail tables', () => {
     const { fixture, tables, root } = await start('group');
     fixture.componentRef.setInput('tables', tables.filter(table => table.id === metric)); fixture.detectChanges();
     expect(root.querySelectorAll('app-performance-table')).toHaveLength(1);
-    expect(root.querySelector('caption')!.textContent).toBe('Group ' + (metric === 'actual' ? 'Actual' : 'Adjusted'));
+    expect(root.querySelector('caption')!.textContent).toBe('Group ' + (metric === 'actual' ? 'Actual' : 'Adjusted baseline use'));
     expect(root.querySelector('[aria-expanded], [hidden]')).toBeNull();
     expect(root.querySelector('.performance-details-empty')).toBeNull();
   });

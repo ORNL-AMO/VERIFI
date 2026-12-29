@@ -45,7 +45,7 @@ describe('account Savings document', () => {
     expect(account.entries.filter(entry => entry.kind === 'chart').map(chart => chart.id)).toEqual(['annual-use', 'annual-improvement', 'monthly-use', 'monthly-improvement']);
     const pdf = savingsPdf(document, () => async () => 'image'), ppt = savingsPowerPoint(document, () => async () => 'image');
     expect(pdf.sections.some(section => section.type === 'table' && section.title?.includes('Facility performance'))).toBe(true);
-    expect(ppt.slides.some(slide => slide.type === 'chart' && slide.title === 'Annual actual and adjusted use')).toBe(true);
+    expect(ppt.slides.some(slide => slide.type === 'chart' && slide.title === 'Annual actual and adjusted baseline use')).toBe(true);
     expect(document.subtitle).toContain('June 2023');
     Object.assign(record.accountSavingsReportSetup, { includeAnnualResults: false, includeFacilityResults: false, includePerformanceResults: false });
     expect(accountSavingsDocument(record, snapshot, results).sections).toEqual([]);

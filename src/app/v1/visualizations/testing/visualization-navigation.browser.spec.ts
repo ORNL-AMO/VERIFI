@@ -224,7 +224,7 @@ describe('visualization routed journeys in Chromium', () => {
       expect(item.querySelector('app-visualization-decision-section')).toBeNull();
       expect(test.root.querySelector('[id^="items:"]')).toBeNull();
       expect(test.root.querySelector('button[aria-label^="Move "]')).toBeNull();
-      expect(item.querySelector('[aria-label="Meter A · Energy trace type"]')).not.toBeNull();
+      expect(item.querySelector('[aria-label="Meter A · Energy series type"]')).not.toBeNull();
       const label = item.querySelector<HTMLInputElement>('input[formcontrolname="label"]')!;
       label.focus(); await userEvent.keyboard('Custom meter'); test.fixture.detectChanges();
       const bar = item.querySelector<HTMLButtonElement>('button[aria-label="Bar"]')!;
@@ -294,7 +294,7 @@ describe('visualization routed journeys in Chromium', () => {
       const editor = test.editor()!;
       const open = (kind: Parameters<typeof decisionNodeId>[0]['kind'], itemKey?: string) => expandDecision(test, decisionNodeId({ kind, sourceId: 'utility', itemKey }));
       await open('source'); await open('item', 'resource:meter-a');
-      const typeGroup = test.root.querySelector('[aria-label="Meter A · Energy trace type"]')!;
+      const typeGroup = test.root.querySelector('[aria-label="Meter A · Energy series type"]')!;
       const bar = typeGroup.querySelector<HTMLButtonElement>('[aria-label="Bar"]')!;
       bar.focus(); await userEvent.keyboard('{Enter}'); test.fixture.detectChanges();
       expect(editor.chartSummary()).toBe('Combination');

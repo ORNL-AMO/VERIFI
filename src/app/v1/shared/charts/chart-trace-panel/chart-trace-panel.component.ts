@@ -89,7 +89,7 @@ export class ChartTracePanelComponent {
     }
     const groups = [...grouped].map(([guid, entries]) => {
       const ids = entries.map(trace => trace.id), visible = entries.filter(trace => !hidden.has(trace.id)).length;
-      const rawName = entries[0].facilityName ?? 'Traces';
+      const rawName = entries[0].facilityName ?? 'Data lines';
       const name = names.get(rawName)! > 1 && guid ? `${rawName} (${guid})` : rawName;
       const control = this.control(this.facilityControls, guid, value => this.setVisible(this.traces().filter(trace => (trace.facilityGuid ?? '') === guid).map(trace => trace.id), value));
       control.setValue(visible === entries.length, { emitEvent: false });

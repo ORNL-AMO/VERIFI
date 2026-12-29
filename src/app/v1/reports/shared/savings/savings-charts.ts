@@ -1,3 +1,4 @@
+import { ADJUSTED_BASELINE_USE_LABEL } from '@shared/shared-analysis/analysis-result-labels';
 import { AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from '@data/models/analysis';
 import { monthlySavingsChartView, monthlyUseChartRows } from '@app/v1/shared/analysis-results/chart/analysis-result-chart.view';
 import type { V1EChartsOption } from '@app/v1/shared/charts/echarts';
@@ -37,10 +38,10 @@ export interface SavingsChart {
 export function annualSavingsCharts(rows: readonly AnnualAnalysisSummary[], unit: string): SavingsChart[] {
   const labels = rows.map(row => String(row.year));
   return [
-    { kind: 'chart', id: 'annual-use', title: 'Annual actual and adjusted use', type: 'bar', grouping: 'grouped', unit, labels,
+    { kind: 'chart', id: 'annual-use', title: 'Annual actual and adjusted baseline use', type: 'bar', grouping: 'grouped', unit, labels,
       series: [
         { name: 'Actual use', color: 'var(--v1-muted)', values: rows.map(row => finiteAnalysisResultValue(row.energyUse)) },
-        { name: 'Adjusted use', color: 'var(--v1-chart-series-4)', values: rows.map(row => finiteAnalysisResultValue(row.adjusted)) }
+        { name: ADJUSTED_BASELINE_USE_LABEL, color: 'var(--v1-chart-series-4)', values: rows.map(row => finiteAnalysisResultValue(row.adjusted)) }
       ] },
     { kind: 'chart', id: 'annual-improvement', title: 'Annual percent improvement', type: 'line', unit: '%', labels,
       series: [
@@ -69,9 +70,9 @@ export function monthlySavingsCharts(rows: readonly MonthlyAnalysisSummaryData[]
   const improvements = monthlySavingsChartView(rows, banking && rows.some(row => row.isBanked));
   const labels = use.map(row => row.periodLabel);
   return [
-    { kind: 'chart', id: 'monthly-use', title: 'Monthly actual and calculated use', type: 'line', labels, unit, series: [
+    { kind: 'chart', id: 'monthly-use', title: 'Monthly actual and adjusted baseline use', type: 'line', labels, unit, series: [
       { name: 'Actual ' + subject, color: 'var(--v1-muted)', values: use.map(row => row.values['actual']) },
-      { name: 'Calculated ' + subject, color: 'var(--v1-chart-series-4)', values: rows.map(row => finiteAnalysisResultValue(row.adjusted)) }
+      { name: ADJUSTED_BASELINE_USE_LABEL, color: 'var(--v1-chart-series-4)', values: rows.map(row => finiteAnalysisResultValue(row.adjusted)) }
     ] },
     { kind: 'chart', id: 'monthly-improvement', title: 'Monthly percent savings', type: 'bar', labels, unit: '%',
       series: improvements.metrics.map(metric => ({ name: metric.label, color: metric.color,

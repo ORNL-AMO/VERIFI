@@ -16,7 +16,7 @@ describe('Facility performance details tables', () => {
     const { root, data } = await start(), tables = [...root.querySelectorAll('app-performance-table')];
     expect([...root.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Facility Performance Details']);
     expect(tables.map(table => table.querySelector('[role=region]')!.getAttribute('aria-label')))
-      .toEqual(['Facility Actual', 'Facility Adjusted']);
+      .toEqual(['Facility Actual', 'Facility Adjusted baseline use']);
     expect(root.querySelector('select, input, app-performance-facility-select, [aria-expanded], [hidden]')).toBeNull();
     for (const table of tables) {
       expect([...table.querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(data.rows.map(row => row.name));

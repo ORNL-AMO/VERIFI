@@ -8,7 +8,7 @@ const REPORT_COLUMN_ORDER: readonly ColumnKey[] = [
   'totalSavingsPercentImprovement', 'annualSavingsPercentImprovement', 'cummulativeSavings', 'newSavings'
 ];
 const REPORT_COLUMN_LABELS: Partial<Record<ColumnKey, string>> = {
-  actualEnergy: 'Actual use', modeledEnergy: 'Modeled use', adjusted: 'Adjusted use', baselineAdjustment: 'Baseline adjustment'
+  actualEnergy: 'Actual use', modeledEnergy: 'Modeled use', baselineAdjustment: 'Baseline adjustment'
 };
 
 /** The report keeps its saved-column presentation while sharing result semantics with Analysis. */

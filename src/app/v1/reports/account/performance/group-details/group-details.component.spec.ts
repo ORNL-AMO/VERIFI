@@ -25,7 +25,7 @@ describe('Group performance details tables', () => {
     const { root, columns, rows, totals } = await start(grouped), tables = [...root.querySelectorAll('app-performance-table')];
     expect([...root.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Group Performance Details']);
     expect(tables.map(table => table.querySelector('[role=region]')!.getAttribute('aria-label')))
-      .toEqual(['Group Actual', 'Group Adjusted', 'Group Savings', 'Group Contribution']);
+      .toEqual(['Group Actual', 'Group Adjusted baseline use', 'Group Savings', 'Group Contribution']);
     expect(root.querySelector('select, input, app-pagination')).toBeNull();
     expect(root.querySelector('[aria-expanded], [hidden]')).toBeNull();
     const metrics = [['actual'], ['adjusted'], ['savings', 'changeInSavings'], ['contribution', 'changeInContribution']];

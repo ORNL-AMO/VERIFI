@@ -133,7 +133,7 @@ describe('saved meter visualizations through native storage and canonical calcul
         leftTraceType: view.utilityDisplay() === 'bar' ? 'bar' : 'line',
         rightTraceType: view.costDisplay() === 'bar' ? 'bar' : 'line',
         hiddenMetricIds: view.hiddenMetricIds(), zoom: { start: view.zoomStart(), end: view.zoomEnd() },
-        smoothLines: kind !== 'meter-monthly-patterns', legend: true },
+        smoothLines: kind !== 'meter-monthly-patterns' && view.smoothLines, legend: true },
       ...options
     });
     if (result.state !== 'supported') throw new Error(result.reasons.join(' '));
@@ -515,16 +515,16 @@ describe('saved meter visualizations through native storage and canonical calcul
     workbench().editor.form.controls.name.setValue('Renamed monthly capture'); await settle();
     expect(fixture.nativeElement.textContent).toContain('View source chart');
     const store = TestBed.inject(AccountWorkspaceStore), saved = store.savedVisualizations()[0];
-    expect(workbench().editor.definition()).toMatchObject({ name: 'Renamed monthly capture', chart: { smoothLines: true }, series: [{ traceType: 'bar' }, { traceType: 'line', visible: false }] });
-    workbench().smoothLines.setValue(false); workbench().editor.form.controls.title.setValue('Edited in workbench');
+    expect(workbench().editor.definition()).toMatchObject({ name: 'Renamed monthly capture', chart: { smoothLines: false }, series: [{ traceType: 'bar' }, { traceType: 'line', visible: false }] });
+    workbench().smoothLines.setValue(true); workbench().editor.form.controls.title.setValue('Edited in workbench');
     expect(await workbench().editor.flush()).toBe(true); await settle();
     const duplicate = await commands.submit(commands.prepareDuplicate(store.savedVisualizations()[0]));
     expect(duplicate.state).toBe('committed');
-    expect(readSavedVisualization(store.savedVisualizations().find(item => item.guid !== saved.guid)!)).toMatchObject({ definition: { chart: { smoothLines: false } } });
+    expect(readSavedVisualization(store.savedVisualizations().find(item => item.guid !== saved.guid)!)).toMatchObject({ definition: { chart: { smoothLines: true } } });
     await TestBed.inject(AccountWorkspaceService).reloadActiveWorkspace(); await settle();
-    expect(workbench().editor.definition()?.chart).toMatchObject({ smoothLines: false });
+    expect(workbench().editor.definition()?.chart).toMatchObject({ smoothLines: true });
     expect(fixture.nativeElement.textContent).not.toContain('View source chart');
-    workbench().smoothLines.setValue(true); workbench().editor.form.controls.title.setValue(''); await settle();
+    workbench().smoothLines.setValue(false); workbench().editor.form.controls.title.setValue(''); await settle();
     expect(await workbench().editor.flush()).toBe(true); await workspaceReload();
     const sourceLink = [...fixture.nativeElement.querySelectorAll('a')].find((link: HTMLAnchorElement) => link.textContent?.includes('View source chart')) as HTMLAnchorElement;
     expect(sourceLink).toBeDefined(); expect(sourceLink.getAttribute('href')).toBe(monthlyUrl + '#meter-monthly-chart');

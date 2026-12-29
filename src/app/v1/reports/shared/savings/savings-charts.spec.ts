@@ -66,12 +66,13 @@ describe('Savings comparison value-axis range', () => {
 });
 
 describe('Savings monthly charts', () => {
-  it('plots and exports calculated use during banking transitions and keeps genuine gaps', () => {
+  it('plots and exports adjusted baseline use during banking transitions and keeps genuine gaps', () => {
     const transition = { date: new Date(2023, 0, 1), energyUse: 75, adjusted: 80.125,
       isBanked: true, isIntermediateBanked: true } as MonthlyAnalysisSummaryData;
     const [chart] = monthlySavingsCharts([transition], 'energy', 'MMBtu', true);
     expect(chart.series.map(series => series.values)).toEqual([[75], [80.125]]);
-    expect(nativeSavingsChart(chart, chart.title)?.series[1].data).toEqual([80.125]);
+    expect(chart.series[1].name).toBe('Adjusted baseline use');
+    expect(nativeSavingsChart(chart, chart.title)?.series[1]).toMatchObject({ name: 'Adjusted baseline use', data: [80.125] });
 
     const [withGap] = monthlySavingsCharts([{ ...transition, adjusted: NaN }], 'energy', 'MMBtu', true);
     expect(withGap.series[1].values).toEqual([null]);

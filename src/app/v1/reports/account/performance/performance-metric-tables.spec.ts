@@ -27,7 +27,7 @@ describe('Performance metric table projection', () => {
       }
       expect(tables[0].columns.map(column => groupByYear ? column.group : column.label))
         .toEqual([...years].reverse().map(year => `${fiscal ? 'FY ' : ''}${year}`));
-      expect(tables[1].columns[0][groupByYear ? 'label' : 'group']).toBe('Adjusted (' + (fiscal ? 'kgal' : 'MMBtu') + ')');
+      expect(tables[1].columns[0][groupByYear ? 'label' : 'group']).toBe('Adjusted baseline use (' + (fiscal ? 'kgal' : 'MMBtu') + ')');
       expect(tables[2].columns.map(column => column.metric)).toEqual([...years.map(() => 'savings'), 'changeInSavings']);
       expect(tables[3].columns.map(column => column.metric)).toEqual([...years.map(() => 'contribution'), 'changeInContribution']);
       expect({ columns, utility, totals }).toEqual(before);

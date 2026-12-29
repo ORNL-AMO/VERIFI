@@ -22,7 +22,7 @@
             <tr>
               <th scope="col">Year</th>
               @if (columnSettings.actualEnergy) { <th class="v1-analysis-results-table__group--use" scope="col">Actual</th> }
-              @if (columnSettings.adjusted) { <th class="v1-analysis-results-table__group--use" scope="col">Adjusted</th> }
+              @if (columnSettings.adjusted) { <th class="v1-analysis-results-table__group--use" scope="col">Adjusted baseline use</th> }
               @if (columnSettings.baselineAdjustmentForNormalization) { <th class="v1-analysis-results-table__group--use" scope="col">Baseline adjustment for normalization</th> }
               @if (columnSettings.baselineAdjustmentForOther) { <th class="v1-analysis-results-table__group--use" scope="col">Baseline adjustment for other</th> }
               @if (columnSettings.baselineAdjustment) { <th class="v1-analysis-results-table__group--use" scope="col">Total baseline adjustment</th> }
@@ -61,7 +61,7 @@
       <app-analysis-result-marker-legend [markers]="legendMarkers()"></app-analysis-result-marker-legend>
     </section>
     <section class="v1-analysis-results-page__charts" aria-label="Account annual analysis charts">
-      <div class="v1-analysis-results-page__chart"><app-meter-results-chart [chartRows]="useChartRows()" [metrics]="useChartMetrics()" defaultLeftMetricId="actual" defaultRightMetricId="calculated" defaultLeftDisplay="bar" defaultRightDisplay="bar" [sharedYAxis]="true" [yAxisTitle]="useChartYAxisTitle()" [allowNegativeValues]="true" [showSeriesControls]="false" [showValueLabels]="true" [compactValueLabels]="true" period="yearly" ariaLabel="Account annual actual and calculated use chart" downloadFileName="account-annual-use" [embedded]="true"></app-meter-results-chart></div>
+      <div class="v1-analysis-results-page__chart"><app-meter-results-chart [chartRows]="useChartRows()" [metrics]="useChartMetrics()" defaultLeftMetricId="actual" defaultRightMetricId="calculated" defaultLeftDisplay="bar" defaultRightDisplay="bar" [sharedYAxis]="true" [yAxisTitle]="useChartYAxisTitle()" [allowNegativeValues]="true" [showSeriesControls]="false" [showValueLabels]="true" [compactValueLabels]="true" period="yearly" ariaLabel="Account annual actual and adjusted baseline use chart" downloadFileName="account-annual-use" [embedded]="true"></app-meter-results-chart></div>
       <div class="v1-analysis-results-page__chart"><app-meter-results-chart [chartRows]="improvementChartRows()" [metrics]="improvementChartMetrics()" defaultLeftMetricId="annualImprovement" defaultRightMetricId="totalImprovement" [sharedYAxis]="true" yAxisTitle="Percent Improvement" [allowNegativeValues]="true" [showSeriesControls]="false" [showValueLabels]="true" period="yearly" ariaLabel="Account annual and total improvement chart" downloadFileName="account-annual-improvement" [embedded]="true"></app-meter-results-chart></div>
     </section>
   }

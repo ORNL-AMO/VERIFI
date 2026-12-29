@@ -33,7 +33,7 @@ describe('Utility metric tables in Chromium', () => {
       expect(root.querySelector('[aria-expanded], [hidden]')).toBeNull();
       for (const table of tables) expect(table.getBoundingClientRect().height).toBeGreaterThan(0);
       expect([...root.querySelectorAll('h4')].map(heading => heading.textContent)).toEqual(['Utility Performance Details']);
-      expect(regions.map(region => region.getAttribute('aria-label'))).toEqual(['Actual', 'Adjusted', 'Savings', 'Contribution']);
+      expect(regions.map(region => region.getAttribute('aria-label'))).toEqual(['Actual', 'Adjusted baseline use', 'Savings', 'Contribution']);
       expect(tables.map(table => table.querySelectorAll('tbody tr').length)).toEqual([2, 2, 2, 2]);
       expect(tables.map(table => table.querySelectorAll('tfoot td').length)).toEqual([20, 20, 21, 21]);
       for (const [index, metric] of ['actual', 'adjusted', 'savings', 'contribution'].entries()) {

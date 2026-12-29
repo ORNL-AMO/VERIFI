@@ -70,6 +70,8 @@ Selection spans pages and clears on filter/scope changes. Bulk deletion reviews 
 
 ## Inventory charts and capture
 
+Use the shared [chart standards](agents/v1-visual-foundation.md#chart-standards) for chart lines, markers, labels, and keyboard interaction.
+
 Resource-owned pure projections shape charts; the shared renderer owns canvas lifetime and resizing. Meter energy/water/cost projections reuse one canonical calendarization result with account settings at All facilities and facility settings under named scope. Group, facility, and individual series retain owner/GUID provenance, qualified labels, and Unassigned grouping. Never replace missing observations with zero or confuse genuine gaps with alignment padding. Meter totals must match their represented individual contributions without double counting.
 
 Predictor charts use saved histories only, preserving units, duplicate observations, and gaps without weather retrieval or automatic aggregation/conversion. Default single-history selection uses radios; explicit multiple-predictor mode compares raw values on a shared scale labeled Units ignored. Keep original units in accessible labels.

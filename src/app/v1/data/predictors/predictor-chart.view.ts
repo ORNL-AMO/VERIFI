@@ -32,7 +32,7 @@ export function buildPredictorCharts(entries: readonly PredictorInventoryEntry[]
     const first = saved[0], latest = saved.at(-1);
     return { id: entry.guid, title, unit,
       coverage: first && latest ? monthIndex(first) === monthIndex(latest) ? monthLabel(monthIndex(first)) : `${monthLabel(monthIndex(first))} – ${monthLabel(monthIndex(latest))}` : 'No monthly data',
-      rows, metrics: saved.length ? [{ id: entry.guid, label: title, unit: unit || undefined,
+      rows, metrics: saved.length ? [{ id: entry.guid, label: title, unit: unit || undefined, showOriginalValue: true,
         color: styles.get(entry.guid)?.color, lineStyle: styles.get(entry.guid)?.lineStyle }] : [] };
   });
 }

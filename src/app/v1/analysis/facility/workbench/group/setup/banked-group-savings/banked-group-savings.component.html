@@ -17,7 +17,7 @@
     <p class="v1-banked-preview__state" role="status">No complete source years are available before the new baseline.</p>
   } @else if (state.state === 'ready') {
     <div class="v1-table-scroll" tabindex="0" role="region" aria-label="Banked group savings preview">
-      <table><thead><tr><th scope="col">Year</th><th scope="col">Actual</th><th scope="col">Adjusted</th><th scope="col">Total savings improvement</th><th scope="col">Annual savings improvement</th><th scope="col">Cumulative savings</th></tr></thead>
+      <table><thead><tr><th scope="col">Year</th><th scope="col">Actual</th><th scope="col">Adjusted baseline use</th><th scope="col">Total savings improvement</th><th scope="col">Annual savings improvement</th><th scope="col">Cumulative savings</th></tr></thead>
         <tbody>@for (view of views(); track view.summary.year) { <tr><th scope="row"><span class="v1-banked-preview__year"><span>{{ view.summary.year }}</span><app-analysis-result-markers [markers]="view.markers"></app-analysis-result-markers></span></th><td>{{ view.summary.energyUse | analysisResultNumber }}</td><td>{{ view.transition ? '—' : (view.summary.adjusted | analysisResultNumber) }}</td><td>{{ view.totalSavingsPercentImprovement == null ? '—' : (view.totalSavingsPercentImprovement | number:'1.0-2') + '%' }}</td><td>{{ view.transition ? '—' : (view.summary.annualSavingsPercentImprovement | number:'1.0-2') + '%' }}</td><td>{{ view.summary.cummulativeSavings == null ? '—' : (view.summary.cummulativeSavings | analysisResultNumber) }}</td></tr> }</tbody>
       </table>
     </div>

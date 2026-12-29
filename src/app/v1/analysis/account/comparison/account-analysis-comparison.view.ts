@@ -173,9 +173,9 @@ function chartRows(rows: readonly AccountAnalysisAnnualRow[], kind: 'use' | 'imp
 function useMetrics(first: AccountAnalysisInventoryCard, second: AccountAnalysisInventoryCard): MeterResultsChartMetric[] {
   return [
     { id: 'firstActual', label: `${first.analysis.name} actual`, unit: first.unitLabel, color: 'var(--v1-chart-series-1)' },
-    { id: 'firstAdjusted', label: `${first.analysis.name} adjusted`, unit: first.unitLabel, color: 'var(--v1-chart-series-2)' },
+    { id: 'firstAdjusted', label: `${first.analysis.name} · Adjusted baseline use`, unit: first.unitLabel, color: 'var(--v1-chart-series-2)' },
     { id: 'secondActual', label: `${second.analysis.name} actual`, unit: second.unitLabel, color: 'var(--v1-chart-series-3)' },
-    { id: 'secondAdjusted', label: `${second.analysis.name} adjusted`, unit: second.unitLabel, color: 'var(--v1-chart-series-4)' }
+    { id: 'secondAdjusted', label: `${second.analysis.name} · Adjusted baseline use`, unit: second.unitLabel, color: 'var(--v1-chart-series-4)' }
   ];
 }
 

@@ -1,3 +1,4 @@
+import { ADJUSTED_BASELINE_USE_LABEL } from '@shared/shared-analysis/analysis-result-labels';
 import { isExplorationChart, visualizationInterval } from '../visualization-interval';
 import type { AnalysisGroup, AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from '@data/models/analysis';
 import type { IdbAccount } from '@data/models/idbModels/account';
@@ -38,7 +39,7 @@ export function accountAnalysisInclusionIssue(selectedFacilityGuids: readonly st
     ? 'Include every selected facility to display this saved account analysis, or choose another analysis.' : undefined;
 }
 export const analysisMeasureLabels: Readonly<Record<AnalysisResultVisualizationSource['measure'], string>> = {
-  'rolling-improvement': 'Rolling 12-month improvement (%)', actual: 'Actual use', calculated: 'Calculated use', savings: 'Rolling 12-month savings (%)', losses: 'Rolling 12-month losses (%)',
+  'rolling-improvement': 'Rolling 12-month improvement (%)', actual: 'Actual use', calculated: ADJUSTED_BASELINE_USE_LABEL, savings: 'Rolling 12-month savings (%)', losses: 'Rolling 12-month losses (%)',
   'banked-savings': 'Banked savings (%)', 'banked-losses': 'Banked losses (%)',
   'annual-improvement': 'Annual improvement (%)', 'total-improvement': 'Total improvement (%)'
 };

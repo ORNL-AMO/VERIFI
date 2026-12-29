@@ -52,7 +52,7 @@ export class MeterResultsChartComponent implements OnChanges {
   @Input() compactAxes = false;
   @Input() tooltipMaxRows?: number;
   @Input() tooltipOverflowHint = 'Use the legend to show fewer series.';
-  @Input() smoothLines = true;
+  @Input() smoothLines = false;
   @Input() highlightedMetricId?: string;
   @Input() showPointSymbols = true;
   @Input() showChartActions = true;
@@ -138,7 +138,7 @@ export class MeterResultsChartComponent implements OnChanges {
       periodLabel: row.periodLabel,
       cells: metrics.map(metric => ({
         metricId: metric.id,
-        valueLabel: formatChartAccessibleValue(chartValue(row, metric.id), !!metric.currency, metric.unit) + (row.annotations?.[metric.id] ? ` · ${row.annotations[metric.id]}` : '')
+        valueLabel: formatChartAccessibleValue(chartValue(row, metric.id), metric) + (row.annotations?.[metric.id] ? ` · ${row.annotations[metric.id]}` : '')
       }))
     }));
   });
