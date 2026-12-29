@@ -119,12 +119,20 @@ export function evaluateWorkspaceFacilityStatus(
     findings.push(...evaluateFacility(snapshot.account, facility, facilityMeters, facilityGroups.length, facilityPredictors));
     const entity = facilityEntity(snapshot.account, facility);
     findings.push(...evaluateGoals(facility, entity, facilityCalendarized));
-    if (goalSettings(facility.sustainabilityQuestions).state === 'ready'
-      && facilityGroups.some(group => group.groupType === 'Energy')
-      && !snapshot.facilityAnalyses.some(analysis => analysis.facilityId === facility.guid && analysis.analysisCategory === 'energy')
-      && getYearsWithFullData(facilityCalendarized.filter(item => isCategoryMeter(item.meter, 'energy'))
-        .map(item => ({ ...item, monthlyData: item.monthlyData.filter(month => hasUsableGoalData(month, 'energy')) })), facility).length) {
-      findings.push(makeFinding('facility.analysis.energy.create', 'warning', 'readiness', entity));
+    const energyGoal = goalSettings(facility.sustainabilityQuestions);
+    if (energyGoal.state === 'ready'
+      && !snapshot.facilityAnalyses.some(analysis => analysis.facilityId === facility.guid && analysis.analysisCategory === 'energy')) {
+      const energyGroupIds = new Set(facilityGroups.filter(group => group.groupType === 'Energy').map(group => group.guid));
+      const groupedEnergy = facilityCalendarized.filter(({ meter }) =>
+        !meter.noLongerInUse && energyGroupIds.has(meter.groupId) && isCategoryMeter(meter, 'energy'));
+      const usableEnergy = groupedEnergy.map(item => ({
+        ...item, monthlyData: item.monthlyData.filter(month => hasUsableGoalData(month, 'energy'))
+      }));
+      const baselineYears = getYearsWithFullData(usableEnergy, facility);
+      const baselineYear = baselineYears.find(year => year === energyGoal.baseline) ?? baselineYears.at(-1);
+      if (baselineYear !== undefined) {
+        findings.push(makeFinding('facility.analysis.energy.create', 'warning', 'readiness', entity, { baselineYear }));
+      }
     }
     for (const meter of facilityMeters) {
       findings.push(...evaluateMeter(

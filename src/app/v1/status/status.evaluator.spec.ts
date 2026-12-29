@@ -33,22 +33,23 @@ describe('v1 workspace status evaluator', () => {
   });
 
   it('offers facility energy analysis only with a valid goal and a complete eligible fiscal baseline', () => {
-    const energy = meter({});
-    const questions = getNewIdbAccount().sustainabilityQuestions;
-    const value = snapshot({ facilities: [facility({ sustainabilityQuestions: questions,
+    const energy = meter({ groupId: 'group-a' });
+    const questions = { ...getNewIdbAccount().sustainabilityQuestions, energyReductionBaselineYear: 2023 };
+    const value = snapshot({ meters: [energy], facilities: [facility({ sustainabilityQuestions: questions,
       fiscalYear: 'nonCalendarYear', fiscalYearMonth: 6, fiscalYearCalendarEnd: true })] });
     const months = Array.from({ length: 12 }, (_, index) => monthlyData({
       year: 2024, monthNumValue: 6 + index, hasMeterData: true, energyUse: 100
     }));
-    const offered = (input: AccountWorkspaceSnapshot, data = months) =>
-      codes(evaluate(input, [calendarizedMeter(energy, data)])).includes('facility.analysis.energy.create');
-    expect(offered(value, months.slice(0, 6))).toBe(false);
-    expect(offered(value, months.map((month, index) => index === 6 ? { ...month, hasMeterData: false } : month))).toBe(false);
-    expect(offered(value)).toBe(true);
-    expect(offered({ ...value, meterGroups: [] })).toBe(false);
-    expect(offered({ ...value, facilityAnalyses: [facilityAnalysis('analysis-a', [])] })).toBe(false);
-    expect(offered({ ...value, facilities: [{ ...value.facilities[0],
-      sustainabilityQuestions: { ...questions, energyReductionGoal: false, energyGoalOffConfirmed: true } }] })).toBe(false);
+    const finding = (input: AccountWorkspaceSnapshot, data = months, readingMeter = energy) =>
+      evaluate(input, [calendarizedMeter(readingMeter, data)]).findings.find(item => item.code === 'facility.analysis.energy.create');
+    expect(finding(value, months.slice(0, 6))).toBeUndefined();
+    expect(finding(value, months.map((month, index) => index === 6 ? { ...month, hasMeterData: false } : month))).toBeUndefined();
+    expect(finding(value)).toMatchObject({ evidence: { baselineYear: 2025 } });
+    expect(finding(value, months, { ...energy, groupId: undefined })).toBeUndefined();
+    expect(finding({ ...value, meterGroups: [] })).toBeUndefined();
+    expect(finding({ ...value, facilityAnalyses: [facilityAnalysis('analysis-a', [])] })).toBeUndefined();
+    expect(finding({ ...value, facilities: [{ ...value.facilities[0],
+      sustainabilityQuestions: { ...questions, energyReductionGoal: false, energyGoalOffConfirmed: true } }] })).toBeUndefined();
   });
   it('keeps status available and uses numeric names saved by spreadsheet imports', () => {
     const result = evaluate(snapshot({

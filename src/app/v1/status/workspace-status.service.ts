@@ -152,7 +152,7 @@ export class WorkspaceStatusService {
   }
 
   discardWarning(item: StatusItem): Promise<boolean> {
-    return this.setWarningDiscarded(item, true);
+    return canDiscardStatusWarning(item) ? this.setWarningDiscarded(item, true) : Promise.resolve(false);
   }
 
   restoreWarning(item: StatusItem): Promise<boolean> {
@@ -163,6 +163,9 @@ export class WorkspaceStatusService {
     const category = item.code === 'goal.energy.setup' ? 'energy' : item.code === 'goal.water.setup' ? 'water' : undefined;
     const snapshot = this.workspace.snapshot();
     if (!category || !snapshot || snapshot.account.guid !== item.entity.accountGuid) return undefined;
+    // A legacy single-site account can disagree with its facility. The Home choice cannot turn an active goal off.
+    if (snapshot.account.isSingleFacilityCompany
+      && goalSettings(snapshot.account.sustainabilityQuestions, category).enabled !== false) return undefined;
     const owner = item.entity.kind === 'facility'
       ? snapshot.facilities.find(facility => facility.guid === item.entity.guid && facility.accountId === snapshot.account.guid)
       : item.entity.kind === 'account' && item.entity.guid === snapshot.account.guid ? snapshot.account : undefined;
@@ -326,4 +329,8 @@ function scheduleNextDateRefresh(callback: () => void): ReturnType<typeof setTim
   const now = new Date();
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
   return setTimeout(callback, next.getTime() - now.getTime());
+}
+
+export function canDiscardStatusWarning(item: StatusItem): boolean {
+  return item.severity === 'warning' && item.code !== 'goal.energy.setup' && item.code !== 'goal.water.setup';
 }

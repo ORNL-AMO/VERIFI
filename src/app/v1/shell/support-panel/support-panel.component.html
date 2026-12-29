@@ -97,7 +97,7 @@
                         <app-ui-icon class="todo-chevron" name="chevronDown" [size]="16"/>
                       </button>
                     }
-                    @if (item.severity === 'warning') {
+                    @if (canDiscardStatusWarning(item)) {
                       <button #discardButton type="button" class="todo-control todo-discard" title="Discard warning"
                         [attr.aria-disabled]="!canManage"
                         [attr.aria-label]="'Discard warning: ' + item.title + (row.context ? ' for ' + row.context : '')"

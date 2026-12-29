@@ -35,7 +35,7 @@ export class FacilityAnalysisActionsService {
     return getActiveAnalysisEligibility(this.requireAccount(false), this.requireFacility(false, facilityGuid), analysis);
   }
 
-  async createAnalysis(category: AnalysisCategory, facilityGuid?: string, name?: string): Promise<IdbAnalysisItem> {
+  async createAnalysis(category: AnalysisCategory, facilityGuid?: string, name?: string, baselineYear?: number): Promise<IdbAnalysisItem> {
     const account = this.requireAccount();
     const facility = this.requireFacility(true, facilityGuid);
     if (!this.categoryAvailable(category, facilityGuid)) {
@@ -48,6 +48,7 @@ export class FacilityAnalysisActionsService {
       [...this.workspace.predictors()],
       category
     );
+    if (baselineYear !== undefined) analysis.baselineYear = baselineYear;
     if (name !== undefined) {
       if (!name.trim()) throw new WorkspaceWriteError('validation-failed', 'Enter an analysis name.');
       analysis.name = name.trim();

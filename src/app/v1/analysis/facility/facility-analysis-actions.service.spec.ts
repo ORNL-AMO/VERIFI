@@ -13,12 +13,12 @@ describe('FacilityAnalysisActionsService', () => {
     const boundary = boundaryFake();
     const service = setup([], analysisHandler, boundary);
 
-    const created = await service.createAnalysis('energy', undefined, '  Plant energy  ');
+    const created = await service.createAnalysis('energy', undefined, '  Plant energy  ', 2024);
 
     expect(created).toMatchObject({ id: 5, accountId: 'account-a', facilityId: 'facility-a', analysisCategory: 'energy', name: 'Plant energy' });
     expect(created.groups.map(group => group.idbGroupId)).toEqual(['energy-group']);
     expect(analysisHandler.addFacilityAnalysisWithSingleSitePair)
-      .toHaveBeenCalledWith(expect.objectContaining({ analysisCategory: 'energy' }), 'account-a');
+      .toHaveBeenCalledWith(expect.objectContaining({ analysisCategory: 'energy', baselineYear: 2024 }), 'account-a');
     expect(boundary.execute).toHaveBeenCalledWith(expect.objectContaining({ changeKind: 'add' }), expect.any(Function));
   });
 

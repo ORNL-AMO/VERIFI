@@ -37,6 +37,16 @@ describe('WorkspaceStatusService', () => {
     vi.spyOn(service, 'evaluation').mockReturnValue({ accountGuid: 'account-a', revision: 1, evaluatedAt: '', findings: [finding] });
     const item = service.accountTodos()[0];
 
+    const initial = snapshot();
+    if (scope === 'single facility') {
+      snapshot.set({ ...initial, account: { ...initial.account,
+        sustainabilityQuestions: { ...questions, waterReductionGoal: true } } });
+      expect(service.goalSetupToSkip(item)).toBeUndefined();
+      await expect(service.skipGoalSetup(item)).resolves.toBe(false);
+      snapshot.set(initial);
+    }
+    await expect(service.discardWarning(item)).resolves.toBe(false);
+    expect(execute).not.toHaveBeenCalled();
     expect(service.goalSetupToSkip(item)).toBe('water');
     await expect(service.skipGoalSetup(item)).resolves.toBe(true);
     const patch = (await execute.mock.results[0].value).value;

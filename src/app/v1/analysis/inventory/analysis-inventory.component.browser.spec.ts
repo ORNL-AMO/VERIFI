@@ -13,6 +13,8 @@ import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AnalysisDeletionPreview, AnalysisDeletionTarget } from '@data/account-workspace/analysis-deletion';
 import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
+import { presentFinding } from '@app/v1/status/status.catalog';
+import { makeFinding, type StatusItem } from '@app/v1/status/status.models';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { inventoryScopeChangeGuard } from '@app/v1/shell/inventory-scope-change.guard';
@@ -58,6 +60,7 @@ function setup(count = 35) {
     recoverPublication: vi.fn<AnalysisBulkDeletionService['recoverPublication']>()
   };
   const status = signal('ready');
+  const statusItems = signal<StatusItem[]>([]);
   const categories = signal<readonly ('energy' | 'water')[]>(['energy', 'water']);
   const results = { states: signal(Object.fromEntries(entries().map(entry => [entry.key, inventoryOutcome()]))), setDemand: vi.fn() };
   const canEnter = signal(true), canLeave = signal(true);
@@ -72,7 +75,7 @@ function setup(count = 35) {
     { provide: AccountWorkspaceStore, useValue: { account, facilities, selectedFacility, status, hasPending: () => false } },
     { provide: AccountWorkspaceService, useValue: {} }, { provide: ApplicationLifecycleService, useValue: { usableAccounts: () => [inventoryAccount] } },
     { provide: WorkspaceStatusService, useValue: { state: status, items: signal([]) } },
-    { provide: AnalysisInventoryWorkspaceService, useValue: { account, entries, categories, facilities, workspaceState: status, workspaceError: signal(undefined), statusState: status, canWrite: signal(true), hasPending: signal(false), meterGroups: signal([]), statusItems: signal([]), facilityInputs: signal({ meterGroups: [], meters: [], meterData: [], predictorData: [] }), facilityAnalyses: signal([]) } },
+    { provide: AnalysisInventoryWorkspaceService, useValue: { account, entries, categories, facilities, workspaceState: status, workspaceError: signal(undefined), statusState: status, canWrite: signal(true), hasPending: signal(false), meterGroups: signal([]), statusItems, facilityInputs: signal({ meterGroups: [], meters: [], meterData: [], predictorData: [] }), facilityAnalyses: signal([]) } },
     { provide: AccountAnalysisActionsService, useValue: accountActions },
     { provide: FacilityAnalysisActionsService, useValue: facilityActions },
     { provide: AnalysisBulkDeletionService, useValue: bulkDeletion },
@@ -82,7 +85,7 @@ function setup(count = 35) {
   const router = TestBed.inject(Router); router.setUpLocationChangeListener();
   const host = () => fixture.debugElement.query(By.directive(AnalysisInventoryComponent)).componentInstance as AnalysisInventoryComponent;
   return { fixture, entries, categories, results, router, host, canEnter, canLeave, selectedFacility, accountActions, facilityActions,
-    bulkDeletion, blocker, status, root: fixture.nativeElement.querySelector('main') as HTMLElement };
+    bulkDeletion, blocker, status, statusItems, root: fixture.nativeElement.querySelector('main') as HTMLElement };
 }
 async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<void> {
   fixture.detectChanges(); await fixture.whenStable();
@@ -483,17 +486,41 @@ describe('account Analysis inventory browser journeys', () => {
     expect(TestBed.inject(WorkspaceNavigationService).routeMotion()).toBe('drill-in');
     view.fixture.destroy();
   });
-  it('opens a facility and energy draft directly from the Home To-do destination', async () => {
-    const view = setup(2);
-    await view.router.navigateByUrl(dashboardUrl + '?facility=facility-a&createEnergyFor=facility-a');
+  it.each(['cancel', 'create'] as const)('clears the Home energy request after %s', async action => {
+    const view = setup(0);
+    const scopedUrl = dashboardUrl + '?facility=facility-a';
+    const requestUrl = scopedUrl + '&createEnergyFor=facility-a';
+    await view.router.navigateByUrl(requestUrl);
     await settle(view.fixture);
     const dialog = page.getByRole('dialog');
-    await expect.element(dialog.getByRole('textbox', { name: 'Analysis name' })).toHaveFocus();
-    await expect.element(dialog.getByText('Energy Analysis', { exact: true })).toBeVisible();
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    expect(dialog.query()).toBeNull();
+
+    view.statusItems.set([presentFinding(makeFinding('facility.analysis.energy.create', 'warning', 'readiness', {
+      kind: 'facility', guid: 'facility-a', accountGuid: 'account-a', facilityGuid: 'facility-a', name: 'Facility A'
+    }, { baselineYear: 2025 }))]);
     await settle(view.fixture);
-    expect(view.router.url).toBe(dashboardUrl + '?facility=facility-a');
-    expect(view.facilityActions.createAnalysis).not.toHaveBeenCalled();
+    const name = dialog.getByRole('textbox', { name: 'Analysis name' });
+    await expect.element(name).toHaveFocus();
+    await expect.element(dialog.getByText('Energy Analysis', { exact: true })).toBeVisible();
+
+    if (action === 'cancel') {
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await settle(view.fixture);
+      expect(view.facilityActions.createAnalysis).not.toHaveBeenCalled();
+    } else {
+      view.facilityActions.createAnalysis.mockResolvedValue({ accountId: 'account-a', facilityId: 'facility-a', guid: 'first-energy' });
+      await name.fill('First energy analysis');
+      await dialog.getByRole('button', { name: 'Create analysis', exact: true }).click();
+      await settle(view.fixture);
+      expect(view.facilityActions.createAnalysis).toHaveBeenCalledExactlyOnceWith('energy', 'facility-a', 'First energy analysis', 2025);
+      expect(view.router.url).toBe('/v1/workspace/facility/facility-a/analysis/workbench/first-energy/setup');
+      TestBed.inject(Location).back();
+      await vi.waitFor(() => expect(view.router.url).toBe(scopedUrl));
+      await settle(view.fixture);
+    }
+
+    expect(view.router.url).toBe(scopedUrl);
+    expect(dialog.query()).toBeNull();
     view.fixture.destroy();
   });
   it('drills into the owning workbench and restores filters, page, detail, scroll and focus on breadcrumb return and browser Back', async () => {

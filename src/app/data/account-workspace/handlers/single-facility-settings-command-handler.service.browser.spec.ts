@@ -97,6 +97,19 @@ describe('atomic single-facility settings in Chromium', () => {
     expect(await harness.getAll('facilities')).toEqual([current.facility]);
   });
 
+  it('preserves both goals when a legacy account and its facility disagree', async () => {
+    const activeAccount = { ...account, sustainabilityQuestions: { ...account.sustainabilityQuestions, waterReductionGoal: true } };
+    await TestBed.inject(IndexedDbTransactionService).runTransaction(['accounts'], 'readwrite', transaction =>
+      transaction.put('accounts', activeAccount));
+
+    await expect(TestBed.inject(SingleFacilitySettingsCommandHandler).update(
+      account, facility, { group: 'goal-off', category: 'water' }, account.guid
+    )).rejects.toMatchObject({ code: 'stale-workspace' });
+
+    expect(await harness.getAll('accounts')).toEqual([activeAccount]);
+    expect(await harness.getAll('facilities')).toEqual([facility]);
+  });
+
   it.each(['accounts', 'facilities'] as const)('rejects a missing persisted %s record', async store => {
     await TestBed.inject(IndexedDbTransactionService).runTransaction([store], 'readwrite', transaction =>
       transaction.deleteByKey(store, store === 'accounts' ? account.id : facility.id));

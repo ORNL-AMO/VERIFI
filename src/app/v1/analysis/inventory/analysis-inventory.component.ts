@@ -195,6 +195,16 @@ export class AnalysisInventoryComponent implements OnDestroy {
   });
   readonly createOpen = signal(false);
   readonly creatingEnergyFromTodo = signal(false);
+  private readonly todoBaseline = computed(() => {
+    const guid = this.routeQuery().get('createEnergyFor');
+    if (!guid || guid !== this.scopedFacilityGuid() || this.workspace.statusState() !== 'ready'
+      || this.workspace.facilityAnalyses().some(analysis => analysis.facilityId === guid && analysis.analysisCategory === 'energy')) {
+      return undefined;
+    }
+    const todo = this.workspace.statusItems().find(item => item.code === 'facility.analysis.energy.create' && item.entity.guid === guid);
+    const year = todo?.evidence['baselineYear'];
+    return typeof year === 'number' && Number.isInteger(year) ? year : undefined;
+  });
   readonly saving = signal(false);
   readonly actionError = signal<string | undefined>(undefined);
   readonly canAct = computed(() => this.workspace.canWrite() && !this.workspace.hasPending() && !this.saving() && !!this.browseKey());
@@ -246,8 +256,7 @@ export class AnalysisInventoryComponent implements OnDestroy {
     effect(() => {
       const guid = this.routeQuery().get('createEnergyFor') ?? undefined;
       if (!guid) openedEnergyRequest = undefined;
-      if (!guid || guid === openedEnergyRequest || guid !== this.scopedFacilityGuid() || !this.canAct()
-        || !this.creationFacilities().some(facility => facility.guid === guid && facility.energyAvailable)) return;
+      if (!guid || guid === openedEnergyRequest || this.todoBaseline() === undefined || !this.canAct()) return;
       openedEnergyRequest = guid;
       untracked(() => {
         this.openCreate();
@@ -297,25 +306,38 @@ export class AnalysisInventoryComponent implements OnDestroy {
   closeCreate(): void {
     if (this.saving()) return;
     this.createOpen.set(false);
-    if (this.creatingEnergyFromTodo()) {
-      this.creatingEnergyFromTodo.set(false);
-      void this.router.navigate([], { relativeTo: this.route, queryParams: { createEnergyFor: null }, queryParamsHandling: 'merge', replaceUrl: true });
-    }
+    void this.clearCreateEnergyRequest();
   }
+
+  private async clearCreateEnergyRequest(): Promise<void> {
+    if (!this.creatingEnergyFromTodo()) return;
+    this.creatingEnergyFromTodo.set(false);
+    await this.router.navigate([], { relativeTo: this.route, queryParams: { createEnergyFor: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   async create(request: AnalysisDraftRequest): Promise<void> {
     const facilityGuid = this.scopedFacilityGuid();
     if (facilityGuid && (request.scope !== 'facility' || request.facilityGuid !== facilityGuid)) {
       this.actionError.set('Choose an analysis owned by the selected facility.');
       return;
     }
+    const baseline = this.todoBaseline();
+    if (this.creatingEnergyFromTodo() && baseline === undefined) {
+      this.actionError.set('Energy analysis is no longer available from this To-do.');
+      return;
+    }
     await this.runAction(async isCurrent => {
       const analysis = request.scope === 'account'
         ? await this.actions.createAnalysis(request.category, request.name, request.useFacilityReportingAnalyses)
-        : await this.facilityActions.createAnalysis(request.category, request.facilityGuid, request.name);
+        : this.creatingEnergyFromTodo()
+          ? await this.facilityActions.createAnalysis(request.category, request.facilityGuid, request.name, baseline)
+          : await this.facilityActions.createAnalysis(request.category, request.facilityGuid, request.name);
       if (!isCurrent()) return;
       this.createOpen.set(false);
       // The write is complete; its workbench handoff can now pass the scope guard.
       this.saving.set(false);
+      await this.clearCreateEnergyRequest();
+      if (!isCurrent()) return;
       await this.navigateRoute(request.scope === 'account'
         ? this.navigation.accountAnalysisWorkbenchRoute(analysis.accountId, analysis.guid)
         : this.navigation.facilityAnalysisWorkbenchRoute(request.facilityGuid, analysis.guid), isCurrent);
