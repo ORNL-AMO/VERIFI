@@ -18,12 +18,12 @@
         <app-analysis-result-column-chooser
           period="annual"
           [hasBanking]="hasBanking()"
-          [showModeled]="false"
-          [predictorScopeId]="predictorScopeId()"
-          [predictorVariables]="availablePredictors()">
+          [profile]="profile()"
+          [category]="context.analysis()?.analysisCategory">
         </app-analysis-result-column-chooser>
       </div>
       <app-analysis-results-table [view]="tableView()" period="annual"
+        improvementLabel="Improvement"
         caption="Facility annual analysis results" [unit]="unit()" [category]="context.analysis()?.analysisCategory ?? 'energy'"/>
       <app-analysis-result-marker-legend [markers]="legendMarkers()"></app-analysis-result-marker-legend>
     </section>

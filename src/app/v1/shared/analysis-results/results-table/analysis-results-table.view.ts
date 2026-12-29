@@ -12,14 +12,16 @@ interface ResultRow {
 
 /** The Analysis workbench's existing display projection, independent of its route and preferences service. */
 export function analysisResultsTableView(rows: readonly ResultRow[], columns: AnalysisTableColumns,
-  predictors: readonly AnalysisGroupPredictorVariable[], period: 'annual' | 'monthly', banking: boolean, showModeled = false): AnalysisResultsTableView {
+  predictors: readonly AnalysisGroupPredictorVariable[], period: 'annual' | 'monthly', banking: boolean,
+  options: { readonly showModeled?: boolean; readonly showFiscalYear?: boolean } = {}): AnalysisResultsTableView {
+  const showFiscalYear = period === 'monthly' && options.showFiscalYear;
   const selected = analysisResultColumnsForPeriod(period, banking).filter(column => columns[column.id]);
-  const use = selected.filter(column => column.section === 'use' && (column.id !== 'modeledEnergy' || showModeled));
+  const use = selected.filter(column => column.section === 'use' && (column.id !== 'modeledEnergy' || options.showModeled));
   const improvement = selected.filter(column => column.section === 'improvement');
   const variables = columns.productionVariables ? predictors : [];
   const headers: AnalysisResultsTableColumn[] = [
-    ...(period === 'monthly' ? [{ id: 'fiscalYear', label: 'Fiscal year', section: 'period' as const }] : []),
-    ...use.map(column => ({ id: column.id, label: column.label, section: 'use' as const })),
+    ...(showFiscalYear ? [{ id: 'fiscalYear', label: 'Fiscal Year', section: 'period' as const }] : []),
+    ...use.map(column => ({ id: column.id, label: period === 'annual' ? column.selectionLabel ?? column.label : column.label, section: 'use' as const })),
     ...variables.map(variable => ({ id: `predictor:${variable.id}`, label: variable.name, unit: variable.unit, section: 'predictors' as const })),
     ...improvement.map(column => ({ id: column.id, label: column.label, section: 'improvement' as const }))
   ];
@@ -31,7 +33,7 @@ export function analysisResultsTableView(rows: readonly ResultRow[], columns: An
       markers: view.markers, missing: period === 'annual' ? annual.missingPredictorValue : monthly.missingValueWarning,
       fiscalYearEnd: view.isFiscalYearEnd,
       cells: [
-        ...(period === 'monthly' ? [{ value: null, text: String(monthly.fiscalYear) }] : []),
+        ...(showFiscalYear ? [{ value: null, text: String(monthly.fiscalYear) }] : []),
         ...use.map(column => analysisResultCell(view.row, column, transition)),
         ...variables.map(variable => ({ value: finiteAnalysisResultValue(view.row.predictorUsage?.find(item => item.predictorId === variable.id)?.usage) })),
         ...improvement.map(column => analysisResultCell(view.row, column, transition))

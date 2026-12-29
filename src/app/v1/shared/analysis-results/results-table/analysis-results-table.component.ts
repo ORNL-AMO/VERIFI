@@ -14,7 +14,9 @@ export class AnalysisResultsTableComponent {
   readonly showCaption = input(false);
   readonly copying = input(false);
   readonly emphasizeNegative = input(false);
+  readonly improvementLabel = input('Incremental Improvement');
   readonly sort = input<{ readonly id: string; readonly direction: 'ascending' | 'descending' }>();
+  readonly sortPeriodOnly = input(false);
   readonly sortRequested = output<string>();
   readonly hoveredColumn = signal<AnalysisResultsTableColumn | undefined>(undefined);
   readonly periodColumn = computed<AnalysisResultsTableColumn>(() => ({ id: 'period', label: this.period() === 'annual' ? 'Year' : 'Month', section: 'period' }));
@@ -24,7 +26,7 @@ export class AnalysisResultsTableComponent {
   readonly sections = computed(() => (['use', 'predictors', 'improvement'] as const).flatMap(section => {
     const count = this.view().headers.filter(column => column.section === section).length;
     return count ? [{ id: section, count, label: section === 'use' ? this.category() === 'water' ? 'Consumption' : 'Energy'
-      : section === 'predictors' ? 'Production Variables' : 'Incremental Improvement' }] : [];
+      : section === 'predictors' ? 'Production Variables' : this.improvementLabel() }] : [];
   }));
   @ViewChild('resultsTable') table?: ElementRef<HTMLTableElement>;
 }

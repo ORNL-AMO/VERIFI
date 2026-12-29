@@ -4,10 +4,14 @@ import { AnalysisGroupPredictorVariable, AnalysisTableColumns } from '@data/mode
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { AnalysisColumnPickerComponent } from '../column-picker/analysis-column-picker.component';
 import { AnalysisColumnSection } from '../column-options/analysis-column-options.component';
-import { AnalysisResultTablePeriod, AnalysisResultsDisplayService, DEFAULT_ANALYSIS_TABLE_COLUMNS } from '../display/analysis-results-display.service';
-import { analysisResultColumnsForPeriod } from '../columns/analysis-result-columns';
+import { AnalysisResultTablePeriod, AnalysisResultTableProfile, AnalysisResultsDisplayService, DEFAULT_ANALYSIS_TABLE_COLUMNS } from '../display/analysis-results-display.service';
+import { AnalysisResultColumn, AnalysisResultColumnId, analysisResultColumnsForPeriod } from '../columns/analysis-result-columns';
 
-export interface AnalysisResultColumnOption { readonly id: keyof AnalysisTableColumns; readonly label: string; }
+interface AnalysisResultColumnOption {
+  readonly id: AnalysisResultColumnId;
+  readonly label: string;
+  readonly section: AnalysisResultColumn['section'];
+}
 
 @Component({
   selector: 'app-analysis-result-column-chooser', standalone: true,
@@ -20,6 +24,8 @@ export class AnalysisResultColumnChooserComponent {
   readonly showModeled = input(true);
   readonly predictorScopeId = input('');
   readonly predictorVariables = input<readonly AnalysisGroupPredictorVariable[]>([]);
+  readonly profile = input<AnalysisResultTableProfile>();
+  readonly category = input<'energy' | 'water'>();
   readonly open = signal(false);
   readonly annualOptions = computed(() => this.optionsForPeriod('annual'));
   readonly monthlyOptions = computed(() => this.optionsForPeriod('monthly').filter(option => this.showModeled() || option.id !== 'modeledEnergy'));
@@ -27,39 +33,54 @@ export class AnalysisResultColumnChooserComponent {
   private readonly display = inject(AnalysisResultsDisplayService);
   private readonly controls = new Map<keyof AnalysisTableColumns, FormControl<boolean>>();
   private readonly predictorControls = new Map<string, FormControl<boolean>>();
-  readonly pickerSections = computed<readonly AnalysisColumnSection[]>(() => [
-    { id: 'results', label: this.period() === 'annual' ? 'Annual table' : 'Monthly table',
-      options: this.viewOptions().map(option => ({ ...option, control: this.control(option.id) })) },
-    ...(this.predictorVariables().length ? [{ id: 'predictors', label: 'Production variables',
-      hint: 'Variables used in the analysis are selected by default.',
-      options: this.predictorVariables().map(predictor => ({ id: predictor.id, label: predictor.name,
-        usedInAnalysis: predictor.productionInAnalysis, control: this.predictorControl(predictor.id) })) }] : [])
-  ]);
+  private readonly predictors = computed(() => this.profile()?.predictors ?? this.predictorVariables());
+  readonly pickerSections = computed<readonly AnalysisColumnSection[]>(() => {
+    const options = this.viewOptions().map(option => ({ ...option, control: this.control(option.id) }));
+    const profile = this.profile();
+    const predictors = this.predictors().map(predictor => ({ id: predictor.id, label: predictor.name,
+      usedInAnalysis: this.isDefaultPredictor(predictor), control: this.predictorControl(predictor.id) }));
+    return [
+      ...(profile ? [
+        { id: 'use', label: this.category() === 'water' ? 'Consumption' : 'Energy', options: options.filter(option => option.section === 'use') },
+        { id: 'improvement', label: 'Improvement', options: options.filter(option => option.section === 'improvement') }
+      ] : [{ id: 'results', label: this.period() === 'annual' ? 'Annual table' : 'Monthly table', options }]),
+      ...(predictors.length ? [{ id: 'predictors', label: 'Production variables',
+        hint: predictors.some(predictor => predictor.usedInAnalysis) ? 'Variables used in the analysis are selected by default.' : undefined,
+        options: predictors }] : [])
+    ];
+  });
 
   openSlideout(): void {
-    this.syncPredictors();
-    const columns = this.display.columns(this.period());
+    const profile = this.profile();
+    if (!profile) this.syncPredictors();
+    const columns = profile ? this.display.tableColumns(profile) : this.display.columns(this.period());
     for (const option of this.viewOptions()) this.control(option.id).setValue(columns[option.id] === true, { emitEvent: false });
     for (const predictor of columns.predictors) this.predictorControl(predictor.predictor.id).setValue(predictor.display, { emitEvent: false });
     this.open.set(true);
   }
   closeSlideout(): void { this.open.set(false); }
   apply(): void {
-    const columns: Partial<AnalysisTableColumns> = {};
-    for (const option of this.viewOptions()) Object.assign(columns, { [option.id]: this.control(option.id).value });
-    this.display.setColumns(this.period(), columns);
-    const scopeId = this.predictorScopeId();
-    if (scopeId) this.display.setPredictorVisibility(this.period(), scopeId, Object.fromEntries(this.predictorVariables().map(p => [p.id, this.predictorControl(p.id).value])));
+    const columns = Object.fromEntries(this.viewOptions().map(option => [option.id, this.control(option.id).value]));
+    const predictors = Object.fromEntries(this.predictors().map(predictor => [predictor.id, this.predictorControl(predictor.id).value]));
+    const profile = this.profile();
+    if (profile) {
+      this.display.applyTableColumns(profile, columns, predictors);
+    } else {
+      this.display.setColumns(this.period(), columns);
+      const scopeId = this.predictorScopeId();
+      if (scopeId) this.display.setPredictorVisibility(this.period(), scopeId, predictors);
+    }
     this.closeSlideout();
   }
   showAll(): void { this.setAll(true); }
   hideAll(): void { this.setAll(false); }
   useDefaults(): void {
+    const profile = this.profile();
     for (const option of this.viewOptions()) {
-      const value = DEFAULT_ANALYSIS_TABLE_COLUMNS[option.id];
-      this.control(option.id).setValue(typeof value === 'boolean' ? value : false, { emitEvent: false });
+      const value = profile ? profile.defaultMetrics.includes(option.id) : DEFAULT_ANALYSIS_TABLE_COLUMNS[option.id] === true;
+      this.control(option.id).setValue(value, { emitEvent: false });
     }
-    for (const predictor of this.predictorVariables()) this.predictorControl(predictor.id).setValue(predictor.productionInAnalysis, { emitEvent: false });
+    for (const predictor of this.predictors()) this.predictorControl(predictor.id).setValue(this.isDefaultPredictor(predictor), { emitEvent: false });
   }
   control(column: keyof AnalysisTableColumns): FormControl<boolean> {
     let control = this.controls.get(column);
@@ -72,11 +93,16 @@ export class AnalysisResultColumnChooserComponent {
     return control;
   }
   private optionsForPeriod(period: AnalysisResultTablePeriod): readonly AnalysisResultColumnOption[] {
-    return analysisResultColumnsForPeriod(period, this.hasBanking()).map(column => ({ id: column.id, label: column.selectionLabel ?? column.label }));
+    return analysisResultColumnsForPeriod(period, this.hasBanking()).map(column => ({
+      id: column.id, label: column.selectionLabel ?? column.label, section: column.section
+    }));
+  }
+  private isDefaultPredictor(predictor: AnalysisGroupPredictorVariable): boolean {
+    return this.profile()?.defaultPredictors.has(predictor.id) ?? predictor.productionInAnalysis;
   }
   private setAll(visible: boolean): void {
     for (const option of this.viewOptions()) this.control(option.id).setValue(visible, { emitEvent: false });
-    for (const predictor of this.predictorVariables()) this.predictorControl(predictor.id).setValue(visible, { emitEvent: false });
+    for (const predictor of this.predictors()) this.predictorControl(predictor.id).setValue(visible, { emitEvent: false });
   }
   private syncPredictors(): void {
     const scopeId = this.predictorScopeId();

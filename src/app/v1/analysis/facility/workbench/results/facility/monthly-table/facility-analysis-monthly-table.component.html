@@ -3,9 +3,9 @@
   <div class="v1-analysis-results-table__controls" aria-label="Monthly table controls">
     <label class="v1-analysis-results-table__page-size">
       <span>Rows</span>
-      <select class="v1-select" [formControl]="pageSizeControl">
-        @for (pageSizeOption of pageSizeOptions; track pageSizeOption) {
-          <option [ngValue]="pageSizeOption">{{ pageSizeOption }}</option>
+      <select class="v1-select" [formControl]="paging.pageSizeControl">
+        @for (pageSizeOption of paging.pageSizeOptions; track pageSizeOption) {
+          <option [ngValue]="pageSizeOption">{{ pageSizeOption === 'all' ? 'All' : pageSizeOption }}</option>
         }
       </select>
     </label>
@@ -13,8 +13,8 @@
       period="monthly"
       [hasBanking]="hasBanking()"
       [showModeled]="false"
-      [predictorScopeId]="predictorScopeId()"
-      [predictorVariables]="availablePredictors()">
+      [profile]="profile()"
+      [category]="context.analysis()?.analysisCategory">
     </app-analysis-result-column-chooser>
   </div>
 
@@ -35,6 +35,7 @@
       </div>
     }
     <app-analysis-results-table [view]="tableView()" period="monthly"
+      improvementLabel="Improvement" [sort]="paging.sort()" [sortPeriodOnly]="true" (sortRequested)="paging.toggleSort()"
       caption="Facility monthly analysis results" [unit]="unit()" [category]="context.analysis()?.analysisCategory ?? 'energy'" [copying]="copyingTable()"/>
     <app-analysis-result-marker-legend [markers]="legendMarkers()"></app-analysis-result-marker-legend>
     <footer class="v1-analysis-results-table__footer">
@@ -42,12 +43,12 @@
         <app-ui-icon name="copy"></app-ui-icon>
         Copy Table
       </button>
-      @if (rowViews().length > pageSize()) {
+      @if (paging.showPagination()) {
         <app-pagination ariaLabel="Facility analysis monthly pages"
           [collectionSize]="rowViews().length"
-          [pageSize]="pageSize()"
-          [page]="currentPage()"
-          (pageChange)="currentPage.set($event)">
+          [pageSize]="paging.effectivePageSize()"
+          [page]="paging.currentPage()"
+          (pageChange)="paging.currentPage.set($event)">
         </app-pagination>
       }
     </footer>

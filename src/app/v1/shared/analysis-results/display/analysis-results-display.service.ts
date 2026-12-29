@@ -1,9 +1,28 @@
 import { Injectable, signal } from '@angular/core';
 import { AnalysisGroupPredictorVariable, AnalysisTableColumns } from '@data/models/analysis';
 import { LocalStorageService } from 'ngx-webstorage';
+import { ANALYSIS_RESULT_COLUMNS, AnalysisResultColumnId } from '../columns/analysis-result-columns';
 
 export const ANALYSIS_TABLE_COLUMNS_STORAGE_KEY = 'v1AnalysisTableColumns';
+const RESULT_TABLE_PREFERENCES_STORAGE_KEY = 'v1AnalysisResultTablePreferences';
 export type AnalysisResultTablePeriod = 'annual' | 'monthly';
+
+export interface AnalysisResultTableProfile {
+  readonly id: string;
+  readonly period: AnalysisResultTablePeriod;
+  readonly defaultMetrics: readonly AnalysisResultColumnId[];
+  readonly predictors: readonly AnalysisGroupPredictorVariable[];
+  readonly defaultPredictors: ReadonlySet<string>;
+  readonly predictorScopeId: string;
+}
+
+type MetricVisibility = Partial<Record<AnalysisResultColumnId, boolean>>;
+type PredictorVisibility = Readonly<Record<string, boolean>>;
+interface ResultTablePreferences {
+  readonly metrics: MetricVisibility;
+  readonly predictors: Readonly<Record<string, PredictorVisibility>>;
+}
+type StoredResultTablePreferences = Partial<Record<string, ResultTablePreferences>>;
 
 interface StoredAnalysisTableColumns {
   readonly annual: Partial<AnalysisTableColumns>;
@@ -41,10 +60,12 @@ export const DEFAULT_ANALYSIS_TABLE_COLUMNS: AnalysisTableColumns = {
 export class AnalysisResultsDisplayService {
   private readonly annualColumnsValue = signal<AnalysisTableColumns>(structuredClone(DEFAULT_ANALYSIS_TABLE_COLUMNS));
   private readonly monthlyColumnsValue = signal<AnalysisTableColumns>(structuredClone(DEFAULT_ANALYSIS_TABLE_COLUMNS));
+  private readonly tablePreferences = signal<StoredResultTablePreferences>({});
   readonly annualColumns = this.annualColumnsValue.asReadonly();
   readonly monthlyColumns = this.monthlyColumnsValue.asReadonly();
 
   constructor(private readonly localStorage: LocalStorageService) {
+    this.tablePreferences.set(this.readTablePreferences());
     const stored = localStorage.retrieve(ANALYSIS_TABLE_COLUMNS_STORAGE_KEY) as Partial<AnalysisTableColumns> | StoredAnalysisTableColumns | undefined;
     if (!stored) return;
     if (isPeriodScopedColumns(stored)) {
@@ -55,6 +76,63 @@ export class AnalysisResultsDisplayService {
       this.annualColumnsValue.set(structuredClone(migrated));
       this.monthlyColumnsValue.set(structuredClone(migrated));
     }
+  }
+
+  tableColumns(profile: AnalysisResultTableProfile): AnalysisTableColumns {
+    const saved = this.tablePreferences()[profile.id];
+    const metrics = saved?.metrics ?? this.legacyMetrics(profile.period);
+    const predictorOverrides = saved?.predictors[profile.predictorScopeId] ?? this.legacyPredictors(profile);
+    return {
+      ...DEFAULT_ANALYSIS_TABLE_COLUMNS,
+      ...Object.fromEntries(ANALYSIS_RESULT_COLUMNS.map(({ id }) => [id, metrics[id] ?? profile.defaultMetrics.includes(id)])),
+      predictorGroupId: profile.predictorScopeId,
+      predictors: profile.predictors.map(predictor => ({
+        predictor,
+        display: predictorOverrides[predictor.id] ?? profile.defaultPredictors.has(predictor.id),
+        usedInAnalysis: profile.defaultPredictors.has(predictor.id)
+      }))
+    };
+  }
+
+  applyTableColumns(profile: AnalysisResultTableProfile, selectedMetrics: MetricVisibility, selectedPredictors: PredictorVisibility): void {
+    const stored = this.readTablePreferences();
+    const current = stored[profile.id];
+    const metrics = { ...(current?.metrics ?? this.legacyMetrics(profile.period)) };
+    for (const { id } of ANALYSIS_RESULT_COLUMNS) {
+      const visible = selectedMetrics[id];
+      if (visible === undefined) continue;
+      if (visible === profile.defaultMetrics.includes(id)) delete metrics[id];
+      else metrics[id] = visible;
+    }
+    const predictors = { ...current?.predictors };
+    if (profile.predictorScopeId) {
+      // Save an empty override for this scope after reset so legacy choices are not reapplied.
+      predictors[profile.predictorScopeId] = Object.fromEntries(
+        Object.entries(selectedPredictors).filter(([id, visible]) => visible !== profile.defaultPredictors.has(id))
+      );
+    }
+    const updated = { ...stored, [profile.id]: { metrics, predictors } };
+    this.localStorage.store(RESULT_TABLE_PREFERENCES_STORAGE_KEY, updated);
+    this.tablePreferences.set(updated);
+  }
+
+  private readTablePreferences(): StoredResultTablePreferences {
+    return this.localStorage.retrieve(RESULT_TABLE_PREFERENCES_STORAGE_KEY) ?? {};
+  }
+
+  // Older versions saved a full copy of the old defaults, even on opening the chooser.
+  private legacyMetrics(period: AnalysisResultTablePeriod): MetricVisibility {
+    const legacy = this.columns(period);
+    return Object.fromEntries(ANALYSIS_RESULT_COLUMNS.flatMap(({ id }) =>
+      typeof legacy[id] === 'boolean' && legacy[id] !== DEFAULT_ANALYSIS_TABLE_COLUMNS[id] ? [[id, legacy[id]]] : []));
+  }
+
+  private legacyPredictors(profile: AnalysisResultTableProfile): PredictorVisibility {
+    const legacy = this.columns(profile.period);
+    if (legacy.predictorGroupId !== profile.predictorScopeId) return {};
+    return Object.fromEntries((legacy.predictors ?? [])
+      .filter(item => item.display !== item.usedInAnalysis)
+      .map(item => [item.predictor.id, item.display]));
   }
 
   columns(period: AnalysisResultTablePeriod): AnalysisTableColumns {

@@ -2,10 +2,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FacilityAnalysisWorkbenchContext } from '../../../facility-analysis-workbench-context.service';
 import { FacilityAnalysisResultsService } from '../../calculation/facility-analysis-results.service';
-import {
-  DEFAULT_ANALYSIS_TABLE_COLUMNS,
-  AnalysisResultsDisplayService
-} from '@app/v1/shared/analysis-results/display/analysis-results-display.service';
+import { LocalStorageService } from 'ngx-webstorage';
+import { AnalysisResultsDisplayService } from '@app/v1/shared/analysis-results/display/analysis-results-display.service';
 import { FacilityAnalysisAnnualComponent } from './facility-analysis-annual.component';
 
 describe('FacilityAnalysisAnnualComponent', () => {
@@ -38,16 +36,18 @@ describe('FacilityAnalysisAnnualComponent', () => {
             })
           }
         },
-        {
-          provide: AnalysisResultsDisplayService,
-          useValue: { annualColumns: signal(structuredClone(DEFAULT_ANALYSIS_TABLE_COLUMNS)) }
-        }
+        AnalysisResultsDisplayService,
+        { provide: LocalStorageService, useValue: { retrieve: vi.fn(), store: vi.fn() } }
       ]
     });
     const fixture = TestBed.createComponent(FacilityAnalysisAnnualComponent);
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent.replace(/\s+/g, ' ');
+    expect(Array.from(fixture.nativeElement.querySelectorAll('app-analysis-results-table thead tr:last-child th') as NodeListOf<HTMLElement>)
+      .map(header => header.textContent?.trim())).toEqual([
+      'Year', 'Actual use', 'Adjusted baseline use', 'Total savings % improvement', 'Annual savings % improvement'
+    ]);
     expect(text).toContain('Transition period');
     expect(text).toContain('Banked savings added');
     expect(text).not.toContain('99,999');

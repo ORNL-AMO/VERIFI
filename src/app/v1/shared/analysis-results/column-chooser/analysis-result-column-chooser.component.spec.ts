@@ -74,6 +74,27 @@ describe('AnalysisResultColumnChooserComponent', () => {
     expect(labels()).not.toContain('Modeled use');
   });
 
+  it('opens the scoped chooser without saving and discards a default reset on Cancel', () => {
+    const profile = {
+      id: 'facility:annual', period: 'annual' as const, defaultMetrics: ['actualEnergy', 'adjusted'] as const,
+      predictors: [], defaultPredictors: new Set<string>(), predictorScopeId: 'facility:analysis-a'
+    };
+    fixture.componentRef.setInput('profile', profile);
+    fixture.componentRef.setInput('category', 'water');
+    display.applyTableColumns(profile, { adjusted: false, savings: true }, {});
+    fixture.detectChanges();
+
+    clickButton('Choose Columns');
+    const sections = Array.from(fixture.nativeElement.querySelectorAll('h3') as NodeListOf<HTMLElement>, heading => heading.textContent?.trim());
+    expect(sections).toEqual(['Consumption', 'Improvement']);
+    expect(fixture.componentInstance.control('savings').value).toBe(true);
+    clickButton('Use Defaults');
+    expect(fixture.componentInstance.control('savings').value).toBe(false);
+    clickButton('Cancel');
+    expect(display.tableColumns(profile)).toMatchObject({ adjusted: false, savings: true });
+    expect(storage.store).toHaveBeenCalledTimes(1);
+  });
+
   function clickButton(label: string): void {
     const button = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(item => item.textContent?.trim() === label);
     expect(button).toBeDefined(); button!.click(); fixture.detectChanges();

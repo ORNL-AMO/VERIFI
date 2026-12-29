@@ -75,7 +75,7 @@ The workbench header and Analysis Setup both read the editable draft for analysi
 
 Generated regression candidates, pending confirmation choices, open editors, loading flags, and Worker subscriptions are transient. Do not add them to IndexedDB records merely to preserve navigation state.
 
-Analysis Setup, Group Setup, Regression, dashboard filters, create-analysis controls, and result-column preferences are reactive forms. Annual and monthly tables reuse the same result-column slideout component, but it presents only the options for the active period; production-variable columns remain visible. A control synchronization must never be used as evidence of a user edit; only emitted, deduplicated user changes may invalidate models, autosave drafts, or request calculation work.
+Analysis Setup, Group Setup, Regression, dashboard filters, create-analysis controls, and result-column preferences are reactive forms. The column chooser shows the options for the active table and saves user choices on Apply. Group and facility tables have separate Annual and Monthly metric defaults, with predictor choices scoped to their group or facility analysis. Monthly predictor defaults follow the selected regression model for a group and the union across included groups for facility results. Monthly tables show Fiscal Year for reporting years with a non-January start, sort the full history by Month, and can show all rows. Only emitted, deduplicated user changes may invalidate models, autosave drafts, or request calculation work.
 
 ## Result calculation orchestration
 

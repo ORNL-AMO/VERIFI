@@ -24,7 +24,7 @@
           <th [class]="'v1-analysis-results-table__group--' + column.section" scope="col"
             [class.v1-analysis-results-table__column-hover]="hover?.id === column.id" (mouseenter)="hoveredColumn.set(column)"
             [attr.aria-sort]="ordering?.id === column.id ? ordering.direction : null">
-            @if (ordering) {
+            @if (ordering && !sortPeriodOnly()) {
               <button class="table-sort" type="button" (click)="sortRequested.emit(column.id)">{{ column.label }}@if (column.usedInAnalysis) { <span title="Used in analysis"> *</span> }@if (column.unit) { <small> ({{ column.unit }})</small> }</button>
             } @else {
               {{ column.label }}@if (column.usedInAnalysis) { <span title="Used in analysis"> *</span> }@if (column.unit) { <small> ({{ column.unit }})</small> }
