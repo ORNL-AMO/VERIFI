@@ -1,9 +1,8 @@
-import { ADJUSTED_BASELINE_USE_LABEL } from '@shared/shared-analysis/analysis-result-labels';
 import { PerformanceColumn, PerformanceMetric, PerformanceTableRow, performanceMetricLabel } from './performance-report.view';
 
 const TABLES: readonly { id: string; title: string; metrics: readonly PerformanceMetric[] }[] = [
   { id: 'actual', title: 'Actual', metrics: ['actual'] },
-  { id: 'adjusted', title: ADJUSTED_BASELINE_USE_LABEL, metrics: ['adjusted'] },
+  { id: 'adjusted', title: 'Adjusted baseline use', metrics: ['adjusted'] },
   { id: 'savings', title: 'Savings', metrics: ['savings', 'changeInSavings'] },
   { id: 'contribution', title: 'Contribution', metrics: ['contribution', 'changeInContribution'] }
 ];

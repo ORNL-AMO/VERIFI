@@ -1,4 +1,3 @@
-import { ADJUSTED_BASELINE_USE_LABEL } from '@shared/shared-analysis/analysis-result-labels';
 import { AccountSavingsReportSetup } from '@data/models/overview-report';
 import { PerformanceReport } from '@domain/calculations/performance-report-calculations/performanceReport';
 import { AnalysisResultNumberPipe } from '@app/v1/shared/analysis-results/number/analysis-result-number.pipe';
@@ -28,7 +27,7 @@ export function performanceReportEntries(performance: Performance, settings: Acc
     const unit = mixedUnits ? 'facility units' : commonUnits[0] ?? '';
     const metrics = [
       { flag: settings.includePerformanceActual, key: 'actual', title: 'Actual (' + unit + ')' },
-      { flag: settings.includePerformanceAdjusted, key: 'adjusted', title: `${ADJUSTED_BASELINE_USE_LABEL} (${unit})` },
+      { flag: settings.includePerformanceAdjusted, key: 'adjusted', title: `Adjusted baseline use (${unit})` },
       { flag: settings.includePerformanceSavings, key: 'savings', title: 'Savings (%)' },
       { flag: settings.includePerformanceContribution, key: 'contribution', title: 'Contribution (%)' }
     ].filter(metric => metric.flag) as { key: 'actual' | 'adjusted' | 'savings' | 'contribution'; title: string }[];
@@ -43,7 +42,7 @@ export function performanceReportEntries(performance: Performance, settings: Acc
     const useColumns = leading.map((_, index) => index);
     const pdfBlocks = [
       ...metrics.filter(metric => years.length && (metric.key === 'actual' || metric.key === 'adjusted')).map(metric => ({
-        title: 'Facility performance - ' + (metric.key === 'actual' ? 'Actual' : ADJUSTED_BASELINE_USE_LABEL),
+        title: 'Facility performance - ' + (metric.key === 'actual' ? 'Actual' : 'Adjusted baseline use'),
         columns: [...useColumns, ...metricColumns.get(metric.key)!]
       })),
       { title: 'Facility performance - Savings (%)', columns: [0, 1, ...(metricColumns.get('savings') ?? []), offset] },

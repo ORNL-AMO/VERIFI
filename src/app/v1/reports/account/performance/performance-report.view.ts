@@ -1,4 +1,3 @@
-import { ADJUSTED_BASELINE_USE_LABEL } from '@shared/shared-analysis/analysis-result-labels';
 import { PerformanceReportAnnualData } from '@domain/calculations/performance-report-calculations/performanceReport';
 import { PerformanceReportResult } from '@domain/reports/performance-report-calculation';
 import { PerformanceReportSetup } from '@data/models/overview-report';
@@ -20,7 +19,7 @@ export interface PerformanceCell { readonly value?: number; readonly label: stri
 export interface PerformanceTableRow { readonly id: string; readonly name: string; readonly utility?: string; readonly cells: readonly PerformanceCell[]; }
 export interface PerformanceRanking { readonly metric: PerformanceMetric; readonly title: string; readonly rows: readonly { readonly rank: number; readonly high?: string; readonly highValue: string; readonly highNumber?: number; readonly low?: string; readonly lowValue: string; readonly lowNumber?: number }[]; }
 
-const LABELS: Record<PerformanceMetric, string> = { actual: 'Actual', adjusted: ADJUSTED_BASELINE_USE_LABEL, savings: 'Savings', contribution: 'Contribution',
+const LABELS: Record<PerformanceMetric, string> = { actual: 'Actual', adjusted: 'Adjusted baseline use', savings: 'Savings', contribution: 'Contribution',
   changeInSavings: 'Change in Savings', changeInContribution: 'Change in Contribution', changeInAdjustedBaseline: 'Change in Performance (Annual Savings)' };
 export function performanceMetricLabel(metric: PerformanceMetric): string { return LABELS[metric]; }
 const number = new AnalysisResultNumberPipe();

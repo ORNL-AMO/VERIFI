@@ -1,4 +1,3 @@
-import { ADJUSTED_BASELINE_USE_LABEL } from '@shared/shared-analysis/analysis-result-labels';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { getCostSavingsReportSettings, IdbFacilityReport } from '@data/models/idbModels/facilityReport';
@@ -89,9 +88,9 @@ export function costSavingsDocument(report: IdbFacilityReport, facility: IdbFaci
         : [t.energyUseTable, t.estimatedEnergyCostTable, t.adjustedEnergyUseTable, t.expectedEnergyCostTable, t.energySavingsTable, t.costSavingsTable, t.cumulativeCostSavingsTable];
       groupEntries.push({ kind: 'data-table', id: monthly ? 'monthly-details' : 'annual-details', title: monthly ? 'Monthly Details' : 'Annual Details',
         shadedColumns: [0],
-        headers: monthly ? ['Month', 'Actual Use', 'Actual Cost', ADJUSTED_BASELINE_USE_LABEL, 'Adjusted Cost',
+        headers: monthly ? ['Month', 'Actual Use', 'Actual Cost', 'Adjusted baseline use', 'Adjusted Cost',
           `${analysis.analysisCategory === 'water' ? 'Water' : 'Energy'} Savings`, 'Avoided Cost Savings', 'Cumulative Avoided Cost Savings']
-          : ['Year', `Actual Use (${result.unit})`, 'Actual Cost ($)', `${ADJUSTED_BASELINE_USE_LABEL} (${result.unit})`, 'Adjusted Cost ($)',
+          : ['Year', `Actual Use (${result.unit})`, 'Actual Cost ($)', `Adjusted baseline use (${result.unit})`, 'Adjusted Cost ($)',
             `${analysis.analysisCategory === 'water' ? 'Water' : 'Energy'} Savings (${result.unit})`, 'Avoided Cost Savings ($)', 'Cumulative Avoided Cost Savings ($)'],
         ...(monthly ? { units: ['', result.unit, '$', result.unit, '$', result.unit, '$', '$'], rowGroupKeys: keys.map(key => Number(key.split('-')[0])) } : {}),
         rows: keys.map(key => [monthly ? fullMonthLabel(key) : key, ...tables.map((table, index) => display(table[key]?.[id], [0, 2, 4].includes(index) ? 'use' : 'cost'))]),

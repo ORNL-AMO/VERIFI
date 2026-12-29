@@ -1,4 +1,3 @@
-import { ADJUSTED_BASELINE_USE_LABEL } from '@shared/shared-analysis/analysis-result-labels';
 import { PerformanceReportSetup } from '@data/models/overview-report';
 
 type ContentKey = Exclude<keyof PerformanceReportSetup, 'analysisItemId' | 'numberOfTopPerformers'>;
@@ -16,14 +15,14 @@ export const PERFORMANCE_CONTENT_GROUPS: readonly ContentGroup[] = [
     { id: 'facility-contribution', label: 'Contribution trend', chart: 'includeFacilityContributionChart' },
     { id: 'facility-details', label: 'Facility Performance Details', heading: true },
     { id: 'facility-actual', label: 'Actual', table: 'includeFacilityActualTable' },
-    { id: 'facility-adjusted', label: ADJUSTED_BASELINE_USE_LABEL, table: 'includeFacilityAdjustedTable' },
+    { id: 'facility-adjusted', label: 'Adjusted baseline use', table: 'includeFacilityAdjustedTable' },
     { id: 'facility-savings-heatmap', label: 'Savings heatmap and focused facility trend', chart: 'includeFacilitySavingsHeatmap' },
     { id: 'facility-contribution-heatmap', label: 'Contribution heatmap and focused facility trend', chart: 'includeFacilityContributionHeatmap' }
   ] },
   { id: 'utility', label: 'Utility Performance', key: 'includeUtilityPerformanceDetails', rows: [
     { id: 'utility-details', label: 'Utility Performance Details', heading: true },
     { id: 'utility-actual', label: 'Actual', table: 'includeUtilityActualTable' },
-    { id: 'utility-adjusted', label: ADJUSTED_BASELINE_USE_LABEL, table: 'includeUtilityAdjustedTable' },
+    { id: 'utility-adjusted', label: 'Adjusted baseline use', table: 'includeUtilityAdjustedTable' },
     { id: 'utility-savings', label: 'Savings', table: 'includeUtilitySavingsTable', chart: 'includeUtilitySavingsChart' },
     { id: 'utility-contribution', label: 'Contribution', table: 'includeUtilityContributionTable', chart: 'includeUtilityContributionChart' }
   ] },
@@ -32,7 +31,7 @@ export const PERFORMANCE_CONTENT_GROUPS: readonly ContentGroup[] = [
     { id: 'group-comparisons', label: 'Breakdown by Group and Ranked Group', chart: 'includeGroupBreakdown', linkedChart: 'includeGroupRankedChart' },
     { id: 'group-details', label: 'Group Performance Details', heading: true },
     { id: 'group-actual', label: 'Actual', table: 'includeGroupActualTable' },
-    { id: 'group-adjusted', label: ADJUSTED_BASELINE_USE_LABEL, table: 'includeGroupAdjustedTable' },
+    { id: 'group-adjusted', label: 'Adjusted baseline use', table: 'includeGroupAdjustedTable' },
     { id: 'group-savings', label: 'Savings', table: 'includeGroupSavingsTable', chart: 'includeGroupSavingsChart' },
     { id: 'group-contribution', label: 'Contribution', table: 'includeGroupContributionTable', chart: 'includeGroupContributionChart' }
   ] }

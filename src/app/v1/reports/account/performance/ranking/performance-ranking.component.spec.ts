@@ -32,7 +32,7 @@ describe('Performance ranking', () => {
     for (const [metric, label] of [
       ['savings', 'Savings'], ['contribution', 'Contribution'], ['changeInSavings', 'Change in Savings'],
       ['changeInContribution', 'Change in Contribution'], ['changeInAdjustedBaseline', 'Change in Performance (Annual Savings)'],
-      ['actual', 'Actual'], ['adjusted', 'Adjusted']
+      ['actual', 'Actual'], ['adjusted', 'Adjusted baseline use']
     ] as const) {
       fixture.componentRef.setInput('ranking', { title: label, metric, rows: [{ rank: 1, highValue: '2 %', lowValue: '1 %' }] });
       fixture.detectChanges();

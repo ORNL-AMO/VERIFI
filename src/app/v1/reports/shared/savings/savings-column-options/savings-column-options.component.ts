@@ -1,4 +1,3 @@
-import { ADJUSTED_BASELINE_USE_LABEL } from '@shared/shared-analysis/analysis-result-labels';
 import { Component, computed, effect, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormRecord } from '@angular/forms';
@@ -8,7 +7,7 @@ import { ANALYSIS_RESULT_COLUMNS, AnalysisResultColumnId } from '@app/v1/shared/
 import { SavingsColumnControls, savingsPredictorSelections } from '../savings-columns';
 
 const ADJUSTMENT_COLUMNS = [
-  { id: 'adjusted', label: ADJUSTED_BASELINE_USE_LABEL },
+  { id: 'adjusted', label: 'Adjusted baseline use' },
   { id: 'baselineAdjustmentForNormalization', label: 'Baseline adjustment for normalization' },
   { id: 'baselineAdjustmentForOther', label: 'Baseline adjustment for other' },
   { id: 'baselineAdjustment', label: 'Baseline adjustment' }

@@ -1,4 +1,3 @@
-import { ADJUSTED_BASELINE_USE_LABEL } from '@shared/shared-analysis/analysis-result-labels';
 import { annualAnalysisChartValues, monthlyAnalysisUseValues, monthlyAnalysisSavingsValues } from '@domain/calculations/analysis-calculations/analysis-chart-values';
 import { AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from '@data/models/analysis';
 import { FacilityAnalysisGroupCalculationResult } from '@platform/web-workers/facility-analysis-results-worker.contract';
@@ -70,11 +69,11 @@ export function annualUseChartMetrics(category: 'energy' | 'water' | undefined, 
   return category === 'water'
     ? [
       { id: 'actual', label: 'Actual Water Consumption', unit },
-      { id: 'calculated', label: ADJUSTED_BASELINE_USE_LABEL, unit }
+      { id: 'calculated', label: 'Adjusted baseline use', unit }
     ]
     : [
       { id: 'actual', label: 'Actual Energy Use', unit },
-      { id: 'calculated', label: ADJUSTED_BASELINE_USE_LABEL, unit }
+      { id: 'calculated', label: 'Adjusted baseline use', unit }
     ];
 }
 
@@ -99,11 +98,11 @@ export function monthlyUseChartMetrics(category: 'energy' | 'water' | undefined,
   return category === 'water'
     ? [
       { id: 'actual', label: 'Actual Water Consumption', unit, color: 'var(--v1-muted)' },
-      { id: 'calculated', label: ADJUSTED_BASELINE_USE_LABEL, unit, color: 'var(--v1-chart-series-3)' }
+      { id: 'calculated', label: 'Adjusted baseline use', unit, color: 'var(--v1-chart-series-3)' }
     ]
     : [
       { id: 'actual', label: 'Actual Energy Use', unit, color: 'var(--v1-muted)' },
-      { id: 'calculated', label: ADJUSTED_BASELINE_USE_LABEL, unit, color: 'var(--v1-chart-series-4)' }
+      { id: 'calculated', label: 'Adjusted baseline use', unit, color: 'var(--v1-chart-series-4)' }
     ];
 }
 
