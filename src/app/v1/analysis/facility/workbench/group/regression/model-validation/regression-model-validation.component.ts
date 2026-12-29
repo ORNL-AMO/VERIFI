@@ -18,6 +18,7 @@ export class RegressionModelValidationComponent {
   readonly state = input.required<RegressionModelValidationState>();
   readonly analysis = input.required<IdbAnalysisItem>();
   readonly group = input.required<AnalysisGroup>();
+  readonly detailsOnly = input(false);
   readonly retryRequested = output<void>();
 
   readonly validationRows = computed(() => {

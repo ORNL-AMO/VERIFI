@@ -24,7 +24,6 @@ import { AccountAnalysisReturnService } from '../navigation/account-analysis-ret
 import { StatusItem } from '@app/v1/status/status.models';
 import { presentFinding } from '@app/v1/status/status.catalog';
 import { FacilityAnalysisWorkbenchNavigationService } from '../navigation/facility-analysis-workbench-navigation.service';
-import type { AnalysisWorkbenchStage } from '../facility-analysis-workbench.models';
 
 @Component({
   selector: 'app-facility-analysis-workbench-header',
@@ -58,7 +57,9 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
       { label: 'Analysis', icon: 'analysis', ...this.navigation.facilityInventoryLink(facility.guid, 'analysis') }
     ) : [];
   });
-  readonly statusNotes = computed(() => facilityAnalysisHeaderFindings(this.context.findings(), this.context.stages()));
+  readonly statusNotes = computed(() => facilityAnalysisHeaderFindings(
+    this.context.findings().filter(finding => finding.code !== 'analysis-group.model.invalid')
+  ));
   readonly analysisResources = computed(() => this.context.analyses().map(analysis => ({
     id: analysis.guid,
     label: analysis.name || 'Untitled analysis',
@@ -95,15 +96,9 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
   }
 }
 
-function facilityAnalysisHeaderFindings(findings: readonly StatusItem[], stages: readonly AnalysisWorkbenchStage[]): readonly StatusItem[] {
-  const notes = findings.map(finding => {
-    const destination = finding.destination;
-    if (finding.code !== 'analysis-group.model.invalid' || destination.kind !== 'facility-analysis' || !destination.groupGuid) return finding;
-    const group = stages.find(stage => stage.kind === 'group' && stage.groupGuid === destination.groupGuid);
-    return { ...finding, title: `${finding.title} · ${group?.label ?? finding.entity.name}` };
-  });
-  const regressionFindings = notes.filter(isRegressionSetupNote);
-  if (regressionFindings.length < 2) return notes;
+function facilityAnalysisHeaderFindings(findings: readonly StatusItem[]): readonly StatusItem[] {
+  const regressionFindings = findings.filter(isRegressionSetupNote);
+  if (regressionFindings.length < 2) return findings;
 
   const first = regressionFindings[0];
   const reasons = [...new Set<string>(regressionFindings.flatMap(finding => {
@@ -115,7 +110,7 @@ function facilityAnalysisHeaderFindings(findings: readonly StatusItem[], stages:
     ...combined,
     description: `${regressionFindings.length} groups need regression setup. ${combined.description}`
   };
-  return notes.flatMap(finding => {
+  return findings.flatMap(finding => {
     if (!isRegressionSetupNote(finding)) return [finding];
     return finding.id === first.id ? [summary] : [];
   });

@@ -182,6 +182,13 @@ describe('facility analysis regression behavior', () => {
     expect(validation.inspectGenerated).toHaveBeenCalledWith(group(), group().models![0], undefined);
     expect(fixture.componentInstance.inspectedModel()?.modelId).toBe('model-1');
 
+    queryParamMap.next(convertToParamMap({}));
+    fixture.detectChanges();
+    queryParamMap.next(convertToParamMap({ reviewSelectedModel: 'group' }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.inspectedModel()?.modelId).toBe('model-1');
+    expect(fixture.componentInstance.reviewFromWarningGroup()).toBe(true);
+
     const generation = fixture.componentInstance.workflow.generateModels();
     expect(generateModels).toHaveBeenCalledOnce();
     queryParamMap.next(convertToParamMap({}));

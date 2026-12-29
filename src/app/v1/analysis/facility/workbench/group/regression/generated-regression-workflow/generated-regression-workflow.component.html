@@ -120,7 +120,7 @@
                       </ul>
                     } @else { <span class="v1-generated-regression__no-findings" aria-label="No model notes">—</span> }
                   </td>
-                  <td><span class="v1-chip v1-chip--{{ row.valid ? 'success' : 'warning' }}"><app-ui-icon [name]="row.valid ? 'success' : 'warning'"></app-ui-icon>{{ row.valid ? 'Valid' : 'Review' }}</span></td>
+                  <td><span class="v1-chip v1-chip--{{ row.status.tone }}"><app-ui-icon [name]="row.status.tone"/>{{ row.status.label }}</span></td>
                   <td><button #reviewButton type="button" class="v1-btn v1-btn--secondary v1-btn--sm" (click)="controller.openReview(row.model, reviewButton)"><app-ui-icon name="monocle"></app-ui-icon>Review</button></td>
                 </tr>
               }

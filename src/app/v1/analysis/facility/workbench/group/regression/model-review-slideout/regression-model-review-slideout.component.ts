@@ -8,7 +8,7 @@ import { RegressionModelValidationComponent } from '../model-validation/regressi
 import { RegressionModelValidationState } from '../regression-model-validation.service';
 import { groupWithGeneratedModel } from '@shared/shared-analysis/calculations/regression-model-projection';
 import { formatRegressionNumber } from '@app/v1/analysis/facility/regression-number-format';
-import { modeledQuantityLabel } from '../regression-labels';
+import { modeledQuantityLabel, regressionModelReviewStatus } from '../regression-labels';
 import { ModelEquationModule } from '@app/v1/shared/analysis-results/model-equation/model-equation.module';
 
 @Component({
@@ -24,13 +24,22 @@ export class RegressionModelReviewSlideoutComponent {
   readonly analysis = input.required<IdbAnalysisItem>();
   readonly currentModel = input<JStatRegressionModel | undefined>();
   readonly validationState = input.required<RegressionModelValidationState>();
+  readonly reviewFromWarningGroup = input(false);
 
   readonly closed = output<void>();
   readonly selected = output<JStatRegressionModel>();
   readonly retryRequested = output<void>();
 
   readonly isCurrent = computed(() => this.model().modelId === this.group().selectedModelId);
-  readonly warnings = computed(() => regressionModelWarnings(this.model()));
+  readonly warnings = computed(() => regressionModelWarnings(this.model()).map(warning => ({
+    ...warning,
+    notes: [...new Set(warning.notes)]
+  })));
+  readonly status = computed(() => regressionModelReviewStatus(this.model(), this.warnings().length > 0));
+  readonly focusFallback = computed(() => ({
+    preferred: this.reviewFromWarningGroup() ? '.v1-analysis-workbench__model-warning-group--current:not(:disabled)' : undefined,
+    fallbacks: ['#v1-facility-model-warning:not(:disabled)', '.v1-analysis-workbench__model-warning-group:not(:disabled)']
+  }));
   readonly modeledQuantityLabel = computed(() => modeledQuantityLabel(this.analysis().analysisCategory));
   readonly reviewGroup = computed(() => groupWithGeneratedModel(this.group(), this.model()));
   readonly coefficients = computed(() => this.model().predictorVariables.map((variable, index) => ({

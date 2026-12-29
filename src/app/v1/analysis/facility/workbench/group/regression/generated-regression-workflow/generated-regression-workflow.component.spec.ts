@@ -89,6 +89,7 @@ describe('GeneratedRegressionWorkflowComponent', () => {
     fixture.detectChanges();
     expect(element.textContent).toContain('Critical issue');
     expect(element.textContent).toContain('Validation issue');
+    expect(element.querySelector('tbody .v1-chip--warning')?.textContent?.trim()).toBe('Review required');
   });
 
   it('uses the analysis category in the modeled equation heading', () => {
@@ -98,7 +99,7 @@ describe('GeneratedRegressionWorkflowComponent', () => {
     expect((create().nativeElement as HTMLElement).textContent).toContain('Predictors and Modeled Water Equation');
   });
 
-  it('shows informational model notes on valid models independently of issue filters', () => {
+  it('shows minor warnings independently of issue filters, even when the model passes validation', () => {
     const note = 'HDD Generated (60F) coef < 0';
     models.set([{ ...model(2024), modelNotes: [note, ' ', 'No production variable in model'] }]);
     const fixture = create();
@@ -117,7 +118,7 @@ describe('GeneratedRegressionWorkflowComponent', () => {
       const notes = row.children[notesIndex];
       expect([...notes.querySelectorAll('li')].map(item => item.textContent?.trim()))
         .toEqual([note, 'No production variable in model']);
-      expect(row.textContent).toContain('Valid');
+      expect(row.querySelector('.v1-chip--warning')?.textContent?.trim()).toBe('Model has warnings');
     }
   });
 
@@ -125,6 +126,7 @@ describe('GeneratedRegressionWorkflowComponent', () => {
     models.set([{ ...model(2024), modelNotes }]);
     const element = create().nativeElement as HTMLElement;
     expect(element.querySelector('[aria-label="No model notes"]')?.textContent?.trim()).toBe('—');
+    expect(element.querySelector('tbody .v1-chip--success')?.textContent?.trim()).toBe('Valid model');
   });
 
   function model(year: number): JStatRegressionModel {

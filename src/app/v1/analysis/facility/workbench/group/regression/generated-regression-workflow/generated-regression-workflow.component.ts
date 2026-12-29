@@ -1,10 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { JStatRegressionModel } from '@data/models/analysis';
+import { regressionModelWarnings } from '@domain/calculations/analysis-calculations/regression-model-warnings';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { FacilityAnalysisRegressionFacade } from '../facility-analysis-regression.facade';
 import { FacilityAnalysisRegressionController } from '../facility-analysis-regression.controller';
-import { modeledQuantityLabel } from '../regression-labels';
+import { modeledQuantityLabel, regressionModelReviewStatus } from '../regression-labels';
 
 type ModelSort = 'adjust_R2' | 'modelYear' | 'R2' | 'modelPValue';
 
@@ -15,7 +16,7 @@ interface GeneratedModelRow {
   readonly criticalIssues: readonly string[];
   readonly validationIssues: readonly string[];
   readonly modelNotes: readonly string[];
-  readonly valid: boolean;
+  readonly status: ReturnType<typeof regressionModelReviewStatus>;
 }
 
 @Component({
@@ -77,7 +78,7 @@ export class GeneratedRegressionWorkflowComponent {
         criticalIssues: model.modelValidationNotes?.filter(note => !!note?.trim()) ?? [],
         validationIssues: model.dataValidationNotes?.filter(note => !!note?.trim()) ?? [],
         modelNotes: model.modelNotes?.filter(note => !!note?.trim()) ?? [],
-        valid: !!model.isValid && !!model.SEPValidationPass
+        status: regressionModelReviewStatus(model, regressionModelWarnings(model).length > 0)
       }));
   });
 

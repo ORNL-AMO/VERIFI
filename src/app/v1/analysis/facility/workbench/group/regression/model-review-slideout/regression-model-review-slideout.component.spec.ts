@@ -37,4 +37,43 @@ describe('RegressionModelReviewSlideoutComponent', () => {
       .find(button => button.textContent?.includes('Select this model'))?.click();
     expect(selected).toHaveBeenCalledWith(model);
   });
+
+  it.each([
+    { isValid: true, SEPValidationPass: true, label: 'Model has warnings', severities: ['Minor'] },
+    { isValid: false, SEPValidationPass: false, label: 'Review required', severities: ['Critical', 'Moderate', 'Minor'] }
+  ])('shows $label and lists each model warning once', async ({ isValid, SEPValidationPass, label, severities }) => {
+    await TestBed.configureTestingModule({ imports: [RegressionModelReviewSlideoutComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(RegressionModelReviewSlideoutComponent);
+    const model = {
+      modelId: 'selected', modelYear: 2022, coef: [2], predictorVariables: [],
+      isValid, SEPValidationPass, modelNotes: ['HDD coef < 0', 'HDD coef < 0'],
+      modelValidationNotes: isValid ? [] : ['Model p-value exceeds threshold'],
+      dataValidationNotes: SEPValidationPass ? [] : ['Production is outside the model range'],
+      SEPValidation: [{
+        predictorVariable: 'Production', meanReportYear: 25, meanBaselineYear: 20,
+        modelMin: 10, modelMinValid: true, modelMax: 30, modelMaxValid: SEPValidationPass,
+        modelPlus3StdDev: 28, modelPlus3StdDevValid: true, modelMinus3StdDev: 12, modelMinus3StdDevValid: true,
+        isValid: SEPValidationPass
+      }]
+    } as JStatRegressionModel;
+    fixture.componentRef.setInput('model', model);
+    fixture.componentRef.setInput('group', { selectedModelId: 'selected', predictorVariables: [] } as unknown as AnalysisGroup);
+    fixture.componentRef.setInput('analysis', { analysisCategory: 'energy', energyUnit: 'MMBtu' } as IdbAnalysisItem);
+    fixture.componentRef.setInput('validationState', { state: 'ready', source: 'generated', model, monthly: [] });
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.v1-regression-review__status .v1-chip--warning')?.textContent?.trim()).toBe(label);
+    const warnings = element.querySelector('section[aria-labelledby="model-warnings-heading"]')!;
+    expect([...warnings.querySelectorAll('strong')].map(chip => chip.textContent?.trim())).toEqual(severities);
+    for (const note of new Set([...model.modelNotes, ...model.modelValidationNotes, ...model.dataValidationNotes])) {
+      expect(element.textContent?.split(note)).toHaveLength(2);
+    }
+    const validation = element.querySelector('app-regression-model-validation')!;
+    expect(validation.textContent).toContain('Predictor range validation');
+    expect(validation.querySelector('[aria-label="Model validation findings"]')).toBeNull();
+    expect(validation.textContent).not.toContain('Validation passed');
+    expect(validation.querySelector('tfoot')?.textContent).toContain(SEPValidationPass ? 'Pass' : 'Review');
+    expect(element.textContent).not.toContain('Valid model');
+  });
 });

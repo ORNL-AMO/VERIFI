@@ -2,10 +2,10 @@
 <section class="v1-regression-validation" aria-labelledby="model-validation-heading">
   <div class="v1-regression-validation__heading">
     <div>
-      <h3 id="model-validation-heading">Model validation</h3>
+      <h3 id="model-validation-heading">{{ detailsOnly() ? 'Predictor range validation' : 'Model validation' }}</h3>
       <p>Compare the model range with baseline and latest complete-year predictor values.</p>
     </div>
-    @if (validationState.state === 'ready') {
+    @if (validationState.state === 'ready' && !detailsOnly()) {
       <span class="v1-chip v1-chip--{{ passed() ? 'success' : 'warning' }}">
         <app-ui-icon [name]="passed() ? 'success' : 'warning'"></app-ui-icon>
         {{ passed() ? 'Validation passed' : 'Review validation' }}
@@ -30,7 +30,7 @@
       <button type="button" class="v1-btn v1-btn--secondary v1-btn--sm" (click)="retryRequested.emit()">Retry</button>
     </div>
   } @else {
-    @if (validationState.model.modelValidationNotes?.length || validationState.model.dataValidationNotes?.length || validationState.model.modelNotes?.length) {
+    @if (!detailsOnly() && (validationState.model.modelValidationNotes?.length || validationState.model.dataValidationNotes?.length || validationState.model.modelNotes?.length)) {
       <div class="v1-regression-validation__findings" aria-label="Model validation findings">
         @for (issue of validationState.model.modelValidationNotes ?? []; track issue) { <p class="v1-regression-validation__finding v1-regression-validation__finding--danger"><app-ui-icon name="danger"></app-ui-icon><span><strong>Critical:</strong> {{ issue }}</span></p> }
         @for (issue of validationState.model.dataValidationNotes ?? []; track issue) { <p class="v1-regression-validation__finding v1-regression-validation__finding--warning"><app-ui-icon name="warning"></app-ui-icon><span><strong>Validation:</strong> {{ issue }}</span></p> }
