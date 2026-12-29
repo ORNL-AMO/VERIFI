@@ -1,7 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormControl } from '@angular/forms';
+import { FormControl, FormGroup } from '@angular/forms';
 import { EmailListSubscribeService } from '@shared/email-list-subscribe/email-list-subscribe.service';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 
@@ -13,9 +13,11 @@ import { IconComponent } from '@app/v1/shared/icons/icon.component';
   standalone: true
 })
 export class EmailListSignupComponent {
+  readonly context = input<'welcome' | 'feedback'>('welcome');
   private readonly emailSubscribeService = inject(EmailListSubscribeService);
 
   readonly email = new FormControl('', { nonNullable: true });
+  readonly form = new FormGroup({ email: this.email });
   readonly submittedStatus = toSignal(this.emailSubscribeService.submittedStatus, { initialValue: undefined });
   invalidEmailMessage = '';
 

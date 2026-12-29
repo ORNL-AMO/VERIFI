@@ -26,8 +26,13 @@
   <div class="v1-panel__content">
     @if (activeTab === 'help') {
       <section aria-label="Help content">
-        @for (item of content.help; track item) {
-          <p>{{ item }}</p>
+        @for (paragraph of helpParagraphs(); track $index) {
+          <p>
+            @for (part of paragraph; track $index) {
+              @if (part.emphasized) {<strong>{{ part.text }}</strong>}
+              @else {<ng-container>{{ part.text }}</ng-container>}
+            }
+          </p>
         }
       </section>
     }

@@ -12,6 +12,8 @@ import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service'
 import { HomeContext } from '@app/v1/home/context/home-context.service';
 import { HomeEditor } from '@app/v1/home/dashboard/editing/home-editor.service';
 import { HOME_SCREENS } from '@app/v1/home/home-screens';
+import { INFO_PAGES } from '@app/v1/info/info-pages';
+import { accountInfoRoute } from '@app/v1/routing/workspace-route';
 import { accountDataRoute, accountPortfolioRoute, accountSettingsRoute, facilityDataToolRoute, facilityMeterRoute, facilitySettingsRoute, homeScreenRoute, parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
 import { facility, meter } from '@app/v1/data/meters/facility-meters.testing';
 import { WORKSPACE_SECTIONS } from '../primary-rail/workspace-sections';
@@ -70,6 +72,7 @@ describe('workspace panel resizing in Chromium', () => {
           { path: 'resize-next', component: ChartContent },
           { path: homeDestination.slice(1), component: ChartContent, canActivate: [() => homeNavigationAllowed] },
           { path: 'v1/workspace/account/a/data/portfolio/:tab', component: ChartContent, canActivate: [() => dataNavigationAllowed] },
+          { path: 'v1/workspace/account/a/info/:page', component: ChartContent },
           { path: 'v1/workspace/facility/f/data/meters/meter-a/settings', component: ChartContent },
           { path: 'v1/workspace/facility/f/settings/:detail', component: ChartContent }
         ])], providers: [
@@ -81,6 +84,8 @@ describe('workspace panel resizing in Chromium', () => {
       { provide: WorkspaceStatusService, useValue: { state: () => 'ready', warningActionError: () => undefined } },
       { provide: WorkspaceNavigationService, useValue: {
         sections: () => WORKSPACE_SECTIONS, activeSection: () => route().section, activeDetail: () => route().detail,
+        openSection: (section: string) => section === 'info' && TestBed.inject(Router).navigate(accountInfoRoute('a')),
+        infoLinks: () => INFO_PAGES.map(page => ({ ...page, route: accountInfoRoute('a', page.id), queryParams: {}, active: route().detail === page.id })),
         activePortfolioTab: () => route().portfolioTab,
         account: () => ({ guid: 'a', name: 'An account with a long descriptive name' }),
         hasSingleSiteRecovery: () => false, singleSiteWorkspaceState: () => 'none', isSingleSiteWorkspace: () => false,
@@ -130,6 +135,33 @@ describe('workspace panel resizing in Chromium', () => {
     if (!fixture.componentRef.hostView.destroyed) { fixture.detectChanges(); await fixture.whenStable(); }
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
   }
+
+  it('opens Info after Upload and supports the four-page compact menu with keyboard focus restoration', async () => {
+    await page.viewport(390, 844); await settle();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/v1/workspace/account/a/data/portfolio/meters'); await settle();
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('app-primary-rail button')];
+    const info = buttons.findIndex(button => button.textContent?.trim() === 'Info');
+    expect(buttons[info - 1].textContent?.trim()).toBe('Upload');
+    buttons[info].focus(); await userEvent.keyboard('{Enter}'); await settle();
+    expect(router.url).toBe('/v1/workspace/account/a/info/about');
+    const toggle = element('.v1-workspace__section-toggle');
+    toggle.focus(); await userEvent.keyboard('{Enter}'); await settle();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('app-section-nav app-info-nav a')];
+    expect(links.map(link => link.textContent?.trim())).toEqual(['About', 'Feedback', 'Acknowledgments', 'Privacy']);
+    links[0].focus(); await userEvent.keyboard('{Tab}');
+    expect(document.activeElement).toBe(links[1]);
+    await userEvent.keyboard('{Escape}'); await settle();
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await userEvent.keyboard('{Enter}'); await settle();
+    links[3].focus(); await userEvent.keyboard('{Enter}'); await settle();
+    expect(router.url).toBe('/v1/workspace/account/a/info/privacy');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(element('.v1-workspace__main'));
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  });
 
   async function dragStart(source: HTMLElement, pointerType: 'mouse' | 'pen' = 'mouse'): Promise<(type: string, dx: number, dy?: number) => Promise<void>> {
     const frame = window.frameElement?.getBoundingClientRect(), rect = source.getBoundingClientRect();

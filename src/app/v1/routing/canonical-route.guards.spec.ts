@@ -42,7 +42,7 @@ describe('v1 canonical route guards', () => {
     });
   });
 
-  it.each(['settings/backup', 'reports/dashboard', 'visualization/dashboard', 'visualization/workbench/visualization-a', 'imports/upload?facilityGuid=facility-a&returnUrl=%2Ffacility', 'imports/file/file-a/review'])('allows single-facility account %s without reconciling analysis pairs', async path => {
+  it.each(['info/about', 'info/feedback', 'info/acknowledgments', 'info/privacy', 'settings/backup', 'reports/dashboard', 'visualization/dashboard', 'visualization/workbench/visualization-a', 'imports/upload?facilityGuid=facility-a&returnUrl=%2Ffacility', 'imports/file/file-a/review'])('allows single-facility account %s without reconciling analysis pairs', async path => {
     workspace.account.mockReturnValue({ guid: 'account-a', isSingleFacilityCompany: true });
     workspace.facilities.mockReturnValue([{ guid: 'facility-a', accountId: 'account-a' }]);
     await expect(invoke(singleSiteAccountRedirectGuard, route({ accountGuid: 'account-a' }),

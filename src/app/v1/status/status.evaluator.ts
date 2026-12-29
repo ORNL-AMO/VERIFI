@@ -1,3 +1,5 @@
+import { costSavingsAnalysisEligible, costSavingsRatesComplete } from '@domain/reports/cost-savings-report';
+import { getCostSavingsReportSettings } from '@data/models/idbModels/facilityReport';
 import { effectiveExpectedRangeSettings, effectiveStalenessSettings, effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 import { hasWeatherSourceWarning } from '@domain/calculations/weather/weather-gap-warnings';
 import { CalanderizedMeter, MonthlyData } from '@data/models/calanderization';
@@ -458,8 +460,21 @@ function evaluateReports(
       ...qualitySettings, missingSelection: !resolveDataQualitySelection({ accountGuid: snapshot.account.guid,
         facilityGuid: facility.guid, settings: qualitySettings, facilityAnalyses: snapshot.facilityAnalyses,
         meters: snapshot.meters, predictors: snapshot.predictors }).valid
-    } } : report;
+    } } : report.facilityReportType === 'costSavings'
+      ? { ...report, costSavingsReportSettings: { ...getCostSavingsReportSettings(), ...report.costSavingsReportSettings } } : report;
     const errors = getFacilityReportErrors(evaluatedReport, [...facilityAnalysisErrors.values()]);
+    if (report.facilityReportType === 'costSavings') {
+      const linked = snapshot.facilityAnalyses.find(item => item.accountId === snapshot.account.guid
+        && item.facilityId === facility.guid && item.guid === report.analysisItemId);
+      const settings = report.costSavingsReportSettings;
+      errors.missingReportYear = !validSavingsEndYear(settings?.endYear);
+      errors.missingEndDate = !validSavingsEndMonth(settings?.endMonth);
+      errors.analysisHasErrors ||= !costSavingsAnalysisEligible(linked);
+      errors.isDataComplete = costSavingsRatesComplete(linked, settings);
+      errors.baselineAfterReportYear = !!linked && savingsPeriodEndsBeforeBaseline(facility, linked, settings);
+      errors.hasErrors = errors.missingName || errors.missingReportYear || errors.missingEndDate
+        || errors.analysisHasErrors || !errors.isDataComplete || errors.baselineAfterReportYear;
+    }
     if (report.facilityReportType === 'analysis' || report.facilityReportType === 'savings') {
       const linked = snapshot.facilityAnalyses.find(item => item.accountId === snapshot.account.guid
         && item.facilityId === facility.guid && item.guid === report.analysisItemId);

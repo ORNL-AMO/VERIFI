@@ -122,6 +122,10 @@ The facility Data Quality report uses `dataQualityReport`, pairing the report
 page with a magnifying glass examining data rows. Its source is
 [`data-quality-report.svg`](../../../../assets/icons/data-quality-report.svg).
 
+The facility Cost Savings report uses `costSavingsReport`, pairing the report
+page with a dollar sign. Its source is
+[`cost-savings-report.svg`](../../../../assets/icons/cost-savings-report.svg).
+
 The account Performance report uses `performanceReport`, pairing the report
 page with a three-place ranking podium and a star above the leading position.
 Its source is [`performance-report.svg`](../../../../assets/icons/performance-report.svg).

@@ -1,0 +1,128 @@
+/* Shared reading layout for the four Info pages. */
+:host {
+  display: block;
+  min-width: 0;
+  font-family: inherit;
+}
+
+.v1-info-document {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  min-width: 0;
+  background: var(--v1-surface);
+  color: var(--v1-text);
+  font-family: inherit;
+  line-height: var(--v1-info-line-height, 1.7);
+  text-align: start;
+}
+
+.v1-info-document :is(h2, h3, p, ul, li, a, strong, span) {
+  font-family: inherit;
+}
+
+.v1-info-section {
+  min-width: 0;
+  padding: var(--v1-info-padding, var(--v1-space-5));
+  background: var(--v1-surface);
+  overflow-wrap: anywhere;
+}
+
+.v1-info-section--wide {
+  grid-column: 1 / -1;
+}
+
+.v1-info-section + .v1-info-section {
+  border-block-start: 1px solid var(--v1-divider);
+}
+
+.v1-info-section h2,
+.v1-info-section h3 {
+  margin: 0 0 var(--v1-info-heading-gap, var(--v1-space-3));
+  color: var(--v1-text);
+  font-size: var(--v1-info-heading-size, 1.25rem);
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: normal;
+}
+
+.v1-info-section h3 {
+  font-size: var(--v1-info-subheading-size, 1.1rem);
+  font-weight: 700;
+}
+
+.v1-info-section p {
+  margin: 0;
+}
+
+.v1-info-section p + p,
+.v1-info-section ul,
+.v1-info-section ul + p {
+  margin-block-start: var(--v1-info-block-gap, var(--v1-space-5));
+}
+
+.v1-info-section ul {
+  margin-bottom: 0;
+  padding-inline-start: 1.5rem;
+}
+
+.v1-info-section li + li {
+  margin-block-start: var(--v1-space-3);
+}
+
+.v1-info-section li {
+  padding-inline-start: .25rem;
+}
+
+.v1-info-section a {
+  color: var(--v1-link);
+  font-weight: 600;
+  text-underline-offset: .15em;
+}
+
+.v1-info-contributors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+}
+
+.v1-info-section .v1-info-contributors {
+  margin: var(--v1-info-block-gap, var(--v1-space-5)) 0 0;
+  padding: 0;
+}
+
+.v1-info-contributors li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  padding: var(--v1-space-3) 0;
+  border-top: 1px solid var(--v1-divider);
+}
+
+.v1-info-contributors li + li {
+  margin-block-start: 0;
+}
+
+.v1-info-contributors strong {
+  font-weight: 700;
+}
+
+.v1-info-contributors span {
+  color: var(--v1-muted);
+  font-size: .95em;
+}
+
+@media print {
+  .v1-info-document {
+    display: block;
+    background: transparent;
+  }
+
+  .v1-info-section {
+    break-inside: avoid;
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--v1-divider);
+  }
+}

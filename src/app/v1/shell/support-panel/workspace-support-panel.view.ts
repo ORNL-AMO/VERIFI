@@ -1,5 +1,6 @@
 import type { IconName } from '@app/v1/shared/icons/icon-registry';
 import type { RouteState } from '@app/v1/routing/workspace-route';
+import { infoPageHelp } from '@app/v1/info/info-help';
 import { StatusItem, isDataFinding } from '@app/v1/status/status.models';
 import type { WorkspaceInventoryCounts } from '../workspace-context.models';
 
@@ -50,7 +51,9 @@ export function buildWorkspacePanelContent(input: WorkspacePanelInput): PanelCon
   const isData = input.route.section === 'data';
   const todos = input.accountTodos.filter(item => single || !facility || item.entity.facilityGuid === facility.guid);
   const discardedWarnings = input.discardedItems.filter(item => single || !facility || item.entity.facilityGuid === facility.guid);
-  const help = input.route.section === 'visualization' && input.route.detail === 'workbench'
+  const help = input.route.section === 'info'
+    ? infoPageHelp(input.route.detail)
+    : input.route.section === 'visualization' && input.route.detail === 'workbench'
     ? buildVisualizationWorkbenchHelp()
     : single
     ? [`Browse data, analyses, and reports for ${single.name}.`, 'Open an item to work with its saved data and settings.']

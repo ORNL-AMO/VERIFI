@@ -135,6 +135,20 @@
     }
   </section>
 
+  <section class="v1-welcome__info v1-welcome__motion-card" aria-labelledby="v1-welcome-info-title">
+    <h2 id="v1-welcome-info-title">Info</h2>
+    <nav class="v1-welcome__info-links" aria-label="Application information">
+      @for (page of infoLinks; track page.id) {
+        <a class="v1-welcome__info-link" [routerLink]="page.route">
+          <span class="v1-welcome__info-badge">
+            <app-ui-icon class="v1-welcome__info-icon" [name]="page.icon" [size]="22"/>
+          </span>
+          <strong>{{ page.label }}</strong>
+        </a>
+      }
+    </nav>
+  </section>
+
   <section class="v1-welcome__support v1-welcome__motion-card" aria-label="Help, email list, and feedback">
     <article>
       <h2>ORNL Industrial Resources</h2>

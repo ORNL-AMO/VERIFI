@@ -1,3 +1,5 @@
+import { INFO_PAGES } from '@app/v1/info/info-pages';
+import { publicInfoRoute } from '@app/v1/routing/workspace-route';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { ApplicationLifecycleService } from '@app/application-lifecycle/application-lifecycle.service';
@@ -6,7 +8,7 @@ import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.s
 import { NotificationService } from '@app/v1/shared/notifications/notification.service';
 import { NotificationsModule } from '@app/v1/shared/notifications/notifications.module';
 import { CreateAccountComponent } from './create-account/create-account.component';
-import { EmailListSignupComponent } from './email-list-signup/email-list-signup.component';
+import { EmailListSignupComponent } from '@app/v1/shared/email-list-signup/email-list-signup.component';
 import { ExampleAccountComponent } from './example-account/example-account.component';
 import { ImportAccountBackupComponent } from './import-account-backup/import-account-backup.component';
 import { CreateAccountResult, WELCOME_ACTIONS } from './welcome.models';
@@ -28,6 +30,7 @@ import { IconComponent } from '@app/v1/shared/icons/icon.component';
   standalone: true
 })
 export class WelcomeComponent {
+  readonly infoLinks = INFO_PAGES.map(page => ({ ...page, route: publicInfoRoute(page.id) }));
   private readonly lifecycle = inject(ApplicationLifecycleService);
   private readonly notifications = inject(NotificationService);
   readonly navigation = inject(WorkspaceNavigationService);

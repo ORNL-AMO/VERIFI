@@ -26,6 +26,17 @@ export class SupportPanelComponent {
   private readonly lastDiscard = signal<StatusItem | undefined>(undefined);
   readonly focusDestination = output<void>();
   readonly expandedTodo = signal<string | undefined>(undefined);
+  readonly helpParagraphs = computed(() => {
+    const isInfo = this.navigation.activeSection() === 'info';
+    return this.navigation.panelContent().help.map(text => {
+      if (!isInfo) return [{ text, emphasized: false }];
+      // Info copy marks emphasized references with **; render every fragment as text.
+      return text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map(part => {
+        const emphasized = part.startsWith('**') && part.endsWith('**');
+        return { text: emphasized ? part.slice(2, -2) : part, emphasized };
+      });
+    });
+  });
 
   @ViewChild('todoRegion', { read: ElementRef }) private readonly todoRegion?: ElementRef<HTMLElement>;
   @ViewChild('undoButton', { read: ElementRef }) private readonly undoButton?: ElementRef<HTMLButtonElement>;

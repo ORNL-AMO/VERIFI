@@ -1,0 +1,20 @@
+<div class="v1-info" [class.v1-info--standalone]="!navigation.isWorkspaceRoute()">
+  @if (!navigation.isWorkspaceRoute()) {
+    <aside class="v1-nav v1-info__nav"><app-info-nav/></aside>
+  }
+  <section class="v1-info__page" aria-labelledby="v1-info-title">
+    <header class="v1-info__header">
+      <div class="v1-info__identity">
+        <p class="v1-eyebrow">Info</p>
+        <div class="v1-info__title">
+          <span class="v1-info__page-icon"><app-ui-icon [name]="page().icon" [size]="24"/></span>
+          <h1 id="v1-info-title">{{ title() }}</h1>
+        </div>
+      </div>
+      @if (!navigation.isWorkspaceRoute()) {
+        <a class="v1-btn" routerLink="/v1"><app-ui-icon name="arrowLeft"/>Welcome</a>
+      }
+    </header>
+    <article class="v1-info__content"><router-outlet/></article>
+  </section>
+</div>

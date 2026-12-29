@@ -1,6 +1,8 @@
 import { makeFinding } from '@app/v1/status/status.models';
 import { presentFindings } from '@app/v1/status/status.catalog';
 import { WorkspacePanelInput, buildWorkspacePanelContent } from './workspace-support-panel.view';
+import { INFO_PAGES } from '@app/v1/info/info-pages';
+import { infoPageHelp } from '@app/v1/info/info-help';
 
 const items = presentFindings([
   makeFinding('meter.currency.stale', 'warning', 'currency', { kind: 'meter', guid: 'meter-a', name: 'Meter A', accountGuid: 'account-a', facilityGuid: 'facility-a' }),
@@ -15,6 +17,18 @@ function input(overrides: Partial<WorkspacePanelInput> = {}): WorkspacePanelInpu
 }
 
 describe('workspace support-panel presentation', () => {
+  it.each(INFO_PAGES)('keeps $label Help contextual in account, facility, and single-facility workspaces', page => {
+    const contexts: Partial<WorkspacePanelInput>[] = [
+      {},
+      { facility: { guid: 'facility-a', name: 'Plant A' } },
+      { facility: { guid: 'facility-a', name: 'Plant A' }, singleFacility: { name: 'Only plant' } }
+    ];
+    for (const context of contexts) {
+      const content = buildWorkspacePanelContent(input({ ...context, route: { section: 'info', detail: page.id } }));
+      expect(content.help).toEqual(infoPageHelp(page.id));
+    }
+  });
+
   it('shows account-wide findings and filters both active and discarded findings under a named facility', () => {
     expect(buildWorkspacePanelContent(input()).todos).toEqual(items);
     const content = buildWorkspacePanelContent(input({ facility: { guid: 'facility-a', name: 'Plant A' } }));
