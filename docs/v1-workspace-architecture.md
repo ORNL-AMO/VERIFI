@@ -80,7 +80,7 @@ Scope-keyed chart memory retains grouping, metric, visibility, zoom, and Predict
 
 The chart sheet keeps the header chooser accessible while the shell dims and makes routed content inert below the actual header. Closing/replacing the portal clears blocking before restoring focus; print omits the backdrop. Comparison sessions keep two ordered choices and clear on context changes.
 
-Inventory capture preserves actual membership, grouping, resource identities, order, appearance, settings, and measured-value/quality meaning. Explain and block capture when that fidelity cannot be represented. Keep one proposal identity across write retry or committed-refresh recovery; pending capture participates in sheet-close protection. Saved intent and provider/version compatibility belong to [utility visualizations](v1-utility-visualizations.md).
+Inventory chart saving is paused. Users create and edit saved charts in Visualizations. The retained fidelity adapter is described in the [utility visualization reference](v1-utility-visualizations.md#monthly-meter-capture).
 
 ## Single-facility presentation and Settings
 

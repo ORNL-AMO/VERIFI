@@ -131,7 +131,7 @@ Additive totals require declared nonoverlapping contribution identities and comp
 
 ## Capture extension requirements
 
-Utility inventory and both meter Monthly Chart captures are implemented under the [utility contract](v1-utility-visualizations.md#monthly-meter-capture). Extend other capture adapters at their source feature, preserving these meanings:
+The [utility contract](v1-utility-visualizations.md#monthly-meter-capture) describes the retained utility inventory and meter chart adapters. Extend capture adapters at their source feature and preserve the meanings below for the wider rollout.
 
 | Data source | Meaning an adapter must preserve |
 | --- | --- |
@@ -147,7 +147,7 @@ Existing chart availability does not establish compatible capture or editing for
 
 ## Planned Home and report reuse
 
-Home chart widgets render existing saved definitions and versioned built-in rolling-improvement configurations. The complete Home composition is registered; other Overview compositions follow their assigned phases. Home owns its protected customization and explicit library-save controls. Built-in charts render shipped configurations through the shared provider pipeline without creating saved visualizations. Their logical recipe/version/owner identity must remain distinct from a saved-record GUID. Dashboard layout and compatible chart overrides are saved only for user choices; opening or canceling a customization draft creates no chart record. Explicit Save as visualization creates a normal reusable item with source/period/reporting meaning preserved. See the [Home specification](v1-home-dashboard-spec.md#built-in-defaults-and-saved-customizations) for the product contract and the [Home phase plan](v1-home-dashboard-plan.md) for remaining delivery and acceptance.
+Home chart widgets render existing saved definitions and versioned built-in rolling-improvement configurations. The complete Home composition is registered, and other Overview compositions follow their assigned phases. Built-in charts render through the shared provider pipeline without creating saved visualizations. Their logical recipe, version, and owner identity stay distinct from a saved-record GUID. Home supports protected dashboard customization and links to existing saved charts. Chart saving from Home is paused. See the [Home workspace](v1-home-workspace.md#display-exploration-and-return) for current behavior and the [Home phase plan](v1-home-dashboard-plan.md) for remaining delivery.
 
 Explicit saved-chart links retain their existing semantics: committed definition edits update linked appearances, Duplicate visualization creates independent intent, and Duplicate dashboard copies settings while retaining those links. Built-in overrides copy independently and never mutate the shipped recipe or other default instances. Same-account reuse leaves source scope visible and unchanged; cross-account references remain rejected. Existing saved/Home-origin records are not automatically converted or deleted by the new path.
 

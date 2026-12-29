@@ -27,7 +27,7 @@ The identifiers below are specification keys for compositions and acceptance, no
 | View a built-in Home/Overview dashboard | Render current data from versioned shipped configuration; create no saved visualization records or library entries. Viewing is not customization or initialization intent. |
 | Move, resize, hide or reorder a widget; change the selected default | Save owner-local dashboard preferences through the command boundary; do not copy the chart definition. |
 | Customize a default chart | Keep a protected draft until save. Persist supported changes as dashboard-owned typed overrides; changes requiring an independent definition may create a copy only on an explicit successful save with a clear library outcome. Never edit the shipped configuration or another widget implicitly. |
-| Save as visualization | Explicitly create a normal reusable library item, retaining source/period/reporting meaning. Linking that item back to a widget is an explicit choice. No frozen results or executable chart options are saved. |
+| Save as visualization (app-wide capture rollout) | Explicitly create a reusable library item with its source, period and reporting meaning. Linking it back to a widget requires an explicit choice. |
 
 Built-in recipes need stable identities, widget keys and versions, distinct from resource and saved-record GUIDs. Their owner binding is explicit; a route or remembered selection cannot silently retarget it. Notes, shortcuts and layout preferences remain dashboard-owned. Opening/canceling customization must leave no orphan records. Existing saved visualizations, Home-origin records and links remain supported without automatic deletion or conversion.
 
@@ -338,7 +338,8 @@ These are source/design walkthroughs and later implementation acceptance targets
 | Portfolio with energy/water and complete standard catalog/data | Six eligible entries in the specified order; Home opens directly; category facility rows precede account analysis charts in each consumption screen; Energy Footprint is separate from measured use | Home6 |
 | Only the complete Home recipe is released | Home opens directly; no incomplete screens, Blank, authoring controls/routes, dashboard seeding or saved library entries | Home6 |
 | Browse standard screens, return, then reload | Per-owner/screen session controls survive navigation back; reload restores shipped defaults and no Home preference record was written | Home6 |
-| View, customize, cancel, then explicitly save a built-in chart | Viewing/canceling creates no chart; saved overrides/copies are owner-local; explicit library save commits once with original source/reporting meaning | Phase 2 |
+| View, customize, or cancel a built-in chart | Viewing and canceling create no chart. Saved overrides are owner-local. | Phase 2 |
+| Explicitly save a built-in chart | A library save commits once with the original source and reporting meaning. | App-wide capture rollout |
 | Valid single-facility account versus one-facility portfolio | First exposes one sole-facility set; second retains account and facility scopes. No viewing-time hidden pair creation | Home2/Home3/Home6 |
 | Single-facility account with zero/multiple owned facilities | Recovery state; no guessed owner or duplicate starter graph | Home2/Home3 |
 | Empty owner and newly created water meter | Initial setup guidance; no anchor fallback. Water appears for that owner when a meter exists, before readings, without being revealed by another facility's water | Home3/Home5/Home6 |

@@ -3,7 +3,6 @@ import { resolveVisualizationFacilities } from '@domain/visualizations/visualiza
 import { utilityOwner } from '@domain/visualizations/utility/utility-selection';
 import { accountAnalysisRoute } from '@app/v1/routing/workspace-route';
 import { HomeDateContext } from '../../display/home-date-context.service';
-import { HomeLibrarySave } from '../../dashboard/home-library-save.service';
 import { VisualizationNavigationService } from '@app/v1/visualizations/visualization-navigation.service';
 import { HomeBrowseSession } from '../../display/home-browse-session.service';
 import { homeChartDisplay, applyHomeChartDisplay } from '@domain/home/home-chart-display';
@@ -26,7 +25,6 @@ export class HomeChartComponent {
   readonly home = inject(HomeContext);
   private readonly dates = inject(HomeDateContext);
   readonly dateResolver = computed(() => { const widget = this.view().widget; return (widget.kind === 'visualization' || widget.kind === 'built-in-chart') && widget.inherit.includes('period') && !widget.overrides.period ? this.dates : undefined; });
-  readonly library = inject(HomeLibrarySave);
   readonly editor = inject(HomeEditor);
   readonly navigation = inject(VisualizationNavigationService);
   readonly preview = viewChild(PreviewComponent);

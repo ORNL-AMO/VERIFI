@@ -1,6 +1,6 @@
 import { MONTHLY_PATTERN_YEAR_COLORS } from '@domain/visualizations/visualization-monthly-patterns';
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, Input, OnChanges, SimpleChanges, ViewChild, computed, signal, output } from '@angular/core';
+import { Component, Input, OnChanges, SimpleChanges, ViewChild, computed, signal } from '@angular/core';
 import { MonthlyData } from '@data/models/calanderization';
 import { EChartsChartDirective, V1EChartsOption } from '@app/v1/shared/charts/echarts-chart.directive';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
@@ -53,15 +53,10 @@ export class MeterFiscalYearComparisonChartComponent implements OnChanges {
   @Input() fiscalYearStartMonth = 0;
   @Input() usesFiscalYearLabels = false;
   @Input() contextKey = '';
-  @Input() visualize?: { readonly disabled: boolean; readonly reason?: string };
-  readonly visualizeRequested = output<void>();
-  readonly visibilityChanged = output<readonly number[]>();
   readonly hiddenYears = signal<readonly number[]>([]);
-  @ViewChild('visualizeButton') private visualizeButton?: ElementRef<HTMLButtonElement>;
-  focusVisualize(): void { this.visualizeButton?.nativeElement.focus({ preventScroll: true }); }
   legendChanged(selected: Readonly<Record<string, boolean>>): void {
     const years = this.comparison().series.filter(series => selected[series.label] === false).map(series => series.year);
-    this.hiddenYears.set(years); this.visibilityChanged.emit(years);
+    this.hiddenYears.set(years);
   }
 
   @ViewChild(EChartsChartDirective) chartDirective?: EChartsChartDirective;
@@ -127,7 +122,7 @@ export class MeterFiscalYearComparisonChartComponent implements OnChanges {
   });
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['contextKey']) { this.hiddenYears.set([]); this.visibilityChanged.emit([]); }
+    if (changes['contextKey']) this.hiddenYears.set([]);
     if (changes['monthlyRows']) {
       this.rows.set(this.monthlyRows);
     }

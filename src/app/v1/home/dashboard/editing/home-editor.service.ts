@@ -1,4 +1,3 @@
-import { HomeLibrarySave } from '../home-library-save.service';
 import { HomeDisplayDefaults } from '@domain/home/home-dashboard';
 import { HomeDisplayDraft } from '../../display/display-controls/display-controls.component';
 import { HomeDashboardReference, HomeViewPreferences } from '@domain/home/home-dashboard';
@@ -72,7 +71,6 @@ interface HomeConfirmation {
 export class HomeEditor {
   readonly home = inject(HomeContext);
   readonly catalog = inject(HomeTemplateCatalog);
-  private readonly library = inject(HomeLibrarySave);
   private readonly commands = inject(HomeCommands);
   private readonly workspaceService = inject(AccountWorkspaceService);
   private readonly router = inject(Router);
@@ -101,7 +99,7 @@ export class HomeEditor {
   readonly pendingWidgetChoice = computed(() => Object.values(this.session()?.replacements ?? {}).some(Boolean) || !!this.session()?.widgetChoice?.recipe || !!this.session()?.widgetChoice?.visualizationGuids.length || !!this.session()?.widgetChoice?.shortcutKeys.length);
   readonly needsProtection = computed(() => this.saving() || !this.receiptDepartureAccepted() && (!!this.session()?.dirty || !!this.session()?.proposal || this.pendingWidgetChoice()));
   readonly canAct = computed(() => !!this.key() && this.home.workspace.canWrite() && !this.home.workspace.hasPending() && !this.saving());
-  readonly canStart = computed(() => !this.library.needsProtection() && this.canAct() && !this.needsProtection() && !this.session()?.proposal);
+  readonly canStart = computed(() => this.canAct() && !this.needsProtection() && !this.session()?.proposal);
   readonly adopted = computed(() => this.home.view()?.initialization === 'initialized' || this.home.view()?.initialization === 'new' && this.home.selected()?.reference.kind === 'built-in');
   readonly canEdit = computed(() => this.canAct() && !!this.session()?.definition && this.session()?.mode !== 'view' && !this.session()?.proposal && this.home.view()?.initialization !== 'unavailable');
   readonly canSave = computed(() => this.canEdit() && this.session()?.mode !== 'restore'
