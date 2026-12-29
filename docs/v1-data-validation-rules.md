@@ -98,7 +98,7 @@ Independent predictor problems are all reported; one warning cannot hide an erro
 | --- | --- | --- |
 | `analysis.configuration.*` | Error / configuration | A facility analysis requires a name, at least one group, a valid baseline year within available complete data years, and a linked banking analysis when banking is enabled. |
 | `analysis-group.setup.*` | Error / configuration or completeness | Applicable groups require meters, production variables, complete model inputs, valid dates spanning at least 12 months, required readings, valid baseload settings, and valid banking years. Skipped groups produce no setup findings. |
-| `analysis-group.model.invalid` | Warning / quality | A selected regression model exists but fails statistical/model-validity checks. |
+| `analysis-group.model.invalid` | Warning / quality | A selected generated regression model has critical, moderate, or minor warnings. The finding links to Regression and retains the selected model and its warning evidence. |
 | `analysis-group.inputs.invalid` | Warning / quality | An included meter or predictor has data/setup errors, unless a specific analysis requirement is also invalid and already produces an error. |
 | `account-analysis.configuration.*` | Error / configuration | Account analyses require a name, baseline year, facility selections, and valid linked facility analyses. |
 | `account-analysis.children.warning` | Warning / quality | One or more included facility analyses has warnings. |

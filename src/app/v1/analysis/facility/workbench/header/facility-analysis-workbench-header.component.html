@@ -52,10 +52,18 @@
             <app-ui-icon [name]="isWater ? 'droplet' : 'energy'"/>
             {{ isWater ? 'Water' : 'Energy' }}
           </span>
-          <span class="v1-chip gap-1 v1-chip--{{ context.hasBlockingErrors() ? 'danger' : 'success' }}">
-            <app-ui-icon [name]="context.hasBlockingErrors() ? 'warning' : 'success'"></app-ui-icon>
-            {{ context.hasBlockingErrors() ? 'Needs attention' : 'No Issues' }}
-          </span>
+          @if (context.hasBlockingErrors()) {
+            <span class="v1-chip gap-1 v1-chip--danger"><app-ui-icon name="warning"/> Needs attention</span>
+          }
+          @if (workflow.modelWarningRoute()) {
+            <button id="v1-facility-model-warning" type="button" class="v1-chip gap-1 v1-chip--warning"
+              [disabled]="workflow.navigationBlocked()" (click)="workflow.openModelWarning()"
+              aria-description="Opens the selected regression model review">
+              <app-ui-icon name="warning"/> {{ context.hasBlockingErrors() ? 'Review model warnings' : 'Ready with warnings' }}
+            </button>
+          } @else if (!context.hasBlockingErrors() && context.status.state() === 'ready') {
+            <span class="v1-chip gap-1 v1-chip--success"><app-ui-icon name="success"/> Setup complete</span>
+          }
           <app-data-workbench-facts-toggle #factsToggle controls="v1-analysis-workbench-facts"></app-data-workbench-facts-toggle>
         </div>
       </div>

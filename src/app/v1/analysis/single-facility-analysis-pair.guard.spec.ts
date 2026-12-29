@@ -92,12 +92,15 @@ describe('single-facility Analysis entry from report status', () => {
     await harness.navigateByUrl(groupLink.getAttribute('href')!, ReportInspectionWorkbench);
     workbench.navigation.openContextTab('annual'); await harness.fixture.whenStable();
     expect(router.url).toBe(base + '/group/group-a/annual' + query);
-    workbench.navigation.continue(); await harness.fixture.whenStable();
-    expect(router.url).toBe(base + '/facility/annual' + query);
+    for (const path of ['/group/group-a/monthly-table', '/group/group-a/monthly-chart', '/facility/annual']) {
+      await workbench.navigation.continue();
+      await harness.fixture.whenStable();
+      expect(router.url).toBe(base + path + query);
+    }
     workbench.navigation.openContextTab('monthly-table'); await harness.fixture.whenStable();
     expect(router.url).toBe(base + '/facility/monthly-table' + query);
-    workbench.navigation.back(); await harness.fixture.whenStable();
-    expect(router.url).toBe(base + '/group/group-a/setup' + query);
+    await workbench.navigation.back(); await harness.fixture.whenStable();
+    expect(router.url).toBe(base + '/group/group-a/monthly-chart' + query);
     // Recreate the workbench as a reload/new entry would, using only the persisted URL origin.
     await router.navigateByUrl('/report-setup');
     workbench = await harness.navigateByUrl(base + '/facility/annual' + query, ReportInspectionWorkbench);

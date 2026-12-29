@@ -63,7 +63,7 @@ const RULES: Record<StatusRuleCode, StatusRulePresentation> = {
     todo: true,
     destination: facilityAnalysis
   },
-  'analysis-group.model.invalid': { title: 'Review regression model', description: () => 'The selected regression model does not pass its validity checks.', todo: true, destination: facilityAnalysis },
+  'analysis-group.model.invalid': { title: 'Review regression model', description: () => 'The selected regression model has warnings.', todo: true, destination: facilityAnalysis },
   'analysis-group.inputs.invalid': { title: 'Review analysis inputs', description: () => 'One or more included meters or predictors has setup or data errors.', todo: true, destination: facilityAnalysis },
   'account-analysis.configuration.invalid': { title: 'Complete account analysis setup', description: finding => `Review: ${evidenceList(finding, 'reasons')}.`, todo: true, destination: accountAnalysis },
   'account-analysis.children.warning': { title: 'Review facility analyses', description: () => 'One or more included facility analyses has warnings.', todo: true, destination: accountAnalysis },
