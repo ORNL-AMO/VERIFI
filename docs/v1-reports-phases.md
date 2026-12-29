@@ -18,13 +18,15 @@ Account and facility Modeling have Setup, Report, Present mode, PDF, and PowerPo
 
 Facility and Account Savings provide Setup, Data Checks, Report, Present, PDF, and PowerPoint. They share neutral savings period helpers, tables, charts, and document composition. Account Savings adds portfolio totals, facility breakdowns, and facility performance using the existing account and performance calculations.
 
+Facility Cost Savings provides Setup, Data Checks, Report, Present, and PDF, preserving site-energy/water rates, blended-meter calculation, bill comparisons, and legacy calculation rules. Backup imports retain group-keyed rate relationships. PowerPoint, Excel, and browser printing remain outside this migration.
+
 ## Remaining migrations and dependencies
 
 | Owner | Work |
 | --- | --- |
-| Facility reports | Data Overview [#2792](https://github.com/ORNL-AMO/VERIFI/issues/2792) and Cost Savings [#2796](https://github.com/ORNL-AMO/VERIFI/issues/2796). Reuse current lifecycle and report adapters. |
+| Facility reports | Data Overview [#2792](https://github.com/ORNL-AMO/VERIFI/issues/2792). Reuse current lifecycle and report adapters. |
 | Account reports | Data Overview [#2799](https://github.com/ORNL-AMO/VERIFI/issues/2799), Performance [#2802](https://github.com/ORNL-AMO/VERIFI/issues/2802), Other Impacts [#2805](https://github.com/ORNL-AMO/VERIFI/issues/2805). |
-| Implemented reports | Better Plants [#2804](https://github.com/ORNL-AMO/VERIFI/issues/2804), Facility Analysis [#2793](https://github.com/ORNL-AMO/VERIFI/issues/2793), Data Quality [#2797](https://github.com/ORNL-AMO/VERIFI/issues/2797), facility Emission Factors [#2798](https://github.com/ORNL-AMO/VERIFI/issues/2798), account Emission Factors [#2803](https://github.com/ORNL-AMO/VERIFI/issues/2803), facility Modeling [#2795](https://github.com/ORNL-AMO/VERIFI/issues/2795), account Savings [#2800](https://github.com/ORNL-AMO/VERIFI/issues/2800), and account Modeling [#2801](https://github.com/ORNL-AMO/VERIFI/issues/2801) retain issue-owned remaining acceptance; implementation is not automatic issue closure. |
+| Implemented reports | Better Plants [#2804](https://github.com/ORNL-AMO/VERIFI/issues/2804), Facility Analysis [#2793](https://github.com/ORNL-AMO/VERIFI/issues/2793), Data Quality [#2797](https://github.com/ORNL-AMO/VERIFI/issues/2797), facility Emission Factors [#2798](https://github.com/ORNL-AMO/VERIFI/issues/2798), account Emission Factors [#2803](https://github.com/ORNL-AMO/VERIFI/issues/2803), facility Modeling [#2795](https://github.com/ORNL-AMO/VERIFI/issues/2795), account Savings [#2800](https://github.com/ORNL-AMO/VERIFI/issues/2800), account Modeling [#2801](https://github.com/ORNL-AMO/VERIFI/issues/2801), and facility Cost Savings [#2796](https://github.com/ORNL-AMO/VERIFI/issues/2796) retain issue-owned remaining acceptance; implementation is not automatic issue closure. |
 | Shared output | [#2791](https://github.com/ORNL-AMO/VERIFI/issues/2791) supplies the implemented PDF/PPTX/XLSX foundation; later reports provide their own adapters. Final cross-report output verification belongs to [#2806](https://github.com/ORNL-AMO/VERIFI/issues/2806). |
 
 ## Acceptance gaps

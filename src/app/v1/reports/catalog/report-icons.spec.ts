@@ -11,7 +11,7 @@ describe('report icon selection', () => {
   it.each(FACILITY_REPORT_TYPES)('uses the custom icon or page fallback for facility $value', ({ value }) => {
     expect(reportIcon({ facilityReportType: value })).toBe(value === 'analysis' ? 'facilityAnalysisReport' : value === 'modeling' ? 'modelingReport'
       : value === 'emissionFactors' ? 'emissionsFactorsReport' : value === 'savings' ? 'savingsReport'
-      : value === 'dataQuality' ? 'dataQualityReport' : 'report');
+      : value === 'dataQuality' ? 'dataQualityReport' : value === 'costSavings' ? 'costSavingsReport' : 'report');
   });
   it.each(['unknown', '', 'toString', '__proto__'])('falls back for unrecognized saved report type %s', value => {
     expect(reportIcon({ reportType: value as ReportType })).toBe('report');

@@ -343,6 +343,21 @@ describe('v1 workspace status evaluator', () => {
     expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.dates.invalid');
   });
 
+  it('derives Cost Savings rate completeness and analysis eligibility without repairing saved flags', () => {
+    const analysis = facilityAnalysis('cost-analysis', [analysisGroup()], { baselineYear: 2022 });
+    const report = getNewIdbFacilityReport('facility-a', 'account-a', 'costSavings', []);
+    report.analysisItemId = analysis.guid;
+    Object.assign(report.costSavingsReportSettings, { endYear: 2022, endMonth: 0, isDataComplete: false, unitCostTable: { 2022: { 'group-a': 0 } } });
+    const input = snapshot({ facilityAnalyses: [analysis], facilityReports: [report] });
+    expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.data.incomplete');
+    expect(report.costSavingsReportSettings.isDataComplete).toBe(false);
+    report.costSavingsReportSettings.isDataComplete = true;
+    delete report.costSavingsReportSettings.unitCostTable[2022]['group-a'];
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.data.incomplete');
+    analysis.energyIsSource = true;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.analysis.invalid');
+  });
+
   it('reports analysis, account-analysis, and report setup errors', () => {
     const facilityAnalysis = {
       guid: 'analysis-a', accountId: 'account-a', facilityId: 'facility-a', name: '', groups: [],

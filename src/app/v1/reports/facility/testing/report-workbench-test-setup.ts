@@ -1,4 +1,5 @@
 import { AnalysisReportEditor } from '../analysis/editing/analysis-report-editor.service';
+import { mergeCostSavingsSettings } from '@data/account-workspace/cost-savings-report-setup';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { mergeFacilityAnalysisSettings, mergeFacilityDataQualitySettings, mergeFacilityModelingSettings, mergeFacilityEmissionFactorsSettings, mergeFacilitySavingsSettings } from '@data/account-workspace/facility-report-setup.models';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
@@ -43,6 +44,11 @@ export async function setupReportWorkbench(reports = [reportFixture(), reportFix
     if (changes.emissionFactorsReportSettings) report.emissionFactorsReportSettings =
       mergeFacilityEmissionFactorsSettings(current.emissionFactorsReportSettings, changes.emissionFactorsReportSettings);
     if (changes.savingsReportSettings) report.savingsReportSettings = mergeFacilitySavingsSettings(current.savingsReportSettings, changes.savingsReportSettings);
+    if (changes.costSavingsReportSettings || current.facilityReportType === 'costSavings' && changes.analysisItemId !== undefined) {
+      const saved = report.analysisItemId === current.analysisItemId ? current.costSavingsReportSettings
+        : { ...current.costSavingsReportSettings, unitCostTable: {}, groupUnits: {}, calendarizedMetersActualCost: {} };
+      report.costSavingsReportSettings = mergeCostSavingsSettings(saved, changes.costSavingsReportSettings ?? {});
+    }
     if (current.facilityReportType === 'dataQuality') {
       const settings = mergeFacilityDataQualitySettings(current.dataQualityReportSettings, changes.dataQualityReportSettings ?? {});
       settings.missingSelection = !resolveDataQualitySelection({ accountGuid: current.accountId, facilityGuid: current.facilityId,

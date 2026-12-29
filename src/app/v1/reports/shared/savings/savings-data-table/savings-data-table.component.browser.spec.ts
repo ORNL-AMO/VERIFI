@@ -5,6 +5,24 @@ import { SavingsDataTable } from '../savings-document';
 import { SavingsDataTableComponent } from './savings-data-table.component';
 
 describe('Combined performance table in Chromium', () => {
+  it('renders a separate units row and places year dividers between the displayed year groups after sorting', async () => {
+    TestBed.configureTestingModule({ imports: [SavingsReportSharedModule] });
+    const fixture = TestBed.createComponent(SavingsDataTableComponent);
+    fixture.componentRef.setInput('table', { kind: 'data-table', id: 'monthly', title: 'Monthly Details',
+      headers: ['Month', 'Actual Use', 'Actual Cost'], units: ['', 'MMBtu', '$'], rowGroupKeys: [2022, 2023, 2023],
+      rows: [['December, 2022', '30', '30'], ['January, 2023', '10', '10'], ['February, 2023', '20', '20']],
+      sortValues: [[1, 30, 30], [2, 10, 10], [3, 20, 20]] } satisfies SavingsDataTable);
+    const root = fixture.nativeElement as HTMLElement;
+    root.classList.add('v1-root'); fixture.detectChanges(); await fixture.whenStable();
+    expect([...root.querySelectorAll('.unit-headers th')].map(cell => cell.textContent?.trim())).toEqual(['', 'MMBtu', '$']);
+    expect(root.querySelector('.year-divider th')?.textContent).toBe('January, 2023');
+    expect(getComputedStyle(root.querySelector('.year-divider th')!).borderTopWidth).toBe('3px');
+    await userEvent.click(root.querySelectorAll<HTMLButtonElement>('thead button')[2]);
+    expect(root.querySelector('tbody th')?.textContent).toBe('January, 2023');
+    expect(root.querySelector('.year-divider th')?.textContent).toBe('December, 2022');
+    expect(root.querySelectorAll('.year-divider')).toHaveLength(1);
+    fixture.destroy();
+  });
   it('keeps grouped headers, shading, numeric sorting and totals in one scrollable table across themes', async () => {
     TestBed.configureTestingModule({ imports: [SavingsReportSharedModule] });
     const fixture = TestBed.createComponent(SavingsDataTableComponent);
