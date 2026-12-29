@@ -1,4 +1,5 @@
-<app-workspace-slideout title="Review regression model" [description]="'Model year ' + model().modelYear" size="large" (closed)="closed.emit()">
+<app-workspace-slideout title="Review regression model" [description]="'Model year ' + model().modelYear" size="large"
+  focusFallback="#v1-facility-model-warning" (closed)="closed.emit()">
   @let modelSummary = summary();
   @let modelComparison = comparison();
   @let comparisonModel = currentModel();
@@ -14,6 +15,20 @@
         <span class="v1-chip v1-chip--info">Candidate model</span>
       }
     </div>
+
+    @if (warnings().length) {
+      <section aria-labelledby="model-warnings-heading">
+        <h3 id="model-warnings-heading">Model warnings</h3>
+        @for (warning of warnings(); track warning.severity) {
+          <div>
+            <strong>{{ warning.severity }}</strong>
+            <ul>
+              @for (note of warning.notes; track $index) { <li>{{ note }}</li> }
+            </ul>
+          </div>
+        }
+      </section>
+    }
 
     @if (!comparisonModel || reviewingCurrentModel) {
       <section aria-labelledby="model-summary-heading">

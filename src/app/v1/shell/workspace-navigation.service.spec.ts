@@ -519,7 +519,7 @@ describe('WorkspaceNavigationService', () => {
     await service.openSection('imports');
     expect(router.navigate).toHaveBeenLastCalledWith(
       ['/v1', 'workspace', 'account', 'account-a', 'imports', 'upload'],
-      { queryParams: {} }
+      { queryParams: {}, state: { uploadCancelUrl: '/v1/workspace/account/account-a/home/overview' } }
     );
 
     router.events.next(new NavigationEnd(
@@ -530,7 +530,7 @@ describe('WorkspaceNavigationService', () => {
     await service.openSection('imports');
     expect(router.navigate).toHaveBeenLastCalledWith(
       ['/v1', 'workspace', 'account', 'account-a', 'imports', 'upload'],
-      { queryParams: { facilityGuid: 'facility-a' } }
+      { queryParams: { facilityGuid: 'facility-a' }, state: { uploadCancelUrl: '/v1/workspace/facility/facility-a/data/meters' } }
     );
   });
 

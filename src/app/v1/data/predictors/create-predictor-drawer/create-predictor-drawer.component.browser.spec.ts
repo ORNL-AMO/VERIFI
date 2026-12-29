@@ -55,7 +55,7 @@ describe('Predictor creation through inventory and Weather setup', () => {
       { provide: UnsavedChangesService, useValue: { register: vi.fn(() => vi.fn()), protectBeforeUnload: vi.fn(() => vi.fn()), confirmDiscard: vi.fn(() => true) } },
       { provide: WorkspaceNavigationService, useValue: {
         activeEnergyUseGroupGuid: () => undefined,
-        isSingleSiteWorkspace: () => false, inventoryFacilityGuid: () => undefined, activePortfolioTab: signal('predictors'), uploadQuery: () => ({}),
+        isSingleSiteWorkspace: () => false, inventoryFacilityGuid: () => undefined, activePortfolioTab: signal('predictors'), uploadQuery: () => ({}), uploadNavigationState: () => undefined,
         accountSettingsRoute: () => ['/settings'],
         facilityPredictorRoute: (facilityGuid: string, predictorGuid: string, tab: string) => ['/v1', 'workspace', 'facility', facilityGuid, 'data', 'predictors', predictorGuid, tab],
         facilityWeatherPredictorCreateRoute: (facilityGuid: string) => ['/v1', 'workspace', 'facility', facilityGuid, 'data', 'predictors', 'weather', 'new']

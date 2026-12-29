@@ -1,9 +1,11 @@
-/** Keep the identifying first column on every band without changing data-column order. */
-export function tableColumnBands(columnCount: number, maximumColumns: number): readonly (readonly number[])[] {
+/** Keep leading identifying columns on every band without changing data-column order. */
+export function tableColumnBands(columnCount: number, maximumColumns: number, repeatLeadingColumns = 1): readonly (readonly number[])[] {
   if (columnCount <= maximumColumns) return [Array.from({ length: columnCount }, (_, index) => index)];
+  const repeated = Math.min(maximumColumns - 1, Math.max(1, Math.floor(repeatLeadingColumns) || 1));
+  const identifiers = Array.from({ length: repeated }, (_, index) => index);
   const bands: number[][] = [];
-  for (let start = 1; start < columnCount; start += maximumColumns - 1) {
-    bands.push([0, ...Array.from({ length: Math.min(maximumColumns - 1, columnCount - start) }, (_, index) => start + index)]);
+  for (let start = repeated; start < columnCount; start += maximumColumns - repeated) {
+    bands.push([...identifiers, ...Array.from({ length: Math.min(maximumColumns - repeated, columnCount - start) }, (_, index) => start + index)]);
   }
   return bands;
 }

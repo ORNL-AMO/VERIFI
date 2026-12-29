@@ -11,6 +11,7 @@ import { buildImportNavigationFiles } from '../models';
 export class ImportsNavComponent {
   readonly navigation = inject(WorkspaceNavigationService);
   private readonly importSession = inject(ImportSessionService);
+  readonly uploadNavigationState = this.importSession.uploadNavigationState;
   readonly importFiles = computed(() => buildImportNavigationFiles(
     this.importSession.drafts(), this.navigation.activeImportFileId(), this.navigation.activeImportStep(), this.importSession.navigationBlocked()
   ));

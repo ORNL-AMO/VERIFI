@@ -13,7 +13,7 @@
         @if (exportAction(); as action) {
           <button type="button" class="v1-btn v1-btn--secondary" [disabled]="!action.available()" (click)="action.open()"><app-ui-icon name="excel"/>Export Excel</button>
         }
-        <a class="v1-btn v1-btn--secondary" [routerLink]="['/v1/workspace/account', currentAccount?.guid, 'imports', 'upload']" [queryParams]="navigation.uploadQuery()"><app-ui-icon name="uploadData"></app-ui-icon>Upload data</a>
+        <a class="v1-btn v1-btn--secondary" [routerLink]="['/v1/workspace/account', currentAccount?.guid, 'imports', 'upload']" [queryParams]="navigation.uploadQuery()" [state]="navigation.uploadNavigationState()"><app-ui-icon name="uploadData"></app-ui-icon>Upload data</a>
         @if (isMeters()) {
           <a class="v1-btn v1-btn--secondary" [routerLink]="dataValidationRoute()"><app-ui-icon name="settings"></app-ui-icon>Data Validation</a>
           <button type="button" class="v1-btn v1-btn--action" [disabled]="!canWrite() || hasPending() || !totals().facilities" (click)="openCreateMeterDrawer()"><app-ui-icon name="add"></app-ui-icon>Add meter</button>

@@ -1,3 +1,4 @@
+import { CostSavingsReportModule } from './cost-savings/cost-savings-report.module';
 import { CommonModule } from '@angular/common';
 import { NgModule } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -13,5 +14,5 @@ import { FacilityReportSetupComponent } from './workbench/setup/facility-report-
 
 @NgModule({ declarations: [FacilityReportWorkbenchComponent, FacilityReportSetupComponent],
   imports: [CommonModule, ReactiveFormsModule, RouterModule, ReportsSharedModule, AnalysisReportModule, DataQualityReportModule,
-    ModelingReportModule, EmissionFactorsReportModule, FacilitySavingsReportModule] })
+    ModelingReportModule, EmissionFactorsReportModule, FacilitySavingsReportModule, CostSavingsReportModule] })
 export class FacilityReportsModule { }

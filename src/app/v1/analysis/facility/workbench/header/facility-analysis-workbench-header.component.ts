@@ -23,6 +23,8 @@ import { FacilityAnalysisGroupModelRosterComponent } from '../../group-model-ros
 import { AccountAnalysisReturnService } from '../navigation/account-analysis-return.service';
 import { StatusItem } from '@app/v1/status/status.models';
 import { presentFinding } from '@app/v1/status/status.catalog';
+import { FacilityAnalysisWorkbenchNavigationService } from '../navigation/facility-analysis-workbench-navigation.service';
+import type { AnalysisWorkbenchStage } from '../facility-analysis-workbench.models';
 
 @Component({
   selector: 'app-facility-analysis-workbench-header',
@@ -43,6 +45,7 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
   private readonly router = inject(Router);
   readonly context = inject(FacilityAnalysisWorkbenchContext);
   readonly navigation = inject(WorkspaceNavigationService);
+  readonly workflow = inject(FacilityAnalysisWorkbenchNavigationService);
   readonly autosave = inject(FacilityAnalysisAutosaveService);
   readonly results = inject(FacilityAnalysisResultsService);
   readonly accountAnalysisReturn = inject(AccountAnalysisReturnService);
@@ -55,7 +58,7 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
       { label: 'Analysis', icon: 'analysis', ...this.navigation.facilityInventoryLink(facility.guid, 'analysis') }
     ) : [];
   });
-  readonly statusNotes = computed(() => facilityAnalysisHeaderFindings(this.context.findings()));
+  readonly statusNotes = computed(() => facilityAnalysisHeaderFindings(this.context.findings(), this.context.stages()));
   readonly analysisResources = computed(() => this.context.analyses().map(analysis => ({
     id: analysis.guid,
     label: analysis.name || 'Untitled analysis',
@@ -92,9 +95,15 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
   }
 }
 
-export function facilityAnalysisHeaderFindings(findings: readonly StatusItem[]): readonly StatusItem[] {
-  const regressionFindings = findings.filter(isRegressionSetupNote);
-  if (regressionFindings.length < 2) return findings;
+function facilityAnalysisHeaderFindings(findings: readonly StatusItem[], stages: readonly AnalysisWorkbenchStage[]): readonly StatusItem[] {
+  const notes = findings.map(finding => {
+    const destination = finding.destination;
+    if (finding.code !== 'analysis-group.model.invalid' || destination.kind !== 'facility-analysis' || !destination.groupGuid) return finding;
+    const group = stages.find(stage => stage.kind === 'group' && stage.groupGuid === destination.groupGuid);
+    return { ...finding, title: `${finding.title} · ${group?.label ?? finding.entity.name}` };
+  });
+  const regressionFindings = notes.filter(isRegressionSetupNote);
+  if (regressionFindings.length < 2) return notes;
 
   const first = regressionFindings[0];
   const reasons = [...new Set<string>(regressionFindings.flatMap(finding => {
@@ -106,7 +115,7 @@ export function facilityAnalysisHeaderFindings(findings: readonly StatusItem[]):
     ...combined,
     description: `${regressionFindings.length} groups need regression setup. ${combined.description}`
   };
-  return findings.flatMap(finding => {
+  return notes.flatMap(finding => {
     if (!isRegressionSetupNote(finding)) return [finding];
     return finding.id === first.id ? [summary] : [];
   });

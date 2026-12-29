@@ -99,7 +99,8 @@ const DOCUMENT_COLORS: Readonly<Record<string, string>> = {
   '--v1-chart-series-1': '#c9510e', '--v1-chart-series-2': '#18794d',
   '--v1-chart-series-3': '#4156a6', '--v1-chart-series-4': '#91600f',
   '--v1-success': '#18794d', '--v1-danger': '#b91c1c', '--v1-warning': '#91600f',
-  '--v1-accent': '#c9510e', '--v1-info': '#4156a6'
+  '--v1-accent': '#c9510e', '--v1-info': '#4156a6',
+  '--v1-facility': '#2c386b', '--v1-neutral': '#6b746f'
 };
 
 /** Resolve explicit semantic colors without reading or mutating the current UI theme. */

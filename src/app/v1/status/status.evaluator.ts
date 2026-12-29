@@ -1,3 +1,5 @@
+import { costSavingsAnalysisEligible, costSavingsRatesComplete } from '@domain/reports/cost-savings-report';
+import { getCostSavingsReportSettings } from '@data/models/idbModels/facilityReport';
 import { effectiveExpectedRangeSettings, effectiveStalenessSettings, effectiveWeatherGapHours } from '@shared/settings-forms/data-validation-settings';
 import { hasWeatherSourceWarning } from '@domain/calculations/weather/weather-gap-warnings';
 import { CalanderizedMeter, MonthlyData } from '@data/models/calanderization';
@@ -13,6 +15,7 @@ import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { AnalysisSetupErrors, GroupAnalysisErrors } from '@data/models/validation';
+import { regressionModelWarnings } from '@domain/calculations/analysis-calculations/regression-model-warnings';
 import { getStatistics } from '@domain/calculations/data-quality/meter-data-quality';
 import { getPredictorDataQualityOutliers } from '@domain/calculations/data-quality/predictor-data-quality';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
@@ -340,8 +343,14 @@ function evaluateFacilityAnalyses(
           analysisType: group.analysisType
         }));
       }
-      if (errors.hasInvalidRegressionModel) {
-        findings.push(makeFinding('analysis-group.model.invalid', 'warning', 'quality', entity));
+      const selectedModel = group.analysisType === 'regression' && group.isGeneratedModel
+        ? group.models?.find(model => model.modelId === group.selectedModelId) : undefined;
+      const modelWarnings = selectedModel ? regressionModelWarnings(selectedModel) : [];
+      if (selectedModel && modelWarnings.length) {
+        findings.push(makeFinding('analysis-group.model.invalid', 'warning', 'quality', entity, {
+          modelId: selectedModel.modelId,
+          checks: modelWarnings.flatMap(warning => warning.notes.map(note => `${warning.severity}: ${note}`))
+        }));
         groupWarning = true;
       }
       const inputs = groupInputIds(group, facilityMeters);
@@ -458,8 +467,21 @@ function evaluateReports(
       ...qualitySettings, missingSelection: !resolveDataQualitySelection({ accountGuid: snapshot.account.guid,
         facilityGuid: facility.guid, settings: qualitySettings, facilityAnalyses: snapshot.facilityAnalyses,
         meters: snapshot.meters, predictors: snapshot.predictors }).valid
-    } } : report;
+    } } : report.facilityReportType === 'costSavings'
+      ? { ...report, costSavingsReportSettings: { ...getCostSavingsReportSettings(), ...report.costSavingsReportSettings } } : report;
     const errors = getFacilityReportErrors(evaluatedReport, [...facilityAnalysisErrors.values()]);
+    if (report.facilityReportType === 'costSavings') {
+      const linked = snapshot.facilityAnalyses.find(item => item.accountId === snapshot.account.guid
+        && item.facilityId === facility.guid && item.guid === report.analysisItemId);
+      const settings = report.costSavingsReportSettings;
+      errors.missingReportYear = !validSavingsEndYear(settings?.endYear);
+      errors.missingEndDate = !validSavingsEndMonth(settings?.endMonth);
+      errors.analysisHasErrors ||= !costSavingsAnalysisEligible(linked);
+      errors.isDataComplete = costSavingsRatesComplete(linked, settings);
+      errors.baselineAfterReportYear = !!linked && savingsPeriodEndsBeforeBaseline(facility, linked, settings);
+      errors.hasErrors = errors.missingName || errors.missingReportYear || errors.missingEndDate
+        || errors.analysisHasErrors || !errors.isDataComplete || errors.baselineAfterReportYear;
+    }
     if (report.facilityReportType === 'analysis' || report.facilityReportType === 'savings') {
       const linked = snapshot.facilityAnalyses.find(item => item.accountId === snapshot.account.guid
         && item.facilityId === facility.guid && item.guid === report.analysisItemId);

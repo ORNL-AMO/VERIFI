@@ -1,4 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
+import { regressionModelWarnings } from '@domain/calculations/analysis-calculations/regression-model-warnings';
 import { AnalysisGroup, JStatRegressionModel } from '@data/models/analysis';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/workspace-slideout.component';
@@ -29,6 +30,7 @@ export class RegressionModelReviewSlideoutComponent {
   readonly retryRequested = output<void>();
 
   readonly isCurrent = computed(() => this.model().modelId === this.group().selectedModelId);
+  readonly warnings = computed(() => regressionModelWarnings(this.model()));
   readonly modeledQuantityLabel = computed(() => modeledQuantityLabel(this.analysis().analysisCategory));
   readonly reviewGroup = computed(() => groupWithGeneratedModel(this.group(), this.model()));
   readonly coefficients = computed(() => this.model().predictorVariables.map((variable, index) => ({

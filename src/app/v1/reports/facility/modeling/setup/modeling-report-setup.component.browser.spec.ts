@@ -102,7 +102,7 @@ describe('Facility Modeling report Chromium journey', () => {
     await view.open('modeling-report', 'report');
     const coordinator = session.injector.get(FacilityModelingReportService);
     await reportReady(coordinator); view.harness.detectChanges();
-    expect(execute.mock.calls[0][0].years).toEqual([2024]);
+    expect(execute.mock.calls[0][0]).toMatchObject({ operation: 'modeling', years: [2024] });
     expect(root.textContent).toContain('Model unavailable'); expect(root.textContent).toContain('Select an available regression model');
     expect(root.querySelector('app-analysis-checks-acknowledgment')).toBeNull();
     const output = root.querySelector('footer app-report-output-actions')!;

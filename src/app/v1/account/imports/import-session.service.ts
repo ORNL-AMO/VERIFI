@@ -1,17 +1,24 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { ImportCommitSummary, ImportFileDraft, ImportOriginContext } from '@data/import/spreadsheet-import.models';
+import type { UploadNavigationState } from './upload-navigation-state';
+
+type ImportSessionOrigin = ImportOriginContext & Partial<UploadNavigationState>;
 
 @Injectable({ providedIn: 'root' })
 export class ImportSessionService {
   private accountGuid: string | undefined;
   private readonly draftsState = signal<ImportFileDraft[]>([]);
   private readonly startedDraftIds = new Set<string>();
-  private readonly originState = signal<ImportOriginContext>({});
+  private readonly originState = signal<ImportSessionOrigin>({});
   private readonly pendingState = signal(false);
   private readonly summariesState = signal<Readonly<Record<string, ImportCommitSummary>>>({});
 
   readonly drafts = this.draftsState.asReadonly();
   readonly origin = this.originState.asReadonly();
+  readonly uploadNavigationState = computed<UploadNavigationState | undefined>(() => {
+    const uploadCancelUrl = this.origin().uploadCancelUrl;
+    return uploadCancelUrl ? { uploadCancelUrl } : undefined;
+  });
   readonly pending = this.pendingState.asReadonly();
   readonly recoveryDraft = computed(() => this.draftsState().find(draft =>
     draft.kind === 'energy-uses-template' && !!draft.energyUses.recoverySummary));
@@ -26,7 +33,7 @@ export class ImportSessionService {
     return true;
   }
 
-  begin(origin: ImportOriginContext): void {
+  begin(origin: ImportSessionOrigin): void {
     if (!this.draftsState().some(draft => draft.status !== 'completed')) this.originState.set(origin);
   }
 

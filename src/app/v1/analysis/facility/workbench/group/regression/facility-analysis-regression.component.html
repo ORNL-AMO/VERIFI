@@ -24,8 +24,8 @@
       [analysis]="currentAnalysis"
       [currentModel]="reviewComparisonModel()"
       [validationState]="validation.state()"
-      (closed)="controller.closeReview()"
-      (selected)="controller.selectModel($event)"
+      (closed)="closeReview()"
+      (selected)="selectModel($event)"
       (retryRequested)="validation.retry()">
     </app-regression-model-review-slideout>
   }

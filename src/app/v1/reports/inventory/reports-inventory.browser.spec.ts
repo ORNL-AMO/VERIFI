@@ -17,7 +17,7 @@ import { getNewIdbUtilityMeterData } from '@data/models/idbModels/utilityMeterDa
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { ReportsInventoryComponent } from './reports-inventory.component';
-import { PORTFOLIO_PALETTES, textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
+import { PORTFOLIO_PALETTES, colorContrast, textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
 import { FacilityReportsModule } from '@app/v1/reports/facility/facility-reports.module';
 import { FACILITY_REPORT_ROUTES } from '@app/v1/reports/facility/facility-reports.routes';
 import { FacilityReportActionsService } from '@app/v1/reports/facility/facility-report-actions.service';
@@ -95,6 +95,23 @@ async function settle(fixture: ReturnType<typeof setup>['fixture']): Promise<voi
   fixture.detectChanges();
 }
 describe('report inventory browser journeys and presentation', () => {
+  it('keeps the Better Plants report name and caret readable in dark mode', async () => {
+    const view = setup(1);
+    view.root.classList.add('v1-theme-dark');
+    await view.router.navigateByUrl(dashboardUrl); await settle(view.fixture);
+    await page.getByRole('button', { name: 'Add report', exact: true }).click(); await settle(view.fixture);
+    await page.getByRole('button', { name: 'Account Report', exact: true }).click(); await settle(view.fixture);
+    await page.getByRole('button', { name: 'Better Plants', exact: true }).click(); await settle(view.fixture);
+    const name = page.getByRole('textbox', { name: 'Report name', exact: true });
+    await name.fill('Annual Better Plants report');
+    const input = name.element() as HTMLInputElement;
+    const style = getComputedStyle(input);
+    expect(textContrast(input)).toBeGreaterThanOrEqual(4.5);
+    expect(colorContrast(style.caretColor, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    input.blur();
+    expect(textContrast(input)).toBeGreaterThanOrEqual(4.5);
+    view.fixture.destroy();
+  });
   it('preserves keyboard focus after report table actions end in the dashboard', async () => {
     const view = setup(1);
     view.accountActions.updateName.mockImplementation(async (guid, name) => {
@@ -752,7 +769,8 @@ describe('report inventory browser journeys and presentation', () => {
     await page.getByRole('textbox', { name: /^Name/ }).fill('A long account report name that remains readable in a narrow window');
     await view.router.navigateByUrl('/v1/workspace/account/account-a/reports/workbench/account-report/report'); await settle(view.fixture);
     expect(view.accountActions.updateSetup).toHaveBeenCalledExactlyOnceWith('account-report', { name: 'A long account report name that remains readable in a narrow window' });
-    expect(view.root.textContent).toContain('Report content pending');
+    expect(view.root.querySelector('app-performance-preview')).not.toBeNull();
+    expect(view.root.textContent).not.toContain('Report content pending');
     for (const palette of PORTFOLIO_PALETTES) for (const dark of [false, true]) {
       view.root.className = `v1-root v1-palette-${palette}${dark ? ' v1-theme-dark' : ''} v1-contrast-strong`;
       await settle(view.fixture);
@@ -764,6 +782,13 @@ describe('report inventory browser journeys and presentation', () => {
     await page.getByRole('link', { name: 'Back', exact: true }).click(); await settle(view.fixture);
     await page.getByRole('link', { name: 'Back', exact: true }).click(); await settle(view.fixture);
     const name = view.root.querySelector<HTMLInputElement>('#account-report-name')!; name.focus(); await userEvent.keyboard('{Tab}');
+    expect(document.activeElement?.id).toBe('performance-report-year');
+    await userEvent.keyboard('{Tab}');
+    const baselineFilter = view.root.querySelector('#account-report-analysis-baseline');
+    if (document.activeElement !== baselineFilter) {
+      expect(document.activeElement?.textContent).toContain('Retry reporting years');
+      await userEvent.keyboard('{Tab}');
+    }
     expect(document.activeElement?.id).toBe('account-report-analysis-baseline');
     await userEvent.keyboard('{Tab}');
     expect(document.activeElement).toBe(view.root.querySelector('#account-report-analysis input:checked'));

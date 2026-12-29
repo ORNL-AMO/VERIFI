@@ -20,6 +20,11 @@ export class FacilityAnalysisRegressionFacade {
   private readonly destroyRef = inject(DestroyRef);
   private generationToken = 0;
   private generationController: AbortController | undefined;
+  private readonly activeOwner = computed(() => ({
+    analysisGuid: this.workbench.analysisGuid(),
+    groupGuid: this.groupContext.groupGuid()
+  }));
+  private generationOwner: ReturnType<typeof this.activeOwner> | undefined;
 
   readonly group = this.groupContext.group;
   readonly analysis = this.autosave.draft;
@@ -77,6 +82,10 @@ export class FacilityAnalysisRegressionFacade {
   });
 
   constructor() {
+    effect(() => {
+      const owner = this.activeOwner();
+      if (this.generationOwner && this.generationOwner !== owner) this.cancelGeneration();
+    });
     this.destroyRef.onDestroy(() => this.cancelGeneration());
   }
 
@@ -153,11 +162,14 @@ export class FacilityAnalysisRegressionFacade {
     const analysis = this.analysis();
     const facility = this.workbench.facility();
     const account = this.workbench.account();
-    if (!group || !analysis || !facility || !account || !generatedConfigurationValid(group)) return;
+    const owner = this.activeOwner();
+    if (!group || !analysis || group.idbGroupId !== owner.groupGuid || analysis.guid !== owner.analysisGuid
+      || !facility || !account || !generatedConfigurationValid(group)) return;
     const token = ++this.generationToken;
     this.generationController?.abort();
     const controller = new AbortController();
     this.generationController = controller;
+    this.generationOwner = owner;
     const priorSelectedId = group.selectedModelId;
     const priorSelectedModel = group.models?.find(model => model.modelId === priorSelectedId);
     this.generating.set(true);
@@ -169,11 +181,11 @@ export class FacilityAnalysisRegressionFacade {
         [...this.workbench.workspace.facilityMeters()], [...this.workbench.workspace.facilityMeterData()],
         [...this.workbench.workspace.facilityPredictorData()], account.assessmentReportVersion ?? 'AR6', controller.signal
       );
-      if (token !== this.generationToken) return;
+      if (token !== this.generationToken || this.activeOwner() !== owner) return;
       const result = this.regressionModels.applyGeneratedModelsToGroup(
         group, models, priorSelectedId, priorSelectedModel, facility, analysis.baselineYear
       );
-      this.candidateStore.set(this.workbench.analysisGuid(), group.idbGroupId, models);
+      this.candidateStore.set(owner.analysisGuid, owner.groupGuid, models);
       this.replaceGroup(result.updatedGroup, true);
       this.generatedThisSession.set(true);
       this.configurationExpanded.set(models.length === 0 || !result.updatedGroup.isGeneratedModel);
@@ -185,11 +197,15 @@ export class FacilityAnalysisRegressionFacade {
         this.validation.inspectGenerated(result.updatedGroup, result.newSelectedModel, priorSelectedModel);
       }
     } catch (error) {
-      if (token === this.generationToken && !controller.signal.aborted) {
+      if (token === this.generationToken && this.activeOwner() === owner && !controller.signal.aborted) {
         this.generationError.set(error instanceof Error ? error.message : 'Regression models could not be generated.');
       }
     } finally {
-      if (token === this.generationToken) this.generating.set(false);
+      if (token === this.generationToken) {
+        this.generationController = undefined;
+        this.generationOwner = undefined;
+        this.generating.set(false);
+      }
     }
   }
 
@@ -223,6 +239,8 @@ export class FacilityAnalysisRegressionFacade {
     this.generationToken += 1;
     this.generationController?.abort();
     this.generationController = undefined;
+    this.generationOwner = undefined;
+    this.generating.set(false);
   }
 
   private updateGroup(update: (group: AnalysisGroup) => void, immediate = false): void {

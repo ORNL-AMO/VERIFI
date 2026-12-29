@@ -155,7 +155,7 @@ class PdfDocumentRenderer {
     const columnCount = Math.max(0, ...section.rows.map(row => row.length),
       section.headers.reduce((sum, cell) => sum + (typeof cell === 'string' ? 1 : cell.colSpan ?? 1), 0));
     const bands = tableColumnBands(columnCount, section.fitColumns ? Math.max(2, columnCount)
-      : this.options.strictAssets ? Math.max(3, Math.floor(this.contentWidth / 27)) : Math.max(2, columnCount));
+      : this.options.strictAssets ? Math.max(3, Math.floor(this.contentWidth / 27)) : Math.max(2, columnCount), section.repeatLeadingColumns);
     for (const [bandIndex, columns] of bands.entries()) {
       if (bandIndex) this.newPage();
       this.sectionTitle(section.title ? section.title + (bands.length > 1 ? ` (${bandIndex + 1}/${bands.length})` : '') : undefined);
@@ -179,6 +179,14 @@ class PdfDocumentRenderer {
           0: { halign: 'left', ...(widths ? { cellWidth: widths[0] / totalWidth! * this.contentWidth } : {}) } },
         willDrawCell: () => this.markSectionStart(),
         didParseCell: data => {
+          if (data.section === 'body' && section.rowDividers?.includes(data.row.index)) {
+            data.cell.styles.lineWidth = { top: .7, right: .15, bottom: .15, left: .15 };
+            data.cell.styles.lineColor = [80, 80, 80];
+          }
+          if (data.section === 'body' && section.shadedColumns?.includes(columns[data.column.index])) {
+            data.cell.styles.fillColor = [232, 237, 234];
+            data.cell.styles.fontStyle = 'bold';
+          }
           if (data.section === 'head' && data.row.index === 1) {
             data.cell.styles.fontStyle = 'normal'; data.cell.styles.fillColor = [255, 255, 255]; data.cell.styles.textColor = [40, 40, 40];
           }

@@ -1,0 +1,102 @@
+@let chartData = data();
+@let currentMetric = metric();
+@let fields = form.controls;
+@if (currentMetric && (heatmapVisible() || showFocusedTrend())) {
+  <section class="facility-explorer" aria-label="Facility performance explorer">
+    <div class="explorer-controls">
+      @if (view().metrics.length > 1) {
+        <div class="v1-segmented explorer-metrics" role="group" aria-label="Facility performance metric">
+          @for (item of metricOptions(); track item.id) {
+            <button type="button" class="v1-segmented__btn" [attr.aria-pressed]="currentMetric === item.id" (click)="fields.metric.setValue(item.id)">{{ item.label }}</button>
+          }
+        </div>
+      }
+      @if (heatmapVisible()) {
+        <app-performance-facility-select class="explorer-search" [options]="facilityOptions()" [control]="fields.search"/>
+        @if (hasFilters()) { <button type="button" class="v1-btn v1-btn--secondary" (click)="clearFilters()">Reset facility filters</button> }
+      }
+    </div>
+    @if (!chartData.rows.length || !chartData.years.length) {
+      <p class="explorer-empty" role="status">No facility performance data is available.</p>
+    } @else {
+      @if (heatmapVisible()) {
+      @if (filtered().length) {
+        <figure class="explorer-heatmap">
+          <figcaption class="explorer-heading"><h4>{{ title() }}</h4>
+            <button type="button" class="v1-icon-btn" title="Download heatmap as PNG" aria-label="Download facility heatmap as PNG" (click)="downloadHeatmap()"><app-ui-icon name="download"/></button>
+          </figcaption>
+          <div #heatmapScroll class="explorer-scroll" [class.explorer-scroll--overflowing]="heatmapNeedsScroll()" tabindex="0" role="region"
+            [attr.aria-label]="title() + '. ' + facilityCountLabel() + (heatmapNeedsScroll() ? '. Scroll horizontally to view all years.' : '')">
+            @let layout = heatmapLayout();
+            <div class="explorer-scroll-content" [style.min-width.px]="heatmapWidth()"
+              [style.--heatmap-name-width.px]="layout.left" [style.--heatmap-change-width.px]="pinnedChangeWidth()"
+              [style.--heatmap-header-height.px]="layout.top" [style.--heatmap-row-height.px]="layout.rowHeight">
+            <div class="explorer-heatmap-window" [style.height.px]="heatmapHeight() - layout.bottom">
+            <div #heatmap class="explorer-heatmap-chart" [style.height.px]="heatmapHeight()"
+              [appV1ECharts]="heatmapOption()" [deferUntilVisible]="true" (chartPointClicked)="selectHeatmapFacility($event)" role="img"
+              [attr.aria-label]="title() + '. ' + facilityCountLabel() + (showFocusedTrend() ? '. Select a cell to focus its facility, or use the Focused facility dropdown below.' : '.') + ' Accessible values follow.'"></div>
+            </div>
+            @if (heatmapNeedsScroll()) {
+              <div class="explorer-pinned explorer-pinned-names" aria-hidden="true">
+                <div class="explorer-pinned-heading"></div>
+                @for (row of accessibleRows(); track row.id) {
+                  <div class="explorer-pinned-name" [class.is-focused]="row.id === selected()?.id" [title]="row.label"><span>{{ row.label }}</span></div>
+                }
+                <div class="explorer-pinned-name explorer-pinned-name--total">Totals</div>
+              </div>
+              <div class="explorer-pinned explorer-pinned-change" role="group" [attr.aria-label]="metricLabel() + ': ' + annualChangeHeading()">
+                <div class="explorer-pinned-heading"><span>{{ reportPeriod() }}<br>change<br>(pp)</span></div>
+                @for (row of accessibleRows(); track row.id) {
+                  <button type="button" class="explorer-pinned-value" [class.is-focused]="row.id === selected()?.id"
+                    [attr.aria-label]="'Select ' + row.label + '. Change in ' + metricLabel() + ': ' + row.annualChange"
+                    [attr.aria-pressed]="row.id === selected()?.id" [title]="row.label + ': ' + row.annualChange"
+                    (click)="fields.facility.setValue(row.id)">{{ row.annualChange }}</button>
+                }
+                <div class="explorer-pinned-value explorer-pinned-value--total" title="Totals for all facilities">{{ accessibleTotals().annualChange }}</div>
+              </div>
+            }
+            </div>
+          </div>
+          <div class="explorer-legend" role="img" aria-label="Heatmap color scale: negative values indicate loss; positive values indicate savings.">
+            <span>Loss</span><span class="explorer-legend-gradient" aria-hidden="true"></span><span>Savings</span>
+          </div>
+          <div class="v1-sr-only"><table>
+            <caption>{{ title() }}. {{ chartData.period }}. {{ facilityCountLabel() }}</caption>
+            <thead><tr><th scope="col">Facility</th>@for (year of heatmapYears(); track year) { <th scope="col">{{ year }}</th> }<th scope="col">{{ annualChangeHeading() }}</th></tr></thead>
+            <tbody>@for (row of accessibleRows(); track row.id) {
+              <tr><th scope="row">{{ row.label }}</th>@for (value of row.values; track $index) { <td>{{ value }}</td> }<td>{{ row.annualChange }}</td></tr>
+            }</tbody>
+            @let totals = accessibleTotals();
+            <tfoot><tr><th scope="row" aria-label="Totals for all facilities">Totals</th>@for (value of totals.values; track $index) { <td>{{ value }}</td> }<td>{{ totals.annualChange }}</td></tr></tfoot>
+          </table></div>
+        </figure>
+      } @else {
+        <p class="explorer-empty" role="status">No facilities match this search. Reset facility filters to show all facilities.</p>
+      }
+      }
+      @if (showFocusedTrend()) {
+      @if (selected(); as facility) {
+        <section class="explorer-focus" aria-label="Focused facility trend">
+          <figure>
+            <figcaption class="explorer-heading"><h4>{{ facility.label }} — {{ metricLabel() }} trend ({{ currentMetric === 'savings' ? '%' : 'pp' }})</h4>
+              <button type="button" class="v1-icon-btn" title="Download focused facility trend as PNG" aria-label="Download focused facility trend as PNG" (click)="downloadTrend()"><app-ui-icon name="download"/></button>
+            </figcaption>
+            <label class="focused-facility-control">Focused facility<select class="v1-select" [formControl]="fields.facility">
+              @for (row of chartData.rows; track row.id) { <option [ngValue]="row.id">{{ row.label }}</option> }
+            </select></label>
+            <div #trend class="explorer-trend-chart" [appV1ECharts]="trendOption()" [deferUntilVisible]="true" role="img"
+              [attr.aria-label]="facility.label + '. ' + metricLabel() + ' trend, ' + chartData.period + '. Accessible values follow.'"></div>
+            <div class="v1-sr-only"><table>
+              <caption>{{ facility.label }} — {{ metricLabel() }} trend. {{ chartData.period }}</caption>
+              <thead><tr><th scope="col">Series</th>@for (year of years(); track year) { <th scope="col">{{ year }}</th> }</tr></thead>
+              <tbody><tr><th scope="row">{{ facility.label }}</th>@for (value of focusedValues(); track $index) { <td>{{ value }}</td> }</tr>
+                @if (currentMetric === 'savings') { <tr><th scope="row">Corporate savings (all facilities)</th>@for (value of corporateValues(); track $index) { <td>{{ value }}</td> }</tr> }
+              </tbody>
+            </table></div>
+          </figure>
+        </section>
+      }
+      }
+    }
+  </section>
+}

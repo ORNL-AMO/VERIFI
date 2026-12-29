@@ -30,6 +30,8 @@ export interface ReportRuntime {
   readonly presentation?: ReportPresentationCapability;
   /** Show the final primary return-to-inventory action when no output is registered. */
   readonly showReturnAction?: boolean;
+  /** Show the final-stage fallback return action when no file output is registered. Defaults to true. */
+  readonly showBackToReports?: boolean;
 }
 
 export interface ReportFeatureDefinition {

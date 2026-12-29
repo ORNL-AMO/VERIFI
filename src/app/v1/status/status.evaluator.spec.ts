@@ -23,6 +23,23 @@ describe('v1 workspace status evaluator', () => {
     expect(result.findings.find(finding => finding.code === 'meter.data.missing')?.entity.name).toBe('204');
   });
 
+  it('reports only selected regression checks and retains their severity', () => {
+    const group = analysisGroup({ analysisType: 'regression', isGeneratedModel: true, selectedModelId: 'selected',
+      regressionModelYear: 2026, regressionConstant: 12,
+      models: [
+        { modelId: 'unselected', predictorVariables: [], isValid: false, modelValidationNotes: ['Unselected check'] },
+        { modelId: 'selected', predictorVariables: [], isValid: false, SEPValidationPass: false,
+          modelValidationNotes: ['Model p-value'], dataValidationNotes: ['Predictor range'], modelNotes: ['Negative constant'] }
+      ] });
+    const input = snapshot({ facilityAnalyses: [facilityAnalysis('analysis-a', [group])] });
+    const warning = evaluate(input).findings.find(item => item.code === 'analysis-group.model.invalid');
+    expect(warning).toMatchObject({ severity: 'warning', evidence: {
+      modelId: 'selected', checks: ['Critical: Model p-value', 'Moderate: Predictor range', 'Minor: Negative constant']
+    } });
+    expect(codes(evaluate({ ...input, facilityAnalyses: [facilityAnalysis('analysis-a', [{ ...group, selectedModelId: undefined }])] })))
+      .not.toContain('analysis-group.model.invalid');
+  });
+
   it('applies inherited and overridden weather gap settings without suppressing source changes or confirmed missing data', () => {
     const baseline = snapshot({ predictors: [predictor({ predictorType: 'Weather', weatherDataType: 'HDD' })] });
     const gap = predictorData({ weatherDataWarning: true, weatherSourceEvidence: { longestGapMinutes: 1080, missingSource: false } });
@@ -341,6 +358,21 @@ describe('v1 workspace status evaluator', () => {
     expect(entityCodes(evaluate(input), report.guid)).toContain('report.dates.invalid');
     report.savingsReportSettings.endMonth = 9;
     expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.dates.invalid');
+  });
+
+  it('derives Cost Savings rate completeness and analysis eligibility without repairing saved flags', () => {
+    const analysis = facilityAnalysis('cost-analysis', [analysisGroup()], { baselineYear: 2022 });
+    const report = getNewIdbFacilityReport('facility-a', 'account-a', 'costSavings', []);
+    report.analysisItemId = analysis.guid;
+    Object.assign(report.costSavingsReportSettings, { endYear: 2022, endMonth: 0, isDataComplete: false, unitCostTable: { 2022: { 'group-a': 0 } } });
+    const input = snapshot({ facilityAnalyses: [analysis], facilityReports: [report] });
+    expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.data.incomplete');
+    expect(report.costSavingsReportSettings.isDataComplete).toBe(false);
+    report.costSavingsReportSettings.isDataComplete = true;
+    delete report.costSavingsReportSettings.unitCostTable[2022]['group-a'];
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.data.incomplete');
+    analysis.energyIsSource = true;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.analysis.invalid');
   });
 
   it('reports analysis, account-analysis, and report setup errors', () => {

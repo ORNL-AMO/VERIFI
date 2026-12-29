@@ -38,7 +38,7 @@ describe('report status destinations', () => {
   });
   it('labels partially implemented findings precisely and leaves dates, data and facility selectors pending', () => {
     const snapshot = accountReportSnapshot();
-    snapshot.accountReports[0].reportType = 'performance';
+    snapshot.accountReports[0].reportType = 'dataOverview';
     const mixed = resolveReportStatusItem(finding('account', 'report.configuration.invalid', ['missingName', 'missingReportYear']), snapshot);
     expect(mixed.actionLabel).toBe('Review name'); expect(mixed.description).toContain('Other report settings are pending migration.');
     expect(resolveReportStatusItem(mixed, snapshot)).toEqual(mixed);
@@ -51,8 +51,9 @@ describe('report status destinations', () => {
       expect(resolved.destination.kind).toBe('unavailable'); expect(resolved.unavailableReason).toContain('pending migration');
     }
   });
-  it('routes account Modeling year and analysis findings to its migrated Setup', () => {
+  it.each(['analysis', 'performance'] as const)('routes account %s year and analysis findings to its migrated Setup', type => {
     const snapshot = accountReportSnapshot();
+    snapshot.accountReports[0].reportType = type;
     for (const item of [finding('account', 'report.configuration.invalid', ['missingName', 'missingReportYear']),
       finding('account', 'report.dates.invalid'), finding('account', 'report.analysis.invalid')]) {
       const resolved = resolveReportStatusItem(item, snapshot);

@@ -15,7 +15,7 @@
       <fieldset [disabled]="lifecycle.saving()">
         @if (editor.entry) {
           <label for="report-name">Report name</label>
-          <input #reportName id="report-name" class="form-control v1-input" formControlName="name" autocomplete="off" required [readOnly]="lifecycle.saving()" [attr.aria-invalid]="lifecycle.form.controls.name.invalid && lifecycle.form.controls.name.touched" aria-describedby="report-draft-help report-name-error">
+          <input #reportName id="report-name" class="v1-input" formControlName="name" autocomplete="off" required [readOnly]="lifecycle.saving()" [attr.aria-invalid]="lifecycle.form.controls.name.invalid && lifecycle.form.controls.name.touched" aria-describedby="report-draft-help report-name-error">
           <p id="report-draft-help">{{ editor.entry.typeLabel }} · {{ editor.entry.ownerName }}</p>
         } @else {
           @switch (step) {
@@ -49,7 +49,7 @@
             }
             @case ('name') {
               <label for="report-name">Report name</label>
-              <input #reportName id="report-name" class="form-control v1-input" formControlName="name" autocomplete="off" required [readOnly]="lifecycle.saving()" [attr.aria-invalid]="lifecycle.form.controls.name.invalid && lifecycle.form.controls.name.touched" aria-describedby="report-name-error">
+              <input #reportName id="report-name" class="v1-input" formControlName="name" autocomplete="off" required [readOnly]="lifecycle.saving()" [attr.aria-invalid]="lifecycle.form.controls.name.invalid && lifecycle.form.controls.name.touched" aria-describedby="report-name-error">
             }
           }
         }
