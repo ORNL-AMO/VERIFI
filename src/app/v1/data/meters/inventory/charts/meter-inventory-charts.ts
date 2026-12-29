@@ -1,20 +1,41 @@
 import { CalanderizedMeter } from '@data/models/calanderization';
 import { IdbFacility } from '@data/models/idbModels/facility';
+import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { InventoryChartTrace, InventoryChartView } from '@app/v1/shared/charts/inventory-chart-sheet/inventory-chart-sheet.models';
 import { buildInventoryChartStyles } from '@app/v1/shared/charts/inventory-chart-styles';
 
 export type MeterChartGrouping = 'facilities' | 'groups' | 'meters';
+
+export function hasCombinedMeterGroups(meters: readonly IdbUtilityMeter[], groups: readonly IdbUtilityMeterGroup[]): boolean {
+  const ownedGroups = new Map(groups.map(group => [group.guid, group]));
+  const seen = new Set<string>();
+  return meters.some(meter => {
+    const { id } = meterChartGroup(meter, ownedGroups);
+    if (seen.has(id)) return true;
+    seen.add(id);
+    return false;
+  });
+}
+
+function meterChartGroup(meter: IdbUtilityMeter, groups: ReadonlyMap<string, IdbUtilityMeterGroup>) {
+  const candidate = groups.get(meter.groupId);
+  const group = candidate?.facilityId === meter.facilityId ? candidate : undefined;
+  return { id: `group:${meter.facilityId}:${group?.guid || 'unassigned'}`, shortLabel: group?.name || 'Unassigned' };
+}
+
 export function buildInventoryMeterCharts(meters: readonly CalanderizedMeter[], facilities: readonly IdbFacility[],
   groups: readonly IdbUtilityMeterGroup[], grouping: MeterChartGrouping, energyUnit: string, waterUnit: string): InventoryChartView[] {
   const owners = new Map(facilities.map(f => [f.guid, f.name]));
   const ownedGroups = new Map(groups.map(g => [g.guid, g]));
   const identity = (item: CalanderizedMeter) => {
     const meter = item.meter, facility = owners.get(meter.facilityId) || 'Facility';
-    const candidate = ownedGroups.get(meter.groupId), group = candidate?.facilityId === meter.facilityId ? candidate : undefined;
     const owner = { facilityGuid: meter.facilityId, facilityName: facility };
+    if (grouping === 'groups') {
+      const group = meterChartGroup(meter, ownedGroups);
+      return { ...owner, ...group, label: `${facility} / ${group.shortLabel}`, kind: 'group' as const };
+    }
     return grouping === 'facilities' ? { ...owner, id: `facility:${meter.facilityId}`, label: facility, shortLabel: facility, kind: 'facility' as const }
-      : grouping === 'groups' ? { ...owner, id: `group:${meter.facilityId}:${group?.guid || 'unassigned'}`, label: `${facility} / ${group?.name || 'Unassigned'}`, shortLabel: group?.name || 'Unassigned', kind: 'group' as const }
       : { ...owner, id: meter.guid, label: `${facility} / ${meter.name}`, shortLabel: meter.name, kind: 'meter' as const };
   };
   return (['energy', 'water', 'cost'] as const).flatMap(kind => {

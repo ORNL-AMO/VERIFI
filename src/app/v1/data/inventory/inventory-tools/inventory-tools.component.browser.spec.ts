@@ -19,7 +19,7 @@ import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.s
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
 import { reportSnapshot } from '@app/v1/reports/facility/testing/report-test-fixtures';
-import { calendarizedMeter, meter, monthlyData } from '@app/v1/data/meters/facility-meters.testing';
+import { calendarizedMeter, group, meter, monthlyData } from '@app/v1/data/meters/facility-meters.testing';
 import { InventoryToolsComponent } from './inventory-tools.component';
 import { InventorySelectionController } from '../selection/inventory-selection.controller';
 import { InventoryChartController } from '../charts/inventory-chart.controller';
@@ -98,9 +98,10 @@ describe('unified inventory charts in Chromium',()=>{
     const snapshot = { ...original, account: { ...original.account, energyUnit: 'MMBtu', volumeLiquidUnit: 'gal' }, facilities: [
       { ...original.facilities[0], energyUnit: 'kWh' },
       { ...original.facilities[0], guid: 'facility-b', name: 'Other plant', energyUnit: 'GJ', volumeLiquidUnit: 'm3', energyIsSource: false }
-    ], meters: [meter({ guid: 'ma', accountId: 'account-a', facilityId: 'facility-a' }), meter({ guid: 'mb', accountId: 'account-a', facilityId: 'facility-b' }),
-      ...['facility-a', 'facility-b'].flatMap((facilityId, f) => Array.from({ length: 11 }, (_, index) => meter({ guid: `extra-${f}-${index}`, facilityId, accountId: 'account-a', name: `Process ${String(index + 1).padStart(2, '0')}` })))
-    ] };
+    ], meters: [meter({ guid: 'ma', accountId: 'account-a', facilityId: 'facility-a', groupId: 'group-a' }), meter({ guid: 'mb', accountId: 'account-a', facilityId: 'facility-b', groupId: 'group-b' }),
+      ...['facility-a', 'facility-b'].flatMap((facilityId, f) => Array.from({ length: 11 }, (_, index) => meter({ guid: `extra-${f}-${index}`, facilityId, accountId: 'account-a', groupId: f === 0 ? 'group-a' : `group-b-${index}`, name: `Process ${String(index + 1).padStart(2, '0')}` })))
+    ], meterGroups: [group({ guid: 'group-a' }), group({ guid: 'group-b', facilityId: 'facility-b' }),
+      ...Array.from({ length: 11 }, (_, index) => group({ guid: `group-b-${index}`, facilityId: 'facility-b' }))] };
     store.publish(snapshot);
     const base = { state: 'ready' as const, accountGuid: 'account-a', inputFingerprint: 'test', meters: snapshot.meters.map((m, index) => calendarizedMeter(m, [
       monthlyData({ year: 2025, monthNumValue: 0, energyUse: 10 + index * .25, energyCost: m.guid === 'ma' ? NaN : 0 }),
@@ -153,6 +154,8 @@ describe('unified inventory charts in Chromium',()=>{
       const controls = root.querySelector<HTMLElement>('.inventory-chart-sheet__controls')!;
       const metricGroup = controls.querySelector<HTMLElement>('[aria-label="Chart metric"]')!;
       const grouping = controls.querySelector<HTMLElement>('[aria-label="Meter chart grouping"]')!;
+      const groupingLabels = () => Array.from(grouping.querySelectorAll('button'), button => button.textContent.trim());
+      expect(groupingLabels()).toEqual(['Individual meters', 'Meter groups', 'Facility totals']);
       const actions = controls.querySelector<HTMLElement>('[aria-label="Chart actions"]')!;
       const centers = [metricGroup, grouping, actions].map(element => { const bounds = element.getBoundingClientRect(); return bounds.top + bounds.height / 2; });
       expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
@@ -162,6 +165,13 @@ describe('unified inventory charts in Chromium',()=>{
       const renderer = fixture.debugElement.query(By.directive(MeterResultsChartComponent)).componentInstance as MeterResultsChartComponent;
       expect(renderer.rows()).toHaveLength(3);
       expect((renderer.chartOption().series as { smooth: boolean }[]).every(series => series.smooth === false)).toBe(true);
+      route.matching.set(['ma', 'mb']); await settle(fixture);
+      expect(groupingLabels()).toEqual(['Individual meters', 'Facility totals']);
+      expect(grouping.querySelector('button[aria-pressed="true"]')?.textContent).toBe('Individual meters');
+      expect(chart.charts()[0].metrics.map(metric => metric.id)).toEqual(['ma', 'mb']);
+      route.matching.set(undefined); await settle(fixture);
+      expect(groupingLabels()).toEqual(['Individual meters', 'Meter groups', 'Facility totals']);
+      expect(grouping.querySelector('button[aria-pressed="true"]')?.textContent).toBe('Meter groups');
       await page.getByRole('button', { name: 'Facility totals', exact: true }).click(); await settle(fixture); expect(chart.grouping()).toBe('facilities');
       await page.getByRole('button', { name: 'Individual meters', exact: true }).click(); await settle(fixture); expect(new Set(chart.charts()[0].metrics.map(metric => metric.id))).toEqual(new Set(snapshot.meters.map(m => m.guid)));
       expect(root.querySelector('[aria-label="Chart metric"]')?.textContent).not.toContain('Water');
@@ -213,13 +223,12 @@ describe('unified inventory charts in Chromium',()=>{
       expect(root.querySelector('[aria-label="Chart metric"]')?.querySelectorAll('button')).toHaveLength(2);
       await page.getByRole('button', { name: 'Choose facility. All facilities', exact: true }).click(); await settle(fixture);
       await page.getByRole('dialog', { name: 'Choose facility', exact: true }).getByRole('button', { name: 'Other plant', exact: true }).click(); await settle(fixture);
-      expect(chart.open()).toBe(true); expect(chart.charts()[0].unit).toBe('GJ'); expect(chart.charts()[0].metrics).toHaveLength(1); expect(stage.inert).toBe(true);
-      await page.getByRole('button', { name: 'Individual meters', exact: true }).click(); await settle(fixture);
-      expect(chart.charts()[0].metrics).toHaveLength(12);
+      expect(chart.open()).toBe(true); expect(chart.charts()[0].unit).toBe('GJ'); expect(chart.charts()[0].metrics).toHaveLength(12); expect(stage.inert).toBe(true);
+      expect(groupingLabels()).toEqual(['Individual meters', 'Facility totals']);
       measurements.push(await sizing.stable('facility scope and sources changed'));
       for (const palette of PORTFOLIO_PALETTES) for (const dark of [false, true]) {
         root.className = `v1-root v1-palette-${palette}${dark ? ' v1-theme-dark' : ''} v1-contrast-strong`; await settle(fixture);
-        expect(textContrast(page.getByRole('button', { name: 'Meter groups', exact: true }).element() as HTMLElement)).toBeGreaterThanOrEqual(4.5);
+        expect(textContrast(page.getByRole('button', { name: 'Individual meters', exact: true }).element() as HTMLElement)).toBeGreaterThanOrEqual(4.5);
         expect(textContrast(root.querySelector<HTMLElement>('.chart-traces__name')!, root.querySelector<HTMLElement>('app-chart-trace-panel')!)).toBeGreaterThanOrEqual(4.5);
         expect(textContrast(root.querySelector<HTMLElement>('.chart-traces__count')!, root.querySelector<HTMLElement>('app-chart-trace-panel')!)).toBeGreaterThanOrEqual(4.5);
       }

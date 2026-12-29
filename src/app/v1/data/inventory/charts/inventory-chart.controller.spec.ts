@@ -58,7 +58,7 @@ describe('inventory chart owner lifetime', () => {
     owner.chart.view.set({ ...owner.chart.view(), hiddenGuids: ['hidden'], tracePanelOpen: false, collapsedTraceFacilities: ['facility-a'] });
     owner.chart.zoom.set({ start: 20, end: 60 });
     owner.context.update(context => ({ ...context, facilityGuid: 'facility-b' })); fixture.detectChanges();
-    expect(owner.chart.grouping()).toBe('groups'); expect(owner.chart.zoom()).toEqual({ start: 0, end: 100 });
+    expect(owner.chart.grouping()).toBe('meters'); expect(owner.chart.zoom()).toEqual({ start: 0, end: 100 });
     owner.chart.form.controls.grouping.setValue('facilities');
     owner.context.update(context => ({ ...context, facilityGuid: undefined })); fixture.detectChanges();
     expect(owner.chart.grouping()).toBe('meters');

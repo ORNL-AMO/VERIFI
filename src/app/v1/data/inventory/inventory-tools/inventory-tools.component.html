@@ -22,9 +22,11 @@
       <ng-container ngProjectAs="[chartGrouping]">
       @if (selectionState.resource() === 'meters') {
         <div class="inventory-tools__grouping" [class.inventory-tools__grouping--divided]="chartState.charts().length > 1" role="group" aria-label="Meter chart grouping">
-          <button type="button" class="v1-btn v1-btn--quiet" [class.active]="chartState.grouping() === 'groups'" [attr.aria-pressed]="chartState.grouping() === 'groups'" (click)="chartState.form.controls.grouping.setValue('groups')">Meter groups</button>
-          <button type="button" class="v1-btn v1-btn--quiet" [class.active]="chartState.grouping() === 'facilities'" [attr.aria-pressed]="chartState.grouping() === 'facilities'" title="Group meters matching the current filters by facility" (click)="chartState.form.controls.grouping.setValue('facilities')">Facility totals</button>
           <button type="button" class="v1-btn v1-btn--quiet" [class.active]="chartState.grouping() === 'meters'" [attr.aria-pressed]="chartState.grouping() === 'meters'" (click)="chartState.form.controls.grouping.setValue('meters')">Individual meters</button>
+          @if (chartState.showMeterGroups()) {
+            <button type="button" class="v1-btn v1-btn--quiet" [class.active]="chartState.grouping() === 'groups'" [attr.aria-pressed]="chartState.grouping() === 'groups'" (click)="chartState.form.controls.grouping.setValue('groups')">Meter groups</button>
+          }
+          <button type="button" class="v1-btn v1-btn--quiet" [class.active]="chartState.grouping() === 'facilities'" [attr.aria-pressed]="chartState.grouping() === 'facilities'" title="Group meters matching the current filters by facility" (click)="chartState.form.controls.grouping.setValue('facilities')">Facility totals</button>
         </div>
       } @else {
         <label class="inventory-tools__multiple"><input type="checkbox" role="switch" [formControl]="chartState.form.controls.multiplePredictors" aria-describedby="predictor-chart-mode-help">Multiple predictors</label>
