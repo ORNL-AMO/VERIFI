@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AnalysisCommandHandler } from '@data/account-workspace/handlers/analysis-command-handler.service';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
+import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
 import { IdbAnalysisItem } from '@data/models/idbModels/analysisItem';
 import { FacilityAnalysisActionsService, getActiveAnalysisEligibility } from './facility-analysis-actions.service';
 
@@ -13,13 +14,31 @@ describe('FacilityAnalysisActionsService', () => {
     const boundary = boundaryFake();
     const service = setup([], analysisHandler, boundary);
 
-    const created = await service.createAnalysis('energy', undefined, '  Plant energy  ');
+    const created = await service.createAnalysis('energy', undefined, '  Plant energy  ', 2024);
 
     expect(created).toMatchObject({ id: 5, accountId: 'account-a', facilityId: 'facility-a', analysisCategory: 'energy', name: 'Plant energy' });
     expect(created.groups.map(group => group.idbGroupId)).toEqual(['energy-group']);
     expect(analysisHandler.addFacilityAnalysisWithSingleSitePair)
-      .toHaveBeenCalledWith(expect.objectContaining({ analysisCategory: 'energy' }), 'account-a');
+      .toHaveBeenCalledWith(expect.objectContaining({ analysisCategory: 'energy', baselineYear: 2024 }), 'account-a', true);
     expect(boundary.execute).toHaveBeenCalledWith(expect.objectContaining({ changeKind: 'add' }), expect.any(Function));
+  });
+
+  it('recovers a committed guided creation without replaying its add', async () => {
+    const analyses: IdbAnalysisItem[] = [];
+    const handler = pairHandler(5);
+    const boundary = boundaryFake();
+    let saved!: IdbAnalysisItem;
+    boundary.execute.mockImplementationOnce(async (_options, persist) => {
+      saved = (await persist()).analysis;
+      throw new WorkspaceWriteError('persistence-failed', 'Publication failed', undefined, true);
+    });
+    boundary.recoverCommittedPublication.mockImplementationOnce(async () => { analyses.push(saved); });
+    const service = setup(analyses, handler, boundary);
+
+    const created = await service.createAnalysis('energy', undefined, 'First analysis', 2024);
+    expect(created).toEqual(saved);
+    expect(boundary.recoverCommittedPublication).toHaveBeenCalledExactlyOnceWith('account-a');
+    expect(handler.addFacilityAnalysisWithSingleSitePair).toHaveBeenCalledOnce();
   });
 
   it('deep copies an analysis with new identity and dates', async () => {
@@ -109,7 +128,8 @@ function pairHandler(id: number) {
 }
 
 function boundaryFake() {
-  return { execute: vi.fn(async (_options, persist) => ({ value: await persist(), change: {} })) };
+  return { execute: vi.fn(async (_options, persist) => ({ value: await persist(), change: {} })),
+    recoverCommittedPublication: vi.fn(async (_accountGuid: string): Promise<void> => {}) };
 }
 
 function analysis(overrides: Partial<IdbAnalysisItem> = {}): IdbAnalysisItem {

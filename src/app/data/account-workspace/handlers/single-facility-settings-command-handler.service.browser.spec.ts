@@ -4,6 +4,7 @@ import { IndexedDbTestHarness, IndexedDbTestRecord } from '@data/indexedDB/testi
 import { getNewIdbAccount, IdbAccount } from '@data/models/idbModels/account';
 import { getNewIdbFacility, IdbFacility } from '@data/models/idbModels/facility';
 import { FacilitySettingsChange } from '../facility-settings.models';
+import { GoalChoiceCommandHandler } from './goal-choice-command-handler.service';
 import { SingleFacilitySettingsCommandHandler } from './single-facility-settings-command-handler.service';
 
 describe('atomic single-facility settings in Chromium', () => {
@@ -24,7 +25,10 @@ describe('atomic single-facility settings in Chromium', () => {
     { group: 'units', change: { group: 'units', values: units }, accountValues: units, facilityValues: units },
     { group: 'goals', change: { group: 'goals', values: { sustainabilityQuestions, isNewFacility: true } },
       accountValues: { sustainabilityQuestions }, facilityValues: { sustainabilityQuestions, isNewFacility: true } },
-    { group: 'financial', change: { group: 'financial', values: financial }, accountValues: financial, facilityValues: financial }
+    { group: 'financial', change: { group: 'financial', values: financial }, accountValues: financial, facilityValues: financial },
+    { group: 'goal-off', change: { group: 'goal-off', category: 'water' },
+      accountValues: { sustainabilityQuestions: { ...account.sustainabilityQuestions, waterGoalOffConfirmed: true } },
+      facilityValues: { sustainabilityQuestions: { ...facility.sustainabilityQuestions, waterGoalOffConfirmed: true } } }
   ];
 
   beforeEach(async () => {
@@ -92,6 +96,38 @@ describe('atomic single-facility settings in Chromium', () => {
     await harness.reopen();
     expect(await harness.getAll('accounts')).toEqual([current.account]);
     expect(await harness.getAll('facilities')).toEqual([current.facility]);
+  });
+
+  it('preserves newer persisted portfolio settings when confirming an off goal', async () => {
+    const portfolioAccount = { ...account, name: 'Renamed account', isSingleFacilityCompany: false,
+      sustainabilityQuestions: { ...account.sustainabilityQuestions, waterReductionGoal: true } };
+    const updatedFacility = { ...facility, name: 'Renamed facility' };
+    await TestBed.inject(IndexedDbTransactionService).runTransaction(['accounts', 'facilities'], 'readwrite', async transaction => {
+      await transaction.put('accounts', portfolioAccount);
+      await transaction.put('facilities', updatedFacility);
+    });
+
+    const handler = TestBed.inject(GoalChoiceCommandHandler);
+    await expect(handler.confirmOff(account.guid, 'water')).resolves.toEqual({ account: portfolioAccount });
+    await handler.confirmOff(account.guid, 'water', facility.guid);
+    expect(await harness.getAll('accounts')).toEqual([portfolioAccount]);
+    expect(await harness.getAll('facilities')).toEqual([{
+      ...updatedFacility, modifiedDate: expect.any(Date),
+      sustainabilityQuestions: { ...updatedFacility.sustainabilityQuestions, waterGoalOffConfirmed: true }
+    }]);
+  });
+
+  it('preserves both goals when a legacy account and its facility disagree', async () => {
+    const activeAccount = { ...account, sustainabilityQuestions: { ...account.sustainabilityQuestions, waterReductionGoal: true } };
+    await TestBed.inject(IndexedDbTransactionService).runTransaction(['accounts'], 'readwrite', transaction =>
+      transaction.put('accounts', activeAccount));
+
+    await expect(TestBed.inject(SingleFacilitySettingsCommandHandler).update(
+      account, facility, { group: 'goal-off', category: 'water' }, account.guid
+    )).rejects.toMatchObject({ code: 'stale-workspace' });
+
+    expect(await harness.getAll('accounts')).toEqual([activeAccount]);
+    expect(await harness.getAll('facilities')).toEqual([facility]);
   });
 
   it.each(['accounts', 'facilities'] as const)('rejects a missing persisted %s record', async store => {

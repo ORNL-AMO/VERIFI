@@ -9,8 +9,53 @@ import { calendarizedMeter, facility, group, meter, monthlyData, reading, accoun
 import { evaluateWorkspaceStatus, isOlderThanThreshold } from './status.evaluator';
 import { StatusRuleCode } from './status.models';
 import { getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
+import { getNewIdbAccount } from '@data/models/idbModels/account';
 
 describe('v1 workspace status evaluator', () => {
+  it('asks about the matching utility until that owner sets or explicitly turns off its goal', () => {
+    const defaults = getNewIdbAccount().sustainabilityQuestions;
+    const questions = { ...defaults, energyReductionGoal: false };
+    const energy = meter({});
+    const water = meter({ guid: 'water-a', source: 'Water Intake' });
+    const value = snapshot({ account: account({ sustainabilityQuestions: questions }), meters: [energy, water],
+      facilities: [facility({ sustainabilityQuestions: questions })] });
+    const energyMonth = calendarizedMeter(energy, [monthlyData({ hasMeterData: true, energyUse: 0 })]);
+    const waterMonth = calendarizedMeter(water, [monthlyData({ hasMeterData: true, energyConsumption: 42 })]);
+    const goalCodes = (input: AccountWorkspaceSnapshot, data: ReturnType<typeof calendarizedMeter>[]) =>
+      evaluate(input, data).findings.filter(item => item.code.startsWith('goal.')).map(item => [item.entity.guid, item.code]);
+
+    expect(goalCodes(value, [])).toEqual([]);
+    expect(goalCodes(value, [energyMonth])).toEqual([['account-a', 'goal.energy.setup'], ['facility-a', 'goal.energy.setup']]);
+    expect(goalCodes(value, [waterMonth])).toEqual([['account-a', 'goal.water.setup'], ['facility-a', 'goal.water.setup']]);
+    expect(goalCodes(value, [energyMonth, waterMonth])).toHaveLength(4);
+    const updated = { ...value, facilities: [facility({ sustainabilityQuestions: { ...defaults, waterGoalOffConfirmed: true } })] };
+    expect(goalCodes(updated, [energyMonth, waterMonth])).toEqual([['account-a', 'goal.energy.setup'], ['account-a', 'goal.water.setup']]);
+  });
+
+  it('offers facility energy analysis only with a valid goal and a complete eligible fiscal baseline', () => {
+    const energy = meter({ groupId: 'group-a' });
+    const questions = { ...getNewIdbAccount().sustainabilityQuestions, energyReductionBaselineYear: 2023 };
+    const value = snapshot({ meters: [energy], facilities: [facility({ sustainabilityQuestions: questions,
+      fiscalYear: 'nonCalendarYear', fiscalYearMonth: 6, fiscalYearCalendarEnd: true })] });
+    const months = Array.from({ length: 12 }, (_, index) => monthlyData({
+      year: 2024, monthNumValue: 6 + index, hasMeterData: true, energyUse: 100
+    }));
+    const finding = (input: AccountWorkspaceSnapshot, data = months) =>
+      evaluate(input, [calendarizedMeter(energy, data)]).findings.find(item => item.code === 'facility.analysis.energy.create');
+    expect(finding(value, months.slice(0, 6))).toBeUndefined();
+    expect(finding(value, months.map((month, index) => index === 6 ? { ...month, hasMeterData: false } : month))).toBeUndefined();
+    expect(finding(value)).toMatchObject({ evidence: { baselineYear: 2025 } });
+    expect(finding({ ...value, meters: [{ ...energy, groupId: undefined }] })).toBeUndefined();
+    const secondMeter = meter({ guid: 'meter-b', groupId: 'group-a' });
+    const twoMeters = { ...value, meters: [energy, secondMeter] };
+    const complementaryMonths = [calendarizedMeter(energy, months.slice(0, 6)), calendarizedMeter(secondMeter, months.slice(6))];
+    expect(codes(evaluate(twoMeters, complementaryMonths))).not.toContain('facility.analysis.energy.create');
+    expect(finding(twoMeters)).toBeUndefined();
+    expect(finding({ ...value, meterGroups: [] })).toBeUndefined();
+    expect(finding({ ...value, facilityAnalyses: [facilityAnalysis('analysis-a', [])] })).toBeUndefined();
+    expect(finding({ ...value, facilities: [{ ...value.facilities[0],
+      sustainabilityQuestions: { ...questions, energyReductionGoal: false, energyGoalOffConfirmed: true } }] })).toBeUndefined();
+  });
   it('keeps status available and uses numeric names saved by spreadsheet imports', () => {
     const result = evaluate(snapshot({
       facilities: [facility({ name: 1001 as unknown as string })],

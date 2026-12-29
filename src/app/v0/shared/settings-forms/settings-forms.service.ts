@@ -167,6 +167,7 @@ export class SettingsFormsService {
 
   updateAccountFromSustainabilityQuestionsForm(form: FormGroup, account: IdbAccount): IdbAccount {
     account.sustainabilityQuestions.energyReductionGoal = form.controls.energyReductionGoal.value;
+    if (account.sustainabilityQuestions.energyReductionGoal) delete account.sustainabilityQuestions.energyGoalOffConfirmed;
     account.sustainabilityQuestions.energyReductionPercent = form.controls.energyReductionPercent.value;
     account.sustainabilityQuestions.energyReductionBaselineYear = form.controls.energyReductionBaselineYear.value;
     account.sustainabilityQuestions.energyReductionTargetYear = form.controls.energyReductionTargetYear.value;
@@ -177,6 +178,7 @@ export class SettingsFormsService {
     account.sustainabilityQuestions.greenhouseReductionTargetYear = form.controls.greenhouseReductionTargetYear.value;
     account.sustainabilityQuestions.greenhouseIsAbsolute = form.controls.greenhouseIsAbsolute.value;
     account.sustainabilityQuestions.waterReductionGoal = form.controls.waterReductionGoal.value;
+    if (account.sustainabilityQuestions.waterReductionGoal) delete account.sustainabilityQuestions.waterGoalOffConfirmed;
     account.sustainabilityQuestions.waterReductionPercent = form.controls.waterReductionPercent.value;
     account.sustainabilityQuestions.waterReductionBaselineYear = form.controls.waterReductionBaselineYear.value;
     account.sustainabilityQuestions.waterReductionTargetYear = form.controls.waterReductionTargetYear.value;
@@ -186,6 +188,7 @@ export class SettingsFormsService {
 
   updateFacilityFromSustainabilityQuestionsForm(form: FormGroup, facility: IdbFacility): IdbFacility {
     facility.sustainabilityQuestions.energyReductionGoal = form.controls.energyReductionGoal.value;
+    if (facility.sustainabilityQuestions.energyReductionGoal) delete facility.sustainabilityQuestions.energyGoalOffConfirmed;
     facility.sustainabilityQuestions.energyReductionPercent = form.controls.energyReductionPercent.value;
     facility.sustainabilityQuestions.energyReductionBaselineYear = form.controls.energyReductionBaselineYear.value;
     facility.sustainabilityQuestions.energyReductionTargetYear = form.controls.energyReductionTargetYear.value;
@@ -196,6 +199,7 @@ export class SettingsFormsService {
     facility.sustainabilityQuestions.greenhouseReductionTargetYear = form.controls.greenhouseReductionTargetYear.value;
     facility.sustainabilityQuestions.greenhouseIsAbsolute = form.controls.greenhouseIsAbsolute.value;
     facility.sustainabilityQuestions.waterReductionGoal = form.controls.waterReductionGoal.value;
+    if (facility.sustainabilityQuestions.waterReductionGoal) delete facility.sustainabilityQuestions.waterGoalOffConfirmed;
     facility.sustainabilityQuestions.waterReductionPercent = form.controls.waterReductionPercent.value;
     facility.sustainabilityQuestions.waterReductionBaselineYear = form.controls.waterReductionBaselineYear.value;
     facility.sustainabilityQuestions.waterReductionTargetYear = form.controls.waterReductionTargetYear.value;

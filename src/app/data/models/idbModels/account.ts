@@ -30,8 +30,8 @@ export interface IdbAccount extends IdbEntry, AccountAndFacility {
 
 export function getNewIdbAccount(): IdbAccount {
     let idbEntry: IdbEntry = getNewIdbEntry();
-    let baselineYear: number = new Date().getMonth();
-    let targetYear: number = baselineYear + 10;
+    const baselineYear = new Date().getFullYear();
+    const targetYear = Math.min(baselineYear + 10, 2050);
     return {
         ...idbEntry,
         name: 'New Account',

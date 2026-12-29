@@ -427,6 +427,27 @@ describe('Facility settings routed components', () => {
     expect(fixture.componentInstance.saveState).toBe('error');
   });
 
+  it('saves an explicit water goal toggle without a separate Settings action', async () => {
+    const record = selectedFacility()!;
+    selectedFacility.set({ ...record, sustainabilityQuestions: { ...record.sustainabilityQuestions, waterReductionGoal: true } });
+    const fixture = createDetail(FacilitySettingsGoalsComponent);
+    const toggle = fixture.nativeElement.querySelector('input[formControlName="waterReductionGoal"]') as HTMLInputElement;
+
+    toggle.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(toggle.checked).toBe(false);
+    expect(fixture.nativeElement.textContent).not.toContain('Keep water goal off');
+    expect(facilityHandler.update).toHaveBeenCalledWith(expect.objectContaining({
+      guid: record.guid,
+      sustainabilityQuestions: expect.objectContaining({
+        energyReductionGoal: record.sustainabilityQuestions.energyReductionGoal,
+        waterReductionGoal: false, waterGoalOffConfirmed: true
+      })
+    }), 'account-a');
+  });
+
   it('mirrors matching goal fields to the account for single-facility accounts', async () => {
     account.set({ ...accountFixture(), isSingleFacilityCompany: true });
     facilities.set([selectedFacility()!]);

@@ -15,6 +15,20 @@ describe('SettingsFormService', () => {
     service = TestBed.inject(SettingsFormService);
   });
 
+  it('preserves an explicit off choice independently of the other utility', () => {
+    const account = accountFixture();
+    const form = service.getSustainabilityQuestionsForm(account);
+    form.patchValue({ energyReductionGoal: true, waterReductionGoal: false, waterGoalOffConfirmed: true });
+    const updated = service.updateAccountFromSustainabilityQuestionsForm(form, { ...account });
+    expect(updated.sustainabilityQuestions.waterGoalOffConfirmed).toBe(true);
+    expect(updated.sustainabilityQuestions.energyGoalOffConfirmed).toBeUndefined();
+    const reloaded = service.getSustainabilityQuestionsForm(updated);
+    expect(reloaded.controls.waterGoalOffConfirmed.value).toBe(true);
+    reloaded.controls.waterReductionGoal.setValue(true);
+    expect(service.updateAccountFromSustainabilityQuestionsForm(reloaded, { ...updated })
+      .sustainabilityQuestions.waterGoalOffConfirmed).toBeUndefined();
+  });
+
   it('maps account profile fields without changing identifiers', () => {
     const account = accountFixture();
     const form = service.getGeneralInformationForm(account);

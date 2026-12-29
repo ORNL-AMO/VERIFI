@@ -1,9 +1,12 @@
 import { StatusDestination } from './status.models';
+import { accountAnalysisRoute, facilitySettingsRoute } from '@app/v1/routing/workspace-route';
 
 /** Shared by status navigation and inventory link projections; no workspace selection side effects. */
 export function statusDestinationRoute(destination: StatusDestination, accountGuid?: string): readonly string[] | undefined {
   switch (destination.kind) {
     case 'account-settings': return ['/v1', 'workspace', 'account', destination.accountGuid, 'settings', destination.detail];
+    case 'facility-goals': return facilitySettingsRoute(destination.facilityGuid, 'goals');
+    case 'create-facility-energy-analysis': return accountAnalysisRoute(destination.accountGuid);
     case 'facility-data': return destination.detail === 'meter-grouping'
       ? ['/v1', 'workspace', 'facility', destination.facilityGuid, 'data', 'meter-grouping']
       : accountGuid ? ['/v1', 'workspace', 'account', accountGuid, 'data', 'portfolio', destination.detail === 'predictors' ? 'predictors' : 'meters'] : undefined;

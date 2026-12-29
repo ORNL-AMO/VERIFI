@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { HomeWidget, HomeAnalysisBinding } from '@domain/home/home-dashboard';
-import { homeGoalContext, homeGoalResult } from '@domain/home/home-goals';
+import { homeFacilityProgressCategories, homeGoalContext, homeGoalResult } from '@domain/home/home-goals';
 import { AnalysisDataSession } from '@app/v1/visualizations/analysis/analysis-data-session.service';
 import { VisualizationSourceRequest } from '@domain/visualizations/visualization-source-provider';
 import { accountAnalysisRoute, accountAnalysisWorkbenchRoute, facilityAnalysisWorkbenchRoute, accountSettingsRoute, facilitySettingsRoute } from '@app/v1/routing/workspace-route';
@@ -25,7 +25,7 @@ export class HomeGoalsComponent {
     const bindings: HomeAnalysisBinding[] = widget.kind === 'goal' ? [widget.binding]
       : widget.kind === 'table' && widget.settings.view === 'facility-progress' && owner.kind === 'account'
         ? snapshot.facilities.filter(f => f.accountId === snapshot.account.guid).flatMap(f =>
-          (widget.settings.categories ?? (widget.settings.measure === 'energy' || widget.settings.measure === 'water' ? [widget.settings.measure] : []))
+          homeFacilityProgressCategories(widget)
             .map(category => ({ kind: 'reporting' as const, owner: { kind: 'facility' as const, guid: f.guid }, category }))) : [];
     return bindings.map(binding => {
       const context = homeGoalContext(binding, snapshot), scoped = context.owner;
@@ -36,7 +36,7 @@ export class HomeGoalsComponent {
       return { ...context, bindingKind: binding.kind, key: JSON.stringify(binding), settingsRoute: scoped?.kind === 'facility' ? facilitySettingsRoute(scoped.guid, 'goals') : accountSettingsRoute(snapshot.account.guid, 'goals'),
         analysisRoute: binding.kind === 'exact' ? selectedAnalysisRoute ?? analysisRoute : analysisRoute,
         selectedAnalysisRoute, query: scoped?.kind === 'facility' && !snapshot.account.isSingleFacilityCompany ? { facility: scoped.guid } : {} };
-    });
+    }).filter(context => context.goal.enabled !== false);
   });
   readonly progressView = computed(() => {
     if (!this.progressBar()) return undefined;

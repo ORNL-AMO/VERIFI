@@ -65,6 +65,12 @@ const RULES: Record<StatusRuleCode, StatusRulePresentation> = {
   },
   'analysis-group.model.invalid': { title: 'Review regression model', description: () => 'The selected regression model has warnings.', todo: true, destination: facilityAnalysis },
   'analysis-group.inputs.invalid': { title: 'Review analysis inputs', description: () => 'One or more included meters or predictors has setup or data errors.', todo: true, destination: facilityAnalysis },
+  'goal.energy.setup': { title: 'Set your energy goal', description: () => 'Set an energy goal or confirm it should stay off.', todo: true, destination: goalSettingsDestination },
+  'goal.water.setup': { title: 'Set your water goal', description: () => 'Set a water goal or confirm it should stay off.', todo: true, destination: goalSettingsDestination },
+  'facility.analysis.energy.create': {
+    title: 'Create an energy analysis', description: () => 'Use the facility’s energy data to start an analysis.', todo: true,
+    destination: finding => ({ kind: 'create-facility-energy-analysis', accountGuid: finding.entity.accountGuid, facilityGuid: finding.entity.guid })
+  },
   'account-analysis.configuration.invalid': { title: 'Complete account analysis setup', description: finding => `Review: ${evidenceList(finding, 'reasons')}.`, todo: true, destination: accountAnalysis },
   'account-analysis.children.warning': { title: 'Review facility analyses', description: () => 'One or more included facility analyses has warnings.', todo: true, destination: accountAnalysis },
   'report.configuration.invalid': { title: 'Complete report setup', description: finding => `Review: ${evidenceList(finding, 'reasons')}.`, todo: true, destination: unavailable },
@@ -99,6 +105,11 @@ export function severityLabel(severity: StatusSeverity): string {
 
 function meterTab(tab: 'settings' | 'readings' | 'quality'): (finding: StatusFinding) => StatusDestination {
   return finding => ({ kind: 'meter-tab', facilityGuid: finding.entity.facilityGuid!, meterGuid: finding.entity.guid, tab });
+}
+
+function goalSettingsDestination(finding: StatusFinding): StatusDestination {
+  return finding.entity.facilityGuid ? { kind: 'facility-goals', facilityGuid: finding.entity.facilityGuid }
+    : { kind: 'account-settings', accountGuid: finding.entity.accountGuid, detail: 'goals' };
 }
 
 function predictorTab(tab: 'settings' | 'readings' | 'quality'): (finding: StatusFinding) => StatusDestination {

@@ -18,10 +18,11 @@ import { AnalysisSetupErrors, GroupAnalysisErrors } from '@data/models/validatio
 import { regressionModelWarnings } from '@domain/calculations/analysis-calculations/regression-model-warnings';
 import { getStatistics } from '@domain/calculations/data-quality/meter-data-quality';
 import { getPredictorDataQualityOutliers } from '@domain/calculations/data-quality/predictor-data-quality';
+import { goalSettings } from '@domain/home/home-goals';
 import { resolveDataQualitySelection } from '@domain/reports/data-quality-report-selection';
 import { resolveEmissionsSelection, validEmissionsYear } from '@domain/reports/emissions/emissions-report-selection';
 import { getDataQualityReportSettings } from '@data/models/idbModels/facilityReport';
-import { getLatestCompleteAnalysisYear, getYearsWithFullData } from '@domain/calculations/shared-calculations/calculationsHelpers';
+import { getLatestCompleteAnalysisYear, getYearsWithFullData, isCategoryMeter } from '@domain/calculations/shared-calculations/calculationsHelpers';
 import { getAccountAnalysisSetupErrors } from '@domain/calculations/status-check-calculations/validation/accountAnalysisValidation';
 import { getAccountReportErrors } from '@domain/calculations/status-check-calculations/validation/accountReportValidation';
 import { getAnalysisSetupErrors } from '@domain/calculations/status-check-calculations/validation/analysisValidation';
@@ -87,6 +88,7 @@ export function evaluateWorkspaceStatus(
     evaluatedAt: asOfDate.toISOString(),
     findings: deduplicateFindings([
       ...evaluateAccount(snapshot),
+      ...(!snapshot.account.isSingleFacilityCompany ? evaluateGoals(snapshot.account, accountEntity(snapshot.account), context.calendarizedMeters) : []),
       ...facilityFindings,
       ...accountAnalysisFindings,
       ...evaluateReports(snapshot, facilityErrors, facilityWarnings, accountErrors, accountWarnings)
@@ -118,6 +120,26 @@ export function evaluateWorkspaceFacilityStatus(
     const weatherGapHours = effectiveWeatherGapHours(snapshot.account, facility);
 
     findings.push(...evaluateFacility(snapshot.account, facility, facilityMeters, facilityGroups.length, facilityPredictors));
+    const entity = facilityEntity(snapshot.account, facility);
+    findings.push(...evaluateGoals(facility, entity, facilityCalendarized));
+    const energyGoal = goalSettings(facility.sustainabilityQuestions);
+    if (energyGoal.state === 'ready'
+      && !snapshot.facilityAnalyses.some(analysis => analysis.facilityId === facility.guid && analysis.analysisCategory === 'energy')) {
+      const energyGroupIds = new Set(facilityGroups.filter(group => group.groupType === 'Energy').map(group => group.guid));
+      const groupedEnergy = facilityMeters.filter(meter =>
+        !meter.noLongerInUse && energyGroupIds.has(meter.groupId) && isCategoryMeter(meter, 'energy'));
+      const meterYears = groupedEnergy.map(meter => {
+        const item = calendarizedByMeter.get(meter.guid);
+        if (!item) return new Set<number>();
+        const monthlyData = item.monthlyData.filter(month => hasUsableGoalData(month, 'energy'));
+        return new Set(getYearsWithFullData([{ ...item, monthlyData }], facility));
+      });
+      const baselineYears = [...(meterYears[0] ?? [])].filter(year => meterYears.every(years => years.has(year)));
+      const baselineYear = baselineYears.find(year => year === energyGoal.baseline) ?? baselineYears.at(-1);
+      if (baselineYear !== undefined) {
+        findings.push(makeFinding('facility.analysis.energy.create', 'warning', 'readiness', entity, { baselineYear }));
+      }
+    }
     for (const meter of facilityMeters) {
       findings.push(...evaluateMeter(
         meter,
@@ -141,6 +163,22 @@ export function evaluateWorkspaceFacilityStatus(
   };
   const analysisResult = evaluateFacilityAnalyses(snapshot, calendarizedMeters, recordIndex, predictorDataByFacility, calendarizedByFacility);
   return { ...analysisResult, findings: [...findings, ...analysisResult.findings] };
+}
+
+function evaluateGoals(owner: IdbAccount | IdbFacility, entity: StatusEntityRef, meters: readonly CalanderizedMeter[]): StatusFinding[] {
+  const findings: StatusFinding[] = [];
+  for (const category of ['energy', 'water'] as const) {
+    const goal = goalSettings(owner.sustainabilityQuestions, category);
+    if (goal.state === 'ready' || goal.confirmedOff) continue;
+    const hasData = meters.some(item => isCategoryMeter(item.meter, category)
+      && item.monthlyData.some(month => hasUsableGoalData(month, category)));
+    if (hasData) findings.push(makeFinding(`goal.${category}.setup`, 'warning', 'readiness', entity));
+  }
+  return findings;
+}
+
+function hasUsableGoalData(month: MonthlyData, category: 'energy' | 'water'): boolean {
+  return month.hasMeterData === true && Number.isFinite(category === 'energy' ? month.energyUse : month.energyConsumption);
 }
 
 function evaluateAccount(snapshot: AccountWorkspaceSnapshot): StatusFinding[] {

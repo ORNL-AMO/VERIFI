@@ -119,7 +119,8 @@ export class AnalysisCommandHandler {
 
   async addFacilityAnalysisWithSingleSitePair(
     analysis: IdbAnalysisItem,
-    activeAccountGuid: string
+    activeAccountGuid: string,
+    requireFirstOfCategory = false
   ): Promise<FacilityAnalysisPairWriteResult> {
     return this.transactions.runTransaction(
       ['accounts', 'facilities', 'analysisItems', 'accountAnalysisItems'],
@@ -129,6 +130,11 @@ export class AnalysisCommandHandler {
         const persisted = structuredClone(analysis);
         delete persisted.id;
         const existing = await transaction.getAllByIndex<IdbAnalysisItem>('analysisItems', 'accountId', activeAccountGuid);
+        if (requireFirstOfCategory && existing.some(item =>
+          item.facilityId === persisted.facilityId && item.analysisCategory === persisted.analysisCategory
+        )) {
+          throw new WorkspaceWriteError('validation-failed', 'This facility already has an analysis of this type. Open it from Analysis.');
+        }
         if (existing.some(item => item.guid === persisted.guid)) {
           throw new WorkspaceWriteError('validation-failed', 'The facility analysis identifier is already in use.');
         }

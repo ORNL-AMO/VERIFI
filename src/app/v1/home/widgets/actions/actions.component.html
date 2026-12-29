@@ -1,11 +1,14 @@
 @let total = items().length;
 @let currentState = state();
+@if (skipError(); as error) {
+  <p class="todo-state" role="alert">{{ error }}</p>
+}
 @if (currentState === 'ready') {
   @if (total) {
     <ul class="todo-list" aria-label="Prioritized to-dos">
       @for (row of rows(); track row.item.id) {
         @let item = row.item;
-        <li [attr.data-severity]="item.severity">
+        <li [attr.data-severity]="item.severity" [class.todo-item--with-action]="row.skipCategory && !printing.active()">
           <ng-template #content>
             <span class="todo-icon">
               <app-ui-icon [name]="item.severity === 'error' ? 'badgeAlert' : 'warning'" [size]="16"/>
@@ -33,11 +36,19 @@
               <span class="visually-hidden">. Open To-dos for details. {{ item.unavailableReason }}</span>
             </button>
           }
+          @if (row.skipCategory && !printing.active()) {
+            @let skipLabel = 'Skip ' + row.skipCategory + ' goal setup';
+            <button type="button" class="v1-icon-btn todo-skip" [disabled]="!canSkipGoalSetup()"
+              [title]="skipLabel" [attr.aria-label]="skipLabel + (row.context ? ' for ' + row.context : '')"
+              (click)="skipGoalSetup(item)">
+              <app-ui-icon name="close" [size]="16"/>
+            </button>
+          }
         </li>
       }
     </ul>
   } @else {
-    <p class="todo-state todo-state--empty" role="status">
+    <p class="todo-state todo-state--empty" role="status" tabindex="-1">
       <span class="todo-empty-icon"><app-ui-icon name="checkmarkBadge" [size]="32"/></span>
       <span>No to-dos</span>
     </p>
