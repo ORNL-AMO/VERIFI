@@ -1,7 +1,7 @@
 import { Injectable, WritableSignal, signal } from '@angular/core';
 import { AnalysisGroupPredictorVariable, AnalysisTableColumns } from '@data/models/analysis';
 import { LocalStorageService } from 'ngx-webstorage';
-import { ANALYSIS_RESULT_COLUMNS, AnalysisResultColumnId } from '../columns/analysis-result-columns';
+import { ANALYSIS_RESULT_COLUMNS, AnalysisResultColumnId, analysisResultColumnsForPeriod } from '../columns/analysis-result-columns';
 
 export const ANALYSIS_TABLE_COLUMNS_STORAGE_KEY = 'v1AnalysisTableColumns';
 const RESULT_TABLE_PREFERENCES_STORAGE_KEY = 'v1AnalysisResultTablePreferences';
@@ -78,9 +78,9 @@ export class AnalysisResultsDisplayService {
   tableColumns(profile: AnalysisResultTableProfile): AnalysisTableColumns {
     const stored = this.tablePreferences();
     const saved = stored.tables[profile.id];
-    const legacy = stored.legacy[profile.period] ?? {};
-    const metrics = saved?.metrics ?? this.legacyMetrics(legacy);
-    const predictorOverrides = saved?.predictors[profile.predictorScopeId] ?? this.legacyPredictors(legacy, profile.predictorScopeId);
+    const legacy = this.legacySelections(stored.legacy[profile.period] ?? {}, profile);
+    const metrics = saved?.metrics ?? legacy.metrics;
+    const predictorOverrides = saved?.predictors[profile.predictorScopeId] ?? legacy.predictors;
     return {
       ...DEFAULT_ANALYSIS_TABLE_COLUMNS,
       ...Object.fromEntries(ANALYSIS_RESULT_COLUMNS.map(({ id }) => [id, metrics[id] ?? profile.defaultMetrics.includes(id)])),
@@ -97,8 +97,8 @@ export class AnalysisResultsDisplayService {
     predictorChanges: Readonly<Record<string, boolean | null>>): void {
     const stored = this.readTablePreferences() ?? this.tablePreferences();
     const current = stored.tables[profile.id];
-    const legacy = stored.legacy[profile.period] ?? {};
-    const metrics = { ...(current?.metrics ?? this.legacyMetrics(legacy)) };
+    const legacy = this.legacySelections(stored.legacy[profile.period] ?? {}, profile);
+    const metrics = { ...(current?.metrics ?? legacy.metrics) };
     for (const { id } of ANALYSIS_RESULT_COLUMNS) {
       const visible = selectedMetrics[id];
       if (visible === undefined) continue;
@@ -107,7 +107,7 @@ export class AnalysisResultsDisplayService {
     }
     const predictors = { ...current?.predictors };
     if (profile.predictorScopeId) {
-      const overrides = { ...(predictors[profile.predictorScopeId] ?? this.legacyPredictors(legacy, profile.predictorScopeId)) };
+      const overrides = { ...(predictors[profile.predictorScopeId] ?? legacy.predictors) };
       for (const [id, visible] of Object.entries(predictorChanges)) {
         if (visible === null) delete overrides[id];
         else overrides[id] = visible;
@@ -124,16 +124,23 @@ export class AnalysisResultsDisplayService {
   }
 
   // Older versions saved a full copy of the old defaults, even on opening the chooser.
-  private legacyMetrics(legacy: Partial<AnalysisTableColumns>): MetricVisibility {
-    return Object.fromEntries(ANALYSIS_RESULT_COLUMNS.flatMap(({ id }) =>
-      typeof legacy[id] === 'boolean' && legacy[id] !== DEFAULT_ANALYSIS_TABLE_COLUMNS[id] ? [[id, legacy[id]]] : []));
-  }
-
-  private legacyPredictors(legacy: Partial<AnalysisTableColumns>, predictorScopeId: string): PredictorVisibility {
-    if (legacy.predictorGroupId !== predictorScopeId) return {};
-    return Object.fromEntries((legacy.predictors ?? [])
-      .filter(item => item.display !== item.usedInAnalysis)
+  private legacySelections(legacy: Partial<AnalysisTableColumns>, profile: AnalysisResultTableProfile):
+    { metrics: MetricVisibility; predictors: PredictorVisibility } {
+    // Banking and Modeled could be unavailable in the old chooser, even after a bulk selection.
+    const common = analysisResultColumnsForPeriod(profile.period, false).filter(({ id }) => id !== 'modeledEnergy');
+    const bulkSelection = common.every(({ id }) => legacy[id] === true) ? true
+      : common.every(({ id }) => legacy[id] === false) ? false : undefined;
+    const metrics = Object.fromEntries(ANALYSIS_RESULT_COLUMNS.flatMap(column => {
+      const { id } = column;
+      const explicit = legacy[id] !== DEFAULT_ANALYSIS_TABLE_COLUMNS[id] || (bulkSelection !== undefined && common.includes(column));
+      return typeof legacy[id] === 'boolean' && explicit ? [[id, legacy[id]]] : [];
+    }));
+    const matchingPredictors = legacy.predictorGroupId === profile.predictorScopeId ? legacy.predictors ?? [] : [];
+    // The old Account chooser could change the shared metrics while leaving predictor choices alone.
+    const predictors = Object.fromEntries(matchingPredictors
+      .filter(item => item.display === bulkSelection || item.display !== item.usedInAnalysis)
       .map(item => [item.predictor.id, item.display]));
+    return { metrics, predictors };
   }
 
   columns(period: AnalysisResultTablePeriod): AnalysisTableColumns {

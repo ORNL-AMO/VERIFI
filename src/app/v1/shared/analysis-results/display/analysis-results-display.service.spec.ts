@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { LocalStorageService } from 'ngx-webstorage';
+import { analysisResultColumnsForPeriod } from '../columns/analysis-result-columns';
 import {
   ANALYSIS_TABLE_COLUMNS_STORAGE_KEY,
   AnalysisResultsDisplayService,
@@ -64,5 +65,44 @@ describe('AnalysisResultsDisplayService', () => {
     expect(display.monthlyColumns()).toMatchObject({ actualEnergy: false, savings: false });
     expect(display.tableColumns({ id: 'facility:monthly', period: 'monthly', defaultMetrics: ['actualEnergy'],
       predictors: [], defaultPredictors: new Set(), predictorScopeId: '' })).toMatchObject({ actualEnergy: true, savings: true });
+  });
+
+  it.each([false, true])('preserves legacy bulk column selections set to %s', visible => {
+    const metrics = analysisResultColumnsForPeriod('annual', false);
+    const legacy = { ...DEFAULT_ANALYSIS_TABLE_COLUMNS, ...Object.fromEntries(metrics.map(({ id }) => [id, visible])) };
+    const values = { annual: legacy, monthly: DEFAULT_ANALYSIS_TABLE_COLUMNS };
+    const storage = {
+      retrieve: (key: string) => key === ANALYSIS_TABLE_COLUMNS_STORAGE_KEY ? values : undefined
+    } as unknown as LocalStorageService;
+    const display = new AnalysisResultsDisplayService(storage);
+    const columns = display.tableColumns({ id: 'group:annual', period: 'annual',
+      defaultMetrics: ['actualEnergy', 'adjusted', 'savings', 'totalSavingsPercentImprovement', 'annualSavingsPercentImprovement'],
+      predictors: [], defaultPredictors: new Set(), predictorScopeId: 'group-a' });
+    expect(metrics.map(({ id }) => columns[id])).toEqual(metrics.map(() => visible));
+  });
+
+  it.each([
+    { scope: 'facility:analysis-a', table: 'facility:monthly', visible: false, metricsVisible: false },
+    { scope: 'group-a', table: 'group:monthly', visible: true, metricsVisible: true },
+    { scope: 'facility:analysis-a', table: 'facility:monthly', visible: false, metricsVisible: true },
+    { scope: 'group-a', table: 'group:monthly', visible: true, metricsVisible: false }
+  ])('migrates $table predictor choice $visible with legacy bulk metric choice $metricsVisible', ({ scope, table, visible, metricsVisible }) => {
+    const predictor = { id: 'production', name: 'Production', unit: 'units', production: true,
+      productionInAnalysis: visible, regressionCoefficient: 1 };
+    const metrics = analysisResultColumnsForPeriod('monthly', false).filter(({ id }) => id !== 'modeledEnergy');
+    const legacy = {
+      ...DEFAULT_ANALYSIS_TABLE_COLUMNS,
+      ...Object.fromEntries(metrics.map(({ id }) => [id, metricsVisible])),
+      predictorGroupId: scope,
+      predictors: [{ predictor, display: visible, usedInAnalysis: visible }]
+    };
+    const storage = {
+      retrieve: (key: string) => key === ANALYSIS_TABLE_COLUMNS_STORAGE_KEY ? { annual: {}, monthly: legacy } : undefined
+    } as unknown as LocalStorageService;
+    const profile = { id: table, period: 'monthly' as const, defaultMetrics: ['actualEnergy', 'adjusted'] as const,
+      predictors: [predictor], defaultPredictors: new Set(visible ? [] : [predictor.id]), predictorScopeId: scope };
+    const display = new AnalysisResultsDisplayService(storage);
+    expect(display.tableColumns(profile).predictors[0].display).toBe(metricsVisible);
+    expect(display.tableColumns({ ...profile, predictorScopeId: 'other-scope' }).predictors[0].display).toBe(!visible);
   });
 });
