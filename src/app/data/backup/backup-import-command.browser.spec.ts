@@ -14,8 +14,34 @@ import { getNewIdbFacilityReport } from '@data/models/idbModels/facilityReport';
 import { costSavingsReportFixture } from '@domain/reports/testing/cost-savings-report-fixture';
 import { buildFacilityAnalysisReportInputs } from '@domain/reports/analysis-report-inputs';
 import { calculateCostSavingsReport } from '@domain/reports/cost-savings-report';
+import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
+import { IdbAccountReport } from '@data/models/idbModels/accountReport';
+import { getNewIdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 
 describe('BackupImportCommandService restore transactions in Chromium', () => {
+  it('restores and re-exports Performance settings while remapping the saved analysis GUID', async () => {
+    const original = analysisReportFixture();
+    const report = { ...original.accountReports[0], reportType: 'performance' as const,
+      performanceReportSetup: { ...original.accountReports[0].performanceReportSetup, analysisItemId: 'account-analysis',
+        numberOfTopPerformers: 0, includeSavings: false, compatibilityOption: 'preserved' } };
+    const snapshot = { ...original, accountReports: [report], meterGroups: [{
+      ...getNewIdbUtilityMeterGroup('Energy', 'Steam', 'facility', 'account'), id: 60, guid: 'group'
+    }] }, builder = new WorkspaceBackupSnapshotBuilder();
+    const raw = builder.buildAccountBackup(snapshot);
+    const prepared = new BackupPreparationService().prepare(JSON.parse(JSON.stringify(raw)));
+    await createService().importAccountBackupFile(prepared, 0); await harness.reopen();
+    const reports = await harness.getAll<IdbAccountReport & Record<string, unknown>>('accountReports');
+    const analyses = await harness.getAll<IdbAccountAnalysisItem & Record<string, unknown>>('accountAnalysisItems');
+    expect(reports[0].guid).not.toBe(report.guid);
+    expect(analyses[0].guid).not.toBe('account-analysis');
+    expect(reports[0].performanceReportSetup).toEqual({ ...report.performanceReportSetup, analysisItemId: analyses[0].guid });
+    const exported = new BackupPreparationService().prepare({ ...prepared, account: (await harness.getAll('accounts'))[0],
+      facilities: await harness.getAll('facilities'), groups: await harness.getAll('utilityMeterGroups'), meters: await harness.getAll('utilityMeter'),
+      meterData: await harness.getAll('utilityMeterData'), facilityAnalysisItems: await harness.getAll('analysisItems'),
+      accountReports: reports, accountAnalysisItems: analyses });
+    expect(exported.accountReports[0].performanceReportSetup).toEqual(reports[0].performanceReportSetup);
+    expect(report.performanceReportSetup.analysisItemId).toBe('account-analysis');
+  });
   let harness: IndexedDbTestHarness;
 
   beforeEach(async () => {

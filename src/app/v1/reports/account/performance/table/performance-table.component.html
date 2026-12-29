@@ -1,0 +1,22 @@
+<div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="label()">
+  <table>
+    <caption class="v1-sr-only">{{ label() }}</caption>
+    <thead>
+      <tr><th></th>@if (showUtility()) { <th></th> }@for (heading of headings(); track $index) { <th scope="colgroup" [attr.colspan]="heading.count">{{ heading.label }}</th> }</tr>
+      <tr>
+        <th scope="col" [attr.aria-sort]="sort().field === 'name' ? (sort().descending ? 'descending' : 'ascending') : 'none'"><button type="button" (click)="setSort('name')">{{ nameHeader() }}</button></th>
+        @if (showUtility()) { <th scope="col" [attr.aria-sort]="sort().field === 'utility' ? (sort().descending ? 'descending' : 'ascending') : 'none'"><button type="button" (click)="setSort('utility')">Utility</button></th> }
+        @for (column of columns(); track column.id; let index = $index) { <th scope="col" [attr.aria-sort]="sort().field === '' + index ? (sort().descending ? 'descending' : 'ascending') : 'none'"><button type="button" [attr.aria-label]="'Sort by ' + column.group + ' ' + column.label" (click)="setSort('' + index)">{{ column.label }}</button></th> }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of sorted(); track row.id) {
+        <tr><th scope="row">{{ row.name }}</th>
+          @if (showUtility()) { <td>{{ row.utility }}</td> }
+          @for (cell of row.cells; track $index) { <td [class.positive]="cell.tone === 'positive'" [class.negative]="cell.tone === 'negative'" [class.usage]="cell.fill !== undefined" [style.--performance-strength]="cell.strength ?? 0" [style.background-size]="cell.fill !== undefined ? cell.fill + '% 100%' : null">{{ cell.label }}</td> }
+        </tr>
+      } @empty { <tr><td [attr.colspan]="columns().length + (showUtility() ? 2 : 1)">No included data is available.</td></tr> }
+    </tbody>
+    <tfoot><tr><th scope="row">Totals</th>@if (showUtility()) { <td></td> }@for (total of totals(); track $index) { <td>{{ total }}</td> }</tr></tfoot>
+  </table>
+</div>

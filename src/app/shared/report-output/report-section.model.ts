@@ -32,6 +32,8 @@ export interface TableSection extends BaseSection {
     shadedColumns?: readonly number[];
     /** Source row indexes that begin a new group, including across horizontal bands. */
     rowDividers?: readonly number[];
+    /** Leading identifiers retained on each PDF column band; defaults to one. */
+    repeatLeadingColumns?: number;
     equation?: ReportEquation;
 }
 

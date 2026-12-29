@@ -24,8 +24,8 @@ export type AnalysisReviewWriteResult =
 export class AnalysisReviewCommandHandler {
   constructor(private readonly transactions: IndexedDbTransactionService) { }
 
-  async confirm(accountGuid: string, accountAnalysisGuid: string, displayed: AnalysisReportInputs, years: readonly number[]): Promise<AnalysisReviewWriteResult> {
-    return this.confirmInputs(accountGuid, displayed, years, snapshot => buildAnalysisReportInputs(snapshot, accountAnalysisGuid));
+  async confirm(accountGuid: string, accountAnalysisGuid: string, displayed: AnalysisReportInputs, years: readonly number[], purpose?: 'performance'): Promise<AnalysisReviewWriteResult> {
+    return this.confirmInputs(accountGuid, displayed, years, snapshot => buildAnalysisReportInputs(snapshot, accountAnalysisGuid), purpose);
   }
 
   async confirmFacility(accountGuid: string, facilityGuid: string, analysisGuid: string, displayed: FacilityAnalysisReportInputs,
@@ -37,13 +37,13 @@ export class AnalysisReviewCommandHandler {
   }
 
   private async confirmInputs(accountGuid: string, displayed: CheckedAnalysisReportInputs, years: readonly number[],
-    prepare: (snapshot: AccountWorkspaceSnapshot) => CheckedAnalysisReportInputs): Promise<AnalysisReviewWriteResult> {
+    prepare: (snapshot: AccountWorkspaceSnapshot) => CheckedAnalysisReportInputs, purpose?: 'performance'): Promise<AnalysisReviewWriteResult> {
     if (displayed.account.guid !== accountGuid || !years.length || new Set(years).size !== years.length) {
       throw new WorkspaceWriteError('validation-failed', 'The displayed analysis review is unavailable. Run Data Checks again.');
     }
     const contents = years.map(year => {
-      assertAnalysisReportYears(displayed, [year]);
-      if (calculateAnalysisDataChecks(displayed, year).hasBlockingErrors) {
+      assertAnalysisReportYears(displayed, [year], purpose);
+      if (calculateAnalysisDataChecks(displayed, year, purpose).hasBlockingErrors) {
         throw new WorkspaceWriteError('validation-failed', 'Resolve blocking analysis issues before confirming review.');
       }
       return analysisReviewContent(displayed, year);
