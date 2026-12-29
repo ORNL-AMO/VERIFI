@@ -5,6 +5,7 @@
     @let activeForReporting = context.isActiveForReporting();
     @let outcomes = resultDisplay();
     @let modelWarnings = workflow.modelWarningGroups();
+    @let activeGroupGuid = workflow.currentStage()?.groupGuid;
     <header class="v1-data-workbench-header v1-analysis-workbench__header">
       <div class="v1-data-workbench-title-row">
         <div class="v1-data-workbench-title">
@@ -122,6 +123,7 @@
               @for (group of modelWarnings; track group.groupGuid; let last = $last) {
                 @if (group.route) {
                   <button type="button" class="v1-analysis-workbench__model-warning-group"
+                    [class.v1-analysis-workbench__model-warning-group--current]="group.groupGuid === activeGroupGuid"
                     [disabled]="workflow.navigationBlocked()" [attr.aria-label]="'Review regression model for ' + group.label"
                     (click)="workflow.openModelWarning(group.groupGuid)">{{ group.label }}</button>
                 } @else {

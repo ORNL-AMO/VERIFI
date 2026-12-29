@@ -42,6 +42,7 @@ export class FacilityAnalysisRegressionComponent implements OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  readonly reviewFromWarningGroup = computed(() => this.query().get('reviewSelectedModel') === 'group');
   private confirmationModalOpen = false;
 
   readonly group = this.workflow.group;
@@ -65,7 +66,7 @@ export class FacilityAnalysisRegressionComponent implements OnDestroy {
     effect(() => this.controller.pendingChange() ? this.openConfirmationModal() : this.closeConfirmationModal());
     let reviewOrigin: { analysisGuid: string; groupGuid: string } | undefined;
     effect(() => {
-      const requested = this.query().get('reviewSelectedModel') === '1';
+      const requested = this.query().get('reviewSelectedModel') === '1' || this.reviewFromWarningGroup();
       const analysis = this.analysis();
       const group = this.group();
       if (reviewOrigin && (!requested || reviewOrigin.analysisGuid !== analysis?.guid || reviewOrigin.groupGuid !== group?.idbGroupId)) {

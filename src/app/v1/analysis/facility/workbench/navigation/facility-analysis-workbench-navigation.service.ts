@@ -164,7 +164,9 @@ export class FacilityAnalysisWorkbenchNavigationService {
     const route = groupGuid
       ? this.modelWarningGroups().find(group => group.groupGuid === groupGuid)?.route
       : this.modelWarningRoute();
-    if (route) await this.router.navigate(route, { queryParams: { reviewSelectedModel: '1' }, queryParamsHandling: 'merge' });
+    if (route) await this.router.navigate(route, {
+      queryParams: { reviewSelectedModel: groupGuid ? 'group' : '1' }, queryParamsHandling: 'merge'
+    });
   }
 
   async back(): Promise<void> {

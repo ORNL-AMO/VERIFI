@@ -124,6 +124,7 @@ describe('facility analysis workbench header', () => {
         {
           provide: FacilityAnalysisWorkbenchNavigationService,
           useValue: { modelWarningGroups, modelWarningRoute: () => modelWarningGroups()[0]?.route,
+            currentStage: signal({ groupGuid: 'group-a' }),
             navigationBlocked, openModelWarning }
         },
         {
@@ -227,6 +228,7 @@ describe('facility analysis workbench header', () => {
     expect(statusNotes?.querySelector('ul')).toBeNull();
     const groupButtons = [...warningList.querySelectorAll<HTMLButtonElement>('button')];
     expect(groupButtons.map(button => button.textContent?.trim())).toEqual(['Electricity', 'Natural Gas']);
+    expect(warningList.querySelector('.v1-analysis-workbench__model-warning-group--current')).toBe(groupButtons[0]);
     groupButtons[1].click();
     expect(openModelWarning).toHaveBeenLastCalledWith('group-b');
     navigationBlocked.set(true);

@@ -1,5 +1,5 @@
 <app-workspace-slideout title="Review regression model" [description]="'Model year ' + model().modelYear" size="large"
-  focusFallback="#v1-facility-model-warning, .v1-analysis-workbench__model-warning-group:not(:disabled)" (closed)="closed.emit()">
+  [focusFallback]="focusFallback()" (closed)="closed.emit()">
   @let modelSummary = summary();
   @let modelComparison = comparison();
   @let comparisonModel = currentModel();

@@ -9,7 +9,7 @@ export class ModalFocusTrapDirective {
   /** Modeless sheets keep initial focus and Escape handling while allowing header navigation. */
   readonly modalFocusEnabled = input(true);
   readonly modalInitialFocus = input<string>();
-  readonly modalFocusFallback = input<string>();
+  readonly modalFocusFallback = input<string | readonly string[]>();
   readonly escapePressed = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -53,7 +53,10 @@ export class ModalFocusTrapDirective {
       if (!active) return;
       if (this.focus(this.opener)) return;
       const fallback = this.modalFocusFallback();
-      if (fallback) this.focus(this.document.querySelector<HTMLElement>(fallback));
+      const selectors = typeof fallback === 'string' ? [fallback] : fallback ?? [];
+      for (const selector of selectors) {
+        if (this.focus(this.document.querySelector<HTMLElement>(selector))) return;
+      }
     });
   }
 

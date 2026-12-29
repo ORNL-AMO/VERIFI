@@ -8,9 +8,10 @@ import { ConfirmationDialogComponent } from './confirmation-dialog.component';
 @Component({ standalone: true, imports: [ModalFocusTrapDirective, ReactiveFormsModule], template: `
   <button id="modal-opener" [hidden]="hideOpener()" [disabled]="disableOpener()" (click)="shown.set(true)">Open modal</button>
   <button id="modal-fallback">Fallback</button>
+  <button id="preferred-fallback" [disabled]="disablePreferredFallback()">Preferred fallback</button>
   @if (shown()) {
     <section id="test-modal" role="dialog" aria-modal="true" aria-labelledby="modal-heading" appModalFocusTrap
-      [modalInitialFocus]="initial()" modalFocusFallback="#modal-fallback" (escapePressed)="close()">
+      [modalInitialFocus]="initial()" [modalFocusFallback]="fallback()" (escapePressed)="close()">
       <h2 id="modal-heading" tabindex="-1">Modal heading</h2>
       <button id="modal-first" [disabled]="busy()">First</button>
       <input type="hidden" value="saved">
@@ -36,6 +37,8 @@ class ModalHost {
   readonly initial = signal<string | undefined>(undefined);
   readonly hideOpener = signal(false);
   readonly disableOpener = signal(false);
+  readonly disablePreferredFallback = signal(false);
+  readonly fallback = signal<string | readonly string[]>('#modal-fallback');
   readonly busy = signal(false);
   constructor() {
     effect(() => {
@@ -140,6 +143,36 @@ describe('CDK-backed modal focus', () => {
     await settle(); await userEvent.keyboard('{Escape}'); await settle();
     expect(document.activeElement).toBe(find('modal-fallback'));
     fixture.destroy();
+  });
+
+  it.each([
+    { preferredDisabled: false, expected: 'preferred-fallback' },
+    { preferredDisabled: true, expected: 'modal-fallback' }
+  ])('returns focus to $expected when focus is lost before the modal opens', async ({ preferredDisabled, expected }) => {
+    TestBed.configureTestingModule({ imports: [ModalHost] });
+    const fixture = TestBed.createComponent(ModalHost);
+    const host = fixture.componentInstance;
+    const find = (id: string) => (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(`#${id}`)!;
+    try {
+      host.fallback.set(['#preferred-fallback', '#modal-fallback']);
+      host.disablePreferredFallback.set(preferredDisabled);
+      fixture.detectChanges();
+      const opener = find('modal-opener');
+      opener.focus();
+      host.disableOpener.set(true);
+      fixture.detectChanges();
+      opener.blur();
+      host.shown.set(true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(find('modal-first'));
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(find(expected));
+    } finally {
+      fixture.destroy();
+    }
   });
 
   it('pauses the underlying trap and lets Escape close only the active nested modal', async () => {

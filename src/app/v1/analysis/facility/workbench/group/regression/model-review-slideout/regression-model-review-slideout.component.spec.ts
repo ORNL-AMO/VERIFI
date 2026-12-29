@@ -46,9 +46,15 @@ describe('RegressionModelReviewSlideoutComponent', () => {
     const fixture = TestBed.createComponent(RegressionModelReviewSlideoutComponent);
     const model = {
       modelId: 'selected', modelYear: 2022, coef: [2], predictorVariables: [],
-      isValid, SEPValidationPass, modelNotes: ['HDD coef < 0'],
+      isValid, SEPValidationPass, modelNotes: ['HDD coef < 0', 'HDD coef < 0'],
       modelValidationNotes: isValid ? [] : ['Model p-value exceeds threshold'],
-      dataValidationNotes: SEPValidationPass ? [] : ['Production is outside the model range']
+      dataValidationNotes: SEPValidationPass ? [] : ['Production is outside the model range'],
+      SEPValidation: [{
+        predictorVariable: 'Production', meanReportYear: 25, meanBaselineYear: 20,
+        modelMin: 10, modelMinValid: true, modelMax: 30, modelMaxValid: SEPValidationPass,
+        modelPlus3StdDev: 28, modelPlus3StdDevValid: true, modelMinus3StdDev: 12, modelMinus3StdDevValid: true,
+        isValid: SEPValidationPass
+      }]
     } as JStatRegressionModel;
     fixture.componentRef.setInput('model', model);
     fixture.componentRef.setInput('group', { selectedModelId: 'selected', predictorVariables: [] } as unknown as AnalysisGroup);
@@ -60,12 +66,14 @@ describe('RegressionModelReviewSlideoutComponent', () => {
     expect(element.querySelector('.v1-regression-review__status .v1-chip--warning')?.textContent?.trim()).toBe(label);
     const warnings = element.querySelector('section[aria-labelledby="model-warnings-heading"]')!;
     expect([...warnings.querySelectorAll('strong')].map(chip => chip.textContent?.trim())).toEqual(severities);
-    for (const note of [...model.modelNotes ?? [], ...model.modelValidationNotes ?? [], ...model.dataValidationNotes ?? []]) {
+    for (const note of new Set([...model.modelNotes, ...model.modelValidationNotes, ...model.dataValidationNotes])) {
       expect(element.textContent?.split(note)).toHaveLength(2);
     }
     const validation = element.querySelector('app-regression-model-validation')!;
     expect(validation.textContent).toContain('Predictor range validation');
-    expect(validation.querySelector('[aria-label="Model validation findings"], .v1-chip--success')).toBeNull();
+    expect(validation.querySelector('[aria-label="Model validation findings"]')).toBeNull();
+    expect(validation.textContent).not.toContain('Validation passed');
+    expect(validation.querySelector('tfoot')?.textContent).toContain(SEPValidationPass ? 'Pass' : 'Review');
     expect(element.textContent).not.toContain('Valid model');
   });
 });

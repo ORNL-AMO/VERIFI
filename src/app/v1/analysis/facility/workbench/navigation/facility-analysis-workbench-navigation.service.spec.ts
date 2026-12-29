@@ -230,7 +230,7 @@ describe('FacilityAnalysisWorkbenchNavigationService', () => {
     await navigation.openModelWarning('group-a');
     expect(navigate).toHaveBeenCalledExactlyOnceWith(
       ['/v1', 'workspace', 'facility', 'facility-a', 'analysis', 'workbench', 'analysis-a', 'group', 'group-a', 'regression'],
-      { queryParams: { reviewSelectedModel: '1' }, queryParamsHandling: 'merge' }
+      { queryParams: { reviewSelectedModel: 'group' }, queryParamsHandling: 'merge' }
     );
     navigate.mockClear();
     await navigation.openModelWarning('group-without-warning');
