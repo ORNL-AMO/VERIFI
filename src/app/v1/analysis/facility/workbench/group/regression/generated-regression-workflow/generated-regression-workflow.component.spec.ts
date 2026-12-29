@@ -131,7 +131,10 @@ describe('GeneratedRegressionWorkflowComponent', () => {
     expect(valuesInColumn(1)).toEqual(['2025', '2024', '2023', '2022', '2021', '2020']);
     expect(valuesInColumn(3)).toEqual(['0.800', '—', '—', '—', '—', '—']);
     expect(valuesInColumn(4)).toEqual(['0.825', '—', '—', '—', '—', '—']);
-    expect(valuesInColumn(5)).toEqual(['0.10', '0.10', '0.01', '<0.01', '<0.01', '—']);
+    const decimal = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const cutoff = decimal.format(0.01);
+    const nearCritical = decimal.format(0.1);
+    expect(valuesInColumn(5)).toEqual([nearCritical, nearCritical, cutoff, `<${cutoff}`, `<${cutoff}`, '—']);
     expect(renderedRows()[0].textContent).toContain('Review required');
 
     pValueSort.click();

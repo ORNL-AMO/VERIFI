@@ -27,11 +27,13 @@ describe('RegressionModelReviewSlideoutComponent', () => {
     expect(element.querySelector('app-workspace-slideout')).not.toBeNull();
     expect(element.textContent).toContain('Modeled Water');
     expect(element.querySelector('app-model-equation figure')?.getAttribute('aria-label')).toBe('Modeled Water equation');
-    expect(element.textContent).toContain('1.2346 + (2.3457 × Production)');
+    const equationNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
+    expect(element.textContent).toContain(`${equationNumber.format(1.2346)} + (${equationNumber.format(2.3457)} × Production)`);
     expect(element.textContent).toContain('0.912');
     expect(element.textContent).toContain('0.800');
-    expect(element.textContent).toContain('0.01234567');
-    expect(element.textContent).toContain('0.1000000123456789');
+    const pValueDisplay = new Intl.NumberFormat(undefined, { maximumFractionDigits: 20 });
+    expect(element.textContent).toContain(pValueDisplay.format(0.01234567));
+    expect(element.textContent).toContain(pValueDisplay.format(0.1000000123456789));
     expect(element.textContent).toContain('Candidate model');
     expect(element.querySelector('.v1-regression-review__stats')).toBeNull();
     expect(element.querySelector('.v1-regression-review__comparison')?.textContent).toContain('Model year');
@@ -66,8 +68,9 @@ describe('RegressionModelReviewSlideoutComponent', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
+    const reviewedPValue = new Intl.NumberFormat(undefined, { maximumFractionDigits: 20 }).format(1.23e-12);
     expect([...element.querySelectorAll('.v1-regression-review__stats dd')].map(value => value.textContent?.trim()))
-      .toEqual(['0.750', '0.800', '0.00000000000123', '2022']);
+      .toEqual(['0.750', '0.800', reviewedPValue, '2022']);
     expect(element.querySelector('.v1-regression-review__status .v1-chip--warning')?.textContent?.trim()).toBe(label);
     const warnings = element.querySelector('section[aria-labelledby="model-warnings-heading"]')!;
     expect([...warnings.querySelectorAll('strong')].map(chip => chip.textContent?.trim())).toEqual(severities);
