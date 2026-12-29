@@ -50,7 +50,12 @@ export class PredictorWorkbenchDataComponent {
     : this.standardContext?.predictor());
   readonly metrics = computed(() => {
     const predictor = this.predictor();
-    return predictor ? [{ id: 'value', label: predictor.name || 'Predictor value', unit: predictorDataQualityUnit(predictor) }] : [];
+    return predictor ? [{
+      id: 'value',
+      label: predictor.name || 'Predictor value',
+      unit: predictorDataQualityUnit(predictor),
+      showOriginalValue: !this.yearly
+    }] : [];
   });
   readonly history = computed(() => {
     const snapshot = this.store.snapshot(), facility = this.workspace.facility(), predictor = this.predictor();
