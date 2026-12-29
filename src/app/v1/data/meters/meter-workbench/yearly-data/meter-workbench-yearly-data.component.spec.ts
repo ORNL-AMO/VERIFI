@@ -1,4 +1,3 @@
-import { CaptureSlideoutModule } from '@app/v1/visualizations/capture/capture-slideout/capture-slideout.module';
 import { CommonModule } from '@angular/common';
 import { Component, Input, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -127,13 +126,13 @@ describe('MeterWorkbenchYearlyDataComponent', () => {
   standalone: true
 })
 class MeterResultsChartStubComponent {
+  @Input() trackLegendVisibility = false;
   @Input() chartRows: readonly MeterResultsChartRow[] = [];
   @Input() metrics: readonly MeterResultsChartMetric[] = [];
   @Input() defaultLeftMetricId?: string;
   @Input() defaultRightMetricId?: string;
   @Input() period?: string;
   @Input() state?: string;
-  @Input() visualize?: unknown;
   @Input() contextLabel?: string;
   @Input() ariaLabel = '';
   @Input() loadingTitle = '';
@@ -160,7 +159,7 @@ function setup(options: {
 
   TestBed.configureTestingModule({
     declarations: [MeterWorkbenchYearlyDataComponent],
-    imports: [CommonModule, CaptureSlideoutModule, IconComponent, MeterResultsChartStubComponent],
+    imports: [CommonModule, IconComponent, MeterResultsChartStubComponent],
     providers: [
       {
         provide: FacilityMetersWorkspaceService,

@@ -51,15 +51,6 @@
         @if (session?.proposal && session?.outcome?.state !== 'refresh-required') { <button type="button" class="v1-btn v1-btn--danger" [disabled]="editor.saving()" (click)="editor.requestDiscard()">Discard unsaved changes</button> }
       </div>
     }
-    @if (library.message()) { <p role="status">{{ library.message() }}</p> }
-    @if (library.draft()) {
-      <section class="home-panel" aria-label="Save reusable visualization">
-        <h2>Save as visualization</h2>
-        <label>Visualization name <input type="text" [formControl]="library.name" autocomplete="off"></label>
-        <button type="button" class="v1-btn v1-btn--primary" [disabled]="library.saving() || !library.proposal() && !library.name.valid" (click)="library.save()">{{ library.refreshRequired() ? 'Retry library refresh' : library.proposal() ? 'Retry library save' : 'Save to visualization library' }}</button>
-        <button type="button" class="v1-btn v1-btn--quiet" [disabled]="library.saving() || library.refreshRequired()" (click)="library.cancel()">Cancel library save</button>
-      </section>
-    }
     @if (session?.definition && session?.mode !== 'view') {
       <form class="home-panel home-editor" [formGroup]="editor.form" (ngSubmit)="session?.mode === 'restore' ? editor.requestRestore() : editor.save()" aria-label="Dashboard editor">
         <h2>{{ session?.mode === 'create' ? 'Create dashboard' : session?.mode === 'restore' ? 'Restore from template' : 'Edit dashboard' }}</h2>

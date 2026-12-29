@@ -11,7 +11,6 @@ import { LocalStorageService, SessionStorageService } from 'ngx-webstorage';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { echarts } from '@app/v1/shared/charts/echarts';
-import { textContrast } from '@app/v1/shared/inventory/inventory-browser-test.helpers';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { SavedVisualizationCommands } from '@data/account-workspace/saved-visualization-commands.service';
@@ -24,6 +23,7 @@ import { getNewIdbPredictorData } from '@data/models/idbModels/predictorData';
 import { meter, reading, group } from '@app/v1/data/meters/facility-meters.testing';
 import { MetersModule } from '@app/v1/data/meters/meters.module';
 import { FacilityMetersWorkspaceService } from '@app/v1/data/meters/facility-meters-workspace.service';
+import { captureMonthlyMeter, type MonthlyMeterCaptureInput } from '@app/v1/data/meters/meter-workbench/monthly-chart/monthly-meter-visualization-capture';
 import { MeterWorkbenchMonthlyChartComponent } from '@app/v1/data/meters/meter-workbench/monthly-chart/meter-workbench-monthly-chart.component';
 import { MeterResultsChartComponent } from '@app/v1/shared/charts/metric-results-chart/meter-results-chart.component';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
@@ -36,7 +36,6 @@ import { VisualizationsModule } from '../visualizations.module';
 import { WorkbenchComponent, visualizationLeaveGuard } from '../workbench/workbench.component';
 import { LibraryComponent } from '../library/library.component';
 import { PreviewComponent } from '../preview/preview/preview.component';
-import { CaptureSlideoutComponent } from '../capture/capture-slideout/capture-slideout.component';
 import { DisplaySettingsComponent } from '../shared/display-settings/display-settings.component';
 import { MeterFiscalYearComparisonChartComponent } from '@app/v1/data/meters/meter-workbench/monthly-chart/fiscal-year-comparison-chart/meter-fiscal-year-comparison-chart.component';
 import { MonthlyPatternsChartComponent } from '../monthly-patterns/chart/monthly-patterns-chart.component';
@@ -51,7 +50,7 @@ import type { UtilityVisualizationSource } from '@domain/visualizations/visualiz
     @media print { main { height: auto; overflow: visible; } }`] })
 class CaptureJourneyHost { readonly modal = inject(ModalPortalService); }
 
-describe('monthly meter capture through native storage and canonical calculation', () => {
+describe('saved meter visualizations through native storage and canonical calculation', () => {
   let harness: IndexedDbTestHarness;
   let fixture: ComponentFixture<CaptureJourneyHost>;
   let routeSubscription: Subscription;
@@ -94,7 +93,7 @@ describe('monthly meter capture through native storage and canonical calculation
     canonicalSubscription = TestBed.inject(WorkspaceCalendarizationService).calendarizeBase().subscribe();
     fixture = TestBed.createComponent(CaptureJourneyHost); fixture.detectChanges();
     await router.navigateByUrl(monthlyUrl); await settle();
-    await vi.waitFor(() => { fixture.detectChanges(); expect(monthly().captureSupport().state).toBe('supported'); }, { timeout: 15000 });
+    await vi.waitFor(() => { fixture.detectChanges(); expect(monthly().chartRows().length).toBeGreaterThan(0); }, { timeout: 15000 });
   });
 
   afterEach(async () => {
@@ -105,13 +104,44 @@ describe('monthly meter capture through native storage and canonical calculation
 
   const monthly = () => fixture.debugElement.query(By.directive(MeterWorkbenchMonthlyChartComponent)).componentInstance as MeterWorkbenchMonthlyChartComponent;
   const chart = () => fixture.debugElement.query(By.directive(MeterResultsChartComponent)).componentInstance as MeterResultsChartComponent;
-  const drawer = () => fixture.debugElement.query(By.directive(CaptureSlideoutComponent)).componentInstance as CaptureSlideoutComponent;
   const workbench = () => fixture.debugElement.query(By.directive(WorkbenchComponent)).componentInstance as WorkbenchComponent;
   async function settle(): Promise<void> { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); }
   function button(label: string): HTMLButtonElement {
     const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button')].find(item => item.getAttribute('aria-label') === label || item.textContent?.trim() === label);
     if (!button) throw new Error(`Missing button ${label}`);
     return button;
+  }
+  async function openExistingMeterChart(
+    source: MeterWorkbenchMonthlyChartComponent | MeterWorkbenchYearlyDataComponent,
+    kind: 'meter-monthly' | 'meter-monthly-patterns' | 'meter-yearly',
+    options: Pick<MonthlyMeterCaptureInput, 'patterns' | 'yearly'> = {},
+    name?: string
+  ): Promise<void> {
+    const store = TestBed.inject(AccountWorkspaceStore), commands = TestBed.inject(SavedVisualizationCommands);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(source.workspace.calendarizationState()).toBe('ready');
+      expect(source.selectedCalendarizedMeter()).toBeDefined();
+    }, { timeout: 15000 });
+    const facilityGuid = source.facility()!.guid, meterGuid = source.meter()!.guid;
+    const view = chart();
+    const result = captureMonthlyMeter({
+      snapshot: store.snapshot()!, facilityGuid, meterGuid, projectedMeter: source.selectedCalendarizedMeter()!,
+      metrics: source.metrics(), rows: source.chartRows(), workspaceRevision: store.revision(), calendarDate: '2026-12-29',
+      presentation: { leftMetricId: view.utilityMetric()?.id, rightMetricId: view.costMetric()?.id,
+        leftDisplay: view.utilityDisplay(), rightDisplay: view.costDisplay(),
+        leftTraceType: view.utilityDisplay() === 'bar' ? 'bar' : 'line',
+        rightTraceType: view.costDisplay() === 'bar' ? 'bar' : 'line',
+        hiddenMetricIds: view.hiddenMetricIds(), zoom: { start: view.zoomStart(), end: view.zoomEnd() },
+        smoothLines: kind !== 'meter-monthly-patterns', legend: true },
+      ...options
+    });
+    if (result.state !== 'supported') throw new Error(result.reasons.join(' '));
+    const definition = name ? { ...result.definition, name } : result.definition;
+    const command = commands.prepareCreate(definition, { kind, facilityGuid, meterGuid });
+    expect((await commands.submit(command)).state).toBe('committed');
+    await TestBed.inject(Router).navigateByUrl('/v1/workspace/account/account-a/visualization/workbench/' + command.guid);
+    await settle(); await expectPreview();
   }
   async function workspaceReload(): Promise<void> { await TestBed.inject(AccountWorkspaceService).reloadActiveWorkspace(); await settle(); await expectPreview(); }
   async function expectPreview(): Promise<void> {
@@ -122,13 +152,13 @@ describe('monthly meter capture through native storage and canonical calculation
     }, { timeout: 15000 });
   }
 
-  it.each([false, true])('captures yearly data (YTD=%s), reopens durable settings and links to the same source mode', async ytd => {
+  it.each([false, true])('reopens saved yearly data (YTD=%s) and links to the same source mode without a save action', async ytd => {
     const router = TestBed.inject(Router), workspace = TestBed.inject(AccountWorkspaceService);
     await harness.seed({ utilityMeterData: Array.from({ length: 12 }, (_, month) => ({ ...reading({ id: 100 + month, guid: `previous-${month}`, year: 2025, month: month + 1, totalEnergyUse: 10, totalCost: 20 }) })) });
     await workspace.reloadActiveWorkspace();
     await router.navigateByUrl('/v1/workspace/facility/facility-a/data/meters/meter-a/yearly'); await settle();
     const yearly = () => fixture.debugElement.query(By.directive(MeterWorkbenchYearlyDataComponent)).componentInstance as MeterWorkbenchYearlyDataComponent;
-    await vi.waitFor(() => { fixture.detectChanges(); expect(yearly().captureSupport().state).toBe('supported'); }, { timeout: 15000 });
+    await vi.waitFor(() => { fixture.detectChanges(); expect(yearly().chartRows().length).toBeGreaterThan(0); }, { timeout: 15000 });
     if (ytd) { button('Year to Date').click(); await settle(); }
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.v1-meter-results-chart__series-controls .v1-meter-yearly-data__mode')).not.toBeNull();
@@ -152,12 +182,12 @@ describe('monthly meter capture through native storage and canonical calculation
         expect(root.querySelector('.v1-meter-yearly-data__table caption')?.textContent).toContain('March');
       } finally { await print.send('Emulation.setEmulatedMedia', { media: '' }); }
     }
-    button('Visualize').click(); await settle();
-    expect(drawer().name.value).toBe(`HQ (Simple) - ${ytd ? 'Year to Date' : 'Yearly'} Electricity`);
-    button('Cancel').click(); await settle(); expect((await harness.getAll('savedVisualizations'))).toHaveLength(0);
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Visualize');
-    button('Visualize').click(); await settle(); button('Save and open').click();
-    await vi.waitFor(() => expect(router.url).toContain('/visualization/workbench/')); await settle(); await expectPreview();
+    expect(root.querySelector('[aria-label="Visualize"]')).toBeNull();
+    expect(await harness.getAll('savedVisualizations')).toHaveLength(0);
+    const data = yearly().yearlyData();
+    await openExistingMeterChart(yearly(), 'meter-yearly', {
+      yearly: { yearToDate: ytd, latestDataDate: data.anchor, observations: data.observations }
+    });
     expect(root.querySelector('#period-body [aria-label="Chart interval"]')).not.toBeNull();
     expect(root.querySelector('#chart-body [aria-label="Chart interval"]')).toBeNull();
     expect(root.querySelector('[aria-label="Comparison"]')).toBeNull();
@@ -363,24 +393,24 @@ describe('monthly meter capture through native storage and canonical calculation
     expect(await workbench().editor.flush()).toBe(true); await workspaceReload(); expect(model().panels).toHaveLength(1);
   });
 
-  it('captures linked fiscal patterns, persists year edits and future years, and exposes only unchanged source links', async () => {
+  it('reopens linked fiscal patterns, persists year edits and future years, and exposes only unchanged source links', async () => {
     const workspace = TestBed.inject(AccountWorkspaceService);
     await harness.seed({ utilityMeterData: Array.from({ length: 10 }, (_, index) => { const month = index + 3; return { ...reading({ id: 40 + index, guid: `next-year-${index}`, year: 2026 + Math.floor(month / 12), month: month % 12 + 1, totalEnergyUse: 42, totalCost: 84 }) }; }) });
     await workspace.reloadActiveWorkspace(); await settle();
-    await vi.waitFor(() => { fixture.detectChanges(); expect(monthly().patternCaptureSupport().state, JSON.stringify(monthly().patternCaptureSupport())).toBe('supported'); });
-    const patterns = fixture.debugElement.query(By.directive(MeterFiscalYearComparisonChartComponent)).componentInstance as MeterFiscalYearComparisonChartComponent;
+    const patterns = await vi.waitFor(() => {
+      fixture.detectChanges();
+      const component = fixture.debugElement.query(By.directive(MeterFiscalYearComparisonChartComponent));
+      expect(component).not.toBeNull();
+      return component.componentInstance as MeterFiscalYearComparisonChartComponent;
+    }, { timeout: 15000 });
     const sourceRoot = fixture.nativeElement.querySelector('app-meter-fiscal-year-comparison-chart') as HTMLElement;
     const sourceChart = () => echarts.getInstanceByDom(sourceRoot.querySelector('.v1-meter-fiscal-comparison__chart')!);
     // The instance is created before its initial options are applied on the next animation frame.
     await vi.waitFor(() => expect(sourceChart()?.getOption()).toMatchObject({ legend: [{ data: ['2026', '2027'] }] }));
     sourceChart()!.dispatchAction({ type: 'legendToggleSelect', name: '2026' }); await settle();
     expect(patterns.hiddenYears()).toEqual([2026]);
-    const visualize = sourceRoot.querySelector<HTMLButtonElement>('button[aria-label="Visualize"]')!;
-    visualize.focus(); await userEvent.keyboard('{Enter}'); await settle();
-    expect(drawer().name.value).toBe('HQ (Simple) - Monthly Patterns Electricity');
-    button('Cancel').click(); await settle(); expect(document.activeElement).toBe(visualize);
-    visualize.click(); await settle(); button('Save and open').click();
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toContain('/visualization/workbench/')); await settle(); await expectPreview();
+    expect(sourceRoot.querySelector('[aria-label="Visualize"]')).toBeNull();
+    await openExistingMeterChart(monthly(), 'meter-monthly-patterns', { patterns: { hiddenYears: patterns.hiddenYears() } });
     const savedGuid = workbench().editor.record()!.guid;
     const model = () => fixture.debugElement.query(By.directive(MonthlyPatternsChartComponent)).componentInstance.model();
     expect(model().panels).toHaveLength(2); expect(model().years.map(year => [year.year, year.visible])).toEqual([[2026, false], [2027, true]]);
@@ -428,9 +458,7 @@ describe('monthly meter capture through native storage and canonical calculation
     await harness.seed({ utilityMeter: [{ ...meter({ id: 2, guid: 'meter-b', name: 'Second meter', charges: [charge('charge-b')] }) }],
       utilityMeterData: [{ ...reading({ id: 4, guid: 'bill-b', meterId: 'meter-b', charges: [{ chargeGuid: 'charge-b', chargeAmount: 29, chargeUsage: 0 }] }) }] });
     await workspace.reloadActiveWorkspace(); await settle();
-    await vi.waitFor(() => { fixture.detectChanges(); expect(monthly().captureSupport().state).toBe('supported'); });
-    button('Visualize').click(); await settle(); button('Save and open').click();
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toContain('/visualization/workbench/')); await settle(); await expectPreview();
+    await openExistingMeterChart(monthly(), 'meter-monthly');
     await workbench().requestDecision({ kind: 'source-measures', sourceKind: 'utility', measures: ['charge'] });
     if (workbench().pendingDecision()) await workbench().confirmDecision(); await settle();
     const sourceId = workbench().editor.definition()!.sources[0].id;
@@ -468,8 +496,8 @@ describe('monthly meter capture through native storage and canonical calculation
     }
   });
 
-  it('cancels without a record, saves once, edits/reopens, duplicates, and links only an unchanged source', async () => {
-    const commands = TestBed.inject(SavedVisualizationCommands), submit = vi.spyOn(commands, 'submit');
+  it('edits, reopens, and duplicates saved monthly data and links only an unchanged source', async () => {
+    const commands = TestBed.inject(SavedVisualizationCommands);
     chart().setUtilityDisplay('bar'); chart().syncDataZoom({ start: 20, end: 80 }); await settle();
     await vi.waitFor(() => expect(echarts.getInstanceByDom(fixture.nativeElement.querySelector('.v1-meter-results-chart__chart'))).toBeDefined());
     await vi.waitFor(() => {
@@ -478,19 +506,11 @@ describe('monthly meter capture through native storage and canonical calculation
     });
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     echarts.getInstanceByDom(fixture.nativeElement.querySelector('.v1-meter-results-chart__chart'))!.dispatchAction({ type: 'legendToggleSelect', name: 'Total Cost' }); await settle();
-    expect(chart().presentation().hiddenMetricIds).toContain('energyCost');
-    const sourceScroll = fixture.nativeElement.querySelector('main') as HTMLElement;
-    sourceScroll.scrollTop = 120; const scrollTop = sourceScroll.scrollTop;
-    button('Visualize').focus(); button('Visualize').click(); await settle();
-    expect(drawer().name.value).toBe('HQ (Simple) - Monthly Electricity');
-    button('Cancel').click(); await settle(); expect(await harness.getAll('savedVisualizations')).toEqual([]);
-    expect(document.activeElement).toBe(button('Visualize'));
-    expect(sourceScroll.scrollTop).toBe(scrollTop);
-    button('Visualize').click(); await settle(); drawer().name.setValue('Monthly main');
-    button('Save and open').click(); button('Save and open').click();
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toContain('/visualization/workbench/')); await settle();
-    expect(submit).toHaveBeenCalledOnce(); expect(await harness.getAll('savedVisualizations')).toHaveLength(1);
-    await expectPreview();
+    expect(chart().hiddenMetricIds()).toContain('energyCost');
+    expect(fixture.nativeElement.querySelector('[aria-label="Visualize"]')).toBeNull();
+    expect(await harness.getAll('savedVisualizations')).toHaveLength(0);
+    await openExistingMeterChart(monthly(), 'meter-monthly', {}, 'Monthly main');
+    expect(await harness.getAll('savedVisualizations')).toHaveLength(1);
     expect(fixture.nativeElement.textContent).toContain('View source chart');
     workbench().editor.form.controls.name.setValue('Renamed monthly capture'); await settle();
     expect(fixture.nativeElement.textContent).toContain('View source chart');
@@ -509,66 +529,8 @@ describe('monthly meter capture through native storage and canonical calculation
     const sourceLink = [...fixture.nativeElement.querySelectorAll('a')].find((link: HTMLAnchorElement) => link.textContent?.includes('View source chart')) as HTMLAnchorElement;
     expect(sourceLink).toBeDefined(); expect(sourceLink.getAttribute('href')).toBe(monthlyUrl + '#meter-monthly-chart');
     sourceLink.click(); await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe(monthlyUrl + '#meter-monthly-chart')); await settle();
-    expect(chart().presentation().zoom).toEqual({ start: 0, end: 100 });
+    expect([chart().zoomStart(), chart().zoomEnd()]).toEqual([0, 100]);
     expect(store.meters()[0].name).toBe('Electricity'); expect(store.meterData()).toHaveLength(3);
   });
 
-  it('retains one identity across failed writes, publication recovery, and failed navigation', async () => {
-    const commands = TestBed.inject(SavedVisualizationCommands), realSubmit = commands.submit.bind(commands), submit = vi.spyOn(commands, 'submit');
-    chart().setUtilityDisplay('bar'); chart().syncDataZoom({ start: 20, end: 80 }); await settle();
-    submit.mockImplementationOnce(async command => ({ state: 'failed', command, error: new Error('Rejected write') }));
-    button('Visualize').click(); await settle(); button('Save and open').click(); await settle();
-    const guid = monthly().capture.proposal()!.guid;
-    expect(await harness.getAll('savedVisualizations')).toHaveLength(0);
-    submit.mockImplementationOnce(async command => { const outcome = await realSubmit(command); expect(outcome.state).toBe('committed'); return { state: 'refresh-required', command, error: new Error('Refresh failed') }; });
-    button('Retry save').click(); await settle();
-    await vi.waitFor(() => { fixture.detectChanges(); expect(monthly().capture.refreshRequired()).toBe(true); });
-    expect(await harness.getAll('savedVisualizations')).toHaveLength(1);
-    const router = TestBed.inject(Router), navigate = vi.spyOn(router, 'navigate').mockResolvedValueOnce(false);
-    button('Retry refresh').click();
-    await vi.waitFor(() => { fixture.detectChanges(); expect(monthly().capture.saved()?.guid).toBe(guid); }); await settle();
-    expect(monthly().capture.saved()?.guid).toBe(guid); expect(submit).toHaveBeenCalledTimes(2);
-    expect(chart().presentation()).toMatchObject({ leftDisplay: 'bar', zoom: { start: 20, end: 80 } });
-    expect(await harness.getAll('savedVisualizations')).toHaveLength(1);
-    button('Open saved visualization').click(); await vi.waitFor(() => expect(router.url).toContain(guid)); await settle();
-    expect(navigate).toHaveBeenCalledTimes(2); await expectPreview();
-  });
-
-  it('keeps the naming panel usable in narrow light/dark layouts with keyboard dismissal', async () => {
-    const root = fixture.nativeElement.querySelector('main') as HTMLElement;
-    try {
-      for (const width of [1280, 390]) {
-        await page.viewport(width, 900); root.style.width = '100%';
-        root.classList.toggle('v1-theme-dark', width === 390);
-        button('Visualize').focus(); button('Visualize').click(); await settle();
-        expect(document.activeElement?.id).toBe('capture-visualization-name');
-        const panel = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
-        expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth + 1);
-        const field = panel.querySelector<HTMLInputElement>('input')!;
-        expect(textContrast(field)).toBeGreaterThanOrEqual(4.5);
-        expect(field.getBoundingClientRect().right).toBeLessThanOrEqual(panel.getBoundingClientRect().right);
-        await userEvent.keyboard('{Escape}'); await settle();
-        expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
-        expect(document.activeElement).toBe(button('Visualize'));
-      }
-      expect(await harness.getAll('savedVisualizations')).toHaveLength(0);
-    } finally { await page.viewport(1280, 900); }
-  });
-
-  it('retains invalid names locally and refuses a source configuration changed during review', async () => {
-    button('Visualize').click(); await settle(); drawer().name.setValue('  ');
-    button('Save and open').click(); await settle();
-    expect(monthly().capture.proposal()).toBeUndefined();
-    drawer().name.setValue('Reviewed chart');
-    const store = TestBed.inject(AccountWorkspaceStore);
-    store.publishCommitted({ ...store.snapshot()!, meters: store.meters().map(item => ({ ...item, name: 'Renamed meter' })) }, store.selections());
-    await settle(); button('Save and open').click(); await settle();
-    expect(monthly().captureError()).toContain('changed during review');
-    expect(drawer().name.value).toBe('Reviewed chart');
-    expect(await harness.getAll('savedVisualizations')).toHaveLength(0);
-    button('Cancel').click(); await settle();
-    await vi.waitFor(() => { fixture.detectChanges(); expect(monthly().captureSupport().state).toBe('supported'); });
-    button('Visualize').click(); await settle();
-    expect(drawer().name.value).toBe('HQ (Simple) - Monthly Renamed meter');
-  });
 });

@@ -29,8 +29,7 @@
     [metrics]="metrics()"
     [defaultLeftMetricId]="defaultLeftMetricId()"
     [defaultRightMetricId]="defaultRightMetricId()"
-    [visualize]="visualizeAction()"
-    (presentationChanged)="chartView.set($event)" (visualizeRequested)="openCapture($event)">
+    [trackLegendVisibility]="true">
   </app-meter-results-chart>
 
   @if (showFiscalYearComparison() && utilityMetric(); as currentUtilityMetric) {
@@ -39,13 +38,7 @@
       [utilityMetric]="currentUtilityMetric"
       [costMetric]="costMetric()"
       [fiscalYearStartMonth]="fiscalYearStartMonth()"
-      [usesFiscalYearLabels]="usesFiscalYearLabels()"
-      [visualize]="patternsVisualizeAction()" (visibilityChanged)="hiddenPatternYears.set($event)" (visualizeRequested)="openPatternsCapture()">
+      [usesFiscalYearLabels]="usesFiscalYearLabels()">
     </app-meter-fiscal-year-comparison-chart>
   }
-}
-
-@if (reviewed(); as captureReview) {
-  <app-visualization-capture-slideout [definition]="captureReview.definition" [session]="capture"
-    [error]="captureError()" (saveRequested)="saveCapture($event)" (closed)="closeCapture()"/>
 }

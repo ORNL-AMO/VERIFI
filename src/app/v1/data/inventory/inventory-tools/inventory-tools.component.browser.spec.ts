@@ -134,6 +134,11 @@ describe('unified inventory charts in Chromium',()=>{
       const chart = tools.chart();
       const opener = page.getByRole('button', { name: 'Charts', exact: true });
       await opener.click(); await settle(fixture);
+      expect(chart.grouping()).toBe('groups');
+      expect(chart.view().metric).toBe('energy');
+      const sheet = root.querySelector('.inventory-chart-sheet');
+      expect(sheet).not.toBeNull();
+      expect(sheet?.textContent).not.toMatch(/Visualize|preserved faithfully/);
       sizing = observeChartSizing(root);
       measurements.push(await sizing.stable('sheet open'));
       expect(stage.inert).toBe(true);

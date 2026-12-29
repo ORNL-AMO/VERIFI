@@ -1,4 +1,3 @@
-import { HomeLibrarySave } from './home-library-save.service';
 import { HomeReturnService } from '../navigation/home-return.service';
 import { homeOwnerKey } from '@domain/home/home-dashboard';
 import { homeViewKey } from '@domain/home/home-views';
@@ -21,7 +20,6 @@ import type { HomeBrowseDisplayDefaults, HomeFiscalYearOptions } from '../displa
 export class HomeDashboardComponent {
   readonly home = inject(HomeContext);
   readonly navigation = inject(WorkspaceNavigationService);
-  readonly library = inject(HomeLibrarySave);
   readonly browse = inject(HomeBrowseSession);
   readonly returns = inject(HomeReturnService);
   readonly editor = inject(HomeEditor);
