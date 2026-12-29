@@ -4,6 +4,7 @@
     @let isWater = displayedAnalysis.analysisCategory === 'water';
     @let activeForReporting = context.isActiveForReporting();
     @let outcomes = resultDisplay();
+    @let modelWarnings = workflow.modelWarningGroups();
     <header class="v1-data-workbench-header v1-analysis-workbench__header">
       <div class="v1-data-workbench-title-row">
         <div class="v1-data-workbench-title">
@@ -54,14 +55,13 @@
           </span>
           @if (context.hasBlockingErrors()) {
             <span class="v1-chip gap-1 v1-chip--danger"><app-ui-icon name="warning"/> Needs attention</span>
-          }
-          @if (workflow.modelWarningRoute()) {
+          } @else if (workflow.modelWarningRoute()) {
             <button id="v1-facility-model-warning" type="button" class="v1-chip gap-1 v1-chip--warning"
               [disabled]="workflow.navigationBlocked()" (click)="workflow.openModelWarning()"
               aria-description="Opens the selected regression model review">
-              <app-ui-icon name="warning"/> {{ context.hasBlockingErrors() ? 'Review model warnings' : 'Ready with warnings' }}
+              <app-ui-icon name="warning"/> Ready with warnings
             </button>
-          } @else if (!context.hasBlockingErrors() && context.status.state() === 'ready') {
+          } @else if (!modelWarnings.length && context.status.state() === 'ready') {
             <span class="v1-chip gap-1 v1-chip--success"><app-ui-icon name="success"/> Setup complete</span>
           }
           <app-data-workbench-facts-toggle #factsToggle controls="v1-analysis-workbench-facts"></app-data-workbench-facts-toggle>
@@ -113,6 +113,26 @@
       }
 
       <app-analysis-status-notes [findings]="statusNotes()"></app-analysis-status-notes>
+      @if (modelWarnings.length) {
+        <ul class="v1-data-workbench-status-notes" aria-label="Regression model warnings">
+          <li class="v1-analysis-workbench__model-warnings">
+            <app-ui-icon name="warning"/>
+            <span>
+              <strong>Review regression model</strong> ·
+              @for (group of modelWarnings; track group.groupGuid; let last = $last) {
+                @if (group.route) {
+                  <button type="button" class="v1-analysis-workbench__model-warning-group"
+                    [disabled]="workflow.navigationBlocked()" [attr.aria-label]="'Review regression model for ' + group.label"
+                    (click)="workflow.openModelWarning(group.groupGuid)">{{ group.label }}</button>
+                } @else {
+                  {{ group.label }}
+                }
+                @if (!last) {<ng-container>, </ng-container>}
+              }
+            </span>
+          </li>
+        </ul>
+      }
     </header>
   }
 }

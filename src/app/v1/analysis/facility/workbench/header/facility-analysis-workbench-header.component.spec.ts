@@ -75,6 +75,8 @@ describe('facility analysis workbench header', () => {
     const factsExpanded = signal(true);
     const hasBlockingErrors = signal(false);
     const navigationBlocked = signal(false);
+    const electricityWarning = { groupGuid: 'group-a', label: 'Electricity', route: ['/group-a', 'regression'] };
+    const modelWarningGroups = signal([electricityWarning]);
     const openModelWarning = vi.fn();
     const isActiveForReporting = signal(false);
     const singleSite = signal(false);
@@ -121,7 +123,7 @@ describe('facility analysis workbench header', () => {
         },
         {
           provide: FacilityAnalysisWorkbenchNavigationService,
-          useValue: { currentStageFindings: signal([]), modelWarningRoute: () => findings().some(item => item.code === 'analysis-group.model.invalid'),
+          useValue: { modelWarningGroups, modelWarningRoute: () => modelWarningGroups()[0]?.route,
             navigationBlocked, openModelWarning }
         },
         {
@@ -200,7 +202,8 @@ describe('facility analysis workbench header', () => {
     hasBlockingErrors.set(true);
     fixture.detectChanges();
     expect(host.querySelector('.v1-chip--danger')?.textContent?.trim()).toBe('Needs attention');
-    expect(reviewButton.textContent?.trim()).toBe('Review model warnings');
+    expect(host.querySelector('#v1-facility-model-warning')).toBeNull();
+    expect(host.querySelector('[aria-label="Review regression model for Electricity"]')).not.toBeNull();
     hasBlockingErrors.set(false);
     isActiveForReporting.set(true);
     fixture.detectChanges();
@@ -210,18 +213,26 @@ describe('facility analysis workbench header', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     const statusNotes = host.querySelector('app-analysis-status-notes');
     expect(statusNotes?.closest('[hidden]')).toBeNull();
-    expect(statusNotes?.textContent).toContain('Model needs review.');
-    expect(statusNotes?.querySelector('button, a')).toBeNull();
 
     const groupWarning = findings()[0];
     const otherWarning = presentFinding(makeFinding('analysis-group.model.invalid', 'warning', 'quality', {
       ...groupWarning.entity, guid: 'analysis-a:group-b', name: 'Analysis A · Natural Gas'
     }));
     findings.set([groupWarning, otherWarning]);
+    modelWarningGroups.set([electricityWarning, { groupGuid: 'group-b', label: 'Natural Gas', route: ['/group-b', 'regression'] }]);
     fixture.detectChanges();
-    expect([...statusNotes!.querySelectorAll('li strong')].map(note => note.textContent?.trim())).toEqual([
-      'Review regression model · Electricity', 'Review regression model · Natural Gas'
-    ]);
+    const warningList = host.querySelector('[aria-label="Regression model warnings"]')!;
+    expect(warningList.querySelectorAll('li')).toHaveLength(1);
+    expect(warningList.querySelector('strong')?.textContent).toBe('Review regression model');
+    expect(statusNotes?.querySelector('ul')).toBeNull();
+    const groupButtons = [...warningList.querySelectorAll<HTMLButtonElement>('button')];
+    expect(groupButtons.map(button => button.textContent?.trim())).toEqual(['Electricity', 'Natural Gas']);
+    groupButtons[1].click();
+    expect(openModelWarning).toHaveBeenLastCalledWith('group-b');
+    navigationBlocked.set(true);
+    fixture.detectChanges();
+    expect(groupButtons.every(button => button.disabled)).toBe(true);
+    navigationBlocked.set(false);
 
     const regressionFindings = ['group-a', 'group-b', 'group-c'].map((groupGuid, index) => presentFinding(makeFinding(
       'analysis-group.setup.invalid', 'error', 'readiness',
@@ -231,15 +242,14 @@ describe('facility analysis workbench header', () => {
     findings.set([...regressionFindings, groupWarning]);
     fixture.detectChanges();
 
-    expect(statusNotes?.querySelectorAll('li')).toHaveLength(2);
+    expect(statusNotes?.querySelectorAll('li')).toHaveLength(1);
     expect(statusNotes?.textContent?.match(/Complete regression setup/g)).toHaveLength(1);
     expect(statusNotes?.textContent).toContain('3 groups need regression setup.');
     expect(statusNotes?.textContent).toContain('regression constant, predictor coefficients');
-    expect(statusNotes?.textContent).toContain('Model needs review.');
 
     findings.set([regressionFindings[1], regressionFindings[2], groupWarning]);
     fixture.detectChanges();
-    expect(statusNotes?.querySelectorAll('li')).toHaveLength(2);
+    expect(statusNotes?.querySelectorAll('li')).toHaveLength(1);
     expect(statusNotes?.textContent).toContain('2 groups need regression setup.');
 
     findings.set([regressionFindings[2], groupWarning]);
@@ -248,8 +258,10 @@ describe('facility analysis workbench header', () => {
     expect(statusNotes?.textContent).not.toContain('groups need regression setup.');
 
     findings.set([]);
+    modelWarningGroups.set([]);
     fixture.detectChanges();
     expect(statusNotes?.querySelector('ul')).toBeNull();
+    expect(host.querySelector('[aria-label="Regression model warnings"]')).toBeNull();
     expect(host.querySelector('.v1-chip--success')?.textContent?.trim()).toBe('Setup complete');
     singleSite.set(true); fixture.detectChanges();
     expect(host.querySelector('app-page-identity')?.textContent).not.toContain('Account A');

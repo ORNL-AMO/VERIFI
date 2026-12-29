@@ -196,7 +196,7 @@ describe('FacilityAnalysisWorkbenchNavigationService', () => {
     expect(navigate).toHaveBeenLastCalledWith(['/group-a', 'regression'], { queryParams: undefined });
   });
 
-  it('opens the current group’s model warning only after safe navigation', async () => {
+  it('opens the current or requested group’s model warning only after safe navigation', async () => {
     const warningFindings = ['group-a', 'group-b'].map((groupGuid): StatusItem => ({
       ...finding('analysis-group', `analysis-a:${groupGuid}`),
       code: 'analysis-group.model.invalid',
@@ -225,6 +225,16 @@ describe('FacilityAnalysisWorkbenchNavigationService', () => {
       ['/v1', 'workspace', 'facility', 'facility-a', 'analysis', 'workbench', 'analysis-a', 'group', 'group-b', 'regression'],
       { queryParams: { reviewSelectedModel: '1' }, queryParamsHandling: 'merge' }
     );
+
+    navigate.mockClear();
+    await navigation.openModelWarning('group-a');
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+      ['/v1', 'workspace', 'facility', 'facility-a', 'analysis', 'workbench', 'analysis-a', 'group', 'group-a', 'regression'],
+      { queryParams: { reviewSelectedModel: '1' }, queryParamsHandling: 'merge' }
+    );
+    navigate.mockClear();
+    await navigation.openModelWarning('group-without-warning');
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('goes straight between Visualization and Annual when the group does not use Regression', async () => {

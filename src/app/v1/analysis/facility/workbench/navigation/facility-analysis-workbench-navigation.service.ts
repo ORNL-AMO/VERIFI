@@ -46,16 +46,6 @@ export class FacilityAnalysisWorkbenchNavigationService {
     this.currentStage(), this.context.analysisGuid(), this.context.findings()
   ));
   readonly navigationBlocked = computed(() => ['saving', 'invalid', 'error'].includes(this.autosave.state()));
-  readonly modelWarningRoute = computed(() => {
-    if (this.context.status.state() !== 'ready') return undefined;
-    const availableGroups = new Set(this.stages().filter(stage => stage.kind === 'group' && stage.available).map(stage => stage.groupGuid));
-    const warnings = this.context.findings().filter(item => item.code === 'analysis-group.model.invalid'
-      && item.destination.kind === 'facility-analysis' && availableGroups.has(item.destination.groupGuid));
-    const groupGuid = this.currentStage()?.groupGuid;
-    const warning = warnings.find(item => item.destination.kind === 'facility-analysis'
-      && item.destination.groupGuid === groupGuid) ?? warnings[0];
-    return warning ? statusDestinationRoute(warning.destination) : undefined;
-  });
   readonly stages = computed(() => {
     const stages = this.context.stages();
     const attention = buildAnalysisWorkbenchStageAttention(
@@ -71,6 +61,26 @@ export class FacilityAnalysisWorkbenchNavigationService {
       this.navigationBlocked(),
       this.context.status.state() === 'ready'
     ).map(stage => ({ ...stage, attention: attention[stage.id], queryParams: this.reportReturn?.queryParams() }));
+  });
+  readonly modelWarningGroups = computed(() => {
+    const destinations = new Map(this.context.findings().flatMap(({ code, destination }) =>
+      code === 'analysis-group.model.invalid' && destination.kind === 'facility-analysis' && destination.groupGuid
+        ? [[destination.groupGuid, destination] as const] : []));
+    const statusReady = this.context.status.state() === 'ready';
+    return this.stages().flatMap(stage => {
+      if (stage.kind !== 'group' || !stage.groupGuid) return [];
+      const destination = destinations.get(stage.groupGuid);
+      return destination ? [{
+        groupGuid: stage.groupGuid,
+        label: stage.label,
+        route: statusReady && stage.available ? statusDestinationRoute(destination) : undefined
+      }] : [];
+    });
+  });
+  readonly modelWarningRoute = computed(() => {
+    const groups = this.modelWarningGroups();
+    const currentGroup = this.currentStage()?.groupGuid;
+    return groups.find(group => group.groupGuid === currentGroup)?.route ?? groups.find(group => group.route)?.route;
   });
   readonly currentNavigationStage = computed(() => this.stages().find(stage => stage.id === this.activeStageId()));
   readonly previousStage = computed(() => this.stages()
@@ -148,10 +158,12 @@ export class FacilityAnalysisWorkbenchNavigationService {
     ).subscribe(event => this.syncActiveStage(event.urlAfterRedirects));
   }
 
-  async openModelWarning(): Promise<void> {
+  async openModelWarning(groupGuid?: string): Promise<void> {
     if (this.navigationBlocked()) return;
     if (this.autosave.state() === 'dirty' && !await this.flushForNavigation()) return;
-    const route = this.modelWarningRoute();
+    const route = groupGuid
+      ? this.modelWarningGroups().find(group => group.groupGuid === groupGuid)?.route
+      : this.modelWarningRoute();
     if (route) await this.router.navigate(route, { queryParams: { reviewSelectedModel: '1' }, queryParamsHandling: 'merge' });
   }
 
