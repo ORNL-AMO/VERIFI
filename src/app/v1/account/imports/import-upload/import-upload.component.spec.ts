@@ -64,7 +64,7 @@ describe('ImportUploadComponent', () => {
         { provide: ImportSessionService, useValue: session },
         {
           provide: AccountWorkspaceStore,
-          useValue: { account: () => ({ guid: 'account-1' }) }
+          useValue: { account: () => ({ guid: 'account-1' }), facilities: () => [{ guid: 'facility-a' }] }
         }
       ]
     });
@@ -79,6 +79,32 @@ describe('ImportUploadComponent', () => {
     vi.spyOn(TestBed.inject(ActivatedRoute).snapshot.queryParamMap, 'get').mockImplementation(key => params[key] ?? null);
     component.ngOnInit();
     expect(session.begin).toHaveBeenCalledWith({ returnUrl: params['returnUrl'] });
+  });
+
+  it('cancels back to the original VERIFI page with its query intact', async () => {
+    const destination = '/v1/workspace/facility/facility-a/settings/goals?tab=water';
+    vi.spyOn(TestBed.inject(ActivatedRoute).snapshot.queryParamMap, 'get')
+      .mockImplementation(key => key === 'cancelUrl' ? destination : null);
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    await component.cancel();
+
+    expect(navigate).toHaveBeenCalledWith(destination, { replaceUrl: true });
+    expect(session.clear).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [null, null, 'account', 'account-1'],
+    [null, 'facility-a', 'facility', 'facility-a'],
+    ['https://example.test/v1/workspace/account/account-1/home', null, 'account', 'account-1'],
+    ['/v1/workspace/facility/foreign-facility/home', 'facility-a', 'facility', 'facility-a']
+  ])('uses scoped Home when Cancel has no valid origin (%s, %s)', async (origin, facility, scope, guid) => {
+    const params = { cancelUrl: origin, facilityGuid: facility } as Record<string, string | null>;
+    vi.spyOn(TestBed.inject(ActivatedRoute).snapshot.queryParamMap, 'get').mockImplementation(key => params[key] ?? null);
+
+    await component.cancel();
+
+    expect(router.navigate).toHaveBeenCalledWith(['/v1', 'workspace', scope, guid, 'home'], { replaceUrl: true });
   });
 
   it('transfers an unsaved upload session to its processing route without discard confirmation', () => {

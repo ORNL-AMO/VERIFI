@@ -111,8 +111,15 @@ export class WorkspaceNavigationService {
 
   readonly scopeChangePending = signal(false);
   readonly scopeNotice = signal('');
-  readonly uploadQuery = computed(() => ({ ...(isWorkspaceDataDestination(this.routeState()) ? { returnUrl: this.currentUrl() } : {}),
-    ...(this.contextFacility() ? { facilityGuid: this.contextFacility()!.guid } : {}) }));
+  readonly uploadQuery = computed(() => {
+    const state = this.routeState();
+    const facility = this.contextFacility();
+    const origin = state.view === 'workspace' && state.section !== 'imports' ? this.currentUrl() : undefined;
+    return {
+      ...(origin ? isWorkspaceDataDestination(state) ? { returnUrl: origin } : { cancelUrl: origin } : {}),
+      ...(facility ? { facilityGuid: facility.guid } : {})
+    };
+  });
   readonly panelContent = computed(() => buildWorkspacePanelContent({
     account: this.account(), facility: this.contextFacility(), singleFacility: this.singleFacilityContext(),
     counts: this.contextCounts(), route: this.routeState(), activePanelTab: this.activePanelTab(),

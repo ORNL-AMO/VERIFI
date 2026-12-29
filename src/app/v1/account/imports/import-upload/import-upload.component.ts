@@ -10,6 +10,8 @@ import { ImportSessionService } from '../import-session.service';
 import { stepsForDraft } from '../import-workflow.config';
 import { HasUnsavedChanges } from '@app/v1/shared/navigation/unsaved-changes.guard';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
+import { homeOwnerRoute } from '@app/v1/routing/workspace-route';
+import { workspaceReturnUrl } from '@app/v1/shared/navigation/workspace-return-url';
 
 interface UploadFailure { name: string; message: string; }
 
@@ -66,6 +68,23 @@ export class ImportUploadComponent implements OnInit, OnDestroy, HasUnsavedChang
 
   hasUnsavedChanges(): boolean { return this.session.hasUnsavedChanges(); }
   isNavigationBlocked(): boolean { return this.session.navigationBlocked() || this.readingFiles(); }
+
+  async cancel(): Promise<void> {
+    const accountGuid = this.workspace.account()?.guid;
+    if (!accountGuid || this.queueLocked()) return;
+    const query = this.route.snapshot.queryParamMap;
+    const facilities = this.workspace.facilities();
+    const origin = workspaceReturnUrl(query.get('cancelUrl') ?? query.get('returnUrl'),
+      accountGuid, facilities.map(facility => facility.guid), 'imports');
+    if (origin) {
+      await this.router.navigateByUrl(origin, { replaceUrl: true });
+      return;
+    }
+    const facility = facilities.find(item => item.guid === query.get('facilityGuid'));
+    await this.router.navigate(homeOwnerRoute(facility
+      ? { kind: 'facility', guid: facility.guid }
+      : { kind: 'account', guid: accountGuid }), { replaceUrl: true });
+  }
 
   canNavigateWithoutDiscard(nextState: RouterStateSnapshot): boolean {
     const accountGuid = this.workspace.account()?.guid;

@@ -87,18 +87,19 @@ describe('contextual workspace navigation', () => {
     expect(router.url).toBe('/v1/workspace/facility/facility-b/settings/profile');
     await navigation.changeFacilityScope({ kind: 'all' });
     expect(router.url).toBe('/v1/workspace/account/account-a/settings/profile');
-    expect(navigation.uploadQuery()).toEqual({});
+    expect(navigation.uploadQuery()).toEqual({ cancelUrl: router.url });
   });
 
   it.each([
     ['/v1/workspace/account/account-a/settings/data-validation', undefined],
     ['/v1/workspace/facility/facility-a/settings/profile', 'facility-a']
-  ])('omits non-data Upload origins while retaining initial facility context: %s', async (url, facilityGuid) => {
+  ])('uses non-data Upload origins for cancellation only: %s', async (url, facilityGuid) => {
     const { navigation, router } = await setup(url!);
-    expect(navigation.uploadQuery()).toEqual(facilityGuid ? { facilityGuid } : {});
+    expect(navigation.uploadQuery()).toEqual({ cancelUrl: url, ...(facilityGuid ? { facilityGuid } : {}) });
     await navigation.openSection('imports');
     const params = router.parseUrl(router.url).queryParamMap;
     expect(params.get('returnUrl')).toBeNull();
+    expect(params.get('cancelUrl')).toBe(url);
     expect(params.get('facilityGuid')).toBe(facilityGuid ?? null);
   });
 

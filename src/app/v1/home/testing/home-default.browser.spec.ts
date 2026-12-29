@@ -123,7 +123,7 @@ describe('complete production Home first entry', () => {
     const destinations = [
       ['Meters', '/data/portfolio/meters'], ['Predictors', '/data/portfolio/predictors'], ['Energy Uses', '/data/portfolio/energy-uses'],
       ['Analysis', '/analysis/dashboard'], ['Reports', '/reports/dashboard'], ['Visualizations', '/visualization/dashboard'],
-      ['Upload Data', '/imports/upload'], ['Settings', '/settings/profile']
+      ['Upload Data', `/imports/upload?cancelUrl=${encodeURIComponent(accountPath + '/home')}`], ['Settings', '/settings/profile']
     ];
     const links = quickLinkAnchors();
     expect(links.map(link => [link.textContent?.trim(), link.getAttribute('href')])).toEqual(
@@ -197,7 +197,8 @@ describe('complete production Home first entry', () => {
     expect(titleIcon()).toBe('facility');
     expect(quickLinkAnchors().map(link => link.getAttribute('href'))).toEqual([
       ...destinations.slice(0, 6).map(([, path]) => `${accountPath}${path}?facility=facility-a`),
-      `${accountPath}/imports/upload?facilityGuid=facility-a`, '/v1/workspace/facility/facility-a/settings/profile'
+      `${accountPath}/imports/upload?cancelUrl=${encodeURIComponent('/v1/workspace/facility/facility-a/home')}&facilityGuid=facility-a`,
+      '/v1/workspace/facility/facility-a/settings/profile'
     ]);
     const snapshot = store.snapshot()!;
     const other = { ...facility, guid: 'other', id: 2 };

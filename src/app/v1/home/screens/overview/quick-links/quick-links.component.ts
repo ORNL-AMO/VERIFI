@@ -10,7 +10,7 @@ interface HomeQuickLink {
   readonly label: string;
   readonly icon: IconName;
   readonly route: string[];
-  readonly query?: { facility?: string; facilityGuid?: string };
+  readonly query?: { facility?: string; facilityGuid?: string; cancelUrl?: string };
 }
 
 @Component({
@@ -38,7 +38,8 @@ export class HomeQuickLinksComponent {
       { label: 'Analysis', icon: 'analysis', route: accountAnalysisRoute(accountGuid), query: scope },
       { label: 'Reports', icon: 'reports', route: accountReportsRoute(accountGuid), query: scope },
       { label: 'Visualizations', icon: 'dataVisualization', route: visualizationDashboardRoute(accountGuid), query: scope },
-      { label: 'Upload Data', icon: 'uploadData', route: accountImportsRoute(accountGuid), query: facilityGuid ? { facilityGuid } : undefined },
+      { label: 'Upload Data', icon: 'uploadData', route: accountImportsRoute(accountGuid),
+        query: { cancelUrl: this.home.context.currentUrl(), ...(facilityGuid ? { facilityGuid } : {}) } },
       { label: 'Settings', icon: 'settings', route: facilityGuid ? facilitySettingsRoute(facilityGuid) : accountSettingsRoute(accountGuid) }
     ];
   });
