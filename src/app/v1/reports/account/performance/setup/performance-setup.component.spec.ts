@@ -11,14 +11,20 @@ import { reportAnalysisToken } from '../../workbench/account-report-workbench.mo
 describe('Performance setup reporting years', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('filters out years only available at a skipped facility and requires an available year to continue', async () => {
+  it('uses the selected analysis period and restores the saved period after discarding an analysis change', async () => {
     const original = analysisReportFixture();
     const skipped = { ...original.facilities[0], id: 90, guid: 'skipped-facility' };
     const skippedMeter = { ...original.meters[0], id: 91, guid: 'skipped-meter', facilityId: skipped.guid };
-    original.accountAnalyses[0].facilityAnalysisItems.push({ facilityId: skipped.guid, analysisItemId: 'skip' });
+    const analysis = original.accountAnalyses[0];
+    const skippedAnalysis = { ...original.facilityAnalyses[0], id: 92, guid: 'skipped-analysis', facilityId: skipped.guid };
+    const expanded = { ...analysis, id: 93, guid: 'expanded-analysis', name: 'Both plants', baselineYear: 2023,
+      facilityAnalysisItems: [...analysis.facilityAnalysisItems, { facilityId: skipped.guid, analysisItemId: skippedAnalysis.guid }] };
+    analysis.facilityAnalysisItems.push({ facilityId: skipped.guid, analysisItemId: 'skip' });
     const snapshot = {
       ...original,
       facilities: [...original.facilities, skipped],
+      facilityAnalyses: [...original.facilityAnalyses, skippedAnalysis],
+      accountAnalyses: [analysis, expanded],
       meters: [...original.meters, skippedMeter],
       meterData: [
         ...original.meterData.filter(reading => reading.year <= 2023),
@@ -40,10 +46,20 @@ describe('Performance setup reporting years', () => {
     const editor = workbench.workbench.session()!.injector.get(PerformanceEditor);
     const root = view.harness.fixture.nativeElement as HTMLElement;
     const year = root.querySelector<HTMLSelectElement>('#performance-report-year')!;
-    expect([...year.options].map(option => option.textContent?.trim())).toEqual([
-      'Not selected', '2025 — saved year unavailable', '2022', '2023'
-    ]);
+    const offeredYears = () => [...year.options].map(option => option.textContent?.trim());
+    const savedAnalysisYears = ['Not selected', '2025 — saved year unavailable', '2022', '2023'];
+    expect(offeredYears()).toEqual(savedAnalysisYears);
     expect(year.selectedOptions[0].textContent?.trim()).toBe('2025 — saved year unavailable');
+    expect(workbench.workbench.canContinue()).toBe(false);
+    expect(view.updateSetup).not.toHaveBeenCalled();
+
+    editor.name.setValue('');
+    editor.form.controls.analysis.setValue(reportAnalysisToken({ scope: 'account', analysisGuid: expanded.guid }));
+    view.harness.detectChanges();
+    expect(offeredYears()).toEqual(['Not selected', '2023', '2025']);
+    editor.discard();
+    view.harness.detectChanges();
+    expect(offeredYears()).toEqual(savedAnalysisYears);
     expect(workbench.workbench.canContinue()).toBe(false);
     expect(view.updateSetup).not.toHaveBeenCalled();
 

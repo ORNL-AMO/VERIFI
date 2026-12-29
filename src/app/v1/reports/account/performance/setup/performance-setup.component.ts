@@ -28,8 +28,7 @@ export class PerformanceSetupComponent {
     [row.id, new FormControl(false, { nonNullable: true })]));
   private readonly calendarization = inject(WorkspaceCalendarizationService);
   private readonly base = toSignal(this.calendarization.calendarizeBase(), { initialValue: IDLE_WORKSPACE_CALENDARIZATION });
-  private readonly draft = toSignal(this.editor.form.valueChanges, { initialValue: this.editor.form.getRawValue() });
-  private readonly current = computed(() => { this.draft(); this.context.report(); return this.editor.form.getRawValue(); });
+  private readonly current = this.editor.draft;
   readonly contentPreset = computed(() => matchingPerformanceContentPreset(this.current().performance));
   readonly partialContentRows = computed(() => {
     const settings = this.current().performance;

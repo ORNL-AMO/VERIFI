@@ -1,4 +1,4 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { PerformanceReportSetup } from '@data/models/overview-report';
@@ -67,6 +67,7 @@ export class PerformanceEditor {
   private readonly context = inject(AccountReportWorkbenchContext);
   private readonly actions = inject(AccountReportActionsService);
   private hydrated: PerformanceReportDraft = { name: '', analysis: null, performance: performanceDraft() };
+  private readonly draftRevision = signal(0);
   readonly form = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/\S/)] }),
     analysis: new FormControl<string | null>(null),
@@ -125,7 +126,11 @@ export class PerformanceEditor {
       performance: this.form.controls.performance.getRawValue() }),
     normalize: draft => ({ ...draft, name: draft.name.trim() }),
     valid: draft => !!draft.name.trim() && validPerformanceDraft(draft.performance),
-    hydrate: draft => { this.hydrated = draft ?? { name: '', analysis: null, performance: performanceDraft() }; this.form.reset(this.hydrated, { emitEvent: false }); },
+    hydrate: draft => {
+      this.hydrated = draft ?? { name: '', analysis: null, performance: performanceDraft() };
+      this.form.reset(this.hydrated, { emitEvent: false });
+      this.draftRevision.update(revision => revision + 1);
+    },
     setEnabled: enabled => enabled ? this.form.enable({ emitEvent: false }) : this.form.disable({ emitEvent: false }),
     persist: async (draft, _saved, force) => {
       const key = this.context.key();
@@ -166,6 +171,7 @@ export class PerformanceEditor {
       this.hydrated = { name: saved.name,
         analysis: changes.analysis !== undefined ? draft.analysis : this.hydrated.analysis,
         performance: committedPerformance };
+      this.draftRevision.update(revision => revision + 1);
       return { name: saved.name, analysis, performance: committedPerformance };
     }
   });
@@ -176,10 +182,14 @@ export class PerformanceEditor {
   readonly needsProtection = this.controller.needsProtection;
   readonly canEdit = this.controller.canEdit;
   private readonly draftChanges = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
-  readonly analysis = computed(() => {
+  readonly draft = computed(() => {
     this.draftChanges();
-    this.context.report();
-    const token = this.form.controls.analysis.value;
+    // Hydration and save reconciliation update controls without triggering autosave.
+    this.draftRevision();
+    return this.form.getRawValue();
+  });
+  readonly analysis = computed(() => {
+    const token = this.draft().analysis;
     const choice = this.context.analysisOptions().find(option => option.value === token && !option.unavailable)?.selection;
     if (!choice) return undefined;
     const workspace = this.context.workspace;
@@ -203,8 +213,7 @@ export class PerformanceEditor {
     return analysis && meterInputs ? performanceReportYearRange(analysis.baselineYear, meterInputs.meterData) : undefined;
   });
   readonly setupValid = computed(() => {
-    this.draftChanges();
-    const state = this.state(), report = this.context.report(), draft = this.form.getRawValue();
+    const state = this.state(), report = this.context.report(), draft = this.draft();
     if (!report || !draft.name.trim() || state === 'invalid' || state === 'error') return false;
     if (this.context.findings().some(item => item.code === 'report.configuration.invalid' || item.code === 'report.dates.invalid')) return false;
     const range = this.yearRange(), year = draft.performance.reportYear;
