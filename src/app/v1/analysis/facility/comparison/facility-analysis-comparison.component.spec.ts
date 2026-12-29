@@ -34,6 +34,11 @@ describe('FacilityAnalysisComparisonComponent', () => {
     expect(text).not.toContain('Banking');
     expect(fixture.debugElement.queryAll(By.directive(MeterResultsChartStubComponent))).toHaveLength(2);
     expect(fixture.nativeElement.querySelectorAll('.v1-analysis-comparison__annual-result')).toHaveLength(2);
+    const adjustedUseHeaders = fixture.nativeElement.querySelectorAll('.v1-analysis-comparison__annual-table thead th:nth-child(3)');
+    expect(Array.from(adjustedUseHeaders, (header: Element) => header.textContent)).toEqual([
+      'Adjusted baseline use',
+      'Adjusted baseline use'
+    ]);
     expect(fixture.nativeElement.querySelector('[aria-label="Analysis A annual results"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[aria-label="Analysis B annual results"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('h4')).toBeNull();

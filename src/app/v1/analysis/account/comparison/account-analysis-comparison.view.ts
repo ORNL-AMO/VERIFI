@@ -72,7 +72,7 @@ export function buildAccountAnalysisComparisonView(
     useChartCompatible,
     useChartUnavailableMessage: useChartCompatible
       ? undefined
-      : 'Actual and adjusted results require matching units and site/source basis. Percentage improvement remains comparable below.',
+      : 'Actual and adjusted baseline use require matching units and site/source basis. Percentage improvement remains comparable below.',
     useChartRows: chartRows(annualRows, 'use'),
     useChartMetrics: useMetrics(first, second),
     improvementChartRows: chartRows(annualRows, 'improvement'),
