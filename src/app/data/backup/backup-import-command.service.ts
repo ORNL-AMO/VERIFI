@@ -6,6 +6,7 @@ import { savedVisualizationFacilityGuid } from '@data/visualizations/saved-visua
 import { linkedHomeDashboardsToProtect, protectLinkedHomeDashboards } from '@data/home/home-chart-protection';
 import { remapDataQualityBackupReferences } from './data-quality-backup-relations';
 import { remapSavingsBackupPredictors } from './savings-backup-relations';
+import { remapCostSavingsBackupGroups } from './cost-savings-backup-relations';
 import { accountReportAnalysisSetupKey } from '@data/account-workspace/account-report-setup.models';
 import { Injectable, signal } from '@angular/core';
 import { IdbSavedVisualization } from '@data/models/idbModels/savedVisualization';
@@ -384,6 +385,7 @@ export class BackupImportCommandService {
         facilityReport.analysisItemId = this.getNewId(facilityReport.analysisItemId, facilityAnalysisGUIDs);
         remapDataQualityBackupReferences(facilityReport, facilityAnalysisGUIDs, meterGUIDs, predictorGUIDs);
         remapSavingsBackupPredictors(facilityReport, predictorGUIDs);
+        remapCostSavingsBackupGroups(facilityReport, meterGroupGUIDs);
         await this.addRecord(transaction, 'facilityReports', facilityReport);
       }
 
@@ -769,6 +771,7 @@ export class BackupImportCommandService {
       facilityReport.analysisItemId = this.getNewId(facilityReport.analysisItemId, facilityAnalysisGUIDs);
       remapDataQualityBackupReferences(facilityReport, facilityAnalysisGUIDs, meterGUIDs, predictorGUIDs);
       remapSavingsBackupPredictors(facilityReport, predictorGUIDs);
+      remapCostSavingsBackupGroups(facilityReport, meterGroupGUIDs);
       await this.addRecord(transaction, 'facilityReports', facilityReport);
     }
 

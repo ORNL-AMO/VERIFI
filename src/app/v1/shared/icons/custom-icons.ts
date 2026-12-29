@@ -69,6 +69,14 @@ export const DataQualityReportIcon = [
   ['path', { stroke: 'currentColor', strokeWidth: 1.15, strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M13.65 15.5h3.7m-3.7 2h2.7' }]
 ] as const satisfies IconSvgObject;
 
+/** Design source: src/assets/icons/cost-savings-report.svg. Keep geometry in sync. */
+export const CostSavingsReportIcon = [
+  ['path', { d: 'M13 2.5V3C13 5.82843 13 7.24264 13.8787 8.12132C14.7574 9 16.1716 9 19 9H19.5M20 10.6569V11M8 22C5 22 4 20.5 4 17V9.45584C4 6.21082 4 4.58831 4.88607 3.48933C5.06508 3.26731 5.26731 3.06508 5.48933 2.88607C6.58831 2 8.21082 2 11.4558 2C12.1614 2 12.5141 2 12.8372 2.11401C12.9044 2.13772 12.9702 2.165 13.0345 2.19575C13.3436 2.34355 13.593 2.593 14.0919 3.09188L18.8284 7.82843C19.4065 8.40649 19.6955 8.69552 19.8478 9.06306C20 9.4306 20 9.83935 20 10.6569', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M7.5 8.75h2m-2 3.25H9', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M19.62707 15.11389 C19.62707 13.93261 18.15989 12.975 16.35 12.975 C14.54012 12.975 13.07292 13.93261 13.07292 15.11389 C13.07292 16.29519 13.96667 16.94721 16.35 16.94721 C18.73332 16.94721 19.925 17.55832 19.925 19.08611 C19.925 20.61389 18.32445 21.225 16.35 21.225 C14.37558 21.225 12.775 20.2674 12.775 19.08611', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M16.625 11.875 V12.8155 M16.625 22.325 V21.3845', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }]
+] as const satisfies IconSvgObject;
+
 /** Design source: src/assets/icons/pump.svg. Keep geometry in sync. */
 export const PumpIcon = [
   ['path', { d: 'M4 4.5V12.5C4 16.8 7.5 19.5 12.5 19.5C17.3 19.5 21 16.6 21 12.2C21 8 17.6 5 13.3 5C11 5 8.9 5.9 7.5 7.5V4.5', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }],
@@ -233,6 +241,7 @@ export const CUSTOM_ICONS = {
   emissionsReport: EmissionsReportIcon,
   savingsReport: SavingsReportIcon,
   dataQualityReport: DataQualityReportIcon,
+  costSavingsReport: CostSavingsReportIcon,
   pump: PumpIcon,
   fan: FanIcon,
   processHeating: ProcessHeatingIcon,

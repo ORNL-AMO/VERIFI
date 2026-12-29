@@ -122,6 +122,10 @@ The facility Data Quality report uses `dataQualityReport`, pairing the report
 page with a magnifying glass examining data rows. Its source is
 [`data-quality-report.svg`](../../../../assets/icons/data-quality-report.svg).
 
+The facility Cost Savings report uses `costSavingsReport`, pairing the report
+page with a dollar sign. Its source is
+[`cost-savings-report.svg`](../../../../assets/icons/cost-savings-report.svg).
+
 Use `reportIcon(report)` when preparing report cards, sidebar entries, switcher
 options, linked-report rows, or workflow stages. It returns the current `report`
 page icon when the report has no custom icon, its saved type is unrecognized, or
