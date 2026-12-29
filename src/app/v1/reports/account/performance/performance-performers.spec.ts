@@ -1,6 +1,6 @@
 import { accountReportSnapshot } from '../testing/account-report-test-fixtures';
 import { performanceSummaryResult } from './testing/performance-summary-fixture';
-import { effectivePerformanceSetup, performanceFacilityCount, performancePerformerLimit } from './performance-performers';
+import { effectivePerformanceSetup, performanceFacilityIds, performancePerformerLimit } from './performance-performers';
 
 describe('Performance performer limits', () => {
   it.each([0, 1, 3, 10, 18])('caps %s included facilities at ten while preserving the preference and results', count => {
@@ -26,12 +26,12 @@ describe('Performance performer limits', () => {
       { facilityId: other.guid, analysisItemId: wrongCategory.guid },
       { facilityId: foreign.guid, analysisItemId: foreignAnalysis.guid }];
     const available = [selected, wrongCategory, foreignAnalysis];
-    expect(performanceFacilityCount({ ...analysis, facilityAnalysisItems: links }, snapshot.account.guid,
-      [facility, other, foreign], available)).toBe(1);
-    expect(performanceFacilityCount(undefined, snapshot.account.guid, [facility], available)).toBe(0);
-    expect(performanceFacilityCount(analysis, 'other-account', [facility], available)).toBe(0);
-    expect(performanceFacilityCount(selected, snapshot.account.guid, [facility], available)).toBe(1);
-    expect(performanceFacilityCount(selected, snapshot.account.guid, [], available)).toBe(0);
+    expect(performanceFacilityIds({ ...analysis, facilityAnalysisItems: links }, snapshot.account.guid,
+      [facility, other, foreign], available).size).toBe(1);
+    expect(performanceFacilityIds(undefined, snapshot.account.guid, [facility], available).size).toBe(0);
+    expect(performanceFacilityIds(analysis, 'other-account', [facility], available).size).toBe(0);
+    expect(performanceFacilityIds(selected, snapshot.account.guid, [facility], available).size).toBe(1);
+    expect(performanceFacilityIds(selected, snapshot.account.guid, [], available).size).toBe(0);
     const result = performanceSummaryResult([1]);
     expect(effectivePerformanceSetup({ numberOfTopPerformers: 5 }, {
       annualFacilityData: [...result.annualFacilityData, ...result.annualFacilityData]

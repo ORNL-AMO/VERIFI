@@ -4,9 +4,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { PerformanceReportSetup } from '@data/models/overview-report';
 import { IdbAccountReport } from '@data/models/idbModels/accountReport';
 import { AccountReportSetupChanges } from '@data/account-workspace/account-report-setup.models';
+import { accountAnalysisReportMeterInputs, performanceReportYearRange } from '@domain/reports/analysis-report-inputs';
 import { ReportAutosaveController } from '@app/v1/reports/shared/editing/report-autosave-controller';
 import { AccountReportActionsService } from '../../account-report-actions.service';
 import { AccountReportWorkbenchContext } from '../../workbench/account-report-workbench-context.service';
+import { performanceFacilityIds } from '../performance-performers';
 
 export interface PerformanceDraft extends Required<Omit<PerformanceReportSetup, 'analysisItemId'>> { reportYear: number | null; }
 interface PerformanceReportDraft { name: string; analysis: string | null; performance: PerformanceDraft; }
@@ -174,20 +176,40 @@ export class PerformanceEditor {
   readonly needsProtection = this.controller.needsProtection;
   readonly canEdit = this.controller.canEdit;
   private readonly draftChanges = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+  readonly analysis = computed(() => {
+    this.draftChanges();
+    this.context.report();
+    const token = this.form.controls.analysis.value;
+    const choice = this.context.analysisOptions().find(option => option.value === token && !option.unavailable)?.selection;
+    if (!choice) return undefined;
+    const workspace = this.context.workspace;
+    return choice.scope === 'facility'
+      ? workspace.facilityAnalyses().find(item => item.guid === choice.analysisGuid && item.facilityId === choice.facilityGuid)
+      : workspace.accountAnalyses().find(item => item.guid === choice.analysisGuid);
+  });
+  readonly facilityIds = computed(() => {
+    const workspace = this.context.workspace;
+    return performanceFacilityIds(this.analysis(), workspace.account()?.guid, workspace.facilities(), workspace.facilityAnalyses());
+  });
+  private readonly meterInputs = computed(() => {
+    const workspace = this.context.workspace;
+    const account = workspace.account(), facilityIds = this.facilityIds();
+    if (!account || !facilityIds.size) return undefined;
+    return accountAnalysisReportMeterInputs({ meters: workspace.meters(), meterData: workspace.meterData() }, account.guid, facilityIds);
+  });
+  readonly meterIds = computed(() => new Set(this.meterInputs()?.meters.map(meter => meter.guid)));
+  readonly yearRange = computed(() => {
+    const analysis = this.analysis(), meterInputs = this.meterInputs();
+    return analysis && meterInputs ? performanceReportYearRange(analysis.baselineYear, meterInputs.meterData) : undefined;
+  });
   readonly setupValid = computed(() => {
     this.draftChanges();
     const state = this.state(), report = this.context.report(), draft = this.form.getRawValue();
     if (!report || !draft.name.trim() || state === 'invalid' || state === 'error') return false;
     if (this.context.findings().some(item => item.code === 'report.configuration.invalid' || item.code === 'report.dates.invalid')) return false;
-    const choice = this.context.analysisOptions().find(option => option.value === draft.analysis && !option.unavailable)?.selection;
-    if (!choice || this.context.needsPairRefresh()) return false;
-    const analysis = choice.scope === 'facility'
-      ? this.context.workspace.facilityAnalyses().find(item => item.guid === choice.analysisGuid && item.facilityId === choice.facilityGuid)
-      : this.context.workspace.accountAnalyses().find(item => item.guid === choice.analysisGuid);
-    return validPerformanceDraft(draft.performance)
-      && Number.isInteger(analysis?.baselineYear)
-      && draft.performance.reportYear !== null
-      && draft.performance.reportYear >= analysis!.baselineYear;
+    const range = this.yearRange(), year = draft.performance.reportYear;
+    return !!range && !this.context.needsPairRefresh() && validPerformanceDraft(draft.performance)
+      && year !== null && year >= range.start && year <= range.end;
   });
   flush(): Promise<boolean> { return this.controller.flush(); }
   retry(): void { this.controller.retry(); }

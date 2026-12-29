@@ -115,15 +115,12 @@ export function buildAnalysisReportInputs(snapshot: AccountWorkspaceSnapshot, an
     owner = { scope: 'facility', facilityGuid: facilities[0].guid, analysisGuid: facilityAnalysis.guid };
   }
   const facilityIds = new Set(facilities.map(item => item.guid));
-  // Keep all meters in selected facilities: water reports can include additional intake.
-  const meters = snapshot.meters.filter(item => item.accountId === accountGuid && facilityIds.has(item.facilityId));
-  const meterIds = new Set(meters.map(item => item.guid));
+  const meterInputs = accountAnalysisReportMeterInputs(snapshot, accountGuid, facilityIds);
   const predictorIds = new Set([...dependencies.values()].flatMap(item => item.groups)
     .flatMap(group => [...(group.predictorVariables ?? []), ...(group.models?.find(model => model.modelId === group.selectedModelId)?.predictorVariables ?? [])])
     .map(variable => variable.id));
   return structuredClone({ owner, account: snapshot.account, analysis, facilities,
-    facilityAnalyses: [...dependencies.values()], meters,
-    meterData: snapshot.meterData.filter(item => item.accountId === accountGuid && meterIds.has(item.meterId)),
+    facilityAnalyses: [...dependencies.values()], ...meterInputs,
     predictors: snapshot.predictors.filter(item => item.accountId === accountGuid && facilityIds.has(item.facilityId) && predictorIds.has(item.guid)),
     predictorData: snapshot.predictorData.filter(item => item.accountId === accountGuid && facilityIds.has(item.facilityId) && predictorIds.has(item.predictorId)) });
 }
@@ -133,6 +130,36 @@ export function reportYears(baselineYear: number, reportYear: number, includeAll
     throw new Error('Choose a report year after the linked analysis baseline year.');
   }
   return Array.from({ length: includeAllYears ? reportYear - baselineYear : 1 }, (_, index) => reportYear - index);
+}
+
+/** Keep all meters in selected facilities, including additional intake for water reports. */
+export function accountAnalysisReportMeterInputs(snapshot: Pick<AccountWorkspaceSnapshot, 'meters' | 'meterData'>,
+  accountGuid: string, facilityIds: ReadonlySet<string>): Pick<AnalysisReportInputs, 'meters' | 'meterData'> {
+  const meters = snapshot.meters.filter(item => item.accountId === accountGuid && facilityIds.has(item.facilityId));
+  const meterIds = new Set(meters.map(item => item.guid));
+  const meterData = snapshot.meterData.filter(item => item.accountId === accountGuid && meterIds.has(item.meterId));
+  return { meters, meterData };
+}
+
+function meterHistoryBounds(meterData: readonly IdbUtilityMeterData[]): { first: number; last: number } {
+  let first = Infinity;
+  let last = -Infinity;
+  for (const { year } of meterData) {
+    if (!Number.isInteger(year) || year < 1800 || year > 9999) continue;
+    first = Math.min(first, year);
+    last = Math.max(last, year);
+  }
+  return { first, last };
+}
+
+/** Bound the whole Performance trend, which includes every year from the baseline. */
+export function performanceReportYearRange(baseline: number, meterData: readonly IdbUtilityMeterData[]):
+  { start: number; end: number } | undefined {
+  const { first, last } = meterHistoryBounds(meterData);
+  if (!Number.isInteger(baseline) || baseline < first - 1) return undefined;
+  // The trend can span at most last - first + 2 years, including a fiscal/backward-reading boundary.
+  const end = Math.min(last + 1, baseline + (last - first + 2) - 1);
+  return baseline <= end ? { start: baseline, end } : undefined;
 }
 
 /** Bound total work by the loaded history, including a fiscal/backward-reading boundary year. */
@@ -149,10 +176,8 @@ export function assertAnalysisReportYears(inputs: CheckedAnalysisReportInputs, y
     }
     return;
   }
-  const dataYears = inputs.meterData.map(item => item.year).filter(year => Number.isInteger(year) && year >= 1800 && year <= 9999);
-  const first = dataYears.reduce((value, year) => Math.min(value, year), Infinity);
-  const last = dataYears.reduce((value, year) => Math.max(value, year), -Infinity);
-  if (!years.length || new Set(years).size !== years.length || !dataYears.length
+  const { first, last } = meterHistoryBounds(inputs.meterData);
+  if (!years.length || new Set(years).size !== years.length || first === Infinity
     || inputs.analysis.baselineYear < first - 1 || years.length > last - first + 2
     || years.some(year => !Number.isInteger(year) || year < inputs.analysis.baselineYear
       || (purpose === 'review' && inputs.kind !== 'facility' && year === inputs.analysis.baselineYear) || year > last + 1)) {

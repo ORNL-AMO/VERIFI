@@ -24,7 +24,9 @@
         </div>
         @if (periodState() === 'evaluating' || periodState() === 'idle') { <p role="status">Finding complete reporting years…</p> }
         @if (periodState() === 'error') { <p class="v1-field-error" role="alert">Reporting years could not be loaded.</p><button type="button" class="v1-btn v1-btn--secondary" (click)="retryPeriods()">Retry reporting years</button> }
-        @if (periodState() === 'ready' && !years().length) { <p class="v1-alert v1-alert--warning">No complete reporting years are available. Review the account’s meter data.</p> }
+        @if (selectedAnalysis && periodState() === 'ready' && !years().length) {
+          <p class="v1-alert v1-alert--warning">No complete reporting years are available for the selected analysis.</p>
+        }
         @if (baselineWarning(); as warning) { <p class="v1-alert v1-alert--warning" role="status">{{ warning }}</p> }
       </div>
     </div>

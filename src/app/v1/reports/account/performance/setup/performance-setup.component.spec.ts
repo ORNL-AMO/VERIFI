@@ -1,10 +1,59 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
+import { getCalanderizedMeterData } from '@domain/calculations/calanderization/calanderizeMeters';
+import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
 import { accountReportSnapshot } from '../../testing/account-report-test-fixtures';
 import { setupAccountReportWorkbench } from '../../testing/account-report-workbench-test-setup';
 import { PerformanceEditor } from '../editing/performance-editor.service';
 import { reportAnalysisToken } from '../../workbench/account-report-workbench.models';
+
+describe('Performance setup reporting years', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('filters out years only available at a skipped facility and requires an available year to continue', async () => {
+    const original = analysisReportFixture();
+    const skipped = { ...original.facilities[0], id: 90, guid: 'skipped-facility' };
+    const skippedMeter = { ...original.meters[0], id: 91, guid: 'skipped-meter', facilityId: skipped.guid };
+    original.accountAnalyses[0].facilityAnalysisItems.push({ facilityId: skipped.guid, analysisItemId: 'skip' });
+    const snapshot = {
+      ...original,
+      facilities: [...original.facilities, skipped],
+      meters: [...original.meters, skippedMeter],
+      meterData: [
+        ...original.meterData.filter(reading => reading.year <= 2023),
+        ...original.meterData.filter(reading => reading.year === 2023).map(reading => ({
+          ...reading, id: reading.id! + 100, guid: `skipped-${reading.guid}`, facilityId: skipped.guid, meterId: skippedMeter.guid, year: 2025
+        }))
+      ],
+      accountReports: [{ ...original.accountReports[0], reportType: 'performance' as const, reportYear: 2025,
+        performanceReportSetup: { ...original.accountReports[0].performanceReportSetup, analysisItemId: 'account-analysis' } }]
+    };
+    const meters = getCalanderizedMeterData(snapshot.meters, snapshot.meterData, snapshot.account, false,
+      { energyIsSource: true, neededUnits: 'MMBtu' }, [], [], snapshot.facilities, snapshot.account.assessmentReportVersion, []);
+    const view = await setupAccountReportWorkbench(snapshot, [
+      { provide: WorkspaceCalendarizationService, useValue: {
+        calendarizeBase: () => of({ state: 'ready', meters }), project: () => ({ state: 'ready', meters })
+      } }
+    ]);
+    const workbench = await view.open('report');
+    const editor = workbench.workbench.session()!.injector.get(PerformanceEditor);
+    const root = view.harness.fixture.nativeElement as HTMLElement;
+    const year = root.querySelector<HTMLSelectElement>('#performance-report-year')!;
+    expect([...year.options].map(option => option.textContent?.trim())).toEqual([
+      'Not selected', '2025 — saved year unavailable', '2022', '2023'
+    ]);
+    expect(year.selectedOptions[0].textContent?.trim()).toBe('2025 — saved year unavailable');
+    expect(workbench.workbench.canContinue()).toBe(false);
+    expect(view.updateSetup).not.toHaveBeenCalled();
+
+    year.value = [...year.options].find(option => option.textContent?.trim() === '2023')!.value;
+    year.dispatchEvent(new Event('change'));
+    expect(await editor.flush()).toBe(true);
+    expect(view.updateSetup).toHaveBeenCalledExactlyOnceWith('report', { reportYear: 2023 });
+    expect(workbench.workbench.canContinue()).toBe(true);
+  });
+});
 
 describe('Performance setup baseline comparison', () => {
   afterEach(() => TestBed.resetTestingModule());

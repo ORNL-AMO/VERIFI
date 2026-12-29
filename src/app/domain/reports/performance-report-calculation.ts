@@ -1,16 +1,16 @@
 import { PerformanceReport } from '@domain/calculations/performance-report-calculations/performanceReport';
-import { AnalysisReportInputs, assertAnalysisReportYears } from './analysis-report-inputs';
+import { AnalysisReportInputs, performanceReportYearRange } from './analysis-report-inputs';
 
 /** Cloneable report data; exclude the large intermediate model/calculation summaries. */
 export type PerformanceReportResult = Pick<PerformanceReport,
   'reportYear' | 'annualFacilityData' | 'annualGroupData' | 'annualUtilityData' | 'facilityTotals'>;
 
 export function performanceReportYears(inputs: AnalysisReportInputs, reportYear: number): readonly number[] {
-  // Validate before allocating the range, including unreasonable imported year spans.
-  assertAnalysisReportYears(inputs, [reportYear], 'performance');
-  const years = Array.from({ length: reportYear - inputs.analysis.baselineYear + 1 }, (_, index) => inputs.analysis.baselineYear + index);
-  assertAnalysisReportYears(inputs, years, 'performance');
-  return years;
+  const range = performanceReportYearRange(inputs.analysis.baselineYear, inputs.meterData);
+  if (!range || !Number.isInteger(reportYear) || reportYear < range.start || reportYear > range.end) {
+    throw new Error('The reporting periods fall outside the available meter history. Review the analysis baseline and report year.');
+  }
+  return Array.from({ length: reportYear - range.start + 1 }, (_, index) => range.start + index);
 }
 
 export function calculatePerformanceReport(inputs: AnalysisReportInputs, reportYear: number): PerformanceReportResult {

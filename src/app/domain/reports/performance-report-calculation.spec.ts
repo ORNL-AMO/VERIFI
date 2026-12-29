@@ -24,6 +24,13 @@ describe('Performance report calculation adapter', () => {
     expect(calculateAnalysisDataChecks(inputs, 2022, 'performance').hasBlockingErrors).toBe(false);
     expect(() => calculateAnalysisDataChecks(inputs, 2022)).toThrow('reporting periods');
   });
+  it('allows a boundary year without extending the trend beyond the meter history limit', () => {
+    const inputs = buildAnalysisReportInputs(analysisReportFixture(), 'account-analysis');
+    expect(performanceReportYears(inputs, 2025)).toEqual([2022, 2023, 2024, 2025]);
+    const earlyBaseline = { ...inputs, analysis: { ...inputs.analysis, baselineYear: 2021 } };
+    expect(performanceReportYears(earlyBaseline, 2024)).toEqual([2021, 2022, 2023, 2024]);
+    expect(() => performanceReportYears(earlyBaseline, 2025)).toThrow('outside the available meter history');
+  });
   it.each([2021, 2023.5, 10000, Number.NaN, -1])('rejects invalid or unbounded year %s', year => {
     const inputs = buildAnalysisReportInputs(analysisReportFixture(), 'account-analysis');
     expect(() => calculatePerformanceReport(inputs, year)).toThrow();

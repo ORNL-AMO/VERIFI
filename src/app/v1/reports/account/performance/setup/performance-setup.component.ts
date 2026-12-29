@@ -7,7 +7,7 @@ import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/
 import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { getYearsWithFullDataAccount } from '@domain/calculations/shared-calculations/calculationsHelpers';
 import { matchingPerformanceContentPreset, PERFORMANCE_CONTENT_GROUPS, PERFORMANCE_CONTENT_PRESETS, PerformanceContentPreset, performanceContentKeys, performanceContentPresetChanges } from './performance-content-options';
-import { performanceFacilityCount, performancePerformerLimit } from '../performance-performers';
+import { performancePerformerLimit } from '../performance-performers';
 
 type ContentGroup = (typeof PERFORMANCE_CONTENT_GROUPS)[number];
 type ContentRow = ContentGroup['rows'][number];
@@ -91,18 +91,8 @@ export class PerformanceSetupComponent {
   setContentPreset(preset: PerformanceContentPreset): void {
     if (this.editor.canEdit()) this.form.patchValue(performanceContentPresetChanges(preset));
   }
-  readonly analysis = computed(() => {
-    const choice = this.context.analysisOptions().find(option => option.value === this.current().analysis)?.selection;
-    return choice?.scope === 'facility'
-      ? this.context.workspace.facilityAnalyses().find(item => item.guid === choice.analysisGuid && item.facilityId === choice.facilityGuid)
-      : this.context.workspace.accountAnalyses().find(item => item.guid === choice?.analysisGuid);
-  });
-  readonly includedFacilityCount = computed(() => {
-    const available = this.context.analysisOptions().some(option => option.value === this.current().analysis && !option.unavailable);
-    const workspace = this.context.workspace;
-    return available && workspace.isReady() ? performanceFacilityCount(this.analysis(), workspace.account()?.guid,
-      workspace.facilities(), workspace.facilityAnalyses()) : 0;
-  });
+  readonly analysis = this.editor.analysis;
+  readonly includedFacilityCount = computed(() => this.context.workspace.isReady() ? this.editor.facilityIds().size : 0);
   readonly water = computed(() => this.analysis()?.analysisCategory === 'water');
   private readonly projection = computed(() => {
     const base = this.base(), account = this.context.workspace.account();
@@ -113,7 +103,12 @@ export class PerformanceSetupComponent {
   readonly periodState = computed(() => this.base().state === 'ready' ? this.projection()?.state ?? 'ready' : this.base().state);
   readonly years = computed(() => {
     const account = this.context.workspace.account(), projection = this.projection();
-    return account && projection?.state === 'ready' ? getYearsWithFullDataAccount([...projection.meters], account) : [];
+    const range = this.editor.yearRange();
+    if (!account || projection?.state !== 'ready' || !range) return [];
+    const meterIds = this.editor.meterIds();
+    const meters = projection.meters.filter(item => meterIds.has(item.meter.guid));
+    return getYearsWithFullDataAccount(meters, account)
+      .filter(year => year >= range.start && year <= range.end && year >= 1800 && year <= 9999);
   });
   readonly savedYearUnavailable = computed(() => {
     const year = this.current().performance?.reportYear;

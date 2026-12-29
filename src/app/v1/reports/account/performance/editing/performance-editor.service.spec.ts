@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { computed, signal } from '@angular/core';
 import { vi } from 'vitest';
+import { getNewIdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
+import { getNewIdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountReportActionsService } from '../../account-report-actions.service';
 import { AccountReportWorkbenchContext } from '../../workbench/account-report-workbench-context.service';
@@ -18,7 +20,8 @@ describe('PerformanceEditor', () => {
     const snapshot = accountReportSnapshot();
     snapshot.accountReports[0].reportType = 'performance';
     snapshot.accountReports[0].performanceReportSetup.analysisItemId = 'account-analysis';
-    store.publish(snapshot);
+    const meter = getNewIdbUtilityMeter(snapshot.facilities[0].guid, snapshot.account.guid, true, 'MMBtu');
+    store.publish({ ...snapshot, meters: [meter], meterData: [{ ...getNewIdbUtilityMeterData(meter, []), year: 2018 }] });
     updateSetup = vi.fn(async (_guid, changes) => {
       const latest = store.accountReports()[0];
       const report = { ...latest, ...(changes.reportYear !== undefined ? { reportYear: changes.reportYear ?? undefined } : {}),
