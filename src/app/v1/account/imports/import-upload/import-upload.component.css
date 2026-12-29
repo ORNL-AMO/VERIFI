@@ -2,7 +2,7 @@
 
 .import-page { display: grid; gap: var(--v1-space-4, 1rem); width: 100%; max-width: 78rem; margin: 0 auto; padding: var(--v1-space-4, 1rem); }
 .upload-header { align-items: start; grid-template-columns: minmax(0, 1fr) auto; }
-.template-link { align-self: start; }
+.upload-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 
 .upload-options { display: grid; }
 .upload-panel h2 { margin: 0; font-size: 1.05rem; }
@@ -41,7 +41,6 @@
 @media (max-width: 40rem) {
   .import-page { padding: .75rem; }
   .upload-header { grid-template-columns: 1fr; }
-  .template-link { justify-self: start; }
   .file-drop { min-height: 13rem; }
   .queue-list li { align-items: stretch; flex-direction: column; }
   .queue-list .v1-btn { width: 100%; }

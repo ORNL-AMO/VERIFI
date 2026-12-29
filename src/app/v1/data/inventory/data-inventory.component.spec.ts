@@ -1,7 +1,7 @@
-import { signal, WritableSignal } from '@angular/core';
+import { computed, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { Router, RouterModule } from '@angular/router';
+import { Router, RouterLink, RouterModule } from '@angular/router';
 import { vi } from 'vitest';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
@@ -23,6 +23,7 @@ import { InventoryHeaderActionsRegistry } from './inventory-header-actions.servi
 
 describe('DataInventoryComponent', () => {
   let fixture: ComponentFixture<DataInventoryComponent>;
+  let uploadOrigin: WritableSignal<string | undefined>;
   let account: ReturnType<typeof signal<IdbAccount | undefined>>;
   let facilities: ReturnType<typeof signal<IdbFacility[]>>;
   let canWrite: ReturnType<typeof signal<boolean>>;
@@ -82,7 +83,16 @@ describe('DataInventoryComponent', () => {
           useValue: { isSingleSiteWorkspace: () => false,
             activeEnergyUseGroupGuid, headerFacility: () => facilities()[0],
             facilityInventoryLink: (guid: string) => ({ route: ['/v1', 'workspace', 'account', 'account-a', 'data', 'portfolio', 'energy-uses'], queryParams: { facility: guid } }),
-            activePortfolioTab, uploadQuery: () => ({}), inventoryFacilityGuid: signal<string | undefined>(undefined), changeFacilityScope: vi.fn(),
+            activePortfolioTab,
+            uploadQuery: computed(() => {
+              const returnUrl = uploadOrigin();
+              return returnUrl ? { facilityGuid: 'facility-b', returnUrl } : {};
+            }),
+            uploadNavigationState: computed(() => {
+              const uploadCancelUrl = uploadOrigin();
+              return uploadCancelUrl ? { uploadCancelUrl } : undefined;
+            }),
+            inventoryFacilityGuid: signal<string | undefined>(undefined), changeFacilityScope: vi.fn(),
             openFacility: vi.fn(async () => undefined),
             accountSettingsRoute: (accountGuid: string, detail = 'profile') => ['/v1', 'workspace', 'account', accountGuid, 'settings', detail],
             facilitySettingsRoute: (facilityGuid: string, detail = 'profile') => ['/v1', 'workspace', 'facility', facilityGuid, 'settings', detail],
@@ -100,6 +110,7 @@ describe('DataInventoryComponent', () => {
         { provide: MeterGroupCommandHandler, useValue: {} }
       ]
     });
+    uploadOrigin = signal(undefined);
     fixture = TestBed.createComponent(DataInventoryComponent);
     fixture.detectChanges();
   });
@@ -147,6 +158,17 @@ describe('DataInventoryComponent', () => {
     expect([...fixture.nativeElement.querySelectorAll('header .page-identity__crumb')].map((item: HTMLElement) => item.textContent.trim())).toEqual(['Account A', 'Beta Works']);
     fixture.nativeElement.querySelector('header .page-identity__crumb button').click();
     expect(navigation.changeFacilityScope).toHaveBeenCalledWith({ kind: 'all' });
+  });
+
+  it('passes the filtered Data view to Upload in navigation state', () => {
+    const origin = '/v1/workspace/account/account-a/data/portfolio/meters?facility=facility-b';
+    uploadOrigin.set(origin);
+    fixture.detectChanges();
+
+    const upload = fixture.debugElement.queryAll(By.directive(RouterLink))
+      .find(link => link.nativeElement.textContent.trim() === 'Upload data')!.injector.get(RouterLink);
+    expect(upload.state).toEqual({ uploadCancelUrl: origin });
+    expect(upload.queryParams).toEqual({ facilityGuid: 'facility-b', returnUrl: origin });
   });
 
   it('renders the portfolio shell and delegates the default content to the facilities tab', () => {

@@ -1,5 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Params, Router } from '@angular/router';
+import { ImportSessionService } from '@app/v1/account/imports/import-session.service';
+import type { UploadNavigationState } from '@app/v1/account/imports/upload-navigation-state';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
@@ -27,6 +29,7 @@ export class WorkspaceNavigationService {
   private readonly status = inject(WorkspaceStatusService);
   private readonly unsavedChanges = inject(UnsavedChangesService);
   private readonly context = inject(WorkspaceContextService);
+  private readonly importSession = inject(ImportSessionService);
   private readonly currentUrl = this.context.currentUrl;
   private readonly activePanelTabState = signal<PanelTabId>(DEFAULT_PANEL_TAB);
 
@@ -111,8 +114,15 @@ export class WorkspaceNavigationService {
 
   readonly scopeChangePending = signal(false);
   readonly scopeNotice = signal('');
-  readonly uploadQuery = computed(() => ({ ...(isWorkspaceDataDestination(this.routeState()) ? { returnUrl: this.currentUrl() } : {}),
-    ...(this.contextFacility() ? { facilityGuid: this.contextFacility()!.guid } : {}) }));
+  readonly uploadNavigationState = computed<UploadNavigationState>(() => ({ uploadCancelUrl: this.currentUrl() }));
+  readonly uploadQuery = computed(() => {
+    const state = this.routeState();
+    const facility = this.contextFacility();
+    return {
+      ...(isWorkspaceDataDestination(state) ? { returnUrl: this.currentUrl() } : {}),
+      ...(facility ? { facilityGuid: facility.guid } : {})
+    };
+  });
   readonly panelContent = computed(() => buildWorkspacePanelContent({
     account: this.account(), facility: this.contextFacility(), singleFacility: this.singleFacilityContext(),
     counts: this.contextCounts(), route: this.routeState(), activePanelTab: this.activePanelTab(),
@@ -195,7 +205,8 @@ export class WorkspaceNavigationService {
     const facilityGuid = scope.kind === 'facility' ? scope.facilityGuid : undefined;
     if (!dataInventory && state.section === 'imports') {
       const { queryParams } = this.router.parseUrl(this.currentUrl());
-      return this.navigateScopeDestination([], { ...queryParams, facilityGuid: facilityGuid ?? null }, true);
+      return this.navigateScopeDestination([], { ...queryParams, facilityGuid: facilityGuid ?? null }, true,
+        this.importSession.uploadNavigationState());
     }
     let route: string[];
     let query = facilityScopeQuery(scope);
@@ -227,7 +238,8 @@ export class WorkspaceNavigationService {
     return this.navigateScopeDestination(route, query);
   }
 
-  private async navigateScopeDestination(route: string[] | string, queryParams?: Params, keepUploadDrafts = false): Promise<boolean> {
+  private async navigateScopeDestination(route: string[] | string, queryParams?: Params, keepUploadDrafts = false,
+    state?: UploadNavigationState): Promise<boolean> {
     if (this.scopeChangePending() || this.workspace.hasPending()) return false;
     this.scopeChangePending.set(true);
     this.contextNavigationError.set('');
@@ -244,7 +256,8 @@ export class WorkspaceNavigationService {
         if (!this.unsavedChanges.confirmDiscard()) return false;
       }
       const opened = await (typeof route === 'string' ? this.router.navigateByUrl(route)
-        : queryParams ? this.router.navigate(route, { queryParams }) : this.router.navigate(route));
+        : state ? this.router.navigate(route, { queryParams, state })
+          : queryParams ? this.router.navigate(route, { queryParams }) : this.router.navigate(route));
       if (opened) this.scopeNotice.set('');
       return opened;
     } catch {
@@ -343,7 +356,8 @@ export class WorkspaceNavigationService {
     if (account && sectionId === 'imports') {
       const inUpload = this.activeSection() === 'imports';
       const query = inUpload ? this.router.parseUrl(this.currentUrl()).queryParams : this.uploadQuery();
-      await this.navigateScopeDestination(this.accountImportsRoute(account.guid), query, inUpload);
+      const state = inUpload ? this.importSession.uploadNavigationState() : this.uploadNavigationState();
+      await this.navigateScopeDestination(this.accountImportsRoute(account.guid), query, inUpload, state);
       return;
     }
     if (account && sectionId === 'settings') {

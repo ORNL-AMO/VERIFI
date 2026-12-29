@@ -2,7 +2,7 @@
   <ul class="quick-links" role="list">
     @for (link of links(); track link.label) {
       <li>
-        <a [routerLink]="link.route" [queryParams]="link.query">
+        <a [routerLink]="link.route" [queryParams]="link.query" [state]="link.state">
           <app-ui-icon [name]="link.icon" [size]="22"/>
           <span>{{ link.label }}</span>
         </a>

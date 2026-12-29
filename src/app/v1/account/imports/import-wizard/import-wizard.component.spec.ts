@@ -113,7 +113,10 @@ describe('ImportWizardComponent', () => {
         { provide: ActivatedRoute, useValue: {} },
         { provide: Router, useValue: router },
         { provide: UnsavedChangesService, useValue: {} },
-        { provide: ImportSessionService, useValue: { draft: (id: string) => id === 'draft-2' ? { id } : undefined } },
+        { provide: ImportSessionService, useValue: {
+          draft: (id: string) => id === 'draft-2' ? { id } : undefined,
+          uploadNavigationState: () => ({ uploadCancelUrl: '/v1/workspace/account/account-1/home' })
+        } },
         { provide: ImportWizardStateService, useValue: state }
       ]
     });
@@ -123,7 +126,7 @@ describe('ImportWizardComponent', () => {
     component.openUpload();
     expect(router.navigate).toHaveBeenCalledWith(
       ['/v1/workspace/account', 'account-1', 'imports', 'upload'],
-      { queryParamsHandling: 'preserve' }
+      { queryParamsHandling: 'preserve', state: { uploadCancelUrl: '/v1/workspace/account/account-1/home' } }
     );
     expect(component.canNavigateWithoutDiscard(snapshot('/v1/workspace/account/account-1/imports/upload?facilityGuid=facility-a'))).toBe(true);
     expect(component.canNavigateWithoutDiscard(snapshot('/v1/workspace/account/account-1/imports/file/draft-2/review'))).toBe(true);
