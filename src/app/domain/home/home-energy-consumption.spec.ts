@@ -2,7 +2,7 @@ import { getNewIdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { visualizationSnapshot } from '@app/v1/visualizations/testing/visualization-test-fixtures';
 import { civilMonthIndex, civilMonthRange } from '../visualizations/visualization-periods';
 import type { VisualizationSourceResolution, VisualizationObservation } from '../visualizations/visualization-source-provider';
-import { homeEnergyConsumption, homeEnergyMeters } from './home-energy-consumption';
+import { homeEnergyConsumption, homeEnergyFiscalYears, homeEnergyMeters } from './home-energy-consumption';
 import { homeUtilityScope } from './home-utilities';
 
 const initial = visualizationSnapshot();
@@ -15,10 +15,10 @@ const snapshot = { ...initial, account, meters, facilities };
 type Values = Readonly<Record<string, readonly (number | VisualizationObservation | undefined)[]>>;
 const calendarDate = '2025-11-01';
 
-function evidence(values: Values, measure: 'energy' | 'cost' = 'energy'): VisualizationSourceResolution {
+function evidence(values: Values, measure: 'energy' | 'cost' = 'energy', seriesMeters = meters): VisualizationSourceResolution {
   return { state: 'ready', identity: { accountGuid: account.guid, workspaceRevision: 1, definitionGuid: 'energy-test', definitionRevision: 1,
     scope: homeUtilityScope(scopeOwner, snapshot), sourceId: measure, requestId: 'test' },
-    resolved: { series: meters.map(meter => ({ id: meter.guid, sourceId: measure, label: meter.name, resourceGuid: meter.guid,
+    resolved: { series: seriesMeters.map(meter => ({ id: meter.guid, sourceId: measure, label: meter.name, resourceGuid: meter.guid,
       metric: measure, unit: measure === 'energy' ? 'kWh' : 'USD', dimension: measure === 'energy' ? 'energy' : 'currency', additive: true })),
       periods: [], references: [], provenance: ['measured'], quality: { partial: false, warnings: [] }, alignment: { kind: 'civil-month', key: 'YYYY-MM' },
       data: { kind: 'time-series', rows: Object.entries(values).map(([month, row]) => ({
@@ -89,5 +89,134 @@ describe('Energy Consumption measured results', () => {
     const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence({ ...usage, '2025-10': [partial, 30] }), undefined, calendarDate);
     expect(result).toMatchObject({ latest: { value: 45, observed: 2, complete: 1, expected: 2, partial: true },
       ytd: { current: { end: '2025-09-30' } }, previousMonth: { difference: undefined }, previousYear: { difference: undefined } });
+  });
+
+  it('keeps closing-month use in totals and compares only meters eligible in both months', () => {
+    const closed = { ...facilities[1], closureMonth: '2025-06' };
+    const closedSnapshot = { ...snapshot, facilities: [facilities[0], closed] };
+    const energy = evidence({ '2025-06': [100, 60], '2025-07': [105, 99], '2025-08': [undefined, 99] });
+    const cost = evidence({ '2025-06': [40, 20], '2025-07': [50, 99] }, 'cost');
+    const result = homeEnergyConsumption(closedSnapshot, scopeOwner, meters, energy, cost, calendarDate,
+      { kind: 'fixed', basis: 'calendar', start: '2025-06-01', end: '2025-07-31' });
+    expect(result).toMatchObject({ state: 'ready', latest: { value: 105, expected: 1, partial: false },
+      total: { value: 265, expected: 3, observed: 3, partial: false }, cost: { value: 110, expected: 3, partial: false },
+      facilitiesReporting: 1, facilitiesExpected: 1, previousMonth: { difference: 5, relative: 0.05,
+        current: { value: 105 }, previous: { value: 100 }, limitedByClosure: true },
+      details: [{ total: { value: 205 } }, { total: { value: 60 }, latest: { value: undefined, expected: 0, closed: true } }] });
+    expect(homeEnergyConsumption(closedSnapshot, scopeOwner, meters, energy, cost, calendarDate)).toMatchObject({
+      state: 'ready', latestRange: { start: '2025-07-01' } });
+    expect(homeEnergyConsumption(closedSnapshot, scopeOwner, meters, energy, cost, calendarDate,
+      { kind: 'fixed', basis: 'calendar', start: '2025-08-01', end: '2025-08-31' })).toMatchObject({
+      state: 'ready', latest: { value: undefined, expected: 1, observed: 0 }, previousMonth: { difference: undefined }
+    });
+  });
+
+  it('compares the same meters over fiscal YTD while retaining use recorded before closure', () => {
+    const closedSnapshot = { ...snapshot, facilities: [facilities[0], { ...facilities[1], closureMonth: '2025-08' }] };
+    const result = homeEnergyConsumption(closedSnapshot, scopeOwner, meters, evidence(usage), undefined, calendarDate);
+    expect(result).toMatchObject({ state: 'ready',
+      ytd: { limitedByClosure: true, current: { start: '2025-07-01', end: '2025-10-31' },
+        measured: { value: 70, expected: 4 }, prior: { value: 50, expected: 4 } },
+      recordedYtd: { measured: { value: 135, observed: 6, expected: 6, partial: false } }, ytdRelative: 0.4 });
+
+    const gap = evidence({ ...usage, '2025-09': [undefined, 30] });
+    expect(homeEnergyConsumption(closedSnapshot, scopeOwner, meters, gap, undefined, calendarDate)).toMatchObject({
+      state: 'ready', ytd: { limitedByClosure: false, current: { start: '2025-07-01', end: '2025-08-31' },
+        measured: { value: 100 }, prior: { value: 65 } },
+      recordedYtd: { measured: { value: 115, partial: true } }
+    });
+  });
+
+  it('uses the historical YTD comparison when the selected period ends after the last facility closes', () => {
+    const closed = { ...facilities[0], closureMonth: '2025-06', fiscalYear: 'calendarYear' as const };
+    const owner = { kind: 'facility' as const, guid: closed.guid };
+    const closedSnapshot = { ...snapshot, facilities: [closed], meters: [meters[0]] };
+    const readings: Record<string, number[]> = {};
+    for (let month = 1; month <= 6; month++) {
+      readings[`2024-0${month}`] = [10];
+      readings[`2025-0${month}`] = [20];
+    }
+    const result = homeEnergyConsumption(closedSnapshot, owner, [meters[0]], evidence(readings), undefined, '2026-01-01',
+      { kind: 'fixed', basis: 'calendar', start: '2025-01-01', end: '2025-12-31' });
+
+    expect(result).toMatchObject({ state: 'ready', ytd: { current: { end: '2025-06-30' },
+      measured: { value: 120 }, prior: { value: 60 } }, ytdRelative: 1 });
+  });
+
+  it('uses only continuing meters when a facility closes and another meter retires', () => {
+    const closed = { ...facilities[1], closureMonth: '2025-06' };
+    const retired = { ...meters[0], guid: '2', noLongerInUse: true, noLongerInUseYear: 2025, noLongerInUseMonth: 5 };
+    const comparedMeters = [...meters, retired];
+    const value = { ...snapshot, facilities: [facilities[0], closed], meters: comparedMeters };
+    const energy = evidence({ '2025-06': [100, 60, 20], '2025-07': [105, undefined, undefined] }, 'energy', comparedMeters);
+
+    expect(homeEnergyConsumption(value, scopeOwner, comparedMeters, energy, undefined, calendarDate)).toMatchObject({
+      state: 'ready', previousMonth: { current: { value: 105 }, previous: { value: 100 }, relative: 0.05 }
+    });
+  });
+
+  it('uses shared meters when an earlier retirement changes coverage at a facility with a saved closure', () => {
+    const closing = { ...facilities[0], closureMonth: '2025-07' };
+    const retired = { ...meters[0], guid: '1', noLongerInUse: true, noLongerInUseYear: 2025, noLongerInUseMonth: 4 };
+    const comparedMeters = [meters[0], retired];
+    const value = { ...snapshot, facilities: [closing], meters: comparedMeters };
+    const energy = evidence({ '2025-05': [100, 60], '2025-06': [105, undefined] }, 'energy', comparedMeters);
+
+    expect(homeEnergyConsumption(value, scopeOwner, comparedMeters, energy, undefined, '2025-06-30')).toMatchObject({
+      state: 'ready', previousMonth: { current: { value: 105 }, previous: { value: 100 }, relative: 0.05, limitedByClosure: true }
+    });
+  });
+
+  it('keeps closing-year annual energy and cost across fiscal years without extending reporting', () => {
+    const annualMeter = { ...meters[1], meterReadingDataApplication: 'fullYear' as const };
+    const closed = { ...facilities[1], fiscalYear: account.fiscalYear, fiscalYearMonth: account.fiscalYearMonth,
+      fiscalYearCalendarEnd: true, closureMonth: '2025-06' };
+    const owner = { kind: 'facility' as const, guid: closed.guid };
+    const closedSnapshot = { ...snapshot, facilities: [closed], meters: [annualMeter] };
+    const annualReadings = (value: number, count = 12) => Object.fromEntries(Array.from({ length: count }, (_, month) =>
+      [`2025-${String(month + 1).padStart(2, '0')}`, [undefined, value]]));
+    const energy = evidence({ ...annualReadings(10), '2026-01': [undefined, 999] });
+    const cost = evidence({ ...annualReadings(20), '2026-01': [undefined, 999] }, 'cost');
+    const date = '2026-09-01';
+    const fullYear = homeEnergyConsumption(closedSnapshot, owner, [annualMeter], energy, cost, date,
+      { kind: 'fixed', basis: 'calendar', start: '2025-01-01', end: '2025-12-31' });
+    expect(fullYear).toMatchObject({ state: 'ready',
+      total: { value: 120, observed: 6, expected: 6, partial: false, includesAnnualAllocation: true },
+      cost: { value: 240, observed: 6, expected: 6, partial: false, includesAnnualAllocation: true },
+      latest: { value: 10, observed: 0, expected: 0, closed: true, includesAnnualAllocation: true },
+      previousMonth: { difference: undefined }, previousYear: { difference: undefined },
+      annual: [{ key: '2025', values: [{ value: 60 }] },
+        { key: '2026', values: [{ value: 60, expected: 0, includesAnnualAllocation: true }] }]
+    });
+    expect(homeEnergyFiscalYears(closedSnapshot, closed, [annualMeter], energy)).toEqual({ state: 'ready', years: [2026, 2025] });
+    expect(homeEnergyConsumption(closedSnapshot, owner, [annualMeter], energy, cost, date)).toMatchObject({
+      state: 'ready', latestRange: { start: '2025-06-01' }, latest: { value: 10, observed: 1, expected: 1 }
+    });
+    expect(homeEnergyConsumption(closedSnapshot, owner, [annualMeter], energy, cost, date, { kind: 'all-history' })).toMatchObject({
+      state: 'ready', range: { start: '2025-01-01', end: '2025-12-31' }, latestRange: { start: '2025-06-01' },
+      total: { value: 120 }, cost: { value: 240 }, monthly: expect.arrayContaining([{ key: '2025-12-01',
+        range: civilMonthRange(civilMonthIndex('2025-12-01')), values: [expect.objectContaining({ value: 10 })] }])
+    });
+    expect(homeEnergyConsumption(closedSnapshot, owner, [annualMeter], energy, cost, '2025-07-15',
+      { kind: 'fiscal-year', year: 2026 })).toMatchObject({ state: 'ready', inProgress: true,
+      range: { start: '2025-07-01', end: '2025-07-31' }, total: { value: 10, expected: 0, includesAnnualAllocation: true } });
+    const calendarSnapshot = { ...closedSnapshot, facilities: [{ ...closed, fiscalYear: 'calendarYear' as const }] };
+    expect(homeEnergyConsumption(calendarSnapshot, owner, [annualMeter], energy, cost, '2025-07-15',
+      { kind: 'fiscal-year', year: 2025 })).toMatchObject({ state: 'ready', inProgress: true,
+      range: { start: '2025-01-01', end: '2025-07-31' }, latestRange: { start: '2025-06-01' },
+      total: { value: 70, expected: 6, includesAnnualAllocation: true }, cost: { value: 140 } });
+
+    const retiredAnnualMeter = { ...annualMeter, noLongerInUse: true, noLongerInUseYear: 2025, noLongerInUseMonth: 4 };
+    const retiredSnapshot = { ...closedSnapshot, meters: [retiredAnnualMeter] };
+    const retiredEnergy = evidence(annualReadings(10, 5)), retiredCost = evidence(annualReadings(20, 5), 'cost');
+    expect(homeEnergyConsumption(retiredSnapshot, owner, [retiredAnnualMeter], retiredEnergy, retiredCost, date,
+      { kind: 'all-history' })).toMatchObject({ state: 'ready', range: { start: '2025-01-01', end: '2025-12-31' },
+      latestRange: { start: '2025-05-01' }, total: { value: 120, observed: 5, expected: 5, includesAnnualAllocation: true },
+      cost: { value: 240, observed: 5, expected: 5, includesAnnualAllocation: true } });
+    expect(homeEnergyFiscalYears(retiredSnapshot, closed, [retiredAnnualMeter], retiredEnergy)).toEqual({ state: 'ready', years: [2026, 2025] });
+    expect(homeEnergyConsumption(closedSnapshot, owner, [annualMeter], energy, cost, date,
+      { kind: 'fixed', basis: 'calendar', start: '2026-01-01', end: '2026-01-31' })).toMatchObject({
+      state: 'ready', total: { value: undefined, expected: 0, closed: true }, cost: { value: undefined, expected: 0, closed: true }
+    });
   });
 });

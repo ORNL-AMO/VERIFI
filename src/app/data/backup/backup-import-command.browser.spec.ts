@@ -108,6 +108,26 @@ describe('BackupImportCommandService restore transactions in Chromium', () => {
     expect(snapshot.facilityReports).toEqual(original);
   });
 
+  it.each(['Account', 'Facility'] as const)('preserves a facility closing month in a %s backup', async scope => {
+    const snapshot = dataQualityPredictorReadingsSnapshot([]);
+    const closureMonth = '2025-06';
+    snapshot.facilities[0].closureMonth = closureMonth;
+    const builder = new WorkspaceBackupSnapshotBuilder();
+    const raw = scope === 'Account' ? builder.buildAccountBackup(snapshot) : builder.buildFacilityBackup(snapshot, 'facility-a');
+    const backup = new BackupPreparationService().prepare(JSON.parse(JSON.stringify(raw)));
+    if (scope === 'Account') {
+      await createService().importAccountBackupFile(backup, 0);
+    } else {
+      await harness.seed({ accounts: [snapshot.account] });
+      await createService().importFacilityBackupFile(backup, snapshot.account.guid, 0);
+    }
+    await harness.reopen();
+    const [facility] = await harness.getAll('facilities');
+    expect(facility).toMatchObject({ closureMonth });
+    expect(facility.guid).not.toBe(snapshot.facilities[0].guid);
+    expect((await harness.getAll('accounts'))[0]).not.toHaveProperty('closureMonth');
+  });
+
   it.each(['Account', 'Facility'] as const)('keeps Savings banking and predictor choices linked after a %s restore as new', async scope => {
     const snapshot = dataQualityPredictorReadingsSnapshot();
     const facility = snapshot.facilities[0], analysis = snapshot.facilityAnalyses[0];

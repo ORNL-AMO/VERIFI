@@ -22,6 +22,7 @@ import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { StatusItem } from '@app/v1/status/status.models';
+import { reportingEndThroughClosure } from '@app/v1/status/status-closure';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { IdbPredictor, isStandardPredictor } from '@data/models/idbModels/predictor';
@@ -82,7 +83,12 @@ export class PredictorWorkbenchReadingsComponent implements HasUnsavedChanges, O
     this.context.predictor(),
     this.context.readings()
   ));
-  readonly missingMonths = computed(() => findMissingPredictorMonths(this.context.readings()));
+  readonly missingMonths = computed(() => {
+    const predictor = this.context.predictor();
+    if (!predictor) return [];
+    const through = reportingEndThroughClosure(predictor, this.workspace.facility()?.closureMonth);
+    return findMissingPredictorMonths(this.context.readings(), through);
+  });
   readonly findings = computed(() => this.context.findings().filter(finding =>
     finding.destination.kind === 'predictor-tab' && finding.destination.tab === 'readings'));
 
@@ -256,7 +262,13 @@ export class PredictorWorkbenchReadingsComponent implements HasUnsavedChanges, O
         break;
       case 'fill-missing':
         await this.runAction('Missing predictor months could not be filled.', async () => {
-          const added = await this.actions.fillMissingPredictorMonths(predictor.guid, confirmation.months);
+          const current = new Set(this.missingMonths().map(month => month.key));
+          const months = confirmation.months.filter(month => current.has(month.key));
+          if (months.length === 0) {
+            this.closeConfirmation();
+            return;
+          }
+          const added = await this.actions.fillMissingPredictorMonths(predictor.guid, months);
           if (!isCurrent()) return;
           this.closeConfirmation();
           this.actionStatus.set(`${added.length} missing month${added.length === 1 ? '' : 's'} filled.`);

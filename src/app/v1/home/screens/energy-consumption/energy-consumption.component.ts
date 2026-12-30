@@ -1,8 +1,8 @@
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { UtilityVisualizationSource } from '@domain/visualizations/visualization-definition';
-import { homeEnergyConsumption, homeEnergyMeters } from '@domain/home/home-energy-consumption';
-import { homeFiscalYears, homeObservedUtilityMonths } from '@domain/home/home-measured-period';
+import { homeEnergyConsumption, homeEnergyFiscalYears, homeEnergyMeters } from '@domain/home/home-energy-consumption';
+import { homeFiscalYears } from '@domain/home/home-measured-period';
 import { homeUtilityScope } from '@domain/home/home-utilities';
 import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
 import { civilDate } from '@domain/visualizations/utility/utility-periods';
@@ -54,7 +54,7 @@ export class EnergyConsumptionComponent {
     if (!inputs) return { state: 'loading' as const };
     if (!inputs.meters.length) return homeFiscalYears(inputs.record, []);
     if (!response || response.request !== this.request()) return { state: 'loading' as const };
-    return response.values ? homeFiscalYears(inputs.record, homeObservedUtilityMonths([response.values.energy]))
+    return response.values ? homeEnergyFiscalYears(inputs.snapshot, inputs.record, inputs.meters, response.values.energy)
       : { state: 'error' as const, message: 'Calendarized fiscal years could not be calculated.' };
   });
   readonly state = computed(() => {

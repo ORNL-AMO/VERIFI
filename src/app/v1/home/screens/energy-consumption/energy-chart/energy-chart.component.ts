@@ -30,6 +30,9 @@ export class EnergyChartComponent {
     return { ...point, label };
   }));
   readonly hasValues = computed(() => this.points().some(point => point.values.some(value => value.value !== undefined)));
+  readonly includesAnnualAllocation = computed(() => this.points().some(point => point.values.some(value => value.includesAnnualAllocation)));
+  readonly closed = computed(() => this.points().some(point => point.values.some(value => value.closed))
+    && this.points().every(point => point.values.every(value => value.expected === 0)));
   readonly openYear = computed(() => this.rows().find(row => row.inProgress));
   private readonly heatmapLayout = computed(() => {
     const showYearSlider = this.points().length > 12;
@@ -70,7 +73,8 @@ export class EnergyChartComponent {
       const end = formatDate(period.range.end, 'MMM yyyy', 'en-US', 'UTC');
       return period.values.map<HeatmapCell>((amount, row) => {
         const value = amount.value ?? null;
-        const usage = value === null ? 'No measured value' : `${formatEnergyValue(value)} ${unit}`;
+        const usage = value === null ? amount.closed ? 'No reporting expected' : 'No measured value'
+          : `${formatEnergyValue(value)} ${unit}${amount.includesAnnualAllocation ? '\nIncludes annual allocation after closure' : ''}`;
         return {
           column, row, value,
           marker: value === null ? '—' : '',

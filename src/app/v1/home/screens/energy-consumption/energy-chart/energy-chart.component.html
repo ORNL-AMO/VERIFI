@@ -1,12 +1,21 @@
 @if (hasValues()) {
   <div class="energy-chart" [style.height.px]="chartHeight()" [appV1ECharts]="option()" [deferUntilVisible]="true" aria-hidden="true"></div>
   @if (openYear(); as year) { <p class="energy-chart-note">{{ year.label }} in progress · Through {{ year.range.end | date:'MMMM yyyy':'UTC' }}</p> }
+  @if (includesAnnualAllocation()) { <p class="energy-chart-note">Includes annual allocations after closure.</p> }
+} @else if (closed()) {
+  <p class="energy-chart-empty">No energy reporting expected after closure.</p>
 } @else {
   <p class="energy-chart-empty">{{ facilityHeatmap() ? 'No measured values for closed fiscal years.' : 'No measured values for these dates.' }}</p>
 }
-<ng-template #displayValue let-value>
-  @if (value === undefined) { <span aria-hidden="true">—</span><span class="visually-hidden">Unavailable</span> }
-  @else { {{ value | number:'1.0-0' }} }
+<ng-template #displayValue let-amount>
+  @if (amount.value !== undefined) {
+    {{ amount.value | number:'1.0-0' }}
+    @if (amount.includesAnnualAllocation) { <small>Annual allocation after closure</small> }
+  } @else if (amount.closed) {
+    No reporting expected
+  } @else {
+    <span aria-hidden="true">—</span><span class="visually-hidden">Unavailable</span>
+  }
 </ng-template>
 @let data = rows();
 @if (data.length) {
@@ -21,7 +30,7 @@
           <tbody>
             @for (group of groups(); track group.id; let index = $index) {
               <tr><th scope="row">{{ group.label }}</th>
-                <td><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: data[0].values[index].value }"/></td>
+                <td><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: data[0].values[index] }"/></td>
               </tr>
             }
           </tbody>
@@ -36,7 +45,7 @@
                   @if (row.inProgress) { <small>In progress</small> }
                 </th>
                 @for (amount of row.values; track $index) {
-                  <td><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: amount.value }"/></td>
+                  <td><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: amount }"/></td>
                 }
               </tr>
             }

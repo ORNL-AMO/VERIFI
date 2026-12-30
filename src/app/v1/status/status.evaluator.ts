@@ -46,6 +46,8 @@ import {
 import { StatusEntityRef, StatusEvaluation, StatusFinding, makeFinding } from './status.models';
 import { statusDisplayName } from './status-labels';
 import { DataStalenessMonths } from './status.settings';
+import { closedMeterReportingFindings, closedPredictorReportingFindings, closedReportingMonth } from './status-closure';
+import { missingPeriodsThrough, readingMonthIndex } from '@shared/facility-closure';
 
 /** Executable implementation of docs/v1-data-validation-rules.md. */
 
@@ -118,6 +120,7 @@ export function evaluateWorkspaceFacilityStatus(
     const staleness = effectiveStalenessSettings(snapshot.account, facility);
     const expectedRangeEnabled = effectiveExpectedRangeSettings(snapshot.account, facility).enabled;
     const weatherGapHours = effectiveWeatherGapHours(snapshot.account, facility);
+    const closingMonth = closedReportingMonth(facility.closureMonth, asOfDate);
 
     findings.push(...evaluateFacility(snapshot.account, facility, facilityMeters, facilityGroups.length, facilityPredictors));
     const entity = facilityEntity(snapshot.account, facility);
@@ -149,11 +152,12 @@ export function evaluateWorkspaceFacilityStatus(
         latestFacilityMonth,
         staleness,
         expectedRangeEnabled,
-        asOfDate
+        asOfDate,
+        closingMonth
       ));
     }
     for (const predictor of facilityPredictors) {
-      findings.push(...evaluatePredictor(predictor, predictorReadings.get(predictor.guid) ?? [], latestFacilityMonth, staleness, expectedRangeEnabled, weatherGapHours, asOfDate));
+      findings.push(...evaluatePredictor(predictor, predictorReadings.get(predictor.guid) ?? [], latestFacilityMonth, staleness, expectedRangeEnabled, weatherGapHours, asOfDate, closingMonth));
     }
   }
 
@@ -221,7 +225,8 @@ function evaluateMeter(
   facilityLatest: Date | undefined,
   staleness: { enabled: boolean; thresholdMonths: DataStalenessMonths },
   expectedRangeEnabled: boolean,
-  asOfDate: Date
+  asOfDate: Date,
+  closingMonth: number | undefined
 ): StatusFinding[] {
   const entity = meterEntity(meter);
   const findings: StatusFinding[] = [];
@@ -247,17 +252,21 @@ function evaluateMeter(
       findings.push(makeFinding('meter.data.negative', 'error', 'quality', entity, { count: negativeCount }));
     }
   }
-  const gaps = meterGaps(meter, readings);
-  if (gaps.length > 0) {
-    findings.push(makeFinding('meter.data.gap', 'error', 'completeness', entity, {
-      count: gaps.length,
-      periods: gaps,
-      periodType: meter.meterReadingDataApplication === 'fullYear' ? 'year' : 'month'
-    }));
-  }
+  if (closingMonth === undefined) {
+    const gaps = meterGaps(meter, readings);
+    if (gaps.length > 0) {
+      findings.push(makeFinding('meter.data.gap', 'error', 'completeness', entity, {
+        count: gaps.length,
+        periods: gaps,
+        periodType: meter.meterReadingDataApplication === 'fullYear' ? 'year' : 'month'
+      }));
+    }
 
-  const latest = latestCalendarizedMonth(calendarizedMeter ? [calendarizedMeter] : []) ?? latestMeterDate(readings);
-  findings.push(...currencyFindings('meter', entity, latest, facilityLatest, meter.ignoreDateStatusChecks, meter.noLongerInUse, meter.noLongerInUseMonth, meter.noLongerInUseYear, staleness, asOfDate));
+    const latest = latestCalendarizedMonth(calendarizedMeter ? [calendarizedMeter] : []) ?? latestMeterDate(readings);
+    findings.push(...currencyFindings('meter', entity, latest, facilityLatest, meter.ignoreDateStatusChecks, meter.noLongerInUse, meter.noLongerInUseMonth, meter.noLongerInUseYear, staleness, asOfDate));
+  } else {
+    findings.push(...closedMeterReportingFindings(entity, meter, readings, calendarizedMeter, closingMonth));
+  }
 
   if (expectedRangeEnabled) {
     const { energyStats, costStats } = getStatistics(readings, meter);
@@ -278,7 +287,8 @@ function evaluatePredictor(
   staleness: { enabled: boolean; thresholdMonths: DataStalenessMonths },
   expectedRangeEnabled: boolean,
   weatherGapHours: number | null,
-  asOfDate: Date
+  asOfDate: Date,
+  closingMonth: number | undefined
 ): StatusFinding[] {
   const entity = predictorEntity(predictor);
   if (data.length === 0) {
@@ -290,9 +300,13 @@ function evaluatePredictor(
   if (duplicateCount > 0) {
     findings.push(makeFinding('predictor.data.duplicate-month', 'error', 'quality', entity, { count: duplicateCount }));
   }
-  const gaps = missingMonths(data.map(item => ({ month: item.month, year: item.year })));
-  if (gaps.length > 0) {
-    findings.push(makeFinding('predictor.data.gap', 'error', 'completeness', entity, { count: gaps.length, periods: gaps }));
+  if (closingMonth === undefined) {
+    const gaps = missingMonths(data);
+    if (gaps.length > 0) {
+      findings.push(makeFinding('predictor.data.gap', 'error', 'completeness', entity, { count: gaps.length, periods: gaps }));
+    }
+  } else {
+    findings.push(...closedPredictorReportingFindings(entity, predictor, data, closingMonth));
   }
   if (!predictor.canBeNegative) {
     const negativeCount = data.filter(item => item.amount < 0).length;
@@ -300,8 +314,10 @@ function evaluatePredictor(
       findings.push(makeFinding('predictor.data.negative', 'error', 'quality', entity, { count: negativeCount }));
     }
   }
-  const latest = latestMonth(data.map(item => ({ month: item.month, year: item.year })));
-  findings.push(...currencyFindings('predictor', entity, latest, facilityLatest, predictor.ignoreDateStatusChecks, predictor.noLongerInUse, predictor.noLongerInUseMonth, predictor.noLongerInUseYear, staleness, asOfDate));
+  if (closingMonth === undefined) {
+    const latest = latestMonth(data);
+    findings.push(...currencyFindings('predictor', entity, latest, facilityLatest, predictor.ignoreDateStatusChecks, predictor.noLongerInUse, predictor.noLongerInUseMonth, predictor.noLongerInUseYear, staleness, asOfDate));
+  }
   if (predictor.predictorType === 'Weather'
     && !predictor.ignoreWeatherDataWarning
     && data.some(item => item.weatherDataChanged || hasWeatherSourceWarning(item, weatherGapHours))) {
@@ -707,15 +723,11 @@ function meterGaps(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterDat
   return missingMonths(readings.map(reading => ({ month: reading.month, year: reading.year })));
 }
 
-export function missingMeterMonths(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[]): Array<{ month: number; year: number }> {
+export function missingMeterMonths(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[],
+  through?: number): Array<{ month: number; year: number }> {
   if (meter.meterReadingDataApplication !== 'fullMonth' || readings.length < 2) return [];
-  const values = [...new Set(readings.map(reading => reading.year * 12 + reading.month - 1))].sort((a, b) => a - b);
-  const present = new Set(values);
-  const gaps: Array<{ month: number; year: number }> = [];
-  for (let value = values[0]; value <= values[values.length - 1]; value++) {
-    if (!present.has(value)) gaps.push({ month: value % 12 + 1, year: Math.floor(value / 12) });
-  }
-  return gaps;
+  const values = [...new Set(readings.map(readingMonthIndex).filter(Number.isInteger))].sort((a, b) => a - b);
+  return missingPeriodsThrough(values, through).map(value => ({ month: value % 12 + 1, year: Math.floor(value / 12) }));
 }
 
 function duplicateMeterDates(readings: readonly IdbUtilityMeterData[]): string[] {

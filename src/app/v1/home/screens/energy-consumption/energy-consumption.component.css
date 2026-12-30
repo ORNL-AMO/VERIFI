@@ -41,6 +41,7 @@
   font-weight: 650;
   vertical-align: middle;
 }
+.energy-allocation-note { display: block; color: var(--v1-muted); font-size: .75rem; font-weight: 500; }
 .energy-muted { color: var(--v1-muted); }
 .energy-table { overflow-x: auto; margin-top: .7rem; }
 .energy-table table { border-collapse: collapse; width: 100%; font-size: .86rem; }

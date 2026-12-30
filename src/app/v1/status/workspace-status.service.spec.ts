@@ -172,6 +172,37 @@ describe('WorkspaceStatusService', () => {
     expect(service.evaluation()?.revision).toBe(3);
   });
 
+  it('hides closed facility setup only in Todos and keeps historical and account findings visible', () => {
+    const snapshot = signal(workspaceSnapshot({ facilities: [facility(), facility({ guid: 'facility-b' })] }));
+    const service = setup(snapshot, signal(1), new BehaviorSubject(result('ready')));
+    const owner = { kind: 'facility', guid: 'facility-a', facilityGuid: 'facility-a', name: 'Facility', accountGuid: 'account-a' } as const;
+    const setupCodes = [
+      'facility.meters.missing', 'facility.meter-groups.missing', 'facility.predictors.missing', 'goal.energy.setup',
+      'goal.water.setup', 'facility.analysis.energy.create'
+    ] as const;
+    const setupFindings = setupCodes.map(code => makeFinding(code, 'warning', 'readiness', owner));
+    const accountGoal = makeFinding('goal.energy.setup', 'warning', 'readiness', {
+      kind: 'account', name: 'Account', guid: 'account-a', accountGuid: 'account-a'
+    });
+    const activeFacility = makeFinding('goal.energy.setup', 'warning', 'readiness', {
+      ...owner, guid: 'facility-b', facilityGuid: 'facility-b'
+    });
+    const historicalGap = makeFinding('meter.data.gap', 'error', 'completeness', { ...owner, kind: 'meter', guid: 'meter-a' });
+    vi.spyOn(service, 'evaluation').mockReturnValue({
+      accountGuid: 'account-a', revision: 1, evaluatedAt: '', findings: [...setupFindings, accountGoal, activeFacility, historicalGap]
+    });
+
+    expect(service.accountTodos().map(item => item.id)).toEqual(expect.arrayContaining(setupFindings.map(item => item.id)));
+    snapshot.update(value => ({ ...value, facilities: [{ ...value.facilities[0], closureMonth: '2020-06' }, value.facilities[1]] }));
+
+    expect(service.accountTodos().map(item => item.id).sort()).toEqual([accountGoal.id, activeFacility.id, historicalGap.id].sort());
+    expect(service.selectedFacilityTodos().map(item => item.id)).toEqual([historicalGap.id]);
+    expect(service.findingsForEntity('facility-a').map(item => item.id).sort()).toEqual(setupFindings.map(item => item.id).sort());
+
+    snapshot.update(value => ({ ...value, facilities: [{ ...value.facilities[0], closureMonth: undefined }, value.facilities[1]] }));
+    expect(service.accountTodos().map(item => item.id)).toEqual(expect.arrayContaining(setupFindings.map(item => item.id)));
+  });
+
   it('reports evaluator failures as errors instead of valid empty results', () => {
     const malformedReport = {
       guid: 'report-a', accountId: 'account-a', facilityId: 'facility-a', name: 'Overview', facilityReportType: 'overview'

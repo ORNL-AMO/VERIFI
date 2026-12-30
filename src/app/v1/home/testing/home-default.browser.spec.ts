@@ -1,5 +1,7 @@
 import { Location } from '@angular/common';
 import { ImportUploadComponent } from '@app/v1/account/imports/import-upload/import-upload.component';
+import { FacilitySettingsModule } from '@app/v1/facility/settings/facility-settings.module';
+import { FacilitySettingsFinancialComponent, facilityReportingLeaveGuard } from '@app/v1/facility/settings/financial/facility-settings-financial.component';
 import { Component, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -62,7 +64,8 @@ const routes = ['account/:accountGuid', 'facility/:facilityGuid'].map(owner => (
   canActivateChild: owner.startsWith('account') ? [singleSiteAccountRedirectGuard] : undefined,
   children: [
     HOME_ROUTE,
-    ...(owner.startsWith('account') ? [{ path: 'imports/upload', component: ImportUploadComponent }] : []),
+    ...(owner.startsWith('account') ? [{ path: 'imports/upload', component: ImportUploadComponent }]
+      : [{ path: 'settings/financial', component: FacilitySettingsFinancialComponent, canDeactivate: [facilityReportingLeaveGuard] }]),
     { path: '**', redirectTo: 'home' }
   ]
 }));
@@ -70,7 +73,7 @@ const routes = ['account/:accountGuid', 'facility/:facilityGuid'].map(owner => (
 describe('complete production Home first entry', () => {
   let harness: IndexedDbTestHarness, fixture: ComponentFixture<DefaultHomeHost>, store: AccountWorkspaceStore, router: Router;
   async function start(seed: IndexedDbTestSeed) {
-    TestBed.configureTestingModule({ imports: [DefaultHomeHost, HomeModule], providers: [provideRouter(routes),
+    TestBed.configureTestingModule({ imports: [DefaultHomeHost, HomeModule, FacilitySettingsModule], providers: [provideRouter(routes),
       { provide: AnalyticsService, useValue: { sendEvent: vi.fn() } },
       { provide: LocalStorageService, useValue: { retrieve: () => null, store: () => {}, clear: () => {} } }
     ] });
@@ -768,6 +771,83 @@ describe('complete production Home first entry', () => {
     await expect.element(annual.getByText('No measured values for closed fiscal years.')).toBeVisible();
     await expect.element(annual.getByText('View chart data')).not.toBeInTheDocument();
     await expect.element(page.getByRole('region', { name: 'March 2026 use' })).toBeVisible();
+  });
+
+  it('applies a saved Reporting closure to energy coverage, shared-meter comparisons, and Todos', async () => {
+    vi.setSystemTime(new Date(2026, 7, 15, 12));
+    const selected = { ...account, energyUnit: 'kWh', energyIsSource: false, fiscalYear: 'calendarYear' as const };
+    const closing = { ...facility, id: 2, guid: 'facility-b', name: 'Facility B' };
+    const makeMeter = (facilityGuid: string, name: string) => ({
+      ...getNewIdbUtilityMeter(facilityGuid, selected.guid, true, 'kWh'), name,
+      meterReadingDataApplication: 'fullMonth' as const
+    });
+    const activeMeter = makeMeter(facility.guid, 'Active electricity');
+    const closingMeter = makeMeter(closing.guid, 'Closing electricity');
+    const reading = (meter: typeof activeMeter, month: number, totalEnergyUse: number) => ({
+      ...getNewIdbUtilityMeterData(meter, []), year: 2026, month, day: 1, totalEnergyUse
+    });
+    await start({ accounts: [selected], facilities: [facility, closing], utilityMeter: [activeMeter, closingMeter],
+      utilityMeterData: [reading(closingMeter, 4, 50), reading(closingMeter, 6, 60), reading(activeMeter, 6, 100), reading(activeMeter, 7, 105)] });
+
+    const energyPath = '/v1/workspace/account/account-a/home/energy-consumption';
+    await router.navigateByUrl(energyPath); await settle();
+    const july = page.getByRole('region', { name: 'July 2026 use' });
+    await expect.element(july.getByText('Incomplete data', { exact: true })).toBeVisible();
+
+    const status = TestBed.inject(WorkspaceStatusService);
+    const hasTodo = (facilityGuid: string, code: string) =>
+      status.accountTodos().some(item => item.entity.facilityGuid === facilityGuid && item.code === code);
+    await vi.waitFor(() => expect(hasTodo(closing.guid, 'facility.predictors.missing')).toBe(true));
+
+    TestBed.inject(AccountWorkspaceService).selectFacility(closing.guid);
+    await router.navigateByUrl('/v1/workspace/facility/facility-b/settings/financial'); await settle();
+    const closure = page.getByRole('region', { name: 'Facility closure' });
+    const latestData = closure.getByText('Latest data entered', { exact: true });
+    await expect.element(latestData).toBeVisible();
+    await expect.element(closure.getByText('June 2026', { exact: false })).toBeVisible();
+    const closeFacility = closure.getByRole('button', { name: 'Close this facility', exact: true });
+    const latestDataBounds = latestData.element().getBoundingClientRect();
+    const closeFacilityBounds = closeFacility.element().getBoundingClientRect();
+    expect(closeFacilityBounds.left).toBeCloseTo(latestDataBounds.left, 0);
+    expect(closeFacilityBounds.top).toBeGreaterThan(latestDataBounds.bottom);
+    await closeFacility.click();
+    const editor = closure.getByRole('form', { name: 'Set the closing month' });
+    const closingMonth = editor.getByLabelText('Closing month');
+    const saveClosingMonth = editor.getByRole('button', { name: 'Save closing month', exact: true });
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(closingMonth).toHaveFocus();
+    const monthBounds = closingMonth.element().getBoundingClientRect();
+    const saveBounds = saveClosingMonth.element().getBoundingClientRect();
+    expect(saveBounds.left).toBeCloseTo(monthBounds.left, 0);
+    expect(saveBounds.top).toBeGreaterThan(monthBounds.bottom);
+    await page.viewport(520, 800);
+    expect(editor.element().scrollWidth).toBeLessThanOrEqual(editor.element().clientWidth + 1);
+    await closingMonth.fill('2026-06');
+    expect(await router.navigateByUrl(energyPath)).toBe(false);
+    await settle();
+    await expect.element(editor.getByRole('alert')).toHaveTextContent('Save or cancel the closing month before leaving Reporting.');
+    await expect.element(closingMonth).toHaveValue('2026-06');
+    await saveClosingMonth.click();
+    await expect.element(editor).not.toBeInTheDocument();
+    await expect.element(closure.getByRole('button', { name: 'Change closing month' })).toHaveFocus();
+    const clearClosingMonth = closure.getByRole('button', { name: 'Clear closing month', exact: true });
+    await clearClosingMonth.click();
+    const cancelClear = closure.getByRole('form', { name: 'Clear the closing month?' }).getByRole('button', { name: 'Cancel' });
+    await expect.element(cancelClear).toHaveFocus();
+    await cancelClear.click();
+    await expect.element(clearClosingMonth).toHaveFocus();
+    expect(await harness.getAll('facilities')).toContainEqual(expect.objectContaining({ guid: closing.guid, closureMonth: '2026-06' }));
+
+    await page.viewport(1200, 900);
+    await router.navigateByUrl(energyPath); await settle();
+    await expect.element(july.getByText('+5%', { exact: true })).toBeVisible();
+    await expect.element(july.getByText(/Shared meters.*105 vs 100/)).toBeVisible();
+    await expect.element(july.getByText('Incomplete data', { exact: true })).not.toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(hasTodo(facility.guid, 'facility.predictors.missing')).toBe(true);
+      expect(hasTodo(closing.guid, 'facility.predictors.missing')).toBe(false);
+      expect(hasTodo(closing.guid, 'meter.data.gap')).toBe(true);
+    });
   });
 
   it('displays every eligible facility in a compact row on the account heatmap', async () => {
