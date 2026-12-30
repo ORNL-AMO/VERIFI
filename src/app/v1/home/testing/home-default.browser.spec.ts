@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { ImportUploadComponent } from '@app/v1/account/imports/import-upload/import-upload.component';
 import { FacilitySettingsModule } from '@app/v1/facility/settings/facility-settings.module';
-import { FacilitySettingsFinancialComponent } from '@app/v1/facility/settings/financial/facility-settings-financial.component';
+import { FacilitySettingsFinancialComponent, facilityReportingLeaveGuard } from '@app/v1/facility/settings/financial/facility-settings-financial.component';
 import { Component, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -65,7 +65,7 @@ const routes = ['account/:accountGuid', 'facility/:facilityGuid'].map(owner => (
   children: [
     HOME_ROUTE,
     ...(owner.startsWith('account') ? [{ path: 'imports/upload', component: ImportUploadComponent }]
-      : [{ path: 'settings/financial', component: FacilitySettingsFinancialComponent }]),
+      : [{ path: 'settings/financial', component: FacilitySettingsFinancialComponent, canDeactivate: [facilityReportingLeaveGuard] }]),
     { path: '**', redirectTo: 'home' }
   ]
 }));
@@ -823,6 +823,10 @@ describe('complete production Home first entry', () => {
     await page.viewport(520, 800);
     expect(editor.element().scrollWidth).toBeLessThanOrEqual(editor.element().clientWidth + 1);
     await closingMonth.fill('2026-06');
+    expect(await router.navigateByUrl(energyPath)).toBe(false);
+    await settle();
+    await expect.element(editor.getByRole('alert')).toHaveTextContent('Save or cancel the closing month before leaving Reporting.');
+    await expect.element(closingMonth).toHaveValue('2026-06');
     await saveClosingMonth.click();
     await expect.element(editor).not.toBeInTheDocument();
     await expect.element(closure.getByRole('button', { name: 'Change closing month' })).toHaveFocus();

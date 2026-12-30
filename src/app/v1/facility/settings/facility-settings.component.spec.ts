@@ -752,6 +752,24 @@ describe('Facility settings routed components', () => {
     expect(fixture.nativeElement.textContent).toContain(committed ? 'June 2025' : 'July 2025');
   });
 
+  it('returns focus to Clear closing month after refreshing a conflicting clear', async () => {
+    selectedFacility.set({ ...selectedFacility()!, closureMonth: '2026-02' });
+    const fixture = createDetail(FacilitySettingsFinancialComponent);
+    buttonByText(fixture, 'Clear closing month').click();
+    closureHandler.update.mockRejectedValueOnce(new WorkspaceWriteError('stale-workspace', 'Conflicting change'));
+    commandBoundary.recoverCommittedPublication.mockImplementationOnce(async () => {
+      selectedFacility.set({ ...selectedFacility()!, closureMonth: '2026-03' });
+    });
+
+    await fixture.componentInstance.saveClosure();
+    await fixture.componentInstance.saveClosure();
+    fixture.detectChanges();
+
+    expect(document.activeElement).toBe(buttonByText(fixture, 'Clear closing month'));
+    expect(fixture.nativeElement.textContent).toContain('March 2026');
+    expect(closureHandler.update).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     { group: 'profile', field: 'name', value: 'Unsaved site', create: () => {
       const fixture = createDetail(FacilitySettingsProfileComponent);
