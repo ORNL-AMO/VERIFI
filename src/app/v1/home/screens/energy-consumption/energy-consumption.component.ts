@@ -2,13 +2,15 @@ import { Component, ElementRef, afterRenderEffect, computed, effect, inject, sig
 import { Router } from '@angular/router';
 import type { UtilityVisualizationSource } from '@domain/visualizations/visualization-definition';
 import { homeEnergyConsumption, homeEnergyFiscalYears, homeEnergyMeters } from '@domain/home/home-energy-consumption';
-import { homeFiscalYears } from '@domain/home/home-measured-period';
+import type { HomeDisplayDefaults } from '@domain/home/home-dashboard';
+import { homeFiscalYears, validHomeFiscalCalendar } from '@domain/home/home-measured-period';
 import { homeUtilityScope } from '@domain/home/home-utilities';
 import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
 import { civilDate } from '@domain/visualizations/utility/utility-periods';
 import { accountPortfolioRoute, facilityMeterRoute, homeScreenRoute } from '@app/v1/routing/workspace-route';
 import { PreviewRegistry } from '@app/v1/visualizations/preview/preview-registry';
 import { HomeContext } from '../../context/home-context.service';
+import { homeBrowsePeriodLabel } from '../../display/display-controls/display-controls.component';
 import { HomeBrowseSession, type EnergyNavigationInfo } from '../../display/home-browse-session.service';
 
 type Measures = { readonly energy: VisualizationSourceResolution; readonly cost?: VisualizationSourceResolution };
@@ -28,12 +30,21 @@ export class EnergyConsumptionComponent {
   readonly isAccount = computed(() => this.home.owner()?.kind === 'account');
   private readonly calendarDate = civilDate(new Date());
   private readonly display = this.browse.effective;
+  readonly periodLabel = computed(() => homeBrowsePeriodLabel(this.display().period));
   private readonly inputs = computed(() => {
     const snapshot = this.home.workspace.snapshot(), owner = this.home.owner();
     if (!snapshot || !owner) return;
     const record = owner.kind === 'account' ? snapshot.account : snapshot.facilities.find(facility => facility.guid === owner.guid);
     if (!record) return;
     return { snapshot, owner, record, meters: homeEnergyMeters(snapshot, owner), scope: homeUtilityScope(owner, snapshot) };
+  });
+  readonly fiscalCalendar = computed(() => {
+    const record = this.inputs()?.record;
+    return validHomeFiscalCalendar(record) ? record : undefined;
+  });
+  readonly selectedFiscalYear = computed(() => {
+    const period = this.display().period;
+    return period?.kind === 'fiscal-year' ? period.year : undefined;
   });
   private readonly energyUnit = computed(() => {
     const unit = this.display().displaySettings?.units?.['energy'];
@@ -66,26 +77,37 @@ export class EnergyConsumptionComponent {
       response.values.energy, response.values.cost, this.calendarDate, this.display().period);
   });
   readonly measured = computed(() => { const state = this.state(); return state.state === 'ready' ? state : undefined; });
-  readonly costUnavailable = computed(() => this.response()?.values?.cost?.state === 'error' || this.response()?.values?.cost?.state === 'unsupported');
   readonly sourcePoints = computed(() => {
     const result = this.measured();
     return result ? [{ key: result.range.start, range: result.range, values: result.sourceTotals }] : [];
   });
-  readonly annualPoints = computed(() => {
-    const years = this.measured()?.annual ?? [];
-    return this.isAccount() ? years.filter(year => !year.inProgress && year.range.end < this.calendarDate) : years;
+  readonly annualChart = computed(() => {
+    const result = this.measured(), owner = this.home.owner();
+    const groups = result?.annualGroups ?? [], years = result?.annual ?? [];
+    if (!result || owner?.kind !== 'account') return { groups, points: years };
+    const points = years.filter(year => !year.inProgress && year.range.end < this.calendarDate);
+    const latest = points.at(-1);
+    if (!latest) return { groups, points };
+
+    const order = groups.map((_, index) => ({ index, usage: latest.values[index].value ?? -Infinity }))
+      .sort((a, b) => a.usage === b.usage ? 0 : b.usage - a.usage);
+    const display: HomeDisplayDefaults = {
+      period: { kind: 'fixed', basis: 'calendar', ...result.range },
+      displaySettings: { units: { energy: { kind: 'pinned', value: result.unit } }, energyTreatment: { kind: 'pinned', value: this.energyBasis() } }
+    };
+    return {
+      groups: order.map(({ index }) => {
+        const group = groups[index];
+        const info: EnergyNavigationInfo = { kind: 'energy-facility', facilityGuid: group.id, accountGuid: owner.guid, display };
+        return { ...group, link: { route: homeScreenRoute({ kind: 'facility', guid: group.id }, 'energy-consumption'), info } };
+      }),
+      points: points.map(point => ({ ...point, values: order.map(({ index }) => point.values[index]) }))
+    };
   });
-  readonly detailRows = computed(() => {
-    const inputs = this.inputs(), result = this.measured();
-    if (!inputs || !result) return [];
-    const { snapshot, owner } = inputs;
-    return result.details.map(row => {
-      if (owner.kind === 'facility') return { ...row, route: facilityMeterRoute(owner.guid, row.id, 'readings'), info: undefined };
-      const info: EnergyNavigationInfo = { kind: 'energy-facility', facilityGuid: row.id, accountGuid: snapshot.account.guid,
-        display: { period: { kind: 'fixed', basis: 'calendar', ...result.range },
-          displaySettings: { units: { energy: { kind: 'pinned', value: result.unit } }, energyTreatment: { kind: 'pinned', value: this.energyBasis() } } } };
-      return { ...row, route: homeScreenRoute({ kind: 'facility', guid: row.id }, 'energy-consumption'), info };
-    });
+  readonly meterRows = computed(() => {
+    const owner = this.home.owner(), result = this.measured();
+    if (owner?.kind !== 'facility' || !result) return [];
+    return result.details.map(row => ({ ...row, route: facilityMeterRoute(owner.guid, row.id, 'readings') }));
   });
   readonly meterSetup = computed(() => {
     const inputs = this.inputs();
@@ -123,11 +145,13 @@ export class EnergyConsumptionComponent {
       if (!navigation || navigation.id === lastReturn || info?.kind !== 'energy-account'
         || !this.isAccount() || info.accountGuid !== this.inputs()?.snapshot.account.guid
         || state !== 'ready' && state !== 'empty') return;
-      const link = [...this.element.nativeElement.querySelectorAll<HTMLElement>('[data-energy-facility]')]
+      const screen = this.element.nativeElement;
+      const link = [...screen.querySelectorAll<HTMLElement>('[data-energy-facility]')]
         .find(candidate => candidate.dataset['energyFacility'] === info.facilityGuid);
-      if (!link) return;
+      const target = link ?? screen.querySelector<HTMLElement>('[aria-labelledby="energy-annual-heading"] button[aria-haspopup="dialog"]');
+      if (!target) return;
       lastReturn = navigation.id;
-      link.focus();
+      target.focus();
     });
   }
 

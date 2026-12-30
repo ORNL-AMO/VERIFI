@@ -96,7 +96,7 @@ Account progress includes owned facilities with the corresponding goal enabled, 
 
 This screen is for energy managers and analysts inspecting measured utility use. Equipment estimates belong to Energy Footprint.
 
-The summary highlights fiscal YTD compared with the same elapsed months last year. End the comparison at the latest month with matching, complete calendarized coverage, starting from fiscal year start in both periods. Show the end month versus the previous month and previous year's same month using current minus comparison where the observations are comparable. Annual history keeps full intervals for closed fiscal years. Facility annual bars label the current fiscal year in progress with its through-month. Measured charts and tables display available amounts across the shown periods. Unavailable amounts appear as gaps or dashes. The facility breakdown links to the facility Energy Consumption screen, carrying the selected dates and compatible display settings for that visit. The [Home workspace](v1-home-workspace.md#energy-consumption) describes its Settings behavior.
+The summary highlights fiscal YTD compared with the same elapsed months last year. End the comparison at the latest month with matching, complete calendarized coverage, starting from fiscal year start in both periods. Show the end month versus the previous month and previous year's same month using current minus comparison where the observations are comparable. Annual history keeps full intervals for closed fiscal years. Facility annual bars label the current fiscal year in progress with its through-month. Measured charts and tables display available amounts across the shown periods. Unavailable amounts appear as gaps or dashes. Facility names on the account heatmap and in its data table link to the facility Energy Consumption screen, carrying the selected dates and compatible display settings for that visit. The [Home workspace](v1-home-workspace.md#energy-consumption) describes its Settings behavior.
 
 | Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
@@ -104,8 +104,8 @@ The summary highlights fiscal YTD compared with the same elapsed months last yea
 | 2 EN.monthly | Monthly energy lines by utility source, Half | Utility energy / U | Energy data; no eligible meters gives setup guidance, missing months remain gaps. | E03, E06 |
 | 3 EN.sources | Source contribution bars, Half | Utility energy / U | Period sum by source; signed bars preserve negative corrections; do not substitute shares when denominator/coverage is invalid. | E02–E03 |
 | 4 EN.annual | Annual energy heatmap at account scope and bars at facility scope, Full | Utility energy / Y | Account heatmap rows represent facilities and columns represent closed fiscal years. Facility bars group by utility source. Fiscal-year intervals remain labeled. | E07; new annual history at account scope |
-| 5 EN.detail | Facility/meter usage-cost comparison table, Full | Utility energy / U | Names/owner links, source/group where applicable, usage, units, cost and totals. | E02–E03, O08 |
-| 6 EN.summary | Utility-source summary and comparisons, Full | Utility energy / U plus D2 comparison periods | Source, meter count, period usage/cost, latest month, same month previous year, monthly average and authoritative signed deltas. Missing comparisons remain missing. | E02, E04 |
+| 5 EN.detail | Meter usage-cost comparison table at facility scope, Full | Utility energy / U | Meter links, source/group, usage, units, cost and totals. | E02–E03, O08 |
+| 6 EN.patterns | Monthly consumption by fiscal year, Full | Utility energy / full history | Total measured use by month, with one line per fiscal year. Month order and year names follow the owner's fiscal calendar. The selected fiscal year is highlighted. Months without measurements appear as gaps. | E06 |
 
 ### Energy Footprint
 

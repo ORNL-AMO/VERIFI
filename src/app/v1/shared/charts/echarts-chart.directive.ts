@@ -17,6 +17,12 @@ export interface V1EChartsPointClickEvent {
   readonly data?: unknown;
 }
 
+export interface V1EChartsAxisLabelClickEvent {
+  readonly axis: 'x' | 'y';
+  readonly axisIndex: number;
+  readonly dataIndex: number;
+}
+
 @Directive({
   selector: '[appV1ECharts]',
   exportAs: 'appV1ECharts',
@@ -39,8 +45,10 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
 
   @Input('appV1ECharts') option: V1EChartsOption | undefined;
   @Input() deferUntilVisible = false;
+  @Input() entranceAnimation?: 'series' | 'fade';
   @Output() dataZoomChanged = new EventEmitter<V1EChartsDataZoomRange>();
   @Output() chartPointClicked = new EventEmitter<V1EChartsPointClickEvent>();
+  @Output() chartAxisLabelClicked = new EventEmitter<V1EChartsAxisLabelClickEvent>();
   @Output() geoViewportChanged = new EventEmitter<ECharts>();
   @Output() legendSelectionChanged = new EventEmitter<Readonly<Record<string, boolean>>>();
 
@@ -95,7 +103,7 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
     this.zone.runOutsideAngular(() => {
       this.initializeChart();
       if (this.initialRenderFrame !== undefined) { cancelAnimationFrame(this.initialRenderFrame); this.initialRenderFrame = undefined; }
-      this.applyOptionNow();
+      this.applyOptionNow(false);
       this.chart?.resize();
       this.appliedSize = this.readContentSize();
     });
@@ -129,7 +137,7 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
     this.chart = echarts.init(this.elementRef.nativeElement, undefined, { renderer: 'canvas', ...resolution });
     this.appliedSize = this.readContentSize();
     this.bindDataZoomEvent();
-    this.bindPointClickEvent();
+    this.bindClickEvents();
     this.chart.on('georoam', () => this.notifyGeoViewport());
     this.chart.on('legendselectchanged', (event: { selected?: Record<string, boolean> }) => {
       if (event.selected) this.zone.run(() => this.legendSelectionChanged.emit({ ...event.selected }));
@@ -186,13 +194,20 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
     this.zone.runOutsideAngular(() => this.applyOptionNow());
   }
 
-  private applyOptionNow(): void {
+  private applyOptionNow(allowEntrance = true): void {
     if (!this.chart || !this.option) {
       return;
     }
 
     const isInitialRender = !this.hasRenderedOption;
-    const option = this.withThemeDefaults(this.option, isInitialRender);
+    const playEntrance = this.entranceAnimation !== undefined && isInitialRender && allowEntrance
+      && !window.matchMedia?.('print, (prefers-reduced-motion: reduce)').matches;
+    const duration = 420;
+    const configured = this.entranceAnimation ? { ...this.option,
+      animation: playEntrance && this.entranceAnimation === 'series',
+      animationDuration: duration, animationDurationUpdate: 0
+    } : this.option;
+    const option = this.withThemeDefaults(configured, isInitialRender);
     const usesLegendArray = Array.isArray(option.legend);
     this.chart.setOption(option, {
       lazyUpdate: false,
@@ -201,6 +216,9 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
     });
     this.usedLegendArray = usesLegendArray;
     this.hasRenderedOption = true;
+    if (playEntrance && this.entranceAnimation === 'fade') {
+      this.elementRef.nativeElement.animate?.([{ opacity: .35 }, { opacity: 1 }], { duration, easing: 'ease-out' });
+    }
     this.notifyGeoViewport();
   }
 
@@ -291,8 +309,15 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
     });
   }
 
-  private bindPointClickEvent(): void {
+  private bindClickEvents(): void {
     this.chart?.on('click', event => {
+      const { componentType, componentIndex, dataIndex } = event;
+      if (event['targetType'] === 'axisLabel' && (componentType === 'xAxis' || componentType === 'yAxis')
+        && typeof componentIndex === 'number' && Number.isInteger(dataIndex)) {
+        const axis = componentType === 'xAxis' ? 'x' : 'y';
+        this.zone.run(() => this.chartAxisLabelClicked.emit({ axis, axisIndex: componentIndex, dataIndex }));
+        return;
+      }
       if (event.componentType !== 'series') return;
       this.zone.run(() => this.chartPointClicked.emit({
         componentType: event.componentType,

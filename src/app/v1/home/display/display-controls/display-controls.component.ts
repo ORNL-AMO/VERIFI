@@ -22,9 +22,10 @@ export interface HomeDisplayControlContext {
   readonly key: string; readonly value: HomeDisplayDefaults; readonly inherit?: readonly HomeDisplayKey[];
   readonly draft?: HomeDisplayDraft; readonly disabled: boolean; readonly browseDefaults?: HomeBrowseDisplayDefaults; readonly fiscalYears?: HomeFiscalYearOptions;
 }
-const latestMonths = { value: 'rolling-latest', label: 'Last 12 months · latest eligible data' } as const;
+const latestMonths = { value: 'rolling-latest', label: 'Last 12 months' } as const;
 const customDates = [{ value: 'all-history', label: 'All history' }, { value: 'fixed', label: 'Selected months' }] as const;
 const browseDates = [latestMonths, { value: 'fiscal-year', label: 'By Fiscal Year' }, ...customDates] as const;
+const currentDateRange = { value: 'retained', label: 'Current date range' } as const;
 const widgetDates = [latestMonths, { value: 'rolling-calendar', label: 'Last 12 completed calendar months' }, ...customDates] as const;
 let nextControl = 0;
 @Component({ selector: 'app-home-display-controls', standalone: false, templateUrl: './display-controls.component.html', styleUrl: './display-controls.component.css' })
@@ -64,7 +65,7 @@ export class HomeDisplayControlsComponent {
     const represented = period && (period.kind === 'fixed' || period.kind === 'all-history'
       || (context?.browseDefaults && browsingPeriod(period) !== 'retained'));
     return period && !represented
-      ? [...dates, { value: 'retained' as const, label: context?.browseDefaults ? 'Current date range' : 'Retain existing period' }] : dates;
+      ? [...dates, context?.browseDefaults ? currentDateRange : { value: 'retained' as const, label: 'Retain existing period' }] : dates;
   });
   readonly displayed = computed(() => {
     const raw = this.raw(), context = this.state();
@@ -107,6 +108,11 @@ function browsingPeriod(period: HomeDisplayDefaults['period']): HomeDisplayRaw['
   return period.kind === 'rolling' && period.anchor === 'latest-data' && period.unit === 'month' && period.count === 12 && period.basis === 'calendar' && !period.includeIncomplete
     ? 'rolling-latest'
     : 'retained';
+}
+export function homeBrowsePeriodLabel(period: HomeDisplayDefaults['period']): string {
+  if (period?.kind === 'fiscal-year') return `FY ${period.year}`;
+  const selection = period?.kind === 'fixed' || period?.kind === 'all-history' ? period.kind : browsingPeriod(period);
+  return browseDates.find(date => date.value === selection)?.label ?? currentDateRange.label;
 }
 function browsingRaw(raw: HomeDisplayRaw, defaults: HomeBrowseDisplayDefaults, period: HomeDisplayDefaults['period']): HomeDisplayRaw {
   return { ...raw,

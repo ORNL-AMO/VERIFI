@@ -42,6 +42,7 @@ import { HomeScreenPlaceholderComponent } from './screens/screen-placeholder/scr
 import { PageIdentityComponent } from '@app/v1/shared/page-identity/page-identity.component';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/workspace-slideout.component';
+import { WorkspaceBottomSheetComponent } from '@app/v1/shared/workspace-bottom-sheet/workspace-bottom-sheet.component';
 
 @NgModule({
   providers: [HomeDateContext, HomeEmissionsProjection, HomeEquipmentData, HomeMapAssets],
@@ -55,7 +56,7 @@ import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/wo
     HomeUtilitiesComponent, HomeActionsComponent, HomeGoalsComponent, HomeChartComponent
   ],
   imports: [
-    PageIdentityComponent, IconComponent, WorkspaceSlideoutComponent, ImportFacilityBackupComponent, EChartsChartDirective,
+    PageIdentityComponent, IconComponent, WorkspaceSlideoutComponent, WorkspaceBottomSheetComponent, ImportFacilityBackupComponent, EChartsChartDirective,
     PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule,
     CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent
   ],

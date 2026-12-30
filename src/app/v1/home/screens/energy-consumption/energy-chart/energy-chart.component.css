@@ -1,18 +1,28 @@
 :host { display: block; min-width: 0; }
 .energy-chart { min-width: 0; }
+.energy-chart--source { width: 100%; aspect-ratio: 2 / 1; max-height: 180px; }
 .energy-chart-details { margin-top: .35rem; }
+.energy-chart-data-trigger { margin-top: .35rem; }
 summary { width: fit-content; color: var(--v1-link); cursor: pointer; font-size: .85rem; font-weight: 600; }
 .energy-chart-table { overflow-x: auto; margin-top: .5rem; }
+.energy-chart-table--sheet { min-height: 0; overflow: auto; }
+.energy-chart-table--sheet thead th { position: sticky; top: 0; background: var(--v1-surface); }
+.energy-chart-table--sheet :is(thead th:not(:first-child), td) { text-align: end; }
 table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 caption { caption-side: top; font-size: .85rem; color: var(--v1-muted); }
 td, th { padding: .42rem .5rem; border-bottom: 1px solid var(--v1-border); vertical-align: top; text-align: left; }
 td { font-variant-numeric: tabular-nums; }
+.energy-chart-total { font-weight: 650; }
+.energy-chart-table--sheet tfoot { background: var(--v1-panel); }
+.energy-source-table :is(th, td):last-child { text-align: end; }
+.energy-source-swatch { display: inline-block; width: .65rem; height: .65rem; margin-inline-end: .4rem; border-radius: 50%; }
 small { display: block; color: var(--v1-muted); font-weight: 400; }
 .energy-chart-empty { padding-block: 1rem; color: var(--v1-muted); }
 .energy-chart-note { margin: 0; font-size: .8rem; color: var(--v1-muted); }
 @media print {
-  .energy-chart, summary { display: none; }
+  .energy-chart, .energy-chart-data-trigger, summary { display: none; }
   .energy-chart-table { overflow: visible; }
+  .energy-chart-table--sheet thead th { position: static; }
   td, th { overflow-wrap: anywhere; }
   tr { break-inside: avoid; }
 }

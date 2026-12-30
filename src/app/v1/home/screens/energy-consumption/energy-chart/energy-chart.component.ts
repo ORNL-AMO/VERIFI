@@ -1,12 +1,34 @@
 import { formatDate, formatNumber } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { TemplatePortal } from '@angular/cdk/portal';
+import { Component, ElementRef, Injector, TemplateRef, ViewContainerRef, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Router } from '@angular/router';
 import type { EnergyPoint } from '@domain/home/home-energy-consumption';
+import type { HomeMonthRange } from '@domain/home/home-measured-period';
+import { fiscalYear, type UtilityCalendar } from '@domain/visualizations/utility/utility-periods';
+import { MONTHLY_PATTERN_MONTHS } from '@domain/visualizations/visualization-monthly-patterns';
+import { civilMonthIndex } from '@domain/visualizations/visualization-periods';
+import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import type { V1EChartsOption } from '@app/v1/shared/charts/echarts';
+import type { V1EChartsAxisLabelClickEvent } from '@app/v1/shared/charts/echarts-chart.directive';
+import { buildInventoryChartStyles } from '@app/v1/shared/charts/inventory-chart-styles';
 import { heatmapOption, type HeatmapCell } from '@app/v1/visualizations/exploration/exploration-options';
+import type { EnergyNavigationInfo } from '../../../display/home-browse-session.service';
 import { HomePrintState } from '../../../display/home-print-state.service';
 
 const formatEnergyValue = (value: number) => formatNumber(value, 'en-US', '1.0-0');
 const heatmapRowHeight = 16;
+
+type ChartTotal = { readonly value?: number; readonly closed?: boolean; readonly includesAnnualAllocation?: boolean };
+
+function clipboardAmount(amount: ChartTotal | undefined): string {
+  if (amount?.value !== undefined) return formatEnergyValue(amount.value).replaceAll(',', '');
+  return amount?.closed ? 'No reporting expected' : '';
+}
+
+function clipboardLabel(label: string): string {
+  const text = /^[=+@-]/.test(label.trimStart()) ? `'${label}` : label;
+  return /["\t\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
 
 @Component({
   selector: 'app-energy-chart',
@@ -15,21 +37,145 @@ const heatmapRowHeight = 16;
   styleUrl: './energy-chart.component.css'
 })
 export class EnergyChartComponent {
-  readonly kind = input.required<'monthly' | 'annual' | 'source'>();
+  readonly kind = input.required<'monthly' | 'annual' | 'source' | 'monthly-by-year'>();
   readonly points = input.required<readonly EnergyPoint[]>();
-  readonly groups = input.required<readonly { id: string; label: string }[]>();
+  readonly groups = input.required<readonly { id: string; label: string; link?: { route: readonly string[]; info: EnergyNavigationInfo } }[]>();
   readonly unit = input.required<string>();
   readonly facilityHeatmap = input(false);
+  readonly fiscalCalendar = input<UtilityCalendar>();
+  readonly selectedFiscalYear = input<number>();
+  readonly selectedPeriod = input<HomeMonthRange>();
   readonly printing = inject(HomePrintState);
+  private readonly modal = inject(ModalPortalService);
+  private readonly router = inject(Router);
+  private readonly container = inject(ViewContainerRef);
+  private readonly injector = inject(Injector);
+  private readonly dataOpener = viewChild<ElementRef<HTMLButtonElement>>('dataOpener');
+  private dataPortal?: TemplatePortal;
+  readonly dataSheetId = computed(() => {
+    if (this.facilityHeatmap()) return 'energy-facility-data-sheet';
+    return this.kind() === 'monthly-by-year' ? 'energy-monthly-by-year-data-sheet' : 'energy-monthly-data-sheet';
+  });
+  readonly dataSheetOpen = computed(() => this.modal.activePortal() === this.dataPortal);
   readonly dataOpen = signal(false);
+  readonly copyStatus = signal<'idle' | 'copying' | 'copied' | 'error'>('idle');
   updateDataOpen(open: boolean): void {
     if (!this.printing.active()) this.dataOpen.set(open);
+  }
+  openDataSheet(template: TemplateRef<unknown>): void {
+    if (this.modal.activePortal()) return;
+    this.copyStatus.set('idle');
+    this.dataPortal = new TemplatePortal(template, this.container);
+    this.modal.show(this.dataPortal, { blockWorkspace: true });
+  }
+  closeDataSheet(restoreFocus = true): void {
+    const active = this.modal.activePortal() === this.dataPortal;
+    this.dataPortal = undefined;
+    if (!active) return;
+    this.modal.hide();
+    if (restoreFocus) afterNextRender(() => {
+      if (!this.modal.activePortal()) this.dataOpener()?.nativeElement.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+  ngOnDestroy(): void { this.closeDataSheet(false); }
+  openFacilityFromChart(event: V1EChartsAxisLabelClickEvent): void {
+    if (!this.facilityHeatmap() || event.axis !== 'y' || event.axisIndex !== 0) return;
+    const link = this.groups()[event.dataIndex]?.link;
+    if (link) void this.router.navigate(link.route, { info: link.info });
+  }
+  async copyDataTable(): Promise<void> {
+    const portal = this.dataPortal;
+    if (!portal || this.copyStatus() === 'copying') return;
+    this.copyStatus.set('copying');
+    try {
+      const rows = this.facilityHeatmap() ? this.facilityClipboardRows()
+        : this.kind() === 'monthly-by-year' ? this.yearComparisonClipboardRows() : this.monthlyClipboardRows();
+      await navigator.clipboard.writeText(rows.map(row => row.join('\t')).join('\n'));
+      if (this.dataPortal === portal) this.copyStatus.set('copied');
+    } catch {
+      if (this.dataPortal === portal) this.copyStatus.set('error');
+    }
+  }
+  private monthlyClipboardRows(): string[][] {
+    const unit = this.unit(), totals = this.periodTotals();
+    const header = ['Month', ...this.groups().map(group => clipboardLabel(`${group.label} (${unit})`)), `Total (${unit})`];
+    const rows = this.points().map((point, index) => [formatDate(point.range.start, 'MMM yyyy', 'en-US', 'UTC'),
+      ...[...point.values, totals[index]].map(clipboardAmount)]);
+    return [header, ...rows];
+  }
+  private facilityClipboardRows(): string[][] {
+    const years = this.rows(), unit = this.unit();
+    const header = ['Facility', ...years.map(year => `${year.label} (${unit})`)];
+    const rows = this.groups().map((facility, index) => [clipboardLabel(facility.label),
+      ...years.map(year => clipboardAmount(year.values[index]))]);
+    return [header, ...rows, ['Total', ...this.periodTotals().map(clipboardAmount)]];
+  }
+  private yearComparisonClipboardRows(): string[][] {
+    const years = this.yearTraces(), unit = this.unit();
+    return [['Month', ...years.map(year => `${year.label} (${unit})`)],
+      ...this.fiscalMonths().map((month, index) => [month, ...years.map(year => clipboardAmount(year.values[index]))])];
   }
   readonly rows = computed(() => this.points().map(point => {
     const label = this.kind() === 'annual' ? 'FY ' + point.key : formatDate(point.range.start, 'MMM yy', 'en-US', 'UTC');
     return { ...point, label };
   }));
-  readonly hasValues = computed(() => this.points().some(point => point.values.some(value => value.value !== undefined)));
+  readonly periodTotals = computed(() => this.points().map(point => {
+    const measured = point.values.filter(amount => amount.value !== undefined);
+    const total = measured.reduce((sum, amount) => sum + (amount.value ?? 0), 0);
+    return {
+      value: measured.length > 0 && Number.isFinite(total) ? total : undefined,
+      includesAnnualAllocation: measured.some(amount => amount.includesAnnualAllocation),
+      closed: point.values.some(amount => amount.closed) && point.values.every(amount => amount.expected === 0)
+    };
+  }));
+  private readonly fiscalStartMonth = computed(() => {
+    const calendar = this.fiscalCalendar();
+    return calendar?.fiscalYear === 'nonCalendarYear' ? calendar.fiscalYearMonth ?? 0 : 0;
+  });
+  readonly fiscalMonths = computed(() => {
+    const start = this.fiscalStartMonth();
+    return MONTHLY_PATTERN_MONTHS.map((_, index) => MONTHLY_PATTERN_MONTHS[(start + index) % 12]);
+  });
+  readonly yearTraces = computed(() => {
+    const calendar = this.fiscalCalendar();
+    if (!calendar) return [];
+    const totals = this.periodTotals(), start = this.fiscalStartMonth();
+    const years = new Map<number, (ChartTotal | undefined)[]>();
+    this.points().forEach((point, index) => {
+      const year = fiscalYear(point.range.start, calendar);
+      const month = (civilMonthIndex(point.range.start) % 12 - start + 12) % 12;
+      let values = years.get(year);
+      if (!values) {
+        values = Array<ChartTotal | undefined>(12).fill(undefined);
+        years.set(year, values);
+      }
+      values[month] = totals[index];
+    });
+    return [...years].filter(([, values]) => values.some(value => value?.value !== undefined))
+      .map(([year, values]) => ({ year, label: `FY ${year}`, values }));
+  });
+  readonly selectedMonths = computed(() => {
+    const period = this.selectedPeriod(), points = this.points(), first = points[0];
+    if (!period || !first || this.kind() !== 'monthly') return;
+    const firstMonth = civilMonthIndex(first.range.start);
+    const start = Math.max(0, civilMonthIndex(period.start) - firstMonth);
+    const end = Math.min(points.length - 1, civilMonthIndex(period.end) - firstMonth);
+    return start <= end ? { start, end } : undefined;
+  });
+  readonly hasValues = computed(() => this.kind() === 'monthly-by-year' ? this.yearTraces().length > 0
+    : this.points().some(point => point.values.some(value => value.value !== undefined)));
+  readonly sourceColors = computed(() => this.groups().map((_, index) => `var(--v1-chart-series-${index % 4 + 1})`));
+  private readonly sourceSlices = computed(() => {
+    const values = this.points()[0]?.values, colors = this.sourceColors();
+    return this.groups().flatMap((group, index) => {
+      const value = values?.[index]?.value;
+      if (value === undefined || !Number.isFinite(value) || value <= 0) return [];
+      return [{ id: group.id, name: group.label, value, itemStyle: { color: colors[index] } }];
+    });
+  });
+  readonly hasSourceSlices = computed(() => this.sourceSlices().length > 0);
+  readonly hasNegativeSourceTotals = computed(() => this.kind() === 'source'
+    && this.points()[0]?.values.some(amount => amount.value !== undefined && amount.value < 0));
   readonly includesAnnualAllocation = computed(() => this.points().some(point => point.values.some(value => value.includesAnnualAllocation)));
   readonly closed = computed(() => this.points().some(point => point.values.some(value => value.closed))
     && this.points().every(point => point.values.every(value => value.expected === 0)));
@@ -42,30 +188,71 @@ export class EnergyChartComponent {
   });
   readonly chartHeight = computed(() => {
     if (this.facilityHeatmap()) return this.heatmapLayout().height;
-    return this.kind() === 'source' ? Math.max(190, 42 + this.groups().length * 28) : 275;
+    return this.kind() === 'monthly-by-year' ? 330 : 275;
   });
   readonly option = computed<V1EChartsOption>(() => {
-    const kind = this.kind(), rows = this.rows(), groups = this.groups(), unit = this.unit();
+    const unit = this.unit();
+    if (this.kind() === 'source') return this.sourceOption(unit);
+    if (this.kind() === 'monthly-by-year') return this.yearComparisonOption(unit);
+    const rows = this.rows(), groups = this.groups();
     if (this.facilityHeatmap()) return this.annualFacilityOption(rows, groups, unit);
-    const categories = kind === 'source' ? groups.map(group => group.label) : rows.map(row => row.label);
+    const categories = rows.map(row => row.label), selected = this.selectedMonths();
     const valueAxis = { type: 'value' as const, name: unit, nameGap: 12, minInterval: 1, axisLabel: { formatter: formatEnergyValue } };
-    const categoryAxis = { type: 'category' as const, data: categories, axisLabel: {
-      width: kind === 'source' ? 105 : 56, overflow: 'truncate' as const, showMinLabel: true, showMaxLabel: true
-    } };
-    const zoom = kind !== 'source' && categories.length > 24;
+    const categoryAxis = { type: 'category' as const, data: categories,
+      ...(selected ? { axisTick: { interval: 0, show: false } } : {}),
+      axisLabel: { width: 56, overflow: 'truncate' as const, showMinLabel: true, showMaxLabel: true } };
+    const zoom = categories.length > 24;
+    const series: V1EChartsOption['series'] = groups.map((group, index) => ({ id: group.id, name: group.label,
+      type: 'bar', stack: 'energy', stackStrategy: 'samesign', barMaxWidth: 38,
+      data: rows.map(row => ({ value: row.values[index].value ?? null })) }));
+    if (selected) {
+      // Separate the band from the source series so legend toggles leave it visible.
+      series.push({ id: 'selected-period', type: 'bar', stack: 'energy', data: [], silent: true,
+        markArea: { silent: true, z: 1, label: { show: false }, itemStyle: { color: 'var(--v1-neutral)', opacity: .12 },
+          data: [[{ xAxis: selected.start }, { xAxis: selected.end }]] } });
+    }
     return {
-      animation: false,
       tooltip: { trigger: 'axis', confine: true, valueFormatter: value => typeof value === 'number' ? formatEnergyValue(value) : '—' },
-      legend: kind === 'source' ? undefined : { type: 'scroll', top: 0 },
-      grid: { left: kind === 'source' ? 118 : 57, right: 36, top: kind === 'source' ? 20 : 52, bottom: zoom ? 60 : 40 },
-      xAxis: kind === 'source' ? valueAxis : categoryAxis,
-      yAxis: kind === 'source' ? { ...categoryAxis, inverse: true } : valueAxis,
-      ...(zoom ? { dataZoom: [{ type: 'slider' as const, startValue: categories.length - 24, endValue: categories.length - 1, bottom: 7, height: 17 }] } : {}),
-      series: kind === 'source' ? [{ type: 'bar', colorBy: 'data', barMaxWidth: 20, data: groups.map((_, index) => ({ value: rows[0]?.values[index]?.value ?? null })) }]
-        : groups.map((group, index) => ({ id: group.id, name: group.label, type: 'bar', stack: 'energy', stackStrategy: 'samesign',
-          barMaxWidth: 38, data: rows.map(row => ({ value: row.values[index].value ?? null })) }))
+      legend: { type: 'scroll', top: 0, data: groups.map(group => group.label) },
+      grid: { left: 57, right: 36, top: 52, bottom: zoom ? 60 : 40 },
+      xAxis: categoryAxis,
+      yAxis: valueAxis,
+      ...(zoom ? { dataZoom: [{ type: 'slider' as const, startValue: this.kind() === 'monthly' ? 0 : categories.length - 24,
+        endValue: categories.length - 1, bottom: 7, height: 17 }] } : {}),
+      series
     };
   });
+
+  private yearComparisonOption(unit: string): V1EChartsOption {
+    const years = this.yearTraces(), selected = this.selectedFiscalYear();
+    const styles = buildInventoryChartStyles(years.map(year => year.label));
+    return {
+      legend: { type: 'scroll', bottom: 2, left: 0, right: 0 },
+      grid: { left: 76, right: 26, top: 30, bottom: 61 },
+      xAxis: { type: 'category', data: this.fiscalMonths(), boundaryGap: false, axisLabel: { hideOverlap: true } },
+      yAxis: { type: 'value', name: unit, scale: true, minInterval: 1, axisLabel: { formatter: formatEnergyValue } },
+      tooltip: { trigger: 'axis', confine: true,
+        valueFormatter: value => typeof value === 'number' ? `${formatEnergyValue(value)} ${unit}` : '—' },
+      series: years.map(year => {
+        const style = styles.get(year.label)!;
+        return { id: year.label, name: year.label, type: 'line', connectNulls: false, showSymbol: true, symbolSize: 5,
+          data: year.values.map(value => value?.value ?? null), itemStyle: { color: style.color },
+          lineStyle: { color: style.color, width: year.year === selected ? 3 : 1.8,
+            type: style.lineStyle === 'solid' ? 'solid' : [...style.lineStyle] } };
+      })
+    };
+  }
+
+  private sourceOption(unit: string): V1EChartsOption {
+    return {
+      legend: { show: false },
+      tooltip: { trigger: 'item', renderMode: 'richText', confine: true,
+        valueFormatter: value => typeof value === 'number' ? `${formatEnergyValue(value)} ${unit}` : '—' },
+      series: [{ type: 'pie', startAngle: 180, endAngle: 0, center: ['50%', '92%'], radius: ['108%', '175%'],
+        stillShowZeroSum: false, label: { show: false }, labelLine: { show: false }, emphasis: { scale: false },
+        itemStyle: { borderColor: 'var(--v1-surface)', borderWidth: 1 }, data: this.sourceSlices() }]
+    };
+  }
 
   private annualFacilityOption(rows: ReturnType<typeof this.rows>, groups: ReturnType<typeof this.groups>, unit: string): V1EChartsOption {
     const cells = rows.flatMap((period, column) => {
@@ -90,11 +277,13 @@ export class EnergyChartComponent {
     const { top, bottom, showYearSlider } = this.heatmapLayout();
     const yAxis = Array.isArray(option.yAxis) ? option.yAxis[0] : option.yAxis;
     const facilityAxis = yAxis?.type === 'category' ? yAxis : undefined;
+    const linksAvailable = groups.some(group => group.link);
     return {
       ...option,
       grid: { ...option.grid, top, bottom },
-      yAxis: { ...facilityAxis, type: 'category', inverse: true,
-        axisLabel: { ...facilityAxis?.axisLabel, interval: 0, lineHeight: heatmapRowHeight } },
+      yAxis: { ...facilityAxis, type: 'category', inverse: true, triggerEvent: linksAvailable,
+        axisLabel: { ...facilityAxis?.axisLabel, interval: 0, lineHeight: heatmapRowHeight,
+          ...(linksAvailable ? { color: 'var(--v1-link)', fontWeight: 600 } : {}) } },
       dataZoom: showYearSlider
         ? [{ type: 'slider', xAxisIndex: 0, startValue: rows.length - 12, endValue: rows.length - 1, bottom: 50, height: 14 }]
         : []

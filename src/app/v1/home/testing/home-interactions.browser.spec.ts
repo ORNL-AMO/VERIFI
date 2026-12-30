@@ -104,7 +104,7 @@ describe('production Home preferences, saved chart links and return in Chromium'
     expect(getComputedStyle(dialog.querySelector('app-home-display-controls > fieldset')!).borderTopWidth).toBe('0px');
     expect([...dialog.querySelectorAll('footer button')].map(button => button.textContent?.trim())).toEqual(['Use Defaults', 'Done']);
     const browse = TestBed.inject(HomeBrowseSession);
-    const latest = page.getByRole('radio', { name: /latest eligible data/ });
+    const latest = page.getByRole('radio', { name: 'Last 12 months', exact: true });
     const source = page.getByRole('radio', { name: 'Source', exact: true });
     const market = page.getByRole('radio', { name: 'Market', exact: true });
     const location = page.getByRole('radio', { name: 'Location', exact: true });

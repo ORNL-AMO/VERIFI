@@ -10,7 +10,7 @@ import { echarts } from '@app/v1/shared/charts/echarts';
 import { provideRouter, Router, RouterOutlet } from '@angular/router';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { vi } from 'vitest';
-import type { TreemapSeriesOption } from 'echarts/charts';
+import type { LineSeriesOption, PieSeriesOption, TreemapSeriesOption } from 'echarts/charts';
 import { LocalStorageService } from 'ngx-webstorage';
 import { IndexedDbTestHarness, IndexedDbTestSeed } from '@data/indexedDB/testing/indexed-db-test-harness';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
@@ -309,6 +309,8 @@ describe('complete production Home first entry', () => {
   });
 
   it('shows measured energy and whole-number charts when drilling from the account into a facility', async () => {
+    await emulateMedia('', [{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    const animate = vi.spyOn(HTMLElement.prototype, 'animate');
     const data = accountAnalysisFixture();
     const selected = { ...data.snapshot.account, energyUnit: 'kWh', energyIsSource: false, selectedEnergyAnalysisId: data.analysis.guid };
     const facilities = data.snapshot.facilities.map((item, index) => ({ ...item, energyUnit: 'kWh', energyIsSource: false,
@@ -325,54 +327,147 @@ describe('complete production Home first entry', () => {
     const before = await database();
     const accountPath = '/v1/workspace/account/account-a/home/energy-consumption';
     await router.navigateByUrl(accountPath); await settle();
-    const headline = page.getByRole('region', { name: 'Fiscal year to date' });
+    const headline = page.getByRole('region', { name: 'YTD Jan 2022 - Mar 2022' });
+    const currentYtd = headline.getByRole('heading', { name: 'YTD Jan 2022 - Mar 2022' });
+    const change = headline.getByText('-0.2%', { exact: true });
+    const priorYtd = headline.getByText('Jan 2021 - Mar 2021', { exact: true });
     const month = page.getByRole('region', { name: 'April 2022 use' });
+    const monthlyChart = page.getByRole('region', { name: 'Monthly use by source' });
+    const selectedPeriod = page.getByRole('region', { name: 'Last 12 months (May 2021 - Apr 2022)', exact: true });
     await expect.element(headline.getByText('Comparison through March 2022.', { exact: false })).toBeVisible();
-    await expect.element(headline.getByText('-0.2%', { exact: true })).toBeVisible();
-    await expect.element(headline.getByText('722 kWh', { exact: true })).toBeVisible();
-    expect(month.element().querySelector('.energy-metric')?.textContent?.trim()).toMatch(/^91\s*kWh/);
+    await expect.element(headline).toHaveTextContent(/YTD Jan 2022 - Mar 2022\s*720\s*kWh\s*-0\.2%\s*vs\s*Jan 2021 - Mar 2021\s*722\s*kWh/);
+    await expect.element(change).toHaveClass('energy-percent--decrease');
+    expect(getComputedStyle(priorYtd.element()).fontWeight).toBe(getComputedStyle(currentYtd.element()).fontWeight);
+    for (const card of [month, selectedPeriod]) {
+      expect(headline.element().getBoundingClientRect().width).toBeCloseTo(card.element().getBoundingClientRect().width, 0);
+      expect(getComputedStyle(headline.element()).backgroundColor).toBe(getComputedStyle(card.element()).backgroundColor);
+    }
+    const chartBounds = monthlyChart.element().getBoundingClientRect();
+    const periodBounds = selectedPeriod.element().getBoundingClientRect();
+    expect(chartBounds.left).toBeCloseTo(headline.element().getBoundingClientRect().left, 0);
+    expect(chartBounds.right).toBeCloseTo(month.element().getBoundingClientRect().right, 0);
+    expect(chartBounds.top).toBeGreaterThan(month.element().getBoundingClientRect().bottom);
+    expect(periodBounds.left).toBeGreaterThan(chartBounds.right);
+    expect(periodBounds.top).toBeCloseTo(headline.element().getBoundingClientRect().top, 0);
+    expect(currentYtd.element().getBoundingClientRect().right).toBeLessThan(change.element().getBoundingClientRect().left);
+    expect(change.element().getBoundingClientRect().right).toBeLessThan(priorYtd.element().getBoundingClientRect().left);
+    const monthHeading = month.getByRole('heading', { name: 'April 2022 use' }).element();
+    const monthTotal = month.element().querySelector<HTMLElement>('.energy-metric')!;
+    const monthComparison = month.getByText('vs Mar 2022', { exact: true }).element();
+    const monthComparisonValue = monthComparison.parentElement!.lastElementChild!;
+    expect(monthHeading.getBoundingClientRect().left).toBeCloseTo(monthComparison.getBoundingClientRect().left, 0);
+    expect(monthTotal.getBoundingClientRect().right).toBeCloseTo(monthComparisonValue.getBoundingClientRect().right, 0);
+    expect(monthHeading.getBoundingClientRect().right).toBeLessThan(monthTotal.getBoundingClientRect().left);
+    expect(monthTotal.getBoundingClientRect().top).toBeLessThan(monthHeading.getBoundingClientRect().bottom);
+    await page.viewport(280, 900);
+    expect(currentYtd.element().getBoundingClientRect().bottom).toBeLessThan(change.element().getBoundingClientRect().top);
+    expect(change.element().getBoundingClientRect().bottom).toBeLessThan(priorYtd.element().getBoundingClientRect().top);
+    expect(monthHeading.getBoundingClientRect().right).toBeLessThan(monthTotal.getBoundingClientRect().left);
+    await page.viewport(1250, 900);
+    expect(monthTotal.textContent?.trim()).toMatch(/^91\s*kWh/);
     await expect.element(month.getByText('Incomplete data', { exact: true })).toBeVisible();
     await expect.element(month.getByText('1 of 2 facilities reported', { exact: false })).toBeVisible();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('app-energy-chart table')).toBeNull();
+    expect(root.querySelector('.energy-chart-details table')).toBeNull();
     const reporting = page.getByRole('region', { name: 'Goal & Analysis' });
     await expect.element(reporting).not.toBeInTheDocument();
     await expect.element(page.getByRole('heading', { name: 'Measured energy', exact: true })).not.toBeInTheDocument();
     await expect.element(page.getByText('kWh · Site energy', { exact: true })).not.toBeInTheDocument();
-    const selectedPeriod = page.getByRole('region', { name: 'Selected period use' });
-    await expect.element(selectedPeriod.getByText('Energy cost', { exact: true })).toBeVisible();
-    expect(selectedPeriod.element().querySelector('strong')?.textContent?.trim()).toMatch(/^\$5(?:\s*Incomplete data)?$/);
-    const monthlyChart = page.getByRole('region', { name: 'Monthly use by source' });
-    await monthlyChart.getByText('View chart data').click();
-    const monthlyValues = monthlyChart.getByRole('table', { name: 'Monthly energy use (kWh)' });
-    await expect.element(monthlyValues.getByRole('row', { name: /Apr 22/ }).getByRole('cell', { name: '91', exact: true })).toBeVisible();
-    await expect.element(monthlyValues).not.toHaveTextContent(/Incomplete data|meter-months/i);
+    await expect.element(selectedPeriod).toHaveTextContent(/Apr 2022\)\s*2,731\s*kWh/);
+    await expect.element(selectedPeriod).not.toHaveTextContent('Energy cost');
+    const chartDataButton = monthlyChart.getByRole('button', { name: 'View chart data', exact: true });
+    const monthlyChartHeight = monthlyChart.element().getBoundingClientRect().height;
+    await chartDataButton.click();
+    const monthlyDataTitle = 'Monthly energy use (kWh)';
+    const chartDataSheet = page.getByRole('dialog', { name: monthlyDataTitle, exact: true });
+    const monthlyValues = chartDataSheet.getByRole('table', { name: monthlyDataTitle, exact: true });
+    await expect.element(monthlyValues.getByText(monthlyDataTitle, { exact: true })).toHaveClass('visually-hidden');
+    await expect.element(monthlyValues.getByRole('columnheader', { name: 'Month', exact: true })).toBeVisible();
+    await expect.element(monthlyValues.getByRole('rowheader', { name: 'Jan 2020', exact: true })).toBeVisible();
+    await expect.element(monthlyValues.getByRole('rowheader', { name: 'May 2021', exact: true })).toBeInTheDocument();
+    const aprilRow = monthlyValues.getByRole('row', { name: /^Apr 2022/ });
+    const totalColumn = monthlyValues.getByRole('columnheader', { name: 'Total', exact: true }).element();
+    expect(totalColumn.parentElement?.lastElementChild).toBe(totalColumn);
+    expect(aprilRow.element().lastElementChild?.textContent?.trim()).toBe('91');
+    await expect.element(monthlyValues).not.toHaveTextContent(/Selected period|Incomplete data|meter-months/i);
+    expect(monthlyChart.element().getBoundingClientRect().height).toBeCloseTo(monthlyChartHeight, 0);
+    await expect.element(chartDataSheet.getByRole('button', { name: 'Close chart data', exact: true })).toHaveFocus();
+    const sheetHeading = chartDataSheet.getByRole('heading', { name: monthlyDataTitle, exact: true }).element();
+    const copyButton = chartDataSheet.getByRole('button', { name: 'Copy table', exact: true });
+    expect(copyButton.element().parentElement).toBe(sheetHeading.parentElement);
+    expect(copyButton.element().getBoundingClientRect().left).toBeGreaterThan(sheetHeading.getBoundingClientRect().right);
+    const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    await copyButton.click();
+    await expect.element(chartDataSheet.getByRole('status')).toHaveTextContent('Table copied.');
+    expect(copy).toHaveBeenCalledWith(expect.stringMatching(/^Month\tElectricity \(kWh\)\tTotal \(kWh\)\n[\s\S]*\nApr 2022\t91\t91$/));
+    copy.mockRestore();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(chartDataSheet).not.toBeInTheDocument();
+    await expect.element(chartDataButton).toHaveFocus();
     const monthlyPlot = monthlyChart.element().querySelector<HTMLElement>('.energy-chart')!;
     const aprilBar = await vi.waitFor(() => {
       const chart = echarts.getInstanceByDom(monthlyPlot);
       const option = chart?.getOption() as {
-        xAxis: { data: string[] }[]; series: { data: { value: number | null }[] }[];
+        animation: boolean;
+        xAxis: { data: string[] }[]; dataZoom: { startValue: number; endValue: number }[];
+        series: { id?: string; data: { value: number | null }[] }[];
       } | undefined;
+      expect(option?.animation).toBe(true);
+      expect(option?.xAxis[0].data[0]).toBe('Jan 20');
       expect(option?.xAxis[0].data.at(-1)).toBe('Apr 22');
+      expect(option?.dataZoom[0]).toMatchObject({ startValue: 0, endValue: 27 });
+      expect(option?.series.find(series => series.id === 'selected-period')).toMatchObject({
+        markArea: { data: [[{ xAxis: 16 }, { xAxis: 27 }]] }
+      });
       const dataIndex = option!.xAxis[0].data.length - 1;
-      const seriesIndex = option!.series.findIndex(series => series.data[dataIndex].value === 90.625);
+      const seriesIndex = option!.series.findIndex(series => series.data[dataIndex]?.value === 90.625);
       expect(seriesIndex).toBeGreaterThanOrEqual(0);
       return { chart: chart!, seriesIndex, dataIndex };
     });
     aprilBar.chart.dispatchAction({ type: 'showTip', seriesIndex: aprilBar.seriesIndex, dataIndex: aprilBar.dataIndex });
     await vi.waitFor(() => expect(monthlyPlot.textContent).toMatch(/Apr 22.*Electricity\s*91$/s));
-    const sourceChart = page.getByRole('region', { name: 'Total use by source' });
-    await sourceChart.getByText('View chart data').click();
+    const sourceChart = selectedPeriod.getByRole('region', { name: 'Total use by source' });
+    const periodTotal = selectedPeriod.element().querySelector('.energy-metric')!;
+    expect(periodTotal.getBoundingClientRect().bottom).toBeLessThan(sourceChart.element().getBoundingClientRect().top);
+    const sourcePlot = sourceChart.element().querySelector<HTMLElement>('.energy-chart')!;
+    await vi.waitFor(() => {
+      const option = echarts.getInstanceByDom(sourcePlot)?.getOption();
+      const series = option?.['series'] as PieSeriesOption[] | undefined;
+      expect(option?.['animation']).toBe(true);
+      expect(option?.['legend']).toEqual([expect.objectContaining({ show: false })]);
+      expect(series?.[0]).toMatchObject({ type: 'pie', startAngle: 180, endAngle: 0, data: [{ name: 'Electricity',
+        itemStyle: { color: getComputedStyle(sourcePlot).getPropertyValue('--v1-chart-series-1').trim() } }] });
+    });
     const sourceValues = sourceChart.getByRole('table', { name: 'Total use by source (kWh)' });
     await expect.element(sourceValues).toBeVisible();
+    await expect.element(sourceValues.getByRole('row', { name: /Electricity/ }).getByRole('cell', { name: '2,731', exact: true })).toBeVisible();
     await expect.element(sourceValues).not.toHaveTextContent(/Data coverage|meter-months/i);
-    const facilityBreakdown = page.getByRole('region', { name: 'Facility breakdown table' });
-    const sourceComparisons = page.getByRole('region', { name: 'Source comparisons table' });
-    await expect.element(facilityBreakdown.getByRole('columnheader', { name: 'Cost', exact: true })).toBeVisible();
-    await expect.element(sourceComparisons.getByRole('columnheader', { name: 'Cost', exact: true })).toBeVisible();
-    await expect.element(sourceComparisons.getByRole('cell', { name: '$5', exact: true })).toBeVisible();
-    await expect.element(facilityBreakdown).not.toHaveTextContent(/Data coverage|Incomplete data/i);
-    await expect.element(sourceComparisons).not.toHaveTextContent(/Data coverage|Incomplete data/i);
+    await expect.element(page.getByRole('region', { name: 'Facility breakdown', exact: true })).not.toBeInTheDocument();
+    const fiscalTrend = page.getByRole('region', { name: 'Monthly consumption by fiscal year', exact: true });
+    fiscalTrend.element().scrollIntoView();
+    const trendPlot = fiscalTrend.element().querySelector<HTMLElement>('.energy-chart')!;
+    await vi.waitFor(() => {
+      const option = echarts.getInstanceByDom(trendPlot)?.getOption();
+      expect(option?.['animation']).toBe(true);
+      expect(option?.['xAxis']).toEqual([expect.objectContaining({ data: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] })]);
+      const series = option?.['series'] as LineSeriesOption[] | undefined;
+      expect(series?.map(trace => trace.name)).toEqual(['FY 2020', 'FY 2021', 'FY 2022']);
+      expect(series?.[2]).toMatchObject({ type: 'line', connectNulls: false,
+        data: [240, 240, 240, 90.625, null, null, null, null, null, null, null, null] });
+    });
+    await fiscalTrend.getByRole('button', { name: 'View chart data', exact: true }).click();
+    const trendSheet = page.getByRole('dialog', { name: 'Monthly consumption by fiscal year (kWh)', exact: true });
+    const trendTable = trendSheet.getByRole('table', { name: 'Monthly consumption by fiscal year (kWh)', exact: true });
+    await expect.element(trendTable.getByRole('columnheader', { name: 'FY 2022', exact: true })).toBeVisible();
+    await expect.element(trendTable.getByRole('row', { name: /^Apr\s/ }).getByRole('cell', { name: '91', exact: true })).toBeVisible();
+    await expect.element(trendTable.getByRole('row', { name: /^May\s/ }).getByRole('cell').elements().at(-1)!).toHaveTextContent('Unavailable');
+    const trendCopy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    await trendSheet.getByRole('button', { name: 'Copy table', exact: true }).click();
+    await expect.element(trendSheet.getByRole('status')).toHaveTextContent('Table copied.');
+    expect(trendCopy).toHaveBeenCalledWith(expect.stringMatching(/^Month\tFY 2020 \(kWh\)\tFY 2021 \(kWh\)\tFY 2022 \(kWh\)\n[\s\S]*\nApr\t300\t240\t91\nMay\t300\t240\t\n/));
+    trendCopy.mockRestore();
+    await trendSheet.getByRole('button', { name: 'Close chart data', exact: true }).click();
+    await expect.element(trendSheet).not.toBeInTheDocument();
     const heatmap = page.getByRole('region', { name: 'Annual use by facility' });
     heatmap.element().scrollIntoView();
     await vi.waitFor(() => {
@@ -383,18 +478,43 @@ describe('complete production Home first entry', () => {
         visualMap: { formatter: (value: number) => string }[];
       } | undefined;
       expect(chart?.xAxis[0].data).toEqual(['FY 2020', 'FY 2021', 'FY 2022']);
-      expect(chart?.yAxis[0].data).toEqual(facilities.slice(0, 2).map(item => item.name));
-      const partialYear = chart?.series.find(series => series.type === 'heatmap')?.data.find(item => item.value[0] === 2 && item.value[1] === 0);
-      expect(partialYear?.value).toEqual([2, 0, 330.625]);
+      expect(chart?.yAxis[0].data).toEqual([facilities[1].name, facilities[0].name]);
+      const partialYear = chart?.series.find(series => series.type === 'heatmap')?.data.find(item => item.value[0] === 2 && item.value[1] === 1);
+      expect(partialYear?.value).toEqual([2, 1, 330.625]);
       expect(partialYear?.cell.marker).toBe('');
       expect(partialYear?.cell.text).toContain('331 kWh');
       expect(partialYear?.cell.text).not.toMatch(/Incomplete data|meter-months/i);
       expect(chart?.visualMap[0].formatter(330.625)).toBe('331 kWh');
+      expect(animate.mock.contexts.filter(context => context === element)).toHaveLength(1);
     });
-    await heatmap.getByText('View chart data').click();
-    const annualRow = heatmap.getByRole('row', { name: /FY 2022/ });
-    await expect.element(annualRow.getByRole('cell', { name: '331', exact: true })).toBeVisible();
-    await expect.element(annualRow).not.toHaveTextContent(/Incomplete data|meter-months/i);
+    const heatmapDataButton = heatmap.getByRole('button', { name: 'View chart data', exact: true });
+    const heatmapHeight = heatmap.element().getBoundingClientRect().height;
+    await heatmapDataButton.click();
+    const annualTitle = 'Energy use by fiscal year (kWh)';
+    const annualSheet = page.getByRole('dialog', { name: annualTitle, exact: true });
+    const annualValues = annualSheet.getByRole('table', { name: annualTitle, exact: true });
+    const facilityRowHeader = annualValues.getByRole('rowheader', { name: facilities[0].name, exact: true });
+    await expect.element(facilityRowHeader).toBeVisible();
+    expect(annualValues.getByRole('columnheader').elements().map(header => header.textContent)).toEqual(['Facility', 'FY 2020', 'FY 2021', 'FY 2022']);
+    expect(annualValues.getByRole('rowheader').elements().map(header => header.textContent?.trim())).toEqual([facilities[1].name, facilities[0].name, 'Total']);
+    expect(facilityRowHeader.element().parentElement?.lastElementChild?.textContent?.trim()).toBe('331');
+    const totalRow = annualValues.getByRole('row', { name: /^Total/ });
+    await expect.element(totalRow.getByRole('cell', { name: '811', exact: true })).toBeVisible();
+    await expect.element(annualValues).not.toHaveTextContent(/Incomplete data|meter-months/i);
+    expect(heatmap.element().getBoundingClientRect().height).toBeCloseTo(heatmapHeight, 0);
+    const annualCopy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    await annualSheet.getByRole('button', { name: 'Copy table', exact: true }).click();
+    await expect.element(annualSheet.getByRole('status')).toHaveTextContent('Table copied.');
+    expect(annualCopy).toHaveBeenCalledWith([
+      'Facility\tFY 2020 (kWh)\tFY 2021 (kWh)\tFY 2022 (kWh)',
+      `${facilities[1].name}\t2400\t1920\t480`,
+      `${facilities[0].name}\t1200\t962\t331`,
+      'Total\t3600\t2882\t811'
+    ].join('\n'));
+    annualCopy.mockRestore();
+    await annualSheet.getByRole('button', { name: 'Close chart data', exact: true }).click();
+    await expect.element(annualSheet).not.toBeInTheDocument();
+    await expect.element(heatmapDataButton).toHaveFocus();
 
     const opener = page.getByRole('button', { name: 'Home Settings', exact: true });
     await opener.click(); await settle();
@@ -407,11 +527,23 @@ describe('complete production Home first entry', () => {
     await settings.getByRole('button', { name: 'Done' }).click(); await settle();
     await expect.element(opener).toHaveFocus();
     await expect.element(selectedPeriod.getByText('MWh', { exact: true })).toBeVisible();
-    const second = facilityBreakdown.getByRole('link', { name: 'Second facility' });
-    await second.click(); await settle();
+    const heatmapPlot = heatmap.element().querySelector<HTMLElement>('.energy-chart')!;
+    heatmapPlot.scrollIntoView({ block: 'center' });
+    const labelPosition = await vi.waitFor(() => {
+      const chart = echarts.getInstanceByDom(heatmapPlot);
+      expect(chart).toBeDefined();
+      const [firstYearX, y] = chart!.convertToPixel({ gridIndex: 0 }, ['FY 2020', facilities[1].name]) as number[];
+      const [secondYearX] = chart!.convertToPixel({ gridIndex: 0 }, ['FY 2021', facilities[1].name]) as number[];
+      // The label is right-aligned just to the left of the first cell's edge.
+      const x = firstYearX - (secondYearX - firstYearX) / 2 - 12;
+      expect(x).toBeGreaterThan(0);
+      return { x, y };
+    });
+    await page.elementLocator(heatmapPlot).click({ position: labelPosition }); await settle();
     expect(router.url).toBe('/v1/workspace/facility/facility-b/home/energy-consumption');
     await expect.element(page.getByRole('region', { name: 'April 2022 use' }).getByText('No usable energy data for this month.')).toBeVisible();
-    await expect.element(selectedPeriod.getByText('MWh', { exact: true })).toBeVisible();
+    const facilityPeriod = page.getByRole('region', { name: 'Selected months (May 2021 - Apr 2022)', exact: true });
+    await expect.element(facilityPeriod.getByText('MWh', { exact: true })).toBeVisible();
     await expect.element(page.getByRole('heading', { name: 'Meter breakdown' })).toBeVisible();
     await expect.element(page.getByRole('region', { name: 'Meter breakdown table' })).not.toHaveTextContent(/Data coverage|Incomplete data/i);
     await expect.element(reporting).not.toBeInTheDocument();
@@ -419,17 +551,21 @@ describe('complete production Home first entry', () => {
     await settings.getByRole('button', { name: 'Use Defaults' }).click();
     await settings.getByRole('button', { name: 'Done' }).click(); await settle();
     await expect.element(page.getByRole('region', { name: 'March 2022 use' })).toBeVisible();
-    await expect.element(selectedPeriod.getByText('kWh', { exact: true })).toBeVisible();
+    const facilityDefaultPeriod = page.getByRole('region', { name: 'Last 12 months (Apr 2021 - Mar 2022)', exact: true });
+    await expect.element(facilityDefaultPeriod.getByText('kWh', { exact: true })).toBeVisible();
     await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: selected.name }).click(); await settle();
     expect(router.url).toBe(accountPath);
-    await expect.element(second).toHaveFocus();
+    await expect.element(heatmapDataButton).toHaveFocus();
     await expect.element(selectedPeriod.getByText('MWh', { exact: true })).toBeVisible();
 
     await page.viewport(510, 820);
-    const cards = root.querySelectorAll('.energy-summary > section');
-    expect(cards[1].getBoundingClientRect().top).toBeGreaterThan(cards[0].getBoundingClientRect().bottom);
+    expect(month.element().getBoundingClientRect().top).toBeGreaterThan(headline.element().getBoundingClientRect().bottom);
+    expect(monthlyChart.element().getBoundingClientRect().top).toBeGreaterThan(month.element().getBoundingClientRect().bottom);
+    expect(selectedPeriod.element().getBoundingClientRect().top).toBeGreaterThan(monthlyChart.element().getBoundingClientRect().bottom);
     await emulateMedia('print'); await settle();
     await expect.element(page.getByRole('table', { name: 'Monthly energy use (MWh)' })).toBeVisible();
+    await expect.element(heatmap.getByRole('table', { name: 'Energy use by fiscal year (MWh)' })).toBeVisible();
+    await expect.element(fiscalTrend.getByRole('table', { name: 'Monthly consumption by fiscal year (MWh)' })).toBeVisible();
     expect(acquireAnalysis).not.toHaveBeenCalled();
     expect(await database()).toEqual(before);
   });
@@ -708,15 +844,18 @@ describe('complete production Home first entry', () => {
   });
 
   it('uses allocated bill months for the overview and excludes the open fiscal year from the account heatmap', async () => {
+    await emulateMedia('', [{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    const animate = vi.spyOn(HTMLElement.prototype, 'animate');
     vi.setSystemTime(new Date(2026, 3, 25, 12));
     const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh' };
+    const fiscalFacility = { ...facility, fiscalYear: 'nonCalendarYear' as const, fiscalYearMonth: 6, fiscalYearCalendarEnd: true };
     const meter = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), meterReadingDataApplication: 'backward' as const };
     const meterData = [0, 1, 4, 7, 10, 13, 16].map((offset, index) => {
       const date = new Date(2024, 11 + offset, 15);
       return { ...getNewIdbUtilityMeterData(meter, []), guid: `bill-${index}`, day: 15, month: date.getMonth() + 1,
         year: date.getFullYear(), totalEnergyUse: 30, totalCost: 60 };
     });
-    await start({ accounts: [selected], facilities: [facility], utilityMeter: [meter], utilityMeterData: meterData });
+    await start({ accounts: [selected], facilities: [fiscalFacility], utilityMeter: [meter], utilityMeterData: meterData });
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
     const overview = page.getByRole('region', { name: 'Utility totals', exact: true });
     await expect.element(overview.getByText('Apr 2025 – Mar 2026')).toBeVisible();
@@ -747,17 +886,35 @@ describe('complete production Home first entry', () => {
       const cells = graph?.series.find(series => series.type === 'heatmap')?.data;
       expect(cells).toHaveLength(1);
       expect(graph?.visualMap[0].min).toBe(cells?.[0].value[2]);
+      expect(animate.mock.contexts).not.toContain(plot);
     });
     await annual.getByText('View chart data').click();
-    await expect.element(annual.getByRole('row', { name: /FY 2025/ })).toBeVisible();
-    await expect.element(annual.getByRole('row', { name: /FY 2026/ })).not.toBeInTheDocument();
+    const annualDataSheet = page.getByRole('dialog', { name: 'Energy use by fiscal year (kWh)', exact: true });
+    await expect.element(annualDataSheet.getByRole('columnheader', { name: 'FY 2025', exact: true })).toBeVisible();
+    await expect.element(annualDataSheet.getByRole('columnheader', { name: 'FY 2026', exact: true })).not.toBeInTheDocument();
+    await annualDataSheet.getByRole('button', { name: 'Close chart data', exact: true }).click();
+    await expect.element(annualDataSheet).not.toBeInTheDocument();
     await openFiscalYears();
     await years.selectOptions((years.getByRole('option', { name: 'FY 2026', exact: true }).element() as HTMLOptionElement).value);
     await settings.getByRole('button', { name: 'Done' }).click(); await settle();
-    await expect.element(page.getByRole('region', { name: 'Selected period use' })).toHaveTextContent('Fiscal year in progress');
-    await page.getByRole('region', { name: 'Facility breakdown table' }).getByRole('link', { name: facility.name }).click(); await settle();
+    await expect.element(page.getByRole('region', { name: /^FY 2026 \(/ })).toHaveTextContent('Fiscal year in progress');
+    await annual.getByRole('button', { name: 'View chart data', exact: true }).click();
+    await annualDataSheet.getByRole('link', { name: facility.name, exact: true }).click(); await settle();
     const facilityAnnual = page.getByRole('region', { name: 'Annual use by source' });
     await expect.element(facilityAnnual.getByText('FY 2026 in progress · Through March 2026')).toBeVisible();
+    await openFiscalYears();
+    await years.selectOptions((years.getByRole('option', { name: 'FY 2026', exact: true }).element() as HTMLOptionElement).value);
+    await settings.getByRole('button', { name: 'Done' }).click(); await settle();
+    const fiscalTrend = page.getByRole('region', { name: 'Monthly consumption by fiscal year', exact: true });
+    fiscalTrend.element().scrollIntoView();
+    const trendPlot = fiscalTrend.element().querySelector<HTMLElement>('.energy-chart')!;
+    await vi.waitFor(() => {
+      const option = echarts.getInstanceByDom(trendPlot)?.getOption();
+      expect(option?.['animation']).toBe(false);
+      expect(option?.['xAxis']).toEqual([expect.objectContaining({ data: ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'] })]);
+      const series = option?.['series'] as LineSeriesOption[] | undefined;
+      expect(series).toMatchObject([{ name: 'FY 2025', lineStyle: { width: 1.8 } }, { name: 'FY 2026', lineStyle: { width: 3 } }]);
+    });
   });
 
   it('shows an empty account heatmap when readings only cover the current fiscal year', async () => {
@@ -787,7 +944,8 @@ describe('complete production Home first entry', () => {
       ...getNewIdbUtilityMeterData(meter, []), year: 2026, month, day: 1, totalEnergyUse
     });
     await start({ accounts: [selected], facilities: [facility, closing], utilityMeter: [activeMeter, closingMeter],
-      utilityMeterData: [reading(closingMeter, 4, 50), reading(closingMeter, 6, 60), reading(activeMeter, 6, 100), reading(activeMeter, 7, 105)] });
+      utilityMeterData: [reading(closingMeter, 4, 50), reading(closingMeter, 6, 60), reading(activeMeter, 6, 100), reading(activeMeter, 7, 105),
+        { ...reading(activeMeter, 7, 110), year: 2025 }] });
 
     const energyPath = '/v1/workspace/account/account-a/home/energy-consumption';
     await router.navigateByUrl(energyPath); await settle();
@@ -840,7 +998,10 @@ describe('complete production Home first entry', () => {
 
     await page.viewport(1200, 900);
     await router.navigateByUrl(energyPath); await settle();
-    await expect.element(july.getByText('+5%', { exact: true })).toBeVisible();
+    await expect.element(july).toHaveTextContent(/vs Jun 2026\s*100 kWh \(\+5%\)/);
+    await expect.element(july).toHaveTextContent(/vs Jul 2025\s*110 kWh \(-4\.5%\)/);
+    await expect.element(july.getByText('(+5%)', { exact: true })).toHaveClass('energy-percent--increase');
+    await expect.element(july.getByText('(-4.5%)', { exact: true })).toHaveClass('energy-percent--decrease');
     await expect.element(july.getByText(/Shared meters.*105 vs 100/)).toBeVisible();
     await expect.element(july.getByText('Incomplete data', { exact: true })).not.toBeInTheDocument();
     await vi.waitFor(() => {
@@ -850,7 +1011,7 @@ describe('complete production Home first entry', () => {
     });
   });
 
-  it('displays every eligible facility in a compact row on the account heatmap', async () => {
+  it('displays compact facility rows in descending order of usage in the last heatmap year', async () => {
     vi.setSystemTime(new Date(2026, 3, 25, 12));
     const facilities = Array.from({ length: 15 }, (_, index) => ({
       ...facility, id: index + 1, guid: `heatmap-facility-${index}`, name: `Heatmap facility ${index + 1}`
@@ -859,7 +1020,8 @@ describe('complete production Home first entry', () => {
       ...getNewIdbUtilityMeter(owner.guid, account.guid, true, 'kWh'), meterReadingDataApplication: 'fullMonth' as const
     }));
     const utilityMeterData = meters.map((meter, index) => ({
-      ...getNewIdbUtilityMeterData(meter, []), year: 2025, month: 12, day: 31, totalEnergyUse: 100 + index
+      ...getNewIdbUtilityMeterData(meter, []), year: index === 0 ? 2024 : 2025, month: 12, day: 31,
+      totalEnergyUse: index === 1 ? 0 : 100 + index
     }));
     await start({ accounts: [account], facilities, utilityMeter: meters, utilityMeterData });
     await router.navigateByUrl('/v1/workspace/account/account-a/home/energy-consumption'); await settle();
@@ -875,6 +1037,7 @@ describe('complete production Home first entry', () => {
         expect(chart!.containPixel({ gridIndex: 0 }, center), `${owner.name} is in the plotted grid`).toBe(true);
         return center[1];
       });
+      expect(rowCenters).toEqual([...rowCenters].sort((a, b) => b - a));
       const rowSpacing = (Math.max(...rowCenters) - Math.min(...rowCenters)) / (facilities.length - 1);
       expect(rowSpacing).toBeGreaterThanOrEqual(14);
       expect(rowSpacing).toBeLessThan(20);

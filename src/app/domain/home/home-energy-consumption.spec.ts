@@ -56,6 +56,17 @@ describe('Energy Consumption measured results', () => {
       latest: { value: 50 }, previousMonth: { difference: -5 }, previousYear: { difference: 15 } });
   });
 
+  it('keeps the full monthly history and its gaps outside the selected range', () => {
+    const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence(usage), undefined, calendarDate,
+      { kind: 'fixed', basis: 'calendar', start: '2025-09-01', end: '2025-09-30' });
+    expect(result).toMatchObject({ state: 'ready', total: { value: 50 } });
+    if (result.state !== 'ready') return;
+    expect(result.monthly).toHaveLength(16);
+    expect(result.monthly[0]).toMatchObject({ key: '2024-07-01', values: [{ value: 30 }] });
+    expect(result.monthly.find(month => month.key === '2024-11-01')?.values[0].value).toBeUndefined();
+    expect(result.monthly.at(-1)).toMatchObject({ key: '2025-10-01', values: [{ value: 15, partial: true }] });
+  });
+
   it('preserves zero as an observed baseline and leaves its percentage change unavailable', () => {
     const zero = { '2024-07': [0, 0], '2025-07': [0, 0], '2025-08': [3, 4] };
     const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence(zero), undefined, calendarDate);

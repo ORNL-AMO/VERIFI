@@ -250,7 +250,8 @@ export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner:
   };
   const unit = energy.units.values().next().value ?? record.energyUnit;
   const rows = (dimensions: readonly EnergyGroup[], window: HomeMonthRange) => dimensions.map(group => measured(group.meters, window));
-  const monthly = monthSpan(range).map(month => {
+  const history = homeMeasuredRange(record, recorded, calendarDate, { kind: 'all-history' }).range;
+  const monthly = (history ? monthSpan(history) : []).map(month => {
     const bounds = civilMonthRange(month);
     return { key: bounds.start, range: bounds, values: rows(sources, bounds) };
   });
@@ -277,12 +278,5 @@ export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner:
     details: groups.map(group => ({ id: group.id, label: group.label, sources: [...new Set(group.meters.map(meter => meter.source))].join(', '),
       group: owner.kind === 'facility' ? snapshot.meterGroups.find(item => item.facilityId === owner.guid && item.guid === group.meters[0].groupId)?.name : undefined,
       total: measured(group.meters, range), cost: measured(group.meters, range, cost.observation), latest: measured(group.meters, latestRange),
-      ytd: ytd ? measured(group.meters, ytd.current) : undefined })),
-    sourceDetails: sources.map(group => {
-      const total = measured(group.meters, range);
-      return { id: group.id, label: group.label, meterCount: group.meters.length, total,
-        average: { ...total, value: total.value === undefined ? undefined : total.value / count },
-        cost: measured(group.meters, range, cost.observation), latest: measured(group.meters, latestRange),
-        lastYear: previousYear ? measured(group.meters, previousYear.range) : undefined };
-    }) };
+      ytd: ytd ? measured(group.meters, ytd.current) : undefined })) };
 }
