@@ -66,7 +66,7 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
     if (latest < 0) return undefined;
     const year = String(Math.floor(latest / 12)).padStart(4, '0');
     const month = String(latest % 12 + 1).padStart(2, '0');
-    return `${year}-${month}-01`;
+    return `${year}-${month}-01T00:00:00Z`;
   });
   readonly closureForm = new FormGroup({
     month: new FormControl<string | null>(null, {

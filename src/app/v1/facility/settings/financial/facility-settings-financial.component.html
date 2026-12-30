@@ -81,7 +81,7 @@
         @if (closingMonth) {
           <div>
             <dt>Last reporting month</dt>
-            <dd>{{ closingMonth + '-01' | date:'MMMM yyyy':'UTC' }}</dd>
+            <dd>{{ closingMonth + '-01T00:00:00Z' | date:'MMMM yyyy':'UTC' }}</dd>
           </div>
         }
         <div>
