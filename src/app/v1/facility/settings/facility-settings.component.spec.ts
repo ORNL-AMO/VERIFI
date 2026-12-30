@@ -260,9 +260,10 @@ describe('Facility settings routed components', () => {
     );
   });
 
-  it('preserves legacy square feet across unit changes, saves metric entry and reloads the preference', async () => {
-    const squareFeet = 1234.567891234567;
-    selectedFacility.set({ ...selectedFacility()!, size: squareFeet, unitsOfMeasure: 'Metric' });
+  it.each([1234.567891234567, '1234.567891234567'])(
+    'preserves legacy square feet (%j) across unit changes, saves metric entry and reloads the preference', async storedArea => {
+    const squareFeet = Number(storedArea);
+    selectedFacility.set({ ...selectedFacility()!, size: storedArea as number, unitsOfMeasure: 'Metric' });
     facilityHandler.update.mockImplementation(async updated => {
       selectedFacility.set(updated);
       return updated;
@@ -304,6 +305,25 @@ describe('Facility settings routed components', () => {
     expect(reopened.componentInstance.form.controls.floorAreaUnit.value).toBe('m2');
     expect(reopened.componentInstance.form.controls.size.value).toBe(100.5);
     expect(facilityHandler.update).toHaveBeenCalledTimes(6);
+  });
+
+  it('can save an unrelated profile edit when an older record has an unusable floor area', async () => {
+    const legacyArea = 'not recorded' as unknown as number;
+    selectedFacility.set({ ...selectedFacility()!, size: legacyArea });
+    const fixture = createDetail(FacilitySettingsProfileComponent);
+    const form = fixture.componentInstance.form;
+
+    expect(form.controls.size.value).toBeNull();
+    expect(facilityHandler.update).not.toHaveBeenCalled();
+    form.controls.name.setValue('Updated Facility');
+    await fixture.componentInstance.saveProfile();
+    expect(facilityHandler.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'Updated Facility', size: legacyArea }), 'account-a');
+
+    form.controls.size.setValue(1200);
+    form.controls.size.markAsDirty();
+    await fixture.componentInstance.saveProfile();
+    expect(facilityHandler.update).toHaveBeenLastCalledWith(expect.objectContaining({ size: 1200 }), 'account-a');
   });
 
   it.each([
