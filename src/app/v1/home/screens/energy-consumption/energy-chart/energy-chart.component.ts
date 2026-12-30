@@ -50,6 +50,7 @@ export class EnergyChartComponent {
   readonly fiscalCalendar = input<UtilityCalendar>();
   readonly selectedFiscalYear = input<number>();
   readonly selectedPeriod = input<HomeMonthRange>();
+  readonly usesSourceLegend = computed(() => this.kind() === 'monthly' || (this.kind() === 'annual' && !this.facilityHeatmap()));
   readonly printing = inject(HomePrintState);
   private readonly modal = inject(ModalPortalService);
   private readonly router = inject(Router);
@@ -59,14 +60,11 @@ export class EnergyChartComponent {
   private dataPortal?: TemplatePortal;
   readonly dataSheetId = computed(() => {
     if (this.facilityHeatmap()) return 'energy-facility-data-sheet';
+    if (this.kind() === 'annual') return 'energy-annual-source-data-sheet';
     return this.kind() === 'monthly-by-year' ? 'energy-monthly-by-year-data-sheet' : 'energy-monthly-data-sheet';
   });
   readonly dataSheetOpen = computed(() => this.modal.activePortal() === this.dataPortal);
-  readonly dataOpen = signal(false);
   readonly copyStatus = signal<'idle' | 'copying' | 'copied' | 'error'>('idle');
-  updateDataOpen(open: boolean): void {
-    if (!this.printing.active()) this.dataOpen.set(open);
-  }
   openDataSheet(template: TemplateRef<unknown>): void {
     if (this.modal.activePortal()) return;
     this.copyStatus.set('idle');
@@ -93,7 +91,7 @@ export class EnergyChartComponent {
     if (source) this.sourceSelected.emit(this.selectedSource() === source ? null : source);
   }
   selectSourceFromChart(event: V1EChartsPointClickEvent): void {
-    if (this.kind() === 'monthly') {
+    if (this.usesSourceLegend()) {
       this.selectSource(event.seriesId);
     } else if (this.kind() === 'source' && event.dataIndex !== undefined) {
       this.selectSource(this.sourceSlices()[event.dataIndex]?.id);
@@ -105,6 +103,7 @@ export class EnergyChartComponent {
     this.copyStatus.set('copying');
     try {
       const rows = this.facilityHeatmap() ? this.facilityClipboardRows()
+        : this.kind() === 'annual' ? this.annualSourceClipboardRows()
         : this.kind() === 'monthly-by-year' ? this.yearComparisonClipboardRows() : this.monthlyClipboardRows();
       await navigator.clipboard.writeText(rows.map(row => row.join('\t')).join('\n'));
       if (this.dataPortal === portal) this.copyStatus.set('copied');
@@ -125,6 +124,17 @@ export class EnergyChartComponent {
     const rows = this.groups().map((facility, index) => [clipboardLabel(facility.label),
       ...years.map(year => clipboardAmount(year.values[index]))]);
     return [header, ...rows, ['Total', ...this.periodTotals().map(clipboardAmount)]];
+  }
+  private annualSourceClipboardRows(): string[][] {
+    const unit = this.unit();
+    const header = ['Period', ...this.groups().map(group => clipboardLabel(`${group.label} (${unit})`))];
+    const rows = this.rows().map(row => {
+      const start = formatDate(row.range.start, 'MMM yyyy', 'en-US', 'UTC');
+      const end = formatDate(row.range.end, 'MMM yyyy', 'en-US', 'UTC');
+      const period = `${row.label} (${start} – ${end})${row.inProgress ? ' · In progress' : ''}`;
+      return [period, ...row.values.map(clipboardAmount)];
+    });
+    return [header, ...rows];
   }
   private yearComparisonClipboardRows(): string[][] {
     const years = this.yearTraces(), unit = this.unit();
@@ -230,21 +240,22 @@ export class EnergyChartComponent {
       axisLabel: { width: 56, overflow: 'truncate' as const, showMinLabel: true, showMaxLabel: true } };
     const zoom = categories.length > 24;
     const series: V1EChartsOption['series'] = groups.map((group, index) => ({ id: group.id, name: group.label,
-      type: 'bar', stack: 'energy', stackStrategy: 'samesign', barMaxWidth: 38, itemStyle: { color: colors[index] },
+      type: 'bar', ...(monthly ? { stack: 'energy', stackStrategy: 'samesign' as const } : {}),
+      barMaxWidth: 38, itemStyle: { color: colors[index] },
       data: rows.map(row => ({ value: row.values[index].value ?? null })) }));
     if (selected) {
-      // Separate the band from the source series so legend toggles leave it visible.
+      // Keep the band visible as the displayed sources change.
       series.push({ id: 'selected-period', type: 'bar', stack: 'energy', data: [], silent: true,
         markArea: { silent: true, z: 1, label: { show: false }, itemStyle: { color: 'var(--v1-neutral)', opacity: .12 },
           data: [[{ xAxis: selected.start }, { xAxis: selected.end }]] } });
     }
     return {
       tooltip: { trigger: 'axis', confine: true, valueFormatter: value => typeof value === 'number' ? formatEnergyValue(value) : '—' },
-      legend: monthly ? { show: false } : { type: 'scroll', top: 0, data: groups.map(group => group.label) },
-      grid: { left: 57, right: 36, top: monthly ? 27 : 52, bottom: zoom ? 60 : 40 },
+      legend: { show: false },
+      grid: { left: 57, right: 36, top: 27, bottom: zoom ? 60 : 40 },
       xAxis: categoryAxis,
       yAxis: valueAxis,
-      ...(zoom ? { dataZoom: [{ type: 'slider' as const, startValue: this.kind() === 'monthly' ? 0 : categories.length - 24,
+      ...(zoom ? { dataZoom: [{ type: 'slider' as const, startValue: monthly ? 0 : categories.length - 24,
         endValue: categories.length - 1, bottom: 7, height: 17 }] } : {}),
       series
     };

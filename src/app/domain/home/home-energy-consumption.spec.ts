@@ -44,7 +44,7 @@ describe('Energy Consumption measured results', () => {
     expect(result.previousMonth?.relative).toBeUndefined();
     expect(result.previousYear?.relative).toBeUndefined();
     expect(result.cost).toMatchObject({ value: 0, partial: true });
-    expect(result.details.map(row => [row.id, row.latest.value])).toEqual([[facilities[0].guid, 15], ['other', undefined], ['no-meters', undefined]]);
+    expect(result.annualGroups.map(group => group.id)).toEqual([facilities[0].guid, 'other']);
     expect(result.annual.map(year => [year.key, year.range.start])).toEqual([['2025', '2024-07-01'], ['2026', '2025-07-01']]);
   });
 
@@ -137,7 +137,9 @@ describe('Energy Consumption measured results', () => {
       total: { value: 265, expected: 3, observed: 3, partial: false }, cost: { value: 110, expected: 3, partial: false },
       facilitiesReporting: 1, facilitiesExpected: 1, previousMonth: { difference: 5, relative: 0.05,
         current: { value: 105 }, previous: { value: 100 }, limitedByClosure: true },
-      details: [{ total: { value: 205 } }, { total: { value: 60 }, latest: { value: undefined, expected: 0, closed: true } }] });
+      annual: expect.arrayContaining([{ key: '2026', range: { start: '2025-07-01', end: '2025-10-31' },
+        inProgress: true, values: [{ value: 105, partial: true, observed: 1, complete: 1, expected: 4 },
+          { value: undefined, partial: false, observed: 0, complete: 0, expected: 0, closed: true }] }]) });
     expect(homeEnergyConsumption(closedSnapshot, scopeOwner, meters, energy, cost, calendarDate)).toMatchObject({
       state: 'ready', latestRange: { start: '2025-07-01' } });
     expect(homeEnergyConsumption(closedSnapshot, scopeOwner, meters, energy, cost, calendarDate,

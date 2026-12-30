@@ -1,6 +1,6 @@
-<ng-template #amount let-amount let-currency="currency" let-unit="unit" let-showCoverage="showCoverage">
+<ng-template #amount let-amount let-unit="unit" let-showCoverage="showCoverage">
   @if (amount?.value !== undefined) {
-    {{ currency ? (amount.value | currency:'USD':'symbol':'1.0-0') : (amount.value | number:'1.0-0') }}
+    {{ amount.value | number:'1.0-0' }}
     @if (unit) { <span class="energy-unit">{{ unit }}</span> }
     @if (amount.includesAnnualAllocation) { <small class="energy-allocation-note">Annual allocation outside the reporting period</small> }
     @if (showCoverage && amount.partial) { <span class="energy-badge">Incomplete data</span> }
@@ -135,40 +135,10 @@
       @else if (current.annual.length) {
         @let annual = annualChart();
         @if (!isAccount()) { <p class="energy-period">By fiscal year · {{ current.unit }}</p> }
-        <app-energy-chart kind="annual" [facilityHeatmap]="isAccount()" [groups]="annual.groups" [points]="annual.points" [unit]="current.unit" [availableSources]="sources"/>
+        <app-energy-chart kind="annual" [facilityHeatmap]="isAccount()" [groups]="annual.groups" [points]="annual.points" [unit]="current.unit"
+          [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
       } @else { <p class="energy-note">No annual energy data available.</p> }
     </section>
-
-    @if (!isAccount()) {
-      <section class="energy-card" aria-labelledby="energy-details-heading">
-        <h2 id="energy-details-heading">Meter breakdown</h2>
-        <p class="energy-period">{{ current.range.start | date:'MMM yyyy':'UTC' }} – {{ current.range.end | date:'MMM yyyy':'UTC' }}</p>
-        <div class="energy-table" role="region" aria-label="Meter breakdown table" tabindex="0">
-          <table>
-            <thead><tr>
-              <th scope="col">Meter</th>
-              <th scope="col">Source / group</th>
-              <th scope="col">{{ current.latestRange.start | date:'MMM yyyy':'UTC' }} ({{ current.unit }})</th>
-              @if (current.ytd; as ytd) { <th scope="col">YTD through {{ ytd.current.end | date:'MMM yyyy':'UTC' }} ({{ current.unit }})</th> }
-              <th scope="col">Selected period ({{ current.unit }})</th>
-              <th scope="col">Cost</th>
-            </tr></thead>
-            <tbody>
-              @for (row of meterRows(); track row.id) {
-                <tr>
-                  <th scope="row"><a [routerLink]="row.route">{{ row.label }}</a></th>
-                  <td>{{ row.sources }}<small>{{ row.group || 'Unassigned' }}</small></td>
-                  <td><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: row.latest }"/></td>
-                  @if (current.ytd) { <td><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: row.ytd }"/></td> }
-                  <td><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: row.total }"/></td>
-                  <td><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: row.cost, currency: true }"/></td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </section>
-    }
 
     <section class="energy-card" aria-labelledby="energy-monthly-by-year-heading">
       <h2 id="energy-monthly-by-year-heading">Monthly consumption by fiscal year</h2>

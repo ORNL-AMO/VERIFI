@@ -32,7 +32,7 @@ Open an account or facility and select Home. It opens the owner's `/home` direct
 
 ## Page 2 Energy Consumption
 
-Use the six measured `EN.*` widgets in the [Energy Consumption composition](v1-home-dashboard-spec.md#energy-consumption). Equipment estimates belong to Energy Footprint.
+Use the measured `EN.*` widgets in the [Energy Consumption composition](v1-home-dashboard-spec.md#energy-consumption). Equipment estimates belong to Energy Footprint.
 
 - [ ] Supply immutable utility configurations for the exact accepted source groupings and periods. Account annual history groups by facility; facility annual history groups by utility source. Bind account membership to live All facilities and facility membership to the exact owner.
 - [ ] Reuse measured summary/detail/comparison widgets. Keep recorded energy cost independently missing or partial; preserve D2 comparison periods and signs.

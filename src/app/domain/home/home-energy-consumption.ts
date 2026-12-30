@@ -223,7 +223,7 @@ export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner:
   const groups: EnergyGroup[] = owner.kind === 'account'
     ? snapshot.facilities.filter(facility => facility.accountId === snapshot.account.guid).map(facility =>
       ({ id: facility.guid, label: facility.name, meters: meters.filter(meter => meter.facilityId === facility.guid) }))
-    : meters.map(meter => ({ id: meter.guid, label: meter.name, meters: [meter] }));
+    : [];
   const measured = (members: readonly Meter[], window: HomeMonthRange, read = energy.observation) =>
     amount(monthSpan(window).flatMap(month => members.map(meter => read(meter, month))));
   const periodEnd = civilMonthIndex(range.end);
@@ -278,9 +278,5 @@ export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner:
     validCalendar, total: measured(meters, range), cost: measured(meters, range, cost.observation),
     sources, sourceTotals: rows(sources, range), monthly, annualGroups, annual,
     facilitiesReporting: owner.kind === 'account' ? groups.filter(group => measured(group.meters, latestRange).observed > 0).length : undefined,
-    facilitiesExpected: owner.kind === 'account' ? groups.filter(group => measured(group.meters, latestRange).expected > 0).length : undefined,
-    details: groups.map(group => ({ id: group.id, label: group.label, sources: [...new Set(group.meters.map(meter => meter.source))].join(', '),
-      group: owner.kind === 'facility' ? snapshot.meterGroups.find(item => item.facilityId === owner.guid && item.guid === group.meters[0].groupId)?.name : undefined,
-      total: measured(group.meters, range), cost: measured(group.meters, range, cost.observation), latest: measured(group.meters, latestRange),
-      ytd: ytd ? measured(group.meters, ytd.current) : undefined })) };
+    facilitiesExpected: owner.kind === 'account' ? groups.filter(group => measured(group.meters, latestRange).expected > 0).length : undefined };
 }

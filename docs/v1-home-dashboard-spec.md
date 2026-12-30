@@ -100,12 +100,11 @@ The summary highlights fiscal YTD compared with the same elapsed months last yea
 
 | Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
-| 1 EN.total | Energy use and cost summary, Full | Utility energy / U | Canonical energy observations; cost has independent missing/partial state. Only sum compatible, nonoverlapping contributions. | E02–E04 |
+| 1 EN.total | Energy use summary, Full | Utility energy / U | Sum compatible, nonoverlapping measured energy observations. Preserve unavailable values and partial coverage. | E02–E04 |
 | 2 EN.monthly | Monthly energy lines by utility source, Half | Utility energy / U | Energy data; no eligible meters gives setup guidance, missing months remain gaps. | E03, E06 |
 | 3 EN.sources | Source contribution bars, Half | Utility energy / U | Period sum by source; signed bars preserve negative corrections; do not substitute shares when denominator/coverage is invalid. | E02–E03 |
-| 4 EN.annual | Annual energy heatmap at account scope and bars at facility scope, Full | Utility energy / Y | Account heatmap rows represent facilities and columns represent closed fiscal years. Facility bars group by utility source. Fiscal-year intervals remain labeled. | E07; new annual history at account scope |
-| 5 EN.detail | Meter usage-cost comparison table at facility scope, Full | Utility energy / U | Meter links, source/group, usage, units, cost and totals. | E02–E03, O08 |
-| 6 EN.patterns | Monthly consumption by fiscal year, Full | Utility energy / full history | Total measured use by month, with one line per fiscal year. Month order and year names follow the owner's fiscal calendar. The selected fiscal year is highlighted. Months without measurements appear as gaps. | E06 |
+| 4 EN.annual | Annual energy heatmap at account scope and grouped bars at facility scope, Full | Utility energy / Y | Account heatmap rows represent facilities and columns represent closed fiscal years. Facility bars show sources side by side for each fiscal year. The facility legend shares the screen’s energy source filter. Fiscal-year intervals remain labeled. | E07, O08 |
+| 5 EN.patterns | Monthly consumption by fiscal year, Full | Utility energy / full history | Total measured use by month, with one line per fiscal year. Month order and year names follow the owner's fiscal calendar. The selected fiscal year is highlighted. Months without measurements appear as gaps. | E06 |
 
 ### Energy Footprint
 

@@ -61,13 +61,6 @@
 }
 .energy-allocation-note { display: block; color: var(--v1-muted); font-size: .75rem; font-weight: 500; }
 .energy-muted { color: var(--v1-muted); }
-.energy-table { overflow-x: auto; margin-top: .7rem; }
-.energy-table table { border-collapse: collapse; width: 100%; font-size: .86rem; }
-.energy-table th, .energy-table td { padding: .6rem .5rem; border-bottom: 1px solid var(--v1-border); vertical-align: top; text-align: left; }
-.energy-table thead { background: var(--v1-panel); }
-.energy-table td { font-variant-numeric: tabular-nums; }
-.energy-table small { display: block; color: var(--v1-muted); }
-.energy-table th[scope=row] { min-width: 7rem; overflow-wrap: anywhere; }
 .energy-state p { margin: .6rem 0; }
 .energy-card .energy-empty-facilities { margin-top: 1rem; }
 @container energy-screen (min-width: 40rem) {
@@ -82,8 +75,4 @@
   .energy-print-source { display: block; }
   .energy-overview, .energy-summary { display: block; }
   .energy-card { margin-bottom: .45rem; }
-  .energy-table { overflow: visible; }
-  .energy-table th, .energy-table td { padding: .25rem; overflow-wrap: anywhere; }
-  .energy-table th[scope=row] { min-width: 0; }
-  tr { break-inside: avoid; }
 }
