@@ -222,7 +222,7 @@ function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisuali
   const actualKeys = [...new Set((projected?.monthlyData.length ? projected.monthlyData.map(month => `${month.year}-${String(month.monthNumValue + 1).padStart(2, '0')}`)
     : readings.filter(reading => validCivil(readingCivil(reading))).map(reading => readingCivil(reading).slice(0, 7))))].filter(key => selectedKeys.has(key)).sort();
   if (actualKeys.some(key => !validCivil(`${key}-01`))) throw new Error('Canonical utility results contain an invalid period.');
-  const inspect = prepareCalendarizedObservations(meter, readings, source);
+  const inspect = prepareCalendarizedObservations(meter, readings, source, selectedKeys);
   const inputField = utilityInputField(source, meter);
   // Unit ownership is supplied by the request's already-projected meter, not the ambient workspace.
   const from = source.measure === 'energy' ? projected?.energyUnit : source.measure === 'consumption' ? projected?.consumptionUnit : undefined;

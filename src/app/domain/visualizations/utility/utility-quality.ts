@@ -59,7 +59,7 @@ interface CalendarizedEvidence {
 
 /** Index a meter's bills once. Month lookups retain the original allocation and quality rules. */
 export function prepareCalendarizedObservations(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[],
-  source: UtilityVisualizationSource): (year: number, month: number, value: number | undefined) => CalendarizedEvidence {
+  source: UtilityVisualizationSource, requestedMonths?: ReadonlySet<string>): (year: number, month: number, value: number | undefined) => CalendarizedEvidence {
   const method = meter.meterReadingDataApplication ?? 'fullMonth';
   const backwards = method !== 'fullMonth' && method !== 'fullYear';
   const retired = retirementMonth(meter);
@@ -77,7 +77,9 @@ export function prepareCalendarizedObservations(meter: IdbUtilityMeter, readings
     else batches.set(key, [reading]);
   }
   const summaries = backwards && validDates && ordered.length >= 4
-    ? buildCalendarizationSummaries(meter, ordered.map(item => item.reading), 'backward') : [];
+    ? buildCalendarizationSummaries(meter, ordered.map(item => item.reading), 'backward', {
+      includesMonth: requestedMonths && ((year, month) => requestedMonths.has(monthKey(year, month)))
+    }) : [];
   const allocations = new Map(summaries.map(summary => {
     const contributions = summary.monthReadingSummaries.map(item => ({ ...item, date: civilDate(item.readDate) }));
     const dates = [...new Set(contributions.filter(item => item.daysApplied > 0).map(item => item.date))].sort();

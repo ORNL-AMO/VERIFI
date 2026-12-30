@@ -135,17 +135,26 @@
     </div>
 
     <section class="energy-card" aria-labelledby="energy-annual-heading">
+      @let annual = annualChart();
       <h2 id="energy-annual-heading">Annual use by {{ isAccount() ? 'facility' : 'source' }}</h2>
       @if (current.historyLimited && current.validCalendar) {
         <p class="energy-note">Only fiscal years covered by the selected dates are shown.</p>
       }
       @if (!current.validCalendar) { <p class="energy-note">Check the reporting year in Settings to see annual use.</p> }
-      @else if (current.annual.length) {
-        @let annual = annualChart();
+      @else if (annual.points.length) {
         @if (!isAccount()) { <p class="energy-period">By fiscal year · {{ current.unit }}</p> }
         <app-energy-chart kind="annual" [facilityHeatmap]="isAccount()" [groups]="annual.groups" [points]="annual.points" [unit]="current.unit"
           [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
-      } @else { <p class="energy-note">No annual energy data available.</p> }
+      } @else {
+        <p class="energy-note">{{ isAccount() ? 'No measured values for closed fiscal years.' : 'No annual energy data available.' }}</p>
+      }
+      @if (annual.facilityLinks.length) {
+        <ul class="energy-facility-links">
+          @for (facility of annual.facilityLinks; track facility.id) {
+            <li><a [routerLink]="facility.link.route" [info]="facility.link.info" [attr.data-energy-facility]="facility.id">{{ facility.label }}</a></li>
+          }
+        </ul>
+      }
     </section>
 
     <section class="energy-card" aria-labelledby="energy-monthly-by-year-heading">

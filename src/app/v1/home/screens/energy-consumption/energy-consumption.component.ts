@@ -110,24 +110,25 @@ export class EnergyConsumptionComponent {
   readonly annualChart = computed(() => {
     const result = this.measured(), owner = this.home.owner();
     const groups = result?.annualGroups ?? [], years = result?.annual ?? [];
-    if (!result || owner?.kind !== 'account') return { groups, points: years };
+    if (!result || owner?.kind !== 'account') return { groups, points: years, facilityLinks: [] };
     const points = years.filter(year => !year.inProgress && year.range.end < this.calendarDate);
     const latest = points.at(-1);
-    if (!latest) return { groups, points };
-
-    const order = groups.map((_, index) => ({ index, usage: latest.values[index].value ?? -Infinity }))
-      .sort((a, b) => a.usage === b.usage ? 0 : b.usage - a.usage);
     const display: HomeDisplayDefaults = {
       period: { kind: 'fixed', basis: 'calendar', ...result.range },
       displaySettings: { units: { energy: { kind: 'pinned', value: result.unit } }, energyTreatment: { kind: 'pinned', value: this.energyBasis() } }
     };
     const energySource = this.energySource();
+    const facilities = groups.map(group => {
+      const info: EnergyNavigationInfo = { kind: 'energy-facility', facilityGuid: group.id, accountGuid: owner.guid, display, energySource };
+      return { ...group, link: { route: homeScreenRoute({ kind: 'facility', guid: group.id }, 'energy-consumption'), info } };
+    });
+    if (!latest) return { groups: facilities, points, facilityLinks: facilities };
+
+    const order = groups.map((_, index) => ({ index, usage: latest.values[index].value ?? -Infinity }))
+      .sort((a, b) => a.usage === b.usage ? 0 : b.usage - a.usage);
     return {
-      groups: order.map(({ index }) => {
-        const group = groups[index];
-        const info: EnergyNavigationInfo = { kind: 'energy-facility', facilityGuid: group.id, accountGuid: owner.guid, display, energySource };
-        return { ...group, link: { route: homeScreenRoute({ kind: 'facility', guid: group.id }, 'energy-consumption'), info } };
-      }),
+      groups: order.map(({ index }) => facilities[index]),
+      facilityLinks: [],
       points: points.map(point => ({ ...point, values: order.map(({ index }) => point.values[index]) }))
     };
   });

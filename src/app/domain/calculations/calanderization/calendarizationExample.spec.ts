@@ -62,6 +62,24 @@ describe('calendarization example helpers', () => {
         expect(example.summaries).toEqual([]);
     });
 
+    it('allocates long gaps and supports limiting the work to the displayed or queried months', () => {
+        const backwardMeter = meter({ meterReadingDataApplication: 'backward' });
+        const dailyUse = 2;
+        const days = (Date.UTC(2026, 2, 31) - Date.UTC(2000, 0, 15)) / 86_400_000;
+        const bills = [
+            reading({ guid: 'may', year: 2026, month: 5, day: 31, totalEnergyUse: 62 }),
+            reading({ guid: 'first', year: 2000, month: 1, day: 15 }),
+            reading({ guid: 'april', year: 2026, month: 4, day: 30, totalEnergyUse: 60 }),
+            reading({ guid: 'march', year: 2026, month: 3, day: 31, totalEnergyUse: days * dailyUse })
+        ];
+        const preview = buildCalendarizationSummaries(backwardMeter, bills, 'backward', { maxMonths: 2 });
+        expect(preview.map(item => [item.calanderizedMonth, item.totalEnergyUse])).toEqual([
+            [new Date(2000, 1, 1), 58], [new Date(2000, 2, 1), 62]
+        ]);
+        const selected = buildCalendarizationSummaries(backwardMeter, bills, 'backward', { includesMonth: year => year === 2026 });
+        expect(selected.map(item => item.totalEnergyUse)).toEqual([62, 56, 62, 60, 62]);
+    });
+
     it('handles annual distribution and missing live-example data without summaries', () => {
         const fullYearExample = buildCalendarizationExample(
             meter({ meterReadingDataApplication: 'fullYear' }),

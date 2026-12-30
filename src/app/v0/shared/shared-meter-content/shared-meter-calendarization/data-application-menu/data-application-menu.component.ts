@@ -239,7 +239,7 @@ export class DataApplicationMenuComponent implements OnInit {
   }
 
   calanderizationSummaryBackwards(meterData: Array<IdbUtilityMeterData>): Array<CalendarizationSummaryItem> {
-    return buildCalendarizationSummaries(this.meter, meterData, 'backward').slice(0, 2)
+    return buildCalendarizationSummaries(this.meter, meterData, 'backward', { maxMonths: 2 })
       .map(summary => ({ ...summary, monthReadingSummaries: [...summary.monthReadingSummaries] }));
   }
 

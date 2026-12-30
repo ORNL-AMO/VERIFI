@@ -3,7 +3,7 @@ import { getIsEnergyMeter, getIsEnergyUnit } from "@shared/sharedHelperFunctions
 import _ from 'lodash';
 import { getFiscalYear } from "../shared-calculations/calanderizationFunctions";
 import { Months } from "@shared/form-data/months";
-import { backwardBillDaysInMonth, backwardCalendarMonths, daysBetweenDates, getConsumptionUnit, getCurrentMonthsReadings, getMonthsArray, getNextMonthsBill, getPreviousMonthsBill, getUnitFromMeter } from "./calanderizationHelpers";
+import { backwardBillDaysInMonth, backwardCalendarMonths, daysBetweenDates, getConsumptionUnit, getCurrentMonthsReadings, getMonthsArray, getUnitFromMeter } from "./calanderizationHelpers";
 import { convertMeterData } from "../conversions/convertMeterData";
 import { EmissionsResults, SubregionEmissions } from "@data/models/eGridEmissions";
 import { combineEmissionsResults, getEmissions, getZeroEmissionsResults } from "../emissions-calculations/emissions";
@@ -139,10 +139,8 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
     validReadings: ReadonlySet<string>): Array<MonthlyData> {
     let calanderizeData: Array<MonthlyData> = new Array();
     if (meterData.length > 3) {
-        for (const { year, month } of backwardCalendarMonths(meterData)) {
-            let previousMonthReading: IdbUtilityMeterData = getPreviousMonthsBill(month, year, meterData);
-            let currentMonthsReadings: Array<IdbUtilityMeterData> = getCurrentMonthsReadings(month, year, meterData);
-            let nextMonthsReading: IdbUtilityMeterData = getNextMonthsBill(month, year, meterData);
+        for (const { year, month, previous, current: currentMonthsReadings, next: nextMonthsReading } of backwardCalendarMonths(meterData)) {
+            let previousMonthReading = previous;
 
 
             let totals: {

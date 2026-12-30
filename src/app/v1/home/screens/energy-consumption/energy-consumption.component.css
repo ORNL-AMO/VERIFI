@@ -63,6 +63,7 @@
 .energy-muted { color: var(--v1-muted); }
 .energy-state p { margin: .6rem 0; }
 .energy-card .energy-empty-facilities { margin-top: 1rem; }
+.energy-facility-links { margin-block: .5rem 0; }
 @container energy-screen (min-width: 40rem) {
   .energy-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .energy-monthly-chart { grid-column: 1 / -1; }

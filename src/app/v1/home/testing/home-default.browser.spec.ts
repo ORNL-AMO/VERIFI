@@ -573,13 +573,18 @@ describe('complete production Home first entry', () => {
     const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
     const meters = Array.from({ length: 1050 }, (_, index) => ({
       ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), guid: `large-meter-${index}`,
-      meterReadingDataApplication: 'fullMonth' as const, source: index === 1 ? 'Natural Gas' as const : 'Electricity' as const
+      meterReadingDataApplication: index >= 2 && index < 32 ? 'backward' as const : 'fullMonth' as const,
+      source: index === 1 ? 'Natural Gas' as const : 'Electricity' as const
     }));
     const read = (meter: typeof meters[number], year: number, month: number, totalEnergyUse: number) => ({
       ...getNewIdbUtilityMeterData(meter, []), guid: `${meter.guid}-${year}-${month}`, year, month, day: 1, totalEnergyUse
     });
+    const sparseBills = meters.slice(2, 32).flatMap(meter => [
+      read(meter, 2006, 1, 0), read(meter, 2025, 9, 0), read(meter, 2025, 10, 0),
+      { ...read(meter, 2025, 12, 0), day: 31 }
+    ]);
     await start({ accounts: [selected], facilities: [facility], utilityMeter: meters,
-      utilityMeterData: [read(meters[0], 2006, 1, 100), read(meters[0], 2025, 12, 200), read(meters[1], 2006, 2, 30)] });
+      utilityMeterData: [read(meters[0], 2006, 1, 100), read(meters[0], 2025, 12, 200), read(meters[1], 2006, 2, 30), ...sparseBills] });
     await router.navigateByUrl('/v1/workspace/account/account-a/home/energy-consumption'); await settle();
     await expect.element(page.getByRole('status').filter({ hasText: 'Full energy history exceeds the display limit.' })).toBeVisible();
     await expect.element(page.getByRole('heading', { name: 'Last 12 months (Jan 2025 - Dec 2025)' })).toBeVisible();
@@ -1123,7 +1128,7 @@ describe('complete production Home first entry', () => {
     });
   });
 
-  it('shows an empty account heatmap when readings only cover the current fiscal year', async () => {
+  it('keeps facility drill-down available when readings only cover the current fiscal year', async () => {
     vi.setSystemTime(new Date(2026, 3, 25, 12));
     const selected = { ...account, fiscalYear: 'calendarYear' as const };
     const meter = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), meterReadingDataApplication: 'fullMonth' as const };
@@ -1134,6 +1139,15 @@ describe('complete production Home first entry', () => {
     await expect.element(annual.getByText('No measured values for closed fiscal years.')).toBeVisible();
     await expect.element(annual.getByText('View chart data')).not.toBeInTheDocument();
     await expect.element(page.getByRole('region', { name: 'March 2026 use' })).toBeVisible();
+    const monthly = page.getByRole('region', { name: 'Monthly use by source', exact: true });
+    await monthly.getByRole('button', { name: 'Electricity', exact: true }).click();
+    const facilityLink = annual.getByRole('link', { name: facility.name, exact: true });
+    await facilityLink.click(); await settle();
+    expect(router.url).toBe('/v1/workspace/facility/facility-a/home/energy-consumption');
+    await expect.element(page.getByRole('heading', { name: 'Selected months (Apr 2025 - Mar 2026)' })).toBeVisible();
+    await expect.element(monthly.getByRole('button', { name: 'Electricity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: selected.name }).click(); await settle();
+    await expect.element(facilityLink).toHaveFocus();
   });
 
   it('applies a saved Reporting closure to energy coverage, shared-meter comparisons, and Todos', async () => {

@@ -6,9 +6,7 @@ import {
     backwardBillDaysInMonth,
     backwardCalendarMonths,
     daysBetweenDates,
-    getCurrentMonthsReadings,
-    getNextMonthsBill,
-    getPreviousMonthsBill
+    getCurrentMonthsReadings
 } from './calanderizationHelpers';
 
 export interface CalendarizationExample {
@@ -82,18 +80,27 @@ export function buildCalendarizationExample(
     };
 }
 
+interface CalendarizationSummaryOptions {
+    readonly maxMonths?: number;
+    readonly includesMonth?: (year: number, month: number) => boolean;
+}
+
 export function buildCalendarizationSummaries(
     meter: IdbUtilityMeter,
     meterData: readonly IdbUtilityMeterData[],
-    method: MeterReadingDataApplication = meter.meterReadingDataApplication ?? 'fullMonth'
+    method: MeterReadingDataApplication = meter.meterReadingDataApplication ?? 'fullMonth',
+    options: CalendarizationSummaryOptions = {}
 ): CalendarizationExampleSummaryItem[] {
     if (method === 'fullYear') {
         return [];
     }
     if (method === 'backward') {
-        return buildBackwardsSummaries(meterData);
+        return buildBackwardsSummaries(meterData, options);
     }
-    return buildFullMonthSummaries(meter, meterData);
+    const summaries = buildFullMonthSummaries(meter, meterData);
+    const selected = options.includesMonth ? summaries.filter(({ calanderizedMonth: date }) =>
+        options.includesMonth!(date.getFullYear(), date.getMonth())) : summaries;
+    return options.maxMonths === undefined ? selected : selected.slice(0, options.maxMonths);
 }
 
 export function buildCalendarizationReferenceExample(): CalendarizationReferenceExample {
@@ -198,7 +205,7 @@ function canBuildLiveExample(readingCount: number, method?: MeterReadingDataAppl
     return readingCount >= 3;
 }
 
-function buildBackwardsSummaries(meterData: readonly IdbUtilityMeterData[]): CalendarizationExampleSummaryItem[] {
+function buildBackwardsSummaries(meterData: readonly IdbUtilityMeterData[], { maxMonths = Infinity, includesMonth }: CalendarizationSummaryOptions): CalendarizationExampleSummaryItem[] {
     const calanderizationSummary: CalendarizationExampleSummaryItem[] = [];
     const orderedMeterData = [...meterData]
         .sort((first, second) => getDateFromMeterData(first).getTime() - getDateFromMeterData(second).getTime());
@@ -206,10 +213,10 @@ function buildBackwardsSummaries(meterData: readonly IdbUtilityMeterData[]): Cal
         return calanderizationSummary;
     }
 
-    for (const { year, month } of backwardCalendarMonths(orderedMeterData)) {
-        let previousMonthReading = getPreviousMonthsBill(month, year, orderedMeterData);
-        const currentMonthsReadings = getCurrentMonthsReadings(month, year, orderedMeterData);
-        const nextMonthsReading = getNextMonthsBill(month, year, orderedMeterData);
+    for (const { year, month, previous, current: currentMonthsReadings, next: nextMonthsReading } of backwardCalendarMonths(orderedMeterData)) {
+        if (calanderizationSummary.length >= maxMonths) break;
+        if (includesMonth && !includesMonth(year, month)) continue;
+        let previousMonthReading = previous;
         if (nextMonthsReading) {
             if (currentMonthsReadings.length === 1) {
                 calanderizationSummary.push(getCalanderizationSummaryItem(
