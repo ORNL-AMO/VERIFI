@@ -5,7 +5,7 @@ describe('v1 status presentation catalog', () => {
   const meterEntity = { kind: 'meter' as const, guid: 'meter-a', name: 'Meter A', accountGuid: 'account-a', facilityGuid: 'facility-a' };
 
   it('has a presentation for every stable rule code', () => {
-    expect(STATUS_RULE_CODES).toHaveLength(34);
+    expect(STATUS_RULE_CODES).toHaveLength(37);
     expect(() => STATUS_RULE_CODES.forEach(code => presentFindings([makeFinding(code, 'warning', 'quality', meterEntity)]))).not.toThrow();
   });
 

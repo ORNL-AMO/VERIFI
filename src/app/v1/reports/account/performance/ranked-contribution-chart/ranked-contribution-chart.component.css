@@ -1,0 +1,14 @@
+@import '../performance-report-headings.css';
+:host { display: block; min-width: 0; margin-block-start: 2rem; padding: 1.25rem; }
+figure { margin: 0; min-width: 0; }
+figcaption { display: grid; grid-template-columns: minmax(0, 1fr) var(--v1-control-height); align-items: center; gap: .75rem; margin-block-end: 1.25rem; }
+figcaption .ranked-chart-heading { grid-column: 1; grid-row: 1; margin: 0; }
+figcaption .v1-icon-btn { grid-column: 2; grid-row: 1; justify-self: end; }
+.ranked-key { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .75rem 1.25rem; margin-block: 1rem; font-size: 1rem; font-weight: 600; line-height: 1.5; color: var(--v1-muted); }
+.ranked-key--positive { color: var(--v1-success); }
+.ranked-key--negative { color: var(--v1-danger); }
+.ranked-chart { width: 100%; min-width: 0; }
+.ranked-empty { padding: 1.5rem; margin: 0 0 1rem; border: 1px solid var(--v1-border); color: var(--v1-muted); text-align: center; }
+app-pagination { margin-block-start: .5rem; }
+@media (max-width: 680px) { :host { padding: .65rem; } }
+@media print { app-pagination, .v1-icon-btn { display: none; } }

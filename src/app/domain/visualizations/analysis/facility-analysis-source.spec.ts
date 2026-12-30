@@ -76,7 +76,11 @@ describe('facility analysis result projection', () => {
     const projected = ready(banked, request);
     expect(projected.points.map(point => point.value)).toEqual([7, 7]);
     expect(monthlyAnalysisSavingsValues(monthly, true).map(row => row['bankedSavings'])).toEqual([7, 7, 7]);
-    expect(ready(banked, { ...request, source: { ...analysisDefinition('calculated', 'group-a').sources[0] } }).points.every(point => point.state === 'excluded')).toBe(true);
+    const adjustedUse = ready(banked, { ...request, source: { ...analysisDefinition('calculated', 'group-a').sources[0] } });
+    expect(adjustedUse.points).toMatchObject([
+      { state: 'excluded', reason: 'Adjusted baseline use is unavailable during this banking transition.' },
+      { state: 'excluded', reason: 'Adjusted baseline use is unavailable during this banking transition.' }
+    ]);
   });
   it('preserves fiscal dates, annual transition exclusions and unavailable explicit years', () => {
     const value = results(); Object.assign(value.facility, { fiscalYear: 'nonCalendarYear', fiscalYearMonth: 6, fiscalYearCalendarEnd: true });
@@ -88,6 +92,11 @@ describe('facility analysis result projection', () => {
     const row = value.annual[0]; row.isIntermediateBanked = true;
     const yearly = { ...analysisSourceRequest(analysisDefinition('calculated')), chart: { kind: 'time-series' as const, defaultTraceType: 'line' as const, interval: 'yearly' as const, stack: 'none' as const } };
     expect(ready(value, yearly).points[0].state).toBe('excluded');
+    const annualImprovement = ready(value, { ...yearly, source: analysisDefinition('annual-improvement').sources[0] });
+    expect(annualImprovement.points[0]).toMatchObject({
+      state: 'excluded',
+      reason: 'Annual improvement is unavailable during this banking transition.'
+    });
   });
   it('resolves rolling month windows independently of calculation and retains unchanged input records', () => {
     const value = results(), before = structuredClone(value);

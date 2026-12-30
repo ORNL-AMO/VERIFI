@@ -5,20 +5,22 @@ import { applyAccountSettingsChange, applyFacilitySettingsChange, facilitySettin
 describe('facility settings changes', () => {
   it('captures only the edited group, retaining empty and optional profile values', () => {
     const account = getNewIdbAccount();
-    const facility = { ...getNewIdbFacility(account), name: 'Edited facility', zip: undefined, notes: '', classification: 'Office' as const };
+    const facility = { ...getNewIdbFacility(account), name: 'Edited facility', zip: undefined, notes: '',
+      size: 1080.4321, floorAreaUnit: 'm2' as const, classification: 'Office' as const };
     const change = facilitySettingsChange('profile', facility);
 
     expect(change).toEqual({ group: 'profile', values: {
       name: facility.name, country: facility.country, city: facility.city, state: facility.state,
       zip: undefined, address: facility.address, naics1: facility.naics1, naics2: facility.naics2, naics3: facility.naics3,
       notes: '', color: facility.color, contactName: facility.contactName, contactEmail: facility.contactEmail,
-      contactPhone: facility.contactPhone, size: facility.size, classification: 'Office'
+      contactPhone: facility.contactPhone, size: 1080.4321, floorAreaUnit: 'm2', classification: 'Office'
     } });
     expect(change.values).not.toHaveProperty('guid');
     expect(change.values).not.toHaveProperty('energyUnit');
     const updatedAccount = applyAccountSettingsChange({ ...account, size: 123 }, change);
     expect(updatedAccount.name).toBe('Edited facility');
     expect(updatedAccount.size).toBe(123);
+    expect(updatedAccount).not.toHaveProperty('floorAreaUnit');
     expect(updatedAccount).not.toHaveProperty('classification');
   });
 

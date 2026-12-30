@@ -10,7 +10,7 @@ import { IdbUtilityMeterData } from "@data/models/idbModels/utilityMeterData";
 import { IdbPredictor } from "@data/models/idbModels/predictor";
 import { AnnualAccountAnalysisSummaryClass } from "../analysis-calculations/annualAccountAnalysisSummaryClass";
 import { IdbAccountReport } from "@data/models/idbModels/accountReport";
-import { getLatestMonthSummary, getSavingsReportAnnualAnalysisSummaries, getSavingsReportMonthlyAnalysisSummaryData } from "./sharedSavingsReport";
+import { getLatestMonthSummary, getSavingsReportAnnualAnalysisSummaries, getSavingsReportMonthlyAnalysisSummaryData } from "./shared/savings-report";
 import { AnnualAnalysisSummaryDataClass } from "../analysis-calculations/annualAnalysisSummaryDataClass";
 
 
@@ -29,7 +29,7 @@ export class AccountSavingsReport {
     latestMonthSummary: MonthlyAnalysisSummaryData;
 
     constructor(
-        report: IdbAccountReport,
+        report: Pick<IdbAccountReport, 'endMonth' | 'endYear'>,
         selectedAnalysisItem: IdbAccountAnalysisItem,
         accountPredictorEntries: Array<IdbPredictorData>,
         account: IdbAccount,
@@ -69,7 +69,7 @@ export class AccountSavingsReport {
         this.setFacilitySummaries(annualAnalysisSummaryClass, report, accountPredictorEntries, accountPredictors);
     }
 
-    setFacilitySummaries(annualAnalysisSummaryClass: AnnualAccountAnalysisSummaryClass, report: IdbAccountReport, accountPredictorEntries: Array<IdbPredictorData>, accountPredictors: Array<IdbPredictor>) {
+    setFacilitySummaries(annualAnalysisSummaryClass: AnnualAccountAnalysisSummaryClass, report: Pick<IdbAccountReport, 'endMonth' | 'endYear'>, accountPredictorEntries: Array<IdbPredictorData>, accountPredictors: Array<IdbPredictor>) {
         this.facilitySummaries = new Array();
         annualAnalysisSummaryClass.facilitySummaries.forEach(facilitySummary => {
             let annualAnalysisSummaries: Array<AnnualAnalysisSummary> = new Array();

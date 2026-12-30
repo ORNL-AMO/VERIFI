@@ -1,21 +1,25 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { JStatRegressionModel } from '@data/models/analysis';
+import { regressionModelWarnings } from '@domain/calculations/analysis-calculations/regression-model-warnings';
+import { formatModelPValue, formatModelRSquared } from '@app/v1/analysis/facility/regression-number-format';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { FacilityAnalysisRegressionFacade } from '../facility-analysis-regression.facade';
 import { FacilityAnalysisRegressionController } from '../facility-analysis-regression.controller';
-import { modeledQuantityLabel } from '../regression-labels';
+import { modeledQuantityLabel, regressionModelReviewStatus } from '../regression-labels';
 
-type ModelSort = 'adjust_R2' | 'modelYear' | 'R2' | 'modelPValue';
+type ModelStatistic = 'adjust_R2' | 'R2' | 'modelPValue';
+type ModelSort = ModelStatistic | 'modelYear';
 
 interface GeneratedModelRow {
   readonly model: JStatRegressionModel;
   readonly predictorSummary: string;
   readonly equation: string;
+  readonly statistics: Readonly<Record<ModelStatistic, string>>;
   readonly criticalIssues: readonly string[];
-  readonly validationIssues: readonly string[];
+  readonly moderateWarnings: readonly string[];
   readonly modelNotes: readonly string[];
-  readonly valid: boolean;
+  readonly status: ReturnType<typeof regressionModelReviewStatus>;
 }
 
 @Component({
@@ -38,6 +42,11 @@ export class GeneratedRegressionWorkflowComponent {
   readonly maxVariableOptions = this.workflow.maxVariableOptions;
   readonly sortField = signal<ModelSort>('adjust_R2');
   readonly sortDirection = signal<'asc' | 'desc'>('desc');
+  readonly statisticColumns: readonly { field: ModelStatistic; label: string }[] = [
+    { field: 'adjust_R2', label: 'Adjusted R²' },
+    { field: 'R2', label: 'R²' },
+    { field: 'modelPValue', label: 'Model p-value' }
+  ];
   readonly selectedPredictors = computed(() => this.group().predictorVariables.filter(variable => variable.productionInAnalysis));
   readonly modelYears = computed(() => [...new Set(this.models().map(model => model.modelYear))]
     .filter((year): year is number => Number.isFinite(year))
@@ -74,10 +83,15 @@ export class GeneratedRegressionWorkflowComponent {
         model,
         predictorSummary: model.predictorVariables.map(variable => variable.name).join(', '),
         equation: regressionEquation(model),
+        statistics: {
+          adjust_R2: formatModelRSquared(model.adjust_R2),
+          R2: formatModelRSquared(model.R2),
+          modelPValue: formatModelPValue(model.modelPValue, 'table')
+        },
         criticalIssues: model.modelValidationNotes?.filter(note => !!note?.trim()) ?? [],
-        validationIssues: model.dataValidationNotes?.filter(note => !!note?.trim()) ?? [],
+        moderateWarnings: model.dataValidationNotes?.filter(note => !!note?.trim()) ?? [],
         modelNotes: model.modelNotes?.filter(note => !!note?.trim()) ?? [],
-        valid: !!model.isValid && !!model.SEPValidationPass
+        status: regressionModelReviewStatus(model, regressionModelWarnings(model).length > 0)
       }));
   });
 
@@ -99,5 +113,7 @@ function formatNumber(value: number | undefined): string {
 }
 
 function compareNumbers(first: number | undefined, second: number | undefined): number {
-  return (first ?? Number.NEGATIVE_INFINITY) - (second ?? Number.NEGATIVE_INFINITY);
+  const firstValue = Number.isFinite(first) ? first! : Number.NEGATIVE_INFINITY;
+  const secondValue = Number.isFinite(second) ? second! : Number.NEGATIVE_INFINITY;
+  return firstValue === secondValue ? 0 : firstValue - secondValue;
 }

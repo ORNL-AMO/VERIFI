@@ -1,5 +1,8 @@
 import { TemplatePortal } from '@angular/cdk/portal';
-import { Component, OnDestroy, TemplateRef, ViewChild, ViewContainerRef, computed, effect, inject } from '@angular/core';
+import { Component, OnDestroy, TemplateRef, ViewChild, ViewContainerRef, computed, effect, inject, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import { JStatRegressionModel } from '@data/models/analysis';
 import { ConfirmationDialogComponent } from '@app/v1/shared/a11y/confirmation-dialog.component';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
@@ -36,6 +39,10 @@ export class FacilityAnalysisRegressionComponent implements OnDestroy {
   readonly controller = inject(FacilityAnalysisRegressionController);
   private readonly modalPortal = inject(ModalPortalService);
   private readonly viewContainerRef = inject(ViewContainerRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  readonly reviewFromWarningGroup = computed(() => this.query().get('reviewSelectedModel') === 'group');
   private confirmationModalOpen = false;
 
   readonly group = this.workflow.group;
@@ -57,6 +64,31 @@ export class FacilityAnalysisRegressionComponent implements OnDestroy {
   readonly modeledQuantityLabel = computed(() => modeledQuantityLabel(this.analysis()?.analysisCategory));
   constructor() {
     effect(() => this.controller.pendingChange() ? this.openConfirmationModal() : this.closeConfirmationModal());
+    let reviewOrigin: { analysisGuid: string; groupGuid: string } | undefined;
+    effect(() => {
+      const requested = this.query().get('reviewSelectedModel') === '1' || this.reviewFromWarningGroup();
+      const analysis = this.analysis();
+      const group = this.group();
+      if (reviewOrigin && (!requested || reviewOrigin.analysisGuid !== analysis?.guid || reviewOrigin.groupGuid !== group?.idbGroupId)) {
+        reviewOrigin = undefined;
+        untracked(() => this.workflow.clearReview());
+      }
+      if (!requested || reviewOrigin || !analysis || !group?.isGeneratedModel) return;
+      const model = this.selectedModel();
+      if (!model) return;
+      reviewOrigin = { analysisGuid: analysis.guid, groupGuid: group.idbGroupId };
+      untracked(() => this.workflow.inspectModel(model));
+    });
+  }
+
+  closeReview(): void {
+    this.controller.closeReview();
+    this.clearReviewQuery();
+  }
+
+  selectModel(model: JStatRegressionModel): void {
+    this.controller.selectModel(model);
+    this.clearReviewQuery();
   }
 
   confirmPendingChange(): void { this.controller.confirmPendingChange(); }
@@ -68,6 +100,13 @@ export class FacilityAnalysisRegressionComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.closeConfirmationModal();
+  }
+
+  private clearReviewQuery(): void {
+    if (this.query().has('reviewSelectedModel')) {
+      void this.router.navigate([], { relativeTo: this.route, queryParams: { reviewSelectedModel: null },
+        queryParamsHandling: 'merge', replaceUrl: true });
+    }
   }
 
   private openConfirmationModal(): void {

@@ -1,9 +1,13 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Params, Router } from '@angular/router';
+import { ImportSessionService } from '@app/v1/account/imports/import-session.service';
+import type { UploadNavigationState } from '@app/v1/account/imports/upload-navigation-state';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
+import { INFO_PAGES, infoPageId } from '@app/v1/info/info-pages';
+import { infoReturnUrl } from '@app/v1/info/info-return';
 import { isWorkspaceDataDestination } from '@app/v1/shared/navigation/workspace-data-destination';
 import { FacilityScope, ContextMode, SectionId, facilityScopeQuery } from '@app/v1/routing/workspace-route';
 import * as routes from '@app/v1/routing/workspace-route';
@@ -25,6 +29,7 @@ export class WorkspaceNavigationService {
   private readonly status = inject(WorkspaceStatusService);
   private readonly unsavedChanges = inject(UnsavedChangesService);
   private readonly context = inject(WorkspaceContextService);
+  private readonly importSession = inject(ImportSessionService);
   private readonly currentUrl = this.context.currentUrl;
   private readonly activePanelTabState = signal<PanelTabId>(DEFAULT_PANEL_TAB);
 
@@ -82,6 +87,22 @@ export class WorkspaceNavigationService {
   readonly effectiveScope = this.context.effectiveScope;
   readonly contextFacility = this.context.contextFacility;
   readonly homeIcon = computed(() => this.contextFacility() ? 'facility' : 'account');
+  readonly infoReturnUrl = computed(() => infoReturnUrl(
+    this.router.parseUrl(this.currentUrl()).queryParamMap.get('returnUrl'),
+    this.workspace.account()?.guid,
+    this.facilities().filter(facility => facility.accountId === this.workspace.account()?.guid).map(facility => facility.guid)
+  ));
+  readonly infoLinks = computed(() => {
+    const state = this.routeState();
+    const origin = this.isWorkspaceRoute() ? this.infoReturnUrl() : undefined;
+    return INFO_PAGES.map(page => ({
+      ...page, active: state.section === 'info' && state.detail === page.id,
+      route: state.view !== 'workspace' ? routes.publicInfoRoute(page.id)
+        : state.facilityGuid ? routes.facilityInfoRoute(state.facilityGuid, page.id)
+        : routes.accountInfoRoute(state.accountGuid!, page.id),
+      queryParams: origin ? { returnUrl: origin } : {}
+    }));
+  });
   readonly contextMeters = this.context.contextMeters;
   readonly contextMeterGroups = this.context.contextMeterGroups;
   readonly contextEnergyUseGroups = this.context.contextEnergyUseGroups;
@@ -93,8 +114,15 @@ export class WorkspaceNavigationService {
 
   readonly scopeChangePending = signal(false);
   readonly scopeNotice = signal('');
-  readonly uploadQuery = computed(() => ({ ...(isWorkspaceDataDestination(this.routeState()) ? { returnUrl: this.currentUrl() } : {}),
-    ...(this.contextFacility() ? { facilityGuid: this.contextFacility()!.guid } : {}) }));
+  readonly uploadNavigationState = computed<UploadNavigationState>(() => ({ uploadCancelUrl: this.currentUrl() }));
+  readonly uploadQuery = computed(() => {
+    const state = this.routeState();
+    const facility = this.contextFacility();
+    return {
+      ...(isWorkspaceDataDestination(state) ? { returnUrl: this.currentUrl() } : {}),
+      ...(facility ? { facilityGuid: facility.guid } : {})
+    };
+  });
   readonly panelContent = computed(() => buildWorkspacePanelContent({
     account: this.account(), facility: this.contextFacility(), singleFacility: this.singleFacilityContext(),
     counts: this.contextCounts(), route: this.routeState(), activePanelTab: this.activePanelTab(),
@@ -177,12 +205,17 @@ export class WorkspaceNavigationService {
     const facilityGuid = scope.kind === 'facility' ? scope.facilityGuid : undefined;
     if (!dataInventory && state.section === 'imports') {
       const { queryParams } = this.router.parseUrl(this.currentUrl());
-      return this.navigateScopeDestination([], { ...queryParams, facilityGuid: facilityGuid ?? null }, true);
+      return this.navigateScopeDestination([], { ...queryParams, facilityGuid: facilityGuid ?? null }, true,
+        this.importSession.uploadNavigationState());
     }
     let route: string[];
     let query = facilityScopeQuery(scope);
     if (dataInventory) {
       route = this.accountPortfolioRoute(account.guid, dataInventory);
+    } else if (state.section === 'info') {
+      route = facilityGuid ? routes.facilityInfoRoute(facilityGuid, infoPageId(state.detail))
+        : routes.accountInfoRoute(account.guid, infoPageId(state.detail));
+      query = {};
     } else if (state.section === 'settings') {
       const detail = facilityGuid ? FACILITY_SETTINGS_DETAILS.has(state.detail) ? state.detail : 'profile'
         : ACCOUNT_SETTINGS_DETAILS.has(state.detail) ? state.detail : 'profile';
@@ -205,7 +238,8 @@ export class WorkspaceNavigationService {
     return this.navigateScopeDestination(route, query);
   }
 
-  private async navigateScopeDestination(route: string[], queryParams?: Params, keepUploadDrafts = false): Promise<boolean> {
+  private async navigateScopeDestination(route: string[] | string, queryParams?: Params, keepUploadDrafts = false,
+    state?: UploadNavigationState): Promise<boolean> {
     if (this.scopeChangePending() || this.workspace.hasPending()) return false;
     this.scopeChangePending.set(true);
     this.contextNavigationError.set('');
@@ -221,7 +255,9 @@ export class WorkspaceNavigationService {
         && !this.activeWeatherPredictorGroupKey() && !this.activeMeterGroupGuid() && !this.activeEnergyUseGuid() && !this.activeEnergyUseGroupGuid()) {
         if (!this.unsavedChanges.confirmDiscard()) return false;
       }
-      const opened = await (queryParams ? this.router.navigate(route, { queryParams }) : this.router.navigate(route));
+      const opened = await (typeof route === 'string' ? this.router.navigateByUrl(route)
+        : state ? this.router.navigate(route, { queryParams, state })
+          : queryParams ? this.router.navigate(route, { queryParams }) : this.router.navigate(route));
       if (opened) this.scopeNotice.set('');
       return opened;
     } catch {
@@ -310,10 +346,18 @@ export class WorkspaceNavigationService {
 
   async openSection(sectionId: SectionId): Promise<void> {
     const account = this.account();
+    if (account && sectionId === 'info') {
+      const facility = this.contextFacility();
+      const origin = this.activeSection() === 'info' ? this.infoReturnUrl() : this.currentUrl();
+      await this.navigateScopeDestination(facility ? routes.facilityInfoRoute(facility.guid) : routes.accountInfoRoute(account.guid),
+        origin ? { returnUrl: origin } : {});
+      return;
+    }
     if (account && sectionId === 'imports') {
       const inUpload = this.activeSection() === 'imports';
       const query = inUpload ? this.router.parseUrl(this.currentUrl()).queryParams : this.uploadQuery();
-      await this.navigateScopeDestination(this.accountImportsRoute(account.guid), query, inUpload);
+      const state = inUpload ? this.importSession.uploadNavigationState() : this.uploadNavigationState();
+      await this.navigateScopeDestination(this.accountImportsRoute(account.guid), query, inUpload, state);
       return;
     }
     if (account && sectionId === 'settings') {
@@ -340,6 +384,16 @@ export class WorkspaceNavigationService {
   }
 
   readonly accountRoute = routes.accountRoute;
+
+  async returnFromInfo(): Promise<boolean> {
+    if (!this.isWorkspaceRoute() || this.activeSection() !== 'info') return false;
+    const origin = this.infoReturnUrl();
+    if (origin) return this.navigateScopeDestination(origin);
+    const state = this.routeState();
+    const account = this.account();
+    return this.navigateScopeDestination(state.facilityGuid ? this.facilityRoute(state.facilityGuid)
+      : account ? this.accountRoute(account.guid) : ['/v1']);
+  }
   readonly accountSettingsRoute = routes.accountSettingsRoute;
   readonly accountDataRoute = routes.accountDataRoute;
   readonly accountPortfolioRoute = routes.accountPortfolioRoute;
@@ -369,6 +423,7 @@ export class WorkspaceNavigationService {
   }
 
   private accountRouteForSection(accountGuid: string, section: SectionId, detail: string): Array<string> {
+    if (section === 'info') return routes.accountInfoRoute(accountGuid, infoPageId(detail));
     if (section === 'settings') {
       return this.accountSettingsRoute(accountGuid, this.resolveAccountSettingsDetail(detail));
     }
@@ -384,6 +439,7 @@ export class WorkspaceNavigationService {
   }
 
   private facilityDestination(facilityGuid: string, section: SectionId, detail: string): { route: string[]; queryParams?: Params } {
+    if (section === 'info') return { route: routes.facilityInfoRoute(facilityGuid, infoPageId(detail)) };
     if (section === 'visualization' && this.account()) return { route: routes.visualizationDashboardRoute(this.account()!.guid), queryParams: { facility: facilityGuid } };
     if (section === 'settings') return { route: this.facilitySettingsRoute(facilityGuid, this.resolveFacilitySettingsDetail(detail)) };
     if (section === 'analysis' || section === 'reports') return this.facilityInventoryLink(facilityGuid, section);

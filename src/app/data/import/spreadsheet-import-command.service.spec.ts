@@ -163,7 +163,7 @@ describe('SpreadsheetImportCommandService', () => {
       guid: 'predictor-reading-a', predictorId: 'predictor-a', facilityId: 'facility-a', accountId: 'account-a',
       year: 2026, month: 1, amount: 12, weatherOverride: false
     } as any];
-    const { service, writes } = setup(undefined, { predictors: [structuredClone(imported.predictors[0])] });
+    const { service, writes } = setup(undefined, { predictor: [structuredClone(imported.predictors[0])] });
 
     await expect(service.commit(imported)).rejects.toMatchObject({ code: 'validation-failed' });
     expect(writes).toHaveLength(0);
@@ -188,7 +188,7 @@ describe('SpreadsheetImportCommandService', () => {
       weatherDataType: 'HDD', heatingBaseTemperature: 60
     })];
     const persisted = predictor({ facilityId: 'facility-b' });
-    const { service, writes } = setup(undefined, { predictors: [persisted] });
+    const { service, writes } = setup(undefined, { predictor: [persisted] });
 
     await expect(service.commit(imported)).rejects.toThrow('same facility');
     expect(writes).toHaveLength(0);
@@ -205,12 +205,12 @@ describe('SpreadsheetImportCommandService', () => {
       guid: 'predictor-reading-a', predictorId: 'predictor-a', facilityId: 'facility-a', accountId: 'account-a',
       year: 2026, month: 1, amount: 12, weatherOverride: true
     } as any];
-    const { service, writes } = setup(undefined, { predictors: [structuredClone(weather)] });
+    const { service, writes } = setup(undefined, { predictor: [structuredClone(weather)] });
 
     await service.commit(imported);
 
     expect(writes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ store: 'predictors' }),
+      expect.objectContaining({ store: 'predictor' }),
       expect.objectContaining({ store: 'predictorData', value: expect.objectContaining({ weatherOverride: true }) })
     ]));
   });
@@ -224,7 +224,7 @@ describe('SpreadsheetImportCommandService', () => {
     imported.predictorReadings = [overlap, added];
     imported.skipExistingPredictorIds = [selectedPredictor.guid];
     const current = predictorReading({ id: 22, guid: 'current', amount: 10 });
-    const { service, writes } = setup(undefined, { predictors: [selectedPredictor], predictorData: [current] });
+    const { service, writes } = setup(undefined, { predictor: [selectedPredictor], predictorData: [current] });
 
     const summary = await service.commit(imported);
 

@@ -5,18 +5,20 @@ import { AccountAnalysisFacilitySelectionService } from '../../select-facility-i
 import { AccountAnalysisResultsService } from '../calculation/account-analysis-results.service';
 import { MeterResultsChartComponent } from '@app/v1/shared/charts/metric-results-chart/meter-results-chart.component';
 import { AnalysisResultStatusComponent } from '@app/v1/shared/analysis-results/status/analysis-result-status.component';
-import { AnalysisResultNumberPipe } from '@app/v1/shared/analysis-results/number/analysis-result-number.pipe';
 import { AnalysisResultColumnChooserComponent } from '@app/v1/shared/analysis-results/column-chooser/analysis-result-column-chooser.component';
 import { AnalysisResultsDisplayService } from '@app/v1/shared/analysis-results/display/analysis-results-display.service';
-import { AnalysisResultMarkersComponent } from '@app/v1/shared/analysis-results/result-markers/analysis-result-markers/analysis-result-markers.component';
+import { analysisResultTableProfile } from '@app/v1/shared/analysis-results/display/analysis-result-table-profile';
 import { AnalysisResultMarkerLegendComponent } from '@app/v1/shared/analysis-results/result-markers/analysis-result-marker-legend/analysis-result-marker-legend.component';
 import { annualResultMarkers, orderedUniqueResultMarkers } from '@app/v1/shared/analysis-results/result-markers/analysis-result-markers';
+import { AnalysisResultsTableModule } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.module';
+import { AnalysisResultsTableOrder } from '@app/v1/shared/analysis-results/results-table/analysis-results-table-order';
+import { analysisResultsTableView } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.view';
 import { annualImprovementChartMetrics, annualImprovementChartRows, annualUseChartMetrics, annualUseChartRows } from '@app/v1/shared/analysis-results/chart/analysis-result-chart.view';
 
 @Component({
   selector: 'app-account-analysis-annual',
   standalone: true,
-  imports: [CommonModule, MeterResultsChartComponent, AnalysisResultStatusComponent, AnalysisResultColumnChooserComponent, AnalysisResultNumberPipe, AnalysisResultMarkersComponent, AnalysisResultMarkerLegendComponent],
+  imports: [CommonModule, MeterResultsChartComponent, AnalysisResultStatusComponent, AnalysisResultColumnChooserComponent, AnalysisResultsTableModule, AnalysisResultMarkerLegendComponent],
   templateUrl: './account-analysis-annual.component.html',
   styleUrls: ['./account-analysis-annual.component.css']
 })
@@ -25,7 +27,7 @@ export class AccountAnalysisAnnualComponent {
   readonly selection = inject(AccountAnalysisFacilitySelectionService);
   readonly results = inject(AccountAnalysisResultsService);
   readonly displaySettings = inject(AnalysisResultsDisplayService);
-  readonly columns = this.displaySettings.annualColumns;
+  readonly profile = analysisResultTableProfile('account', 'annual');
   readonly rows = computed(() => {
     const state = this.results.state();
     return state.state === 'ready' ? state.annual : [];
@@ -35,14 +37,9 @@ export class AccountAnalysisAnnualComponent {
   readonly hasBanking = computed(() => this.selection.selectionItems().some(item => item.selectedAnalysis?.hasBanking === true));
   readonly blocking = computed(() => this.context.hasBlockingErrors() || !this.selection.resultsReady());
   readonly unit = computed(() => this.context.analysis()?.analysisCategory === 'water' ? this.context.analysis()?.waterUnit : this.context.analysis()?.energyUnit);
-  readonly useColumnCount = computed(() => {
-    const columns = this.columns();
-    return [columns.actualEnergy, columns.adjusted, columns.baselineAdjustmentForNormalization, columns.baselineAdjustmentForOther, columns.baselineAdjustment].filter(Boolean).length;
-  });
-  readonly improvementColumnCount = computed(() => {
-    const columns = this.columns();
-    return [columns.SEnPI, this.hasBanking() && columns.bankedSavings, this.hasBanking() && columns.savingsUnbanked, columns.savings, columns.totalSavingsPercentImprovement, columns.newSavings, columns.annualSavingsPercentImprovement, columns.cummulativeSavings].filter(Boolean).length;
-  });
+  readonly ordering = new AnalysisResultsTableOrder(computed(() => analysisResultsTableView(
+    this.rowViews(), this.displaySettings.tableColumns(this.profile), [], 'annual', this.hasBanking()
+  )));
   readonly useChartRows = computed(() => annualUseChartRows(this.rows()));
   readonly improvementChartRows = computed(() => annualImprovementChartRows(this.rows()));
   readonly useChartMetrics = computed(() => annualUseChartMetrics(this.context.analysis()?.analysisCategory, this.unit()));

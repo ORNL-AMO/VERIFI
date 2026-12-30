@@ -3,11 +3,13 @@ import { FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms'
 import { DEFAULT_DATA_STALENESS_MONTHS } from '@domain/calculations/status-check-calculations/statusCheckModels';
 import { AccountAndFacility, DataStalenessSettings } from '@data/models/idbModels/accountAndFacility';
 import { IdbAccount } from '@data/models/idbModels/account';
-import { IdbFacility } from '@data/models/idbModels/facility';
+import { facilityFloorAreaInSquareFeet } from '@data/models/facility-floor-area';
+import { FacilityFloorAreaUnit, IdbFacility } from '@data/models/idbModels/facility';
+import { ConvertValue } from '@domain/calculations/conversions/convertValue';
 import { SustainabilityQuestions } from '@data/models/sustainabilityQuestions';
 import { EnergyUnitOptions, MassUnitOptions, UnitOption, VolumeGasOptions, VolumeLiquidOptions } from '@shared/unitOptions';
 import {
-  AccountGoalsForm, AccountProfileForm, FacilityGoalsForm, FacilityProfileForm,
+  AccountGoalsForm, AccountProfileForm, FacilityCreationForm, FacilityFloorAreaDisplay, FacilityGoalsForm, FacilityProfileForm,
   FinancialForm, SustainabilityQuestionControls, UnitsForm
 } from './settings-form.models';
 
@@ -34,12 +36,50 @@ export class SettingsFormService {
     });
   }
 
+  getFacilityCreationForm(facility: IdbFacility): FacilityCreationForm {
+    return new FormGroup(this.facilityInformationControls(facility));
+  }
+
   getFacilityGeneralInformationForm(facility: IdbFacility): FacilityProfileForm {
+    const controls = this.facilityInformationControls(facility);
+    const unit = facility.floorAreaUnit === 'm2' ? 'm2' : 'ft2';
+    const display = createFloorAreaDisplay(controls.size.value ?? undefined, unit);
+    // Keep the exact area with the draft so a form reset also restores its conversion reference.
+    const floorAreaDisplay = new FormControl(display, { nonNullable: true });
+    controls.size.addValidators([
+      Validators.min(0),
+      ({ value }) => value == null || Number.isFinite(squareFeetFromAreaInput(value, floorAreaDisplay.value))
+        ? null : { floorArea: true }
+    ]);
+    controls.size.setValue(display.value, { emitEvent: false });
     return new FormGroup({
-      ...this.getGeneralInformationForm(facility).controls,
-      size: new FormControl(facility.size ?? null),
-      classification: new FormControl(facility.classification || 'Manufacturing')
+      floorAreaDisplay,
+      ...controls,
+      floorAreaUnit: new FormControl<FacilityFloorAreaUnit>(unit, { nonNullable: true })
     });
+  }
+
+  changeFacilityFloorAreaUnit(form: FacilityProfileForm): boolean {
+    const { size, floorAreaUnit, floorAreaDisplay } = form.controls;
+    const previous = floorAreaDisplay.value;
+    if (size.invalid) {
+      floorAreaUnit.setValue(previous.unit, { emitEvent: false });
+      size.markAsTouched();
+      return false;
+    }
+
+    const display = createFloorAreaDisplay(squareFeetFromAreaInput(size.value, previous), floorAreaUnit.value);
+    floorAreaDisplay.setValue(display, { emitEvent: false });
+    size.setValue(display.value, { emitEvent: false });
+    return true;
+  }
+
+  private facilityInformationControls(facility: IdbFacility): FacilityCreationForm['controls'] {
+    return {
+      ...this.getGeneralInformationForm(facility).controls,
+      size: new FormControl(facilityFloorAreaInSquareFeet(facility.size) ?? null),
+      classification: new FormControl(facility.classification || 'Manufacturing')
+    };
   }
 
   updateAccountFromGeneralInformationForm(form: AccountProfileForm, account: IdbAccount): IdbAccount {
@@ -61,6 +101,8 @@ export class SettingsFormService {
   }
 
   updateFacilityFromGeneralInformationForm(form: FacilityProfileForm, facility: IdbFacility): IdbFacility {
+    const { size, floorAreaUnit, floorAreaDisplay } = form.controls;
+    const squareFeet = squareFeetFromAreaInput(size.value, floorAreaDisplay.value);
     facility.name = String(form.controls['name'].value || '').trim();
     facility.country = form.controls['country'].value;
     facility.city = form.controls['city'].value;
@@ -75,7 +117,13 @@ export class SettingsFormService {
     facility.contactName = form.controls['contactName'].value;
     facility.contactEmail = form.controls['contactEmail'].value;
     facility.contactPhone = form.controls['contactPhone'].value;
-    facility.size = form.controls.size.value ?? undefined;
+    // An unrelated Profile edit leaves an unusable historical value available for replacement.
+    if (size.dirty || squareFeet !== undefined || facilityFloorAreaInSquareFeet(facility.size) !== undefined) {
+      facility.size = squareFeet;
+    }
+    if (floorAreaUnit.dirty || floorAreaUnit.value === 'm2' || facility.floorAreaUnit) {
+      facility.floorAreaUnit = floorAreaUnit.value;
+    }
     facility.classification = form.controls.classification.value;
     return facility;
   }
@@ -145,14 +193,14 @@ export class SettingsFormService {
       displayEmissions: [!!account.displayEmissions],
       assessmentReportVersion: [account.assessmentReportVersion || 'AR6'],
       isBetterPlantsPartner: [!!account.isBetterPlantsPartner],
-      ...this.getSustainabilityQuestionControlConfig(questions)
+      ...this.getSustainabilityQuestionControlConfig(questions, account.sustainabilityQuestions)
     });
   }
 
   getFacilitySustainabilityQuestionsForm(facility: IdbFacility): FacilityGoalsForm {
     const questions = this.normalizeSustainabilityQuestions(facility.sustainabilityQuestions);
     return this.formBuilder.group({
-      ...this.getSustainabilityQuestionControlConfig(questions),
+      ...this.getSustainabilityQuestionControlConfig(questions, facility.sustainabilityQuestions),
       isNewFacility: [!!facility.isNewFacility]
     });
   }
@@ -215,6 +263,7 @@ export class SettingsFormService {
     const questions = this.normalizeSustainabilityQuestions(account.sustainabilityQuestions);
     form.patchValue({
       energyReductionGoal: questions.energyReductionGoal,
+      energyGoalOffConfirmed: !questions.energyReductionGoal && !!form.controls.energyGoalOffConfirmed.value,
       energyReductionPercent: questions.energyReductionPercent,
       energyReductionBaselineYear: questions.energyReductionBaselineYear,
       energyReductionTargetYear: questions.energyReductionTargetYear,
@@ -225,6 +274,7 @@ export class SettingsFormService {
       greenhouseReductionTargetYear: questions.greenhouseReductionTargetYear,
       greenhouseIsAbsolute: questions.greenhouseIsAbsolute,
       waterReductionGoal: questions.waterReductionGoal,
+      waterGoalOffConfirmed: !questions.waterReductionGoal && !!form.controls.waterGoalOffConfirmed.value,
       waterReductionPercent: questions.waterReductionPercent,
       waterReductionBaselineYear: questions.waterReductionBaselineYear,
       waterReductionTargetYear: questions.waterReductionTargetYear,
@@ -295,9 +345,10 @@ export class SettingsFormService {
     };
   }
 
-  private getSustainabilityQuestionControlConfig(questions: SustainabilityQuestions) {
+  private getSustainabilityQuestionControlConfig(questions: SustainabilityQuestions, saved: SustainabilityQuestions | undefined) {
     return {
       energyReductionGoal: [questions.energyReductionGoal],
+      energyGoalOffConfirmed: [!questions.energyReductionGoal && saved?.energyGoalOffConfirmed === true],
       energyReductionPercent: [questions.energyReductionPercent],
       energyReductionBaselineYear: [questions.energyReductionBaselineYear],
       energyReductionTargetYear: [questions.energyReductionTargetYear],
@@ -308,6 +359,7 @@ export class SettingsFormService {
       greenhouseReductionTargetYear: [questions.greenhouseReductionTargetYear],
       greenhouseIsAbsolute: [questions.greenhouseIsAbsolute],
       waterReductionGoal: [questions.waterReductionGoal],
+      waterGoalOffConfirmed: [!questions.waterReductionGoal && saved?.waterGoalOffConfirmed === true],
       waterReductionPercent: [questions.waterReductionPercent],
       waterReductionBaselineYear: [questions.waterReductionBaselineYear],
       waterReductionTargetYear: [questions.waterReductionTargetYear],
@@ -318,6 +370,7 @@ export class SettingsFormService {
   private getSustainabilityQuestionsFromForm(controls: SustainabilityQuestionControls): SustainabilityQuestions {
     return {
       energyReductionGoal: !!controls['energyReductionGoal'].value,
+      ...(!controls.energyReductionGoal.value && controls.energyGoalOffConfirmed.value ? { energyGoalOffConfirmed: true } : {}),
       energyReductionPercent: Number(controls['energyReductionPercent'].value || 0),
       energyReductionBaselineYear: Number(controls['energyReductionBaselineYear'].value || this.currentYear()),
       energyReductionTargetYear: Number(controls['energyReductionTargetYear'].value || this.currentYear() + 10),
@@ -328,6 +381,7 @@ export class SettingsFormService {
       greenhouseReductionTargetYear: Number(controls['greenhouseReductionTargetYear'].value || this.currentYear() + 10),
       greenhouseIsAbsolute: !!controls['greenhouseIsAbsolute'].value,
       waterReductionGoal: !!controls['waterReductionGoal'].value,
+      ...(!controls.waterReductionGoal.value && controls.waterGoalOffConfirmed.value ? { waterGoalOffConfirmed: true } : {}),
       waterReductionPercent: Number(controls['waterReductionPercent'].value || 0),
       waterReductionBaselineYear: Number(controls['waterReductionBaselineYear'].value || this.currentYear()),
       waterReductionTargetYear: Number(controls['waterReductionTargetYear'].value || this.currentYear() + 10),
@@ -364,4 +418,18 @@ export class SettingsFormService {
   private currentYear(): number {
     return new Date().getFullYear();
   }
+}
+
+function createFloorAreaDisplay(squareFeet: number | undefined, unit: FacilityFloorAreaUnit): FacilityFloorAreaDisplay {
+  let value = squareFeet ?? null;
+  if (value !== null && unit === 'm2') {
+    value = Number(new ConvertValue(value, 'ft2', unit).convertedValue.toPrecision(12));
+  }
+  return { unit, value, squareFeet };
+}
+
+function squareFeetFromAreaInput(value: number | null, display: FacilityFloorAreaDisplay): number | undefined {
+  if (value == null) return undefined;
+  // The displayed value may be rounded, so preserve the stored value until the amount changes.
+  return value === display.value ? display.squareFeet : new ConvertValue(value, display.unit, 'ft2').convertedValue;
 }

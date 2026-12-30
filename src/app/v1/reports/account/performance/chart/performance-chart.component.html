@@ -1,0 +1,8 @@
+<figure>
+  <figcaption class="performance-chart__heading">
+    <h4>{{ view().title }}</h4>
+    <button type="button" class="v1-icon-btn" title="Download PNG" (click)="downloadPng()" [attr.aria-label]="'Download ' + view().title + ' as PNG'"><app-ui-icon name="download"/></button>
+  </figcaption>
+  <div class="performance-chart" [style.height.px]="layout().height" [appV1ECharts]="option()" [deferUntilVisible]="true" role="img" [attr.aria-label]="view().title + '. Use the legend to show or hide series. Accessible values follow.'"></div>
+  <div class="v1-sr-only"><table><caption>{{ view().title }} data</caption><thead><tr><th scope="col">Series</th>@for (year of view().years; track year) { <th scope="col">{{ year }}</th> }</tr></thead><tbody>@for (item of view().series; track item.id) { <tr><th scope="row">{{ item.name }}</th>@for (value of item.values; track $index) { <td>{{ value === null ? '—' : (value | number:'1.0-2') + ' %' }}</td> }</tr> }</tbody></table></div>
+</figure>

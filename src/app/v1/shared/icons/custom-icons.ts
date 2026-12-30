@@ -50,6 +50,44 @@ export const EmissionsReportIcon = [
   ['path', { d: 'M16.25 21.5 C13.48858 21.5 11.25 19.2614 11.25 16.5 C11.25 15.10373 11.82232 13.84113 12.74518 12.93401 M16.25 21.5 C15.7685 21.1432 15.84535 20.72775 16.0869 20.31235 C16.4583 19.6737 16.4583 19.6737 16.4583 18.8222 C16.4583 17.9707 16.9643 17.57145 18.75 17.92855 C19.55235 18.08905 20.13705 16.98045 21.17865 17.3465 M16.25 21.5 C18.7229 21.5 20.7765 19.7048 21.17865 17.3465 M21.17865 17.3465 C21.22555 17.07135 21.25 16.78855 21.25 16.5 C21.25 14.05928 19.5012 12.02703 17.1883 11.58789 M17.1883 11.58789 C17.4436 12.058 17.3408 12.61775 16.80135 12.83149 C15.92145 13.18015 16.55145 13.82172 15.80175 14.2178 C15.3019 14.48186 14.5522 14.41576 13.80248 13.62358 C13.40759 13.20632 13.16983 12.97883 12.74518 12.93401 M17.1883 11.58789 C16.88435 11.53019 16.5707 11.5 16.25 11.5 C14.88485 11.5 13.64748 12.04711 12.74518 12.93401', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' }]
 ] as const satisfies IconSvgObject;
 
+/** Design source: src/assets/icons/savings-report.svg. Keep geometry in sync. */
+export const SavingsReportIcon = [
+  ['path', { d: 'M13 2.5V3C13 5.82843 13 7.24264 13.8787 8.12132C14.7574 9 16.1716 9 19 9H19.5M20 10.6569V11M8 22C5 22 4 20.5 4 17V9.45584C4 6.21082 4 4.58831 4.88607 3.48933C5.06508 3.26731 5.26731 3.06508 5.48933 2.88607C6.58831 2 8.21082 2 11.4558 2C12.1614 2 12.5141 2 12.8372 2.11401C12.9044 2.13772 12.9702 2.165 13.0345 2.19575C13.3436 2.34355 13.593 2.593 14.0919 3.09188L18.8284 7.82843C19.4065 8.40649 19.6955 8.69552 19.8478 9.06306C20 9.4306 20 9.83935 20 10.6569', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M7.5 8.75h2m-2 3.25H9', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'm11.75 14.5 2.75-1 3 1 3.75-1.25v6.25l-3.75-3.25-3 .75-2.75-2.5Z', stroke: 'none', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'currentColor', opacity: 0.14 }],
+  ['path', { d: 'M10.5 12.5v9H22', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'm11.75 14.5 2.75-1 3 1 3.75-1.25', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', opacity: 0.55 }],
+  ['path', { d: 'm11.75 14.5 2.75 2.5 3-.75 3.75 3.25', stroke: 'currentColor', strokeWidth: 1.45, strokeLinecap: 'round', strokeLinejoin: 'round' }]
+] as const satisfies IconSvgObject;
+
+/** Design source: src/assets/icons/data-quality-report.svg. Keep geometry in sync. */
+export const DataQualityReportIcon = [
+  ['path', { stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M13 2.5V3C13 5.82843 13 7.24264 13.8787 8.12132C14.7574 9 16.1716 9 19 9H19.5M20 10.6569V11M8 22C5 22 4 20.5 4 17V9.45584C4 6.21082 4 4.58831 4.88607 3.48933C5.06508 3.26731 5.26731 3.06508 5.48933 2.88607C6.58831 2 8.21082 2 11.4558 2C12.1614 2 12.5141 2 12.8372 2.11401C12.9044 2.13772 12.9702 2.165 13.0345 2.19575C13.3436 2.34355 13.593 2.593 14.0919 3.09188L18.8284 7.82843C19.4065 8.40649 19.6955 8.69552 19.8478 9.06306C20 9.4306 20 9.83935 20 10.6569' }],
+  ['path', { stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M7.5 8.75h2m-2 3.25H9' }],
+  ['circle', { stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', cx: 15.5, cy: 16.5, r: 4.0 }],
+  ['path', { stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', d: 'm18.4 19.4 3.1 3.1' }],
+  ['path', { stroke: 'currentColor', strokeWidth: 1.15, strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M13.65 15.5h3.7m-3.7 2h2.7' }]
+] as const satisfies IconSvgObject;
+
+/** Design source: src/assets/icons/cost-savings-report.svg. Keep geometry in sync. */
+export const CostSavingsReportIcon = [
+  ['path', { d: 'M13 2.5V3C13 5.82843 13 7.24264 13.8787 8.12132C14.7574 9 16.1716 9 19 9H19.5M20 10.6569V11M8 22C5 22 4 20.5 4 17V9.45584C4 6.21082 4 4.58831 4.88607 3.48933C5.06508 3.26731 5.26731 3.06508 5.48933 2.88607C6.58831 2 8.21082 2 11.4558 2C12.1614 2 12.5141 2 12.8372 2.11401C12.9044 2.13772 12.9702 2.165 13.0345 2.19575C13.3436 2.34355 13.593 2.593 14.0919 3.09188L18.8284 7.82843C19.4065 8.40649 19.6955 8.69552 19.8478 9.06306C20 9.4306 20 9.83935 20 10.6569', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M7.5 8.75h2m-2 3.25H9', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M19.62707 15.11389 C19.62707 13.93261 18.15989 12.975 16.35 12.975 C14.54012 12.975 13.07292 13.93261 13.07292 15.11389 C13.07292 16.29519 13.96667 16.94721 16.35 16.94721 C18.73332 16.94721 19.925 17.55832 19.925 19.08611 C19.925 20.61389 18.32445 21.225 16.35 21.225 C14.37558 21.225 12.775 20.2674 12.775 19.08611', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M16.625 11.875 V12.8155 M16.625 22.325 V21.3845', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }]
+] as const satisfies IconSvgObject;
+
+/** Design source: src/assets/icons/performance-report.svg. Keep geometry in sync. */
+export const PerformanceReportIcon = [
+  ['path', { d: 'M13 2.5V3C13 5.82843 13 7.24264 13.8787 8.12132C14.7574 9 16.1716 9 19 9H19.5M20 10.6569V11M8 22C5 22 4 20.5 4 17V9.45584C4 6.21082 4 4.58831 4.88607 3.48933C5.06508 3.26731 5.26731 3.06508 5.48933 2.88607C6.58831 2 8.21082 2 11.4558 2C12.1614 2 12.5141 2 12.8372 2.11401C12.9044 2.13772 12.9702 2.165 13.0345 2.19575C13.3436 2.34355 13.593 2.593 14.0919 3.09188L18.8284 7.82843C19.4065 8.40649 19.6955 8.69552 19.8478 9.06306C20 9.4306 20 9.83935 20 10.6569', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M7.5 8.75h2m-2 3.25H9', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M11.82 19.86 C11.82 19.12462 11.82 18.75692 12.04846 18.52844 C12.27691 18.3 12.64461 18.3 13.38 18.3 H13.64 C14.13026 18.3 14.37539 18.3 14.5277 18.45231 C14.68 18.60462 14.68 18.84974 14.68 19.34 V21.94 H11.82 V19.86 Z', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M17.8 20.38 C17.8 19.88974 17.8 19.64462 17.95231 19.49231 C18.10462 19.34 18.34974 19.34 18.84 19.34 H19.1 C19.83538 19.34 20.20308 19.34 20.43156 19.56844 C20.66 19.79692 20.66 20.16462 20.66 20.9 V21.94 H17.8 V20.38 Z', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M11.04 21.94 H21.44', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M14.68 18.82 C14.68 18.08462 14.68 17.71692 14.90846 17.48844 C15.13691 17.26 15.50462 17.26 16.24 17.26 C16.97538 17.26 17.34308 17.26 17.57156 17.48844 C17.8 17.71692 17.8 18.08462 17.8 18.82 V21.94 H14.68 V18.82 Z', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }],
+  ['path', { d: 'M16.59937 11.84039 L16.9654 12.57852 C17.01532 12.68127 17.14839 12.77983 17.26071 12.7987 L17.92418 12.90984 C18.34844 12.98113 18.44828 13.29148 18.14252 13.59764 L17.62674 14.11769 C17.53943 14.20576 17.49159 14.37561 17.51863 14.49723 L17.66626 15.141 C17.78274 15.65056 17.51447 15.84768 17.06732 15.58136 L16.44545 15.2102 C16.33313 15.1431 16.14806 15.1431 16.03366 15.2102 L15.4118 15.58136 C14.96673 15.84768 14.69636 15.64846 14.81282 15.141 L14.96049 14.49723 C14.98753 14.37561 14.93969 14.20576 14.85234 14.11769 L14.33656 13.59764 C14.03291 13.29148 14.13066 12.98113 14.55493 12.90984 L15.21836 12.7987 C15.3286 12.77983 15.46172 12.68127 15.51164 12.57852 L15.87766 11.84039 C16.07734 11.43987 16.40177 11.43987 16.59937 11.84039 Z', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round' }]
+] as const satisfies IconSvgObject;
+
 /** Design source: src/assets/icons/pump.svg. Keep geometry in sync. */
 export const PumpIcon = [
   ['path', { d: 'M4 4.5V12.5C4 16.8 7.5 19.5 12.5 19.5C17.3 19.5 21 16.6 21 12.2C21 8 17.6 5 13.3 5C11 5 8.9 5.9 7.5 7.5V4.5', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }],
@@ -197,7 +235,13 @@ export const SidePanelCollapseIcon = [
   ['path', { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', d: 'M6.5 12H12M9.25 9.25 12 12l-2.75 2.75' }]
 ] as const satisfies IconSvgObject;
 
+/** Design source: src/assets/icons/github.svg. Font Awesome Free brand mark; see asset for attribution. */
+export const GithubBrandIcon = [
+  ['path', { d: 'M8.15156 18.62812c0 0.09375 -0.10781 0.16875 -0.24375 0.16875c-0.15469 0.01406 -0.2625 -0.06094 -0.2625 -0.16875c0 -0.09375 0.10781 -0.16875 0.24375 -0.16875c0.14063 -0.01406 0.2625 0.06094 0.2625 0.16875zm-1.45781 -0.21094c-0.03281 0.09375 0.06094 0.20156 0.20156 0.22969c0.12188 0.04688 0.2625 0 0.29063 -0.09375s-0.06094 -0.20156 -0.20156 -0.24375c-0.12188 -0.03281 -0.25781 0.01406 -0.29063 0.10781zm2.07188 -0.07969c-0.13594 0.03281 -0.22969 0.12188 -0.21562 0.22969c0.01406 0.09375 0.13594 0.15469 0.27656 0.12188c0.13594 -0.03281 0.22969 -0.12188 0.21563 -0.21562c-0.01406 -0.08906 -0.14062 -0.15 -0.27656 -0.13594zM11.85 0.375c-6.50156 0 -11.475 4.93594 -11.475 11.4375c0 5.19844 3.27187 9.64688 7.94531 11.2125c0.6 0.10781 0.81094 -0.2625 0.81094 -0.56719c0 -0.29063 -0.01406 -1.89375 -0.01406 -2.87812c0 0 -3.28125 0.70313 -3.97031 -1.39687c0 0 -0.53438 -1.36406 -1.30313 -1.71563c0 0 -1.07344 -0.73594 0.075 -0.72187c0 0 1.16719 0.09375 1.80938 1.20938c1.02656 1.80938 2.74688 1.28906 3.41719 0.97969c0.10781 -0.75 0.4125 -1.27031 0.75 -1.57969c-2.62031 -0.29063 -5.26406 -0.67031 -5.26406 -5.17969c0 -1.28906 0.35625 -1.93594 1.10625 -2.76094c-0.12188 -0.30469 -0.52031 -1.56094 0.12188 -3.18281c0.97969 -0.30469 3.23438 1.26563 3.23438 1.26563c0.9375 -0.2625 1.94531 -0.39844 2.94375 -0.39844s2.00625 0.13594 2.94375 0.39844c0 0 2.25469 -1.575 3.23438 -1.26562c0.64219 1.62656 0.24375 2.87813 0.12188 3.18281c0.75 0.82969 1.20938 1.47656 1.20938 2.76094c0 4.52344 -2.76094 4.88438 -5.38125 5.17969c0.43125 0.37031 0.79688 1.07344 0.79688 2.175c0 1.57969 -0.01406 3.53438 -0.01406 3.91875c0 0.30469 0.21563 0.675 0.81094 0.56719c4.6875 -1.55625 7.86563 -6.00469 7.86563 -11.20312c0 -6.50156 -5.27344 -11.4375 -11.775 -11.4375zM4.93125 16.54219c-0.06094 0.04688 -0.04687 0.15469 0.03281 0.24375c0.075 0.075 0.18281 0.10781 0.24375 0.04688c0.06094 -0.04687 0.04688 -0.15469 -0.03281 -0.24375c-0.075 -0.075 -0.18281 -0.10781 -0.24375 -0.04687zm-0.50625 -0.37969c-0.03281 0.06094 0.01406 0.13594 0.10781 0.18281c0.075 0.04688 0.16875 0.03281 0.20156 -0.03281c0.03281 -0.06094 -0.01406 -0.13594 -0.10781 -0.18281c-0.09375 -0.02812 -0.16875 -0.01406 -0.20156 0.03281zm1.51875 1.66875c-0.075 0.06094 -0.04687 0.20156 0.06094 0.29063c0.10781 0.10781 0.24375 0.12188 0.30469 0.04688c0.06094 -0.06094 0.03281 -0.20156 -0.06094 -0.29063c-0.10312 -0.10781 -0.24375 -0.12188 -0.30469 -0.04687zm-0.53438 -0.68906c-0.075 0.04688 -0.075 0.16875 0 0.27656s0.20156 0.15469 0.2625 0.10781c0.075 -0.06094 0.075 -0.18281 0 -0.29063c-0.06562 -0.10781 -0.1875 -0.15469 -0.2625 -0.09375z', fill: 'currentColor', stroke: 'none' }]
+] as const satisfies IconSvgObject;
+
 export const CUSTOM_ICONS = {
+  github: GithubBrandIcon,
   sidePanelOpen: SidePanelOpenIcon,
   sidePanelCollapse: SidePanelCollapseIcon,
   dataVisualization: VerifiChartIcon,
@@ -206,6 +250,10 @@ export const CUSTOM_ICONS = {
   modelingReport: ModelingReportIcon,
   emissionsFactorsReport: EmissionsFactorsReportIcon,
   emissionsReport: EmissionsReportIcon,
+  savingsReport: SavingsReportIcon,
+  dataQualityReport: DataQualityReportIcon,
+  costSavingsReport: CostSavingsReportIcon,
+  performanceReport: PerformanceReportIcon,
   pump: PumpIcon,
   fan: FanIcon,
   processHeating: ProcessHeatingIcon,

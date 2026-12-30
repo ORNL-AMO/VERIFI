@@ -1,0 +1,31 @@
+<h4 class="performance-table-title">{{ ranking().title }}</h4>
+@if (ranking().rows.length) {
+  <div class="ranking-panels">
+    @for (panel of panels(); track panel.side) {
+      <section class="ranking-panel" [attr.aria-label]="panel.title">
+        <header class="ranking-panel-heading"><h5>{{ panel.title }}</h5></header>
+        <div class="table-scroll" role="region" tabindex="0" [attr.aria-label]="label() + ' — ' + panel.title">
+          <table>
+            <caption class="v1-sr-only">{{ label() }} — {{ panel.title }}</caption>
+            <colgroup><col class="rank-column"><col><col class="value-column"></colgroup>
+            <thead><tr>
+              @for (column of columns(); track column.field) {
+                <th scope="col" [class.value-heading]="column.field === 'value'"
+                  [attr.aria-sort]="panel.sort.field === column.field ? (panel.sort.descending ? 'descending' : 'ascending') : 'none'">
+                  <button type="button" (click)="setSort(panel.side, column.field)" [attr.aria-label]="panel.sortLabel + column.sortLabel">
+                    {{ column.label }}
+                  </button>
+                </th>
+              }
+            </tr></thead>
+            <tbody>@for (row of panel.rows; track row.rank) {
+              <tr><th scope="row"><span class="rank-number">{{ row.rank }}</span></th><td class="performer-name">{{ row.name || '—' }}</td><td class="performer-value">{{ row.value }}</td></tr>
+            }</tbody>
+          </table>
+        </div>
+      </section>
+    }
+  </div>
+} @else {
+  <p class="ranking-empty" role="status">No performers are highlighted.</p>
+}

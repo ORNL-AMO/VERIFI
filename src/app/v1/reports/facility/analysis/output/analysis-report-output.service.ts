@@ -38,13 +38,12 @@ export class AnalysisReportOutputService {
       const blocks = facilityAnalysisOutputBlocks(snapshot);
       const providers = imageProviders(blocks, this.images, context, format);
       context.progress('Building report…');
-      const name = `${snapshot.name} — ${snapshot.facility.name} — ${snapshot.results.reportYear ?? snapshot.settings.reportYear}`;
       if (format === 'pdf') return reportArtifact(await this.pdf.build(analysisPdfDocument(snapshot, blocks, providers), {
         signal: context.signal, strictAssets: true, orientation: 'landscape', format: 'a4'
-      }), name, 'pdf');
+      }), snapshot.name, 'pdf', snapshot.facility.name);
       if (format === 'pptx') return reportArtifact(await this.ppt.build(analysisPptDocument(snapshot, blocks, providers), {
         signal: context.signal, strictAssets: true, layout: 'wide', minimumTableFontSize: 12
-      }), name, 'pptx');
+      }), snapshot.name, 'pptx', snapshot.facility.name);
       throw new Error('This report does not support that export format.');
     }
   });

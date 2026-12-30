@@ -71,7 +71,8 @@ export class InventoryToolsComponent {
   }
 
   closeCharts(): void {
-    if (this.chart().close()) this.hidePortal();
+    this.chart().close();
+    this.hidePortal();
   }
 
   requestDelete(): void {

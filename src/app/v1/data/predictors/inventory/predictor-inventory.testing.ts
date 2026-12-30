@@ -27,7 +27,7 @@ export function inventoryWorkspace(count = 3) {
 }
 export const inventoryNavigation = {
   activeEnergyUseGroupGuid: () => undefined,
-  uploadQuery: () => ({}),
+  uploadQuery: () => ({}), uploadNavigationState: () => undefined,
   accountSettingsRoute: (guid: string, detail: string) => ['/v1', 'workspace', 'account', guid, 'settings', detail],
   facilitySettingsRoute: (guid: string, detail: string) => ['/v1', 'workspace', 'facility', guid, 'settings', detail],
   facilityInventoryLink(facilityGuid: string, resource: string): { route: string[]; queryParams?: { facility?: string } } {

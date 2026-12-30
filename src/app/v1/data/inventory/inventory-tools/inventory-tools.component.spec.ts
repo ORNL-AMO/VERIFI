@@ -67,7 +67,7 @@ describe('unified inventory tools', () => {
     chart.form.controls.grouping.setValue('meters'); chart.view.set({ ...chart.view(), tracePanelOpen: false, collapsedTraceFacilities: ['facility-a'] }); tools.openCharts(); selection.select({guid:'ma',selected:true}); fixture.detectChanges();
     expect(host.matchingGuids()).toEqual(['ma']);
     scope.set('facility-b'); fixture.detectChanges();
-    expect(chart.open()).toBe(true); expect(chart.grouping()).toBe('groups'); expect(selection.selected()).toEqual([]);
+    expect(chart.open()).toBe(true); expect(chart.grouping()).toBe('meters'); expect(selection.selected()).toEqual([]);
     scope.set(undefined); fixture.detectChanges(); expect(chart.grouping()).toBe('meters');
     expect(chart.view().tracePanelOpen).toBe(false); expect(chart.view().collapsedTraceFacilities).toEqual(['facility-a']);
   });

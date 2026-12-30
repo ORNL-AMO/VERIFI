@@ -5,12 +5,15 @@ import { AccountAndFacility } from "./accountAndFacility";
 import { getNewIdbEntry, IdbEntry } from "./idbEntry";
 import { DEFAULT_DATA_STALENESS_MONTHS } from "@domain/calculations/status-check-calculations/statusCheckModels";
 
+export type FacilityFloorAreaUnit = 'ft2' | 'm2';
 
 export interface IdbFacility extends IdbEntry, AccountAndFacility {
     accountId: string,
     //TODO: remove wizardID when deleting wizard
     wizardId?: string,
+    /** Floor area in square feet. */
     size?: number,
+    floorAreaUnit?: FacilityFloorAreaUnit,
     tableElectricityFilters?: ElectricityDataFilters,
     electricityInputFilters?: ElectricityDataFilters,
     tableGeneralUtilityFilters?: GeneralUtilityDataFilters,
@@ -27,6 +30,11 @@ export interface IdbFacility extends IdbEntry, AccountAndFacility {
 
 export function getNewIdbFacility(account: IdbAccount): IdbFacility {
     let idbEntry: IdbEntry = getNewIdbEntry();
+    const sustainabilityQuestions = { ...account.sustainabilityQuestions };
+    if (!account.isSingleFacilityCompany) {
+        delete sustainabilityQuestions.energyGoalOffConfirmed;
+        delete sustainabilityQuestions.waterGoalOffConfirmed;
+    }
     return {
         ...idbEntry,
         accountId: account.guid,
@@ -49,7 +57,7 @@ export function getNewIdbFacility(account: IdbAccount): IdbFacility {
         volumeLiquidUnit: account.volumeLiquidUnit,
         volumeGasUnit: account.volumeGasUnit,
         massUnit: account.massUnit,
-        sustainabilityQuestions: account.sustainabilityQuestions,
+        sustainabilityQuestions,
         fiscalYear: account.fiscalYear,
         fiscalYearMonth: account.fiscalYearMonth,
         fiscalYearCalendarEnd: account.fiscalYearCalendarEnd,

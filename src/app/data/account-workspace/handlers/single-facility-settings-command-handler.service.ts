@@ -35,6 +35,12 @@ export class SingleFacilitySettingsCommandHandler {
         || currentFacility?.guid !== facility.guid || currentFacility.accountId !== account.guid) {
         throw new WorkspaceWriteError('stale-workspace', 'The account or facility changed. Reload settings and try again.');
       }
+      if (submittedChange.group === 'goal-off') {
+        const enabled = `${submittedChange.category}ReductionGoal` as const;
+        if (currentAccount.sustainabilityQuestions?.[enabled] !== false || currentFacility.sustainabilityQuestions?.[enabled] !== false) {
+          throw new WorkspaceWriteError('stale-workspace', 'The goal settings changed. Open Goals settings to review them.');
+        }
+      }
       const updatedAccount = applyAccountSettingsChange(currentAccount, submittedChange);
       const updatedFacility = applyFacilitySettingsChange(currentFacility, submittedChange);
       const modifiedDate = new Date();

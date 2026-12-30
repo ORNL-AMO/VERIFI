@@ -58,6 +58,11 @@ export class FacilitySettingsGoalsComponent extends FacilitySettingsDetailBase {
     this.flushSave(() => this.saveGoals());
   }
 
+  saveGoalChoice(category: 'energy' | 'water'): Promise<void> {
+    this.form.controls[`${category}GoalOffConfirmed`].setValue(!this.form.controls[`${category}ReductionGoal`].value);
+    return this.saveGoals();
+  }
+
   async saveGoals(): Promise<void> {
     if (!this.form) {
       return;

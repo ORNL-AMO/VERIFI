@@ -334,7 +334,7 @@ class PresentationRenderer {
   private addWideTable(pptx: pptxgen, model: TableSlide): void {
     const count = Math.max(...model.rows.map(row => row.length),
       model.headers.reduce((total, cell) => total + (typeof cell === 'string' ? 1 : cell.colspan ?? 1), 0));
-    const bands = tableColumnBands(count, 7);
+    const bands = tableColumnBands(count, model.fitColumns ? Math.max(2, count) : 7);
     for (const [index, columns] of bands.entries()) {
       const title = model.title + (bands.length > 1 ? ` (${index + 1}/${bands.length})` : '');
       const equationLines = index === 0 && model.equation ? wrappedLines(`${model.equation.label} = ${model.equation.expression}`, 105) : [];
@@ -347,7 +347,8 @@ class PresentationRenderer {
           this.addEquation(pptx, equationSlide, equationLines.slice(start, start + 15));
         }
       }
-      const slide = pptx.addSlide({ masterName: SLIDE_MASTERS.BLANK });
+      // The blank master reserves a larger footer for notes; fitted tables without notes can use the normal margins.
+      const slide = model.fitColumns && !model.note ? pptx.addSlide() : pptx.addSlide({ masterName: SLIDE_MASTERS.BLANK });
       const firstPageY = equationLines.length && equationLines.length <= 8 ? this.addEquation(pptx, slide, equationLines) : 1.25;
       const headers = projectTableHeaders(model.headers, columns, cell => cell.colspan ?? 1, (cell, colspan) => ({ ...cell, colspan }));
       const rows = [this.buildHeaderRow(headers, this.theme.colors.primary, 'FFFFFF')];
@@ -370,7 +371,7 @@ class PresentationRenderer {
       slide.addTable(rows, {
         x: .5, y: firstPageY, w: this.contentWidth,
         colW: widths?.map(width => width / totalWidth! * this.contentWidth),
-        margin: .06, fontSize: this.theme.sizes.tableBody,
+        margin: model.fitColumns ? .035 : .06, fontSize: this.theme.sizes.tableBody,
         color: this.theme.colors.text, fontFace: this.theme.fonts.body,
         border: { type: 'solid', color: 'DDDDDD', pt: .5 },
         autoPage: true, autoPageSlideStartY: 1.25,

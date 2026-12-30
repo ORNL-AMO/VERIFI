@@ -13,6 +13,22 @@
 .v1-analysis-workbench__save-state--saved { color: var(--v1-success); }
 .v1-analysis-workbench__save-state--error { color: var(--v1-danger); }
 .v1-analysis-workbench__save-error { margin: 0; }
+.v1-analysis-workbench__model-warnings {
+  color: var(--v1-text);
+  overflow-wrap: anywhere;
+}
+.v1-analysis-workbench__model-warnings > app-ui-icon { color: var(--v1-warning); }
+.v1-analysis-workbench__model-warning-group {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.v1-analysis-workbench__model-warning-group:disabled { opacity: .65; text-decoration: none; }
 @media (max-width: 760px) { .v1-analysis-workbench__save-state { flex-basis: 100%; justify-content: flex-start; min-width: 0; white-space: normal; } }
 @media (max-width: 900px) { .v1-analysis-workbench__facts-layout { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .v1-analysis-workbench__summary-facts { grid-template-columns: 1fr; } }

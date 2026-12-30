@@ -58,7 +58,7 @@ describe('inventory chart sheet', () => {
     const all = fixture.nativeElement.querySelector('.chart-traces__all input') as HTMLInputElement;
     all.click(); fixture.detectChanges();
     expect(component.visibleMetrics()).toEqual([]);
-    expect(fixture.nativeElement.textContent).toContain('No traces visible');
+    expect(fixture.nativeElement.textContent).toContain('No data lines visible');
     expect(fixture.nativeElement.querySelector('[aria-label="Download chart"]').disabled).toBe(true);
     all.click(); fixture.detectChanges();
     expect(component.visibleMetrics()).toHaveLength(10);

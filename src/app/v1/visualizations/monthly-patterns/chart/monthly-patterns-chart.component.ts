@@ -13,7 +13,7 @@ export class MonthlyPatternsChartComponent {
   readonly hasVisibleYears = computed(() => this.model().years.some(year => year.visible));
   readonly rows = computed(() => this.model().panels.flatMap(panel => panel.years.flatMap(year => year.points.map(point => ({
     key: `${panel.id}:${year.year}:${point.slot}`, panel: panel.label, year: this.model().years.find(item => item.year === year.year)!.label,
-    start: point.start, end: point.end, value: observationText(point, panel.unit) })))));
+    start: point.start, end: point.end, value: observationText(point, panel.unit, panel.showOriginalValue) })))));
   legendChanged(selected: Readonly<Record<string, boolean>>): void {
     this.visibilityChanged.emit(this.model().years.filter(year => selected[String(year.year)] === false).map(year => year.year));
   }

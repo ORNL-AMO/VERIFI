@@ -1,0 +1,59 @@
+@let status = submittedStatus();
+@let feedback = context() === 'feedback';
+
+<section class="v1-email-signup" aria-labelledby="v1-email-signup-title">
+  <h2 id="v1-email-signup-title">{{ feedback ? 'Stay Up to Date!' : 'Email List' }}</h2>
+
+  @if (!status || status === 'error') {
+    <p>
+      @if (feedback) {
+        Enter your email below to subscribe for VERIFI news on releases, webinars, and training events. The email
+        address you provide will only be used for VERIFI communications and will not be shared with any third parties.
+        You can unsubscribe at any time by clicking the unsubscribe link in the emails.
+      } @else {
+      Subscribe for VERIFI release notes, webinars, and training resources. Your email address will only be used
+      for VERIFI communications.
+      }
+    </p>
+    <form class="v1-email-signup__form" aria-label="Email list signup" [formGroup]="form" (ngSubmit)="submitSubscriber()">
+      <label for="v1-email-signup-input" [class.v1-sr-only]="feedback">Email address</label>
+      <div>
+        <input
+          id="v1-email-signup-input"
+          type="email"
+          formControlName="email"
+          [attr.placeholder]="feedback ? null : 'name@company.com'"
+          [attr.aria-invalid]="!!invalidEmailMessage"
+          aria-describedby="v1-email-signup-message"
+          (input)="setEmail()">
+        <button type="submit" class="v1-btn v1-btn--primary">{{ feedback ? 'Subscribe to Updates' : 'Subscribe' }}</button>
+      </div>
+    </form>
+    @if (invalidEmailMessage) {
+      <div id="v1-email-signup-message" class="v1-alert v1-alert--danger" role="alert">{{ invalidEmailMessage }}</div>
+    }
+  }
+
+  @if (status === 'success') {
+    <div id="v1-email-signup-message" class="v1-alert v1-alert--success" role="status">
+      @if (feedback) {
+        <span>A confirmation email has been sent to {{ email.value }}.</span><br><br>
+        Please <strong>click the opt-in link in the email to complete your subscription</strong>. If you don't
+        see the email within a few minutes, please check your spam or junk folder.
+      } @else {
+        A confirmation email has been sent to {{ email.value }}. Click the opt-in link in the email to complete your subscription.
+      }
+    </div>
+  }
+
+  @if (status === 'error') {
+    <div class="v1-alert v1-alert--danger" role="alert">Please verify your network connection and try again.</div>
+  }
+
+  @if (status === 'sending') {
+    <div class="v1-alert v1-alert--info" role="status">
+      <app-ui-icon name="loading" spin></app-ui-icon>
+      <span [class.v1-sr-only]="feedback">Sending subscription request...</span>
+    </div>
+  }
+</section>

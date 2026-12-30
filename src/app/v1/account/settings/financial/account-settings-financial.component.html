@@ -1,10 +1,7 @@
 @if (form) {
-  <form class="v1-settings-panel" [formGroup]="form" aria-label="Financial reporting">
+  <form class="v1-settings-panel" [formGroup]="form" aria-label="Reporting">
     <div class="v1-settings-panel__heading">
-      <div>
-        <p>Reporting</p>
-        <h2>Financial reporting</h2>
-      </div>
+      <h2>Reporting</h2>
       <span class="v1-settings-panel__status" [class.v1-settings-panel__status--error]="saveState === 'error'">
         @if (saveState === 'saving') {
           <app-ui-icon name="loading" spin></app-ui-icon>
@@ -20,14 +17,14 @@
     </div>
 
     <fieldset>
-      <legend>Fiscal year</legend>
+      <legend>Reporting year</legend>
       <label class="v1-settings-choice">
         <input type="radio" formControlName="fiscalYear" value="calendarYear" (change)="saveFinancial()">
-        <span>Calendar year</span>
+        <span>Calendar year (January–December)</span>
       </label>
       <label class="v1-settings-choice">
         <input type="radio" formControlName="fiscalYear" value="nonCalendarYear" (change)="saveFinancial()">
-        <span>Non-calendar year</span>
+        <span>Non-calendar fiscal year</span>
       </label>
     </fieldset>
 
@@ -35,7 +32,7 @@
       <div class="v1-settings-grid v1-settings-grid--2">
         <label>
           <span>Start month</span>
-          <select formControlName="fiscalYearMonth" (change)="saveFinancial()">
+          <select class="v1-select" formControlName="fiscalYearMonth" (change)="saveFinancial()">
             @for (month of months; track month.monthNumValue) {
               <option [ngValue]="month.monthNumValue">{{ month.name }}</option>
             }

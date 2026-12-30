@@ -1,5 +1,4 @@
 import { availableHomeCharts } from '../widgets/home-widget-view';
-import { inspectVisualizationReferences } from '@data/account-workspace/visualization-reference-inspection';
 import { Component, NgModule, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
@@ -12,9 +11,10 @@ import { IndexedDbTestHarness } from '@data/indexedDB/testing/indexed-db-test-ha
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceLoaderService } from '@data/account-workspace/account-workspace-loader.service';
+import { SavedVisualizationCommands } from '@data/account-workspace/saved-visualization-commands.service';
+import { buildHomeChart } from '@domain/home/home-chart-recipes';
 import { HomeCommands } from '@data/account-workspace/home-commands.service';
 import { HomeCommandHandler } from '@data/account-workspace/handlers/home-command-handler.service';
-import { VisualizationCommandHandler } from '@data/account-workspace/handlers/visualization-command-handler.service';
 import { readHomeDashboard, readHomeOwner } from '@data/home/home-record';
 import { readSavedVisualization } from '@data/visualizations/saved-visualization-record';
 import { getNewIdbAccount } from '@data/models/idbModels/account';
@@ -24,7 +24,6 @@ import { HomeDashboardComponent } from '../dashboard/dashboard.component';
 import { HomeEditor } from '../dashboard/editing/home-editor.service';
 import { HomeContext } from '../context/home-context.service';
 import { HomeBrowseSession } from '../display/home-browse-session.service';
-import { HomeLibrarySave } from '../dashboard/home-library-save.service';
 import { homeDefaultGuard, homeLeaveGuard } from '../navigation/home-navigation.guards';
 import { HOME_ROUTE } from '../home.routes';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
@@ -64,7 +63,7 @@ const routes = ['account/:accountGuid', 'facility/:facilityGuid'].flatMap(owner 
   { path: `v1/workspace/${owner}/home/dashboard/:dashboardGuid`, component: HomeDashboardComponent, canActivate: [protectedNavigationPreflightGuard], canDeactivate: [homeLeaveGuard], runGuardsAndResolvers: 'always' as const }
 ]);
 
-describe('production Home preferences, library save and return in Chromium', () => {
+describe('production Home preferences, saved chart links and return in Chromium', () => {
   let harness: IndexedDbTestHarness, store: AccountWorkspaceStore, workspace: AccountWorkspaceService, router: Router, fixture: ComponentFixture<HomeInteractionHost>;
   async function start(includeReportingChart = false, standardHome = false) {
     TestBed.configureTestingModule({ imports: [HomeInteractionModule], providers: [provideRouter([...routes,
@@ -213,31 +212,23 @@ describe('production Home preferences, library save and return in Chromium', () 
     expect(proposal?.operationGuid).toBe(execute.mock.calls[1][0].operationGuid);
   });
 
-  it('creates one reusable visualization only after explicit save, checks stale Home revisions and refreshes without a second write', async () => {
+  it('shows the built-in chart without a library save action', async () => {
     await start(true);
-    const library = TestBed.inject(HomeLibrarySave), handler = TestBed.inject(VisualizationCommandHandler);
-    await click('Save as visualization'); await page.getByLabelText('Visualization name', { exact: true }).fill('Reusable progress');
-    expect(store.savedVisualizations()).toEqual([]); await click('Cancel library save'); expect(store.savedVisualizations()).toEqual([]);
-    await click('Save as visualization'); await page.getByLabelText('Visualization name', { exact: true }).fill('Reusable progress');
-    const create = vi.spyOn(handler, 'create'); vi.spyOn(workspace, 'reloadActiveWorkspace').mockRejectedValueOnce(new Error('Publication unavailable'));
-    await click('Save to visualization library'); await vi.waitFor(() => { fixture.detectChanges(); expect(library.refreshRequired()).toBe(true); });
-    const guid = library.proposal()!.guid; expect(await harness.getAll('savedVisualizations')).toHaveLength(1);
-    await click('Retry library refresh'); await vi.waitFor(() => { fixture.detectChanges(); expect(library.saved()?.guid).toBe(guid); });
-    expect(create).toHaveBeenCalledTimes(1); expect(store.homeOwners()).toEqual([]); expect(store.homeDashboards()).toEqual([]);
-    const read = readSavedVisualization(store.savedVisualizations()[0]); expect('definition' in read && read.definition.sources[0]).toMatchObject({ reporting: { kind: 'reporting', owner: homeAccountOwner } });
-    expect(fixture.nativeElement.textContent).toContain('still uses its built-in configuration');
-    await click('Save as visualization');
-    await TestBed.inject(HomeCommands).submit(TestBed.inject(HomeCommands).prepareConfigure(homeAccountOwner, { version: 1, initialized: true, dashboardOrder: [], deletedStarters: [], views: { version: 1, catalog: [reference], order: [reference], default: reference, hidden: [], deleted: [] } }));
-    await click('Save to visualization library'); await vi.waitFor(() => { fixture.detectChanges(); expect(library.saving()).toBe(false); });
-    expect(library.proposal()).toBeDefined(); expect(store.savedVisualizations()).toHaveLength(1); await click('Cancel library save');
+    const card = page.getByRole('article', { name: 'Energy rolling improvement', exact: true });
+    await expect.element(card.getByRole('button', { name: 'Customize chart in dashboard', exact: true })).toBeInTheDocument();
+    expect(fixture.nativeElement.textContent).not.toContain('Save as visualization');
+    expect(await harness.getAll('savedVisualizations')).toHaveLength(0);
   });
 
-  it('explicitly replaces a built-in widget with the reviewed saved link without another library write', async () => {
+  it('explicitly replaces a built-in widget with an existing saved visualization', async () => {
     await start(true);
-    const library = TestBed.inject(HomeLibrarySave);
-    await click('Save as visualization'); await click('Save to visualization library');
-    await vi.waitFor(() => { fixture.detectChanges(); expect(library.saved()).toBeDefined(); });
-    const guid = library.saved()!.guid;
+    const chart = buildHomeChart({ kind: 'built-in', recipe: 'reporting-energy-rolling', version: 1, owner: homeAccountOwner }, account.guid);
+    if (chart.state !== 'ready') throw new Error('Expected a ready reporting chart definition.');
+    const commands = TestBed.inject(SavedVisualizationCommands);
+    const create = commands.prepareCreate(chart.definition);
+    expect((await commands.submit(create)).state).toBe('committed');
+    await settle();
+    const guid = create.guid;
     expect(availableHomeCharts(store.snapshot()!).map(item => item.guid), JSON.stringify({ read: readSavedVisualization(store.savedVisualizations()[0]), snapshot: store.snapshot()?.account })).toContain(guid);
     await author(editor => editor.beginEdit()); await page.getByRole('article', { name: 'Energy rolling improvement', exact: true }).getByRole('combobox', { name: 'Replace with saved visualization', exact: true }).selectOptions(guid); await settle();
     expect(TestBed.inject(HomeEditor).canSave()).toBe(false);

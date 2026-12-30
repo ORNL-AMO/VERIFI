@@ -25,6 +25,8 @@ export interface TableSlide {
     rows: Array<Array<string | number>>;
     note?: string;
     columnWidths?: Array<number>;
+    /** Keep columns together in wide slides; rows may continue vertically. */
+    fitColumns?: boolean;
     equation?: ReportEquation;
 }
 

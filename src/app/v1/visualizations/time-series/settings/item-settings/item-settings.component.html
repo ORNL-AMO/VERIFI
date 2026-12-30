@@ -7,8 +7,8 @@
     @else if (!item.available) { <p role="status">No usable observations yet. This item will appear when compatible data is available.</p> }
     <fieldset [formGroup]="form" [disabled]="disabled()">
       @if (timeSeries()) {
-      <span class="visualization-control-label">Trace type</span>
-      <div class="visualization-buttons" role="group" [attr.aria-label]="item.label + ' trace type'">
+      <span class="visualization-control-label">Series type</span>
+      <div class="visualization-buttons" role="group" [attr.aria-label]="item.label + ' series type'">
         <button type="button" class="v1-icon-btn" aria-label="Line" title="Line" [disabled]="disabled()" [attr.aria-pressed]="current.traceType === 'line'" (click)="choose(form.controls.traceType, 'line')"><app-ui-icon name="chartLine"/></button>
         <button type="button" class="v1-icon-btn" aria-label="Bar" title="Bar" [disabled]="disabled()" [attr.aria-pressed]="current.traceType === 'bar'" (click)="choose(form.controls.traceType, 'bar')"><app-ui-icon name="barChart"/></button>
         <button type="button" class="v1-icon-btn" aria-label="Area" title="Area" [disabled]="disabled()" [attr.aria-pressed]="current.traceType === 'area'" (click)="choose(form.controls.traceType, 'area')"><app-ui-icon name="chartTimeSeries"/></button>
@@ -28,7 +28,7 @@
         <button type="button" class="v1-btn v1-btn--quiet" [disabled]="disabled()" [attr.aria-pressed]="current.axis === 'right'" (click)="choose(form.controls.axis, 'right')">Right</button>
       </div>
       }
-      <label class="item-settings__check"><input type="checkbox" formControlName="visible" [attr.aria-label]="'Show ' + item.label">Show trace</label>
+      <label class="item-settings__check"><input type="checkbox" formControlName="visible" [attr.aria-label]="'Show ' + item.label">Show series</label>
       <label>Display label<input type="text" formControlName="label" [placeholder]="item.label"></label>
       @if (timeSeries()) {
       <label class="item-settings__check"><input type="checkbox" formControlName="customColor">Custom color</label>

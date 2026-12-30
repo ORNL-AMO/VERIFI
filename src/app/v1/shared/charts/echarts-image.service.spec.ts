@@ -22,6 +22,13 @@ const createChart = () => {
 };
 
 describe('EChartsImageService', () => {
+  it('resolves facility totals and neutral performance bars in the document palette', () => {
+    const option = documentChartOption({ color: ['var(--v1-facility)', 'var(--v1-neutral)'],
+      series: [{ type: 'bar', data: [{ value: 0, itemStyle: { color: 'var(--v1-neutral)', borderColor: 'var(--v1-facility)' } }] }] });
+    expect(JSON.stringify(option)).not.toContain('var(');
+    expect(JSON.stringify(option.series)).toContain('#6b746f');
+    expect(JSON.stringify(option.series)).toContain('#2c386b');
+  });
   beforeEach(() => { rendering.charts.length = 0; TestBed.configureTestingModule({ providers: [{ provide: ECHARTS_IMAGE_FACTORY, useValue: createChart }] }); });
   afterEach(() => { vi.useRealTimers(); TestBed.resetTestingModule(); });
 

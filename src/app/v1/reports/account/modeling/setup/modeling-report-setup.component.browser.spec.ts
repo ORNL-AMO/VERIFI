@@ -49,7 +49,7 @@ describe('account Modeling workflow in Chromium', () => {
     editor.form.controls.settings.controls.reportYear.setValue(2022);
     await view.open('report', 'report');
     await vi.waitFor(() => { view.harness.detectChanges(); expect(results.state().state).toBe('ready'); });
-    expect(execute.mock.calls[0][0].years).toEqual([2022]);
+    expect(execute.mock.calls[0][0]).toMatchObject({ operation: 'modeling', years: [2022] });
     expect(root.textContent).toContain('Select an available regression model');
     expect(root.querySelector('app-analysis-checks-acknowledgment')).toBeNull();
     expect(session.injector.get(ReportPresentationController).available()).toBe(true);

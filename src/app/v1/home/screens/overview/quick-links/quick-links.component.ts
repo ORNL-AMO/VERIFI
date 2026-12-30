@@ -3,6 +3,7 @@ import {
   accountAnalysisRoute, accountImportsRoute, accountPortfolioRoute, accountReportsRoute,
   accountSettingsRoute, facilitySettingsRoute, visualizationDashboardRoute
 } from '@app/v1/routing/workspace-route';
+import type { UploadNavigationState } from '@app/v1/account/imports/upload-navigation-state';
 import type { IconName } from '@app/v1/shared/icons/icon-registry';
 import { HomeContext } from '../../../context/home-context.service';
 
@@ -11,6 +12,7 @@ interface HomeQuickLink {
   readonly icon: IconName;
   readonly route: string[];
   readonly query?: { facility?: string; facilityGuid?: string };
+  readonly state?: UploadNavigationState;
 }
 
 @Component({
@@ -38,7 +40,8 @@ export class HomeQuickLinksComponent {
       { label: 'Analysis', icon: 'analysis', route: accountAnalysisRoute(accountGuid), query: scope },
       { label: 'Reports', icon: 'reports', route: accountReportsRoute(accountGuid), query: scope },
       { label: 'Visualizations', icon: 'dataVisualization', route: visualizationDashboardRoute(accountGuid), query: scope },
-      { label: 'Upload Data', icon: 'uploadData', route: accountImportsRoute(accountGuid), query: facilityGuid ? { facilityGuid } : undefined },
+      { label: 'Upload Data', icon: 'uploadData', route: accountImportsRoute(accountGuid),
+        query: facilityGuid ? { facilityGuid } : undefined, state: { uploadCancelUrl: this.home.context.currentUrl() } },
       { label: 'Settings', icon: 'settings', route: facilityGuid ? facilitySettingsRoute(facilityGuid) : accountSettingsRoute(accountGuid) }
     ];
   });

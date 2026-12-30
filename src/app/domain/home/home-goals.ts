@@ -1,7 +1,37 @@
 import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
+import type { SustainabilityQuestions } from '@data/models/sustainabilityQuestions';
 import type { AnalysisVisualizationResults } from '../visualizations/analysis/facility-analysis-source';
 import { resolveReportingAnalysis } from '../visualizations/analysis/reporting-analysis';
-import type { HomeAnalysisBinding, HomeOwner } from './home-dashboard';
+import type { HomeAnalysisBinding, HomeOwner, HomeWidget } from './home-dashboard';
+
+export function goalSettings(questions: SustainabilityQuestions | undefined, category: 'energy' | 'water' = 'energy') {
+  const enabled = questions?.[`${category}ReductionGoal`];
+  const target = questions?.[`${category}ReductionPercent`];
+  const baseline = questions?.[`${category}ReductionBaselineYear`];
+  const year = questions?.[`${category}ReductionTargetYear`];
+  const absolute = questions?.[`${category}IsAbsolute`];
+  const confirmedOff = enabled === false && questions?.[`${category}GoalOffConfirmed`] === true;
+  const validYear = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1000 && Number(value) <= 9999;
+  const valid = enabled === true && target !== undefined && Number.isFinite(target) && target > 0 && target <= 100
+    && validYear(baseline) && validYear(year) && year > baseline;
+  const state = enabled !== true ? 'missing' : valid ? 'ready' : 'invalid';
+  return { state, enabled, confirmedOff, target, baseline, year, absolute } as const;
+}
+
+export function homeFacilityProgressCategories(widget: Extract<HomeWidget, { kind: 'table' }>): readonly ('energy' | 'water')[] {
+  const { categories, measure } = widget.settings;
+  return categories ?? (measure === 'energy' || measure === 'water' ? [measure] : []);
+}
+
+export function homeGoalWidgetVisible(widget: HomeWidget, snapshot: AccountWorkspaceSnapshot): boolean {
+  if (widget.kind === 'goal') return homeGoalContext(widget.binding, snapshot).goal.enabled !== false;
+  if (widget.kind !== 'table' || widget.settings.view !== 'facility-progress') return true;
+  const categories = homeFacilityProgressCategories(widget);
+  return !categories.length || !snapshot.facilities.length || snapshot.facilities.some(facility =>
+    facility.accountId === snapshot.account.guid
+    && categories.some(category => goalSettings(facility.sustainabilityQuestions, category).enabled !== false)
+  );
+}
 
 export function homeGoalContext(binding: HomeAnalysisBinding, snapshot: AccountWorkspaceSnapshot) {
   const exact = binding.kind === 'exact' ? [...snapshot.facilityAnalyses, ...snapshot.accountAnalyses]
@@ -13,16 +43,8 @@ export function homeGoalContext(binding: HomeAnalysisBinding, snapshot: AccountW
   const category = binding.kind === 'reporting' ? binding.category : exact?.analysisCategory;
   const resolved = binding.kind === 'reporting' ? resolveReportingAnalysis(binding, snapshot)
     : exact ? { state: 'ready' as const, analysis: exact } : { state: 'missing-source' as const, message: 'The named analysis is unavailable.' };
-  const q = record?.sustainabilityQuestions;
-  const enabled = category === 'water' ? q?.waterReductionGoal : q?.energyReductionGoal;
-  const target = category === 'water' ? q?.waterReductionPercent : q?.energyReductionPercent;
-  const baseline = category === 'water' ? q?.waterReductionBaselineYear : q?.energyReductionBaselineYear;
-  const year = category === 'water' ? q?.waterReductionTargetYear : q?.energyReductionTargetYear;
-  const absolute = category === 'water' ? q?.waterIsAbsolute : q?.energyIsAbsolute;
-  const validYear = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 9999;
-  const goalValid = enabled === true && Number.isFinite(target) && target > 0 && target <= 100 && validYear(baseline) && validYear(year) && year > baseline;
   return { owner, ownerName: record?.name ?? 'Unavailable owner', category, resolved, fiscalYears: record?.fiscalYear === 'nonCalendarYear',
-    goal: { state: !enabled ? 'missing' as const : goalValid ? 'ready' as const : 'invalid' as const, target, baseline, year, absolute },
+    goal: goalSettings(record?.sustainabilityQuestions, category),
     analysis: resolved.state === 'ready' ? resolved.analysis : undefined,
     message: !record ? 'This goal owner is unavailable in the current account.' : resolved.state !== 'ready' ? resolved.message : undefined };
 }

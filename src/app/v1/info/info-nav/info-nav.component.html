@@ -1,0 +1,10 @@
+<nav class="v1-nav__group v1-info-nav" aria-label="Info pages">
+  <span class="v1-nav__label">Info</span>
+  @for (page of navigation.infoLinks(); track page.id) {
+    <a class="v1-nav__link" [routerLink]="page.route" [queryParams]="page.queryParams"
+      [class.active]="page.active" [attr.aria-current]="page.active ? 'page' : null">
+      <app-ui-icon [name]="page.icon"/>
+      <span>{{ page.label }}</span>
+    </a>
+  }
+</nav>

@@ -43,7 +43,7 @@ export class DataQualityReportOutputService {
       const blob = await this.pdf.build(document, {
         signal: context.signal, strictAssets: true, orientation: 'landscape', format: 'a4'
       });
-      return reportArtifact(blob, `${snapshot.name} — ${snapshot.facility.name} — Data Quality`, 'pdf');
+      return reportArtifact(blob, snapshot.name, 'pdf', snapshot.facility.name);
     }
   });
 }

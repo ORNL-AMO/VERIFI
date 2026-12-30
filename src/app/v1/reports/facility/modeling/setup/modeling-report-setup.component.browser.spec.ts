@@ -102,7 +102,7 @@ describe('Facility Modeling report Chromium journey', () => {
     await view.open('modeling-report', 'report');
     const coordinator = session.injector.get(FacilityModelingReportService);
     await reportReady(coordinator); view.harness.detectChanges();
-    expect(execute.mock.calls[0][0].years).toEqual([2024]);
+    expect(execute.mock.calls[0][0]).toMatchObject({ operation: 'modeling', years: [2024] });
     expect(root.textContent).toContain('Model unavailable'); expect(root.textContent).toContain('Select an available regression model');
     expect(root.querySelector('app-analysis-checks-acknowledgment')).toBeNull();
     const output = root.querySelector('footer app-report-output-actions')!;
@@ -112,12 +112,14 @@ describe('Facility Modeling report Chromium journey', () => {
     download.click();
     await vi.waitFor(() => expect(delivered).toHaveLength(1));
     expect(await delivered[0].blob.slice(0, 5).text()).toBe('%PDF-');
-    expect(delivered[0].fileName).toContain('Modeling — 2024.pdf');
+    const savedReport = view.store.facilityReports().find(report => report.guid === 'modeling-report')!;
+    const facilityName = view.store.facilities().find(facility => facility.guid === savedReport.facilityId)!.name;
+    expect(delivered[0].fileName).toBe(`${facilityName} - ${savedReport.name}.pdf`);
     view.harness.detectChanges();
     const powerpoint = Array.from(output.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent?.includes('PowerPoint'))!;
     expect(powerpoint.disabled).toBe(false); powerpoint.click();
     await vi.waitFor(() => expect(delivered).toHaveLength(2));
-    expect(delivered[1].fileName).toContain('Modeling — 2024.pptx');
+    expect(delivered[1].fileName).toBe(`${facilityName} - ${savedReport.name}.pptx`);
     expect(await delivered[1].blob.slice(0, 2).text()).toBe('PK');
     const notice = Array.from(root.querySelectorAll<HTMLElement>('.report-notice')).find(notice => notice.textContent?.includes('Predictor validation is unavailable'))!;
     expect(notice.querySelector('.report-notice__heading app-ui-icon')).not.toBeNull();

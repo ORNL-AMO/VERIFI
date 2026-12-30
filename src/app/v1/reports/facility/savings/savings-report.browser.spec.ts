@@ -41,7 +41,7 @@ describe('facility Savings through the v1 workbench', () => {
     report.savingsReportSettings.analysisTableColumns.savingsUnbanked = true;
     const second = { ...structuredClone(report), id: 41, guid: 'savings-second', name: 'Summer savings' };
     second.savingsReportSettings.endMonth = 5;
-    const execute = vi.fn((request: SavingsReportWorkerRequest) => of(calculateFacilitySavings(request.input)));
+    const execute = vi.fn((request: SavingsReportWorkerRequest) => of(calculateFacilitySavings((request as Extract<SavingsReportWorkerRequest, { operation: 'facility' }>).input)));
     const review = vi.fn((request: AnalysisReportWorkerRequest) => {
       if (request.operation !== 'checks') throw Error('Unexpected analysis Worker request.');
       return of({ ok: true, operation: 'checks', value: request.years.map(year => calculateAnalysisDataChecks(request.inputs, year)) });
@@ -100,7 +100,7 @@ describe('facility Savings through the v1 workbench', () => {
     expect(document.querySelector('app-savings-figure')).not.toBeNull();
     expect(document.querySelector('app-savings-figure details')).toBeNull();
     const chartData = document.querySelector('app-savings-figure .visually-hidden table')!;
-    expect(chartData.querySelector('caption')?.textContent).toContain('Monthly actual and calculated use data');
+    expect(chartData.querySelector('caption')?.textContent).toContain('Monthly actual and adjusted baseline use data');
     expect(chartData.querySelector('tbody th[scope="row"]')?.textContent).toBe('Jan 2022');
     expect(chartData.querySelector('tbody td')?.textContent?.trim()).toMatch(/\.\d{4}$/);
     const annualTable = document.querySelector('table[aria-label="Facility results Annual results"]')!;

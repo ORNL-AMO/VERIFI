@@ -35,6 +35,7 @@ describe('account Modeling file output', () => {
     const output = TestBed.inject(AccountModelingReportOutputService).output;
     await output.generate(format); expect(delivered).toHaveLength(1);
     const artifact = delivered[0]; expect(artifact.fileName).toContain('Portfolio');
+    if (format !== 'xlsx') expect(artifact.fileName).toBe('Portfolio - Portfolio modeling.' + format);
     if (format === 'pdf') {
       const raw = new TextDecoder('windows-1252').decode(await artifact.blob.arrayBuffer());
       expect(raw.startsWith('%PDF-')).toBe(true); expect(raw).toContain('/Subtype /Image');

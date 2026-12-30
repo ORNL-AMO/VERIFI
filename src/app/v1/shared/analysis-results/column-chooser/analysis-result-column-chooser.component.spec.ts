@@ -74,6 +74,66 @@ describe('AnalysisResultColumnChooserComponent', () => {
     expect(labels()).not.toContain('Modeled use');
   });
 
+  it('opens the scoped chooser without saving and discards a default reset on Cancel', () => {
+    const profile = {
+      id: 'facility:annual', period: 'annual' as const, defaultMetrics: ['actualEnergy', 'adjusted'] as const,
+      predictors: [], defaultPredictors: new Set<string>(), predictorScopeId: 'facility:analysis-a'
+    };
+    fixture.componentRef.setInput('profile', profile);
+    fixture.componentRef.setInput('category', 'water');
+    display.applyTableColumns(profile, { adjusted: false, savings: true }, {});
+    fixture.detectChanges();
+
+    clickButton('Choose Columns');
+    const sections = Array.from(fixture.nativeElement.querySelectorAll('h3') as NodeListOf<HTMLElement>, heading => heading.textContent?.trim());
+    expect(sections).toEqual(['Consumption', 'Improvement']);
+    expect(fixture.componentInstance.control('savings').value).toBe(true);
+    clickButton('Use Defaults');
+    expect(fixture.componentInstance.control('savings').value).toBe(false);
+    clickButton('Cancel');
+    expect(display.tableColumns(profile)).toMatchObject({ adjusted: false, savings: true });
+    expect(storage.store).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps explicit predictor choices across model changes until Use Defaults is applied', () => {
+    const predictor = { id: 'predictor-a', name: 'Production', unit: 'units', production: true,
+      productionInAnalysis: true, regressionCoefficient: 1 };
+    const profile = { id: 'group:monthly', period: 'monthly' as const, defaultMetrics: ['actualEnergy'] as const,
+      predictors: [predictor], defaultPredictors: new Set<string>(), predictorScopeId: 'group-a' };
+    const persisted = new Map<string, unknown>();
+    storage.store.mockImplementation((key, value) => { persisted.set(key, value); });
+    storage.retrieve.mockImplementation(key => persisted.get(key));
+    fixture.componentRef.setInput('period', 'monthly');
+    fixture.componentRef.setInput('profile', profile);
+    fixture.detectChanges();
+    clickButton('Choose Columns'); clickButton('Hide All'); clickButton('Apply');
+
+    const changedModel = { ...profile, defaultPredictors: new Set([predictor.id]) };
+    fixture.componentRef.setInput('profile', changedModel);
+    fixture.detectChanges();
+    expect(display.tableColumns(changedModel).predictors[0].display).toBe(false);
+    clickButton('Choose Columns'); clickButton('Use Defaults'); clickButton('Apply');
+    expect(display.tableColumns(changedModel).predictors[0].display).toBe(true);
+    expect(display.tableColumns(profile).predictors[0].display).toBe(false);
+  });
+
+  it.each(['group scope', 'model defaults', 'banking options'])('closes a draft when its %s change', change => {
+    const predictor = { id: 'production', name: 'Production', production: true, productionInAnalysis: true,
+      unit: 'units', regressionCoefficient: 1 };
+    const profile = { id: 'group:monthly', period: 'monthly' as const, defaultMetrics: ['actualEnergy'] as const,
+      predictors: [predictor], defaultPredictors: new Set<string>(), predictorScopeId: 'group-a' };
+    fixture.componentRef.setInput('period', 'monthly');
+    fixture.componentRef.setInput('profile', profile);
+    fixture.detectChanges();
+    clickButton('Choose Columns'); clickButton('Hide All');
+    if (change === 'group scope') fixture.componentRef.setInput('profile', { ...profile, predictorScopeId: 'group-b' });
+    if (change === 'model defaults') fixture.componentRef.setInput('profile', { ...profile, defaultPredictors: new Set([predictor.id]) });
+    if (change === 'banking options') fixture.componentRef.setInput('hasBanking', true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-analysis-column-picker')).toBeNull();
+    expect(storage.store).not.toHaveBeenCalled();
+  });
+
   function clickButton(label: string): void {
     const button = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(item => item.textContent?.trim() === label);
     expect(button).toBeDefined(); button!.click(); fixture.detectChanges();

@@ -2,7 +2,7 @@ import { FocusMonitor } from '@angular/cdk/a11y';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component, DestroyRef, ElementRef, Injector, ViewChild, afterNextRender, computed, effect, inject, output, signal } from '@angular/core';
 import { WorkspaceNavigationService } from '../workspace-navigation.service';
-import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
+import { WorkspaceStatusService, canDiscardStatusWarning } from '@app/v1/status/workspace-status.service';
 import { StatusItem } from '@app/v1/status/status.models';
 import { todoContext } from '@app/v1/status/status-labels';
 import { statusFindingEvidenceSignature } from '@app/v1/status/status.dismissals';
@@ -18,6 +18,7 @@ import { SUPPORT_PANEL_OVERLAY_QUERY } from './workspace-support-panel.view';
 export class SupportPanelComponent {
   readonly navigation = inject(WorkspaceNavigationService);
   readonly status = inject(WorkspaceStatusService);
+  readonly canDiscardStatusWarning = canDiscardStatusWarning;
   private readonly focusMonitor = inject(FocusMonitor);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly breakpoints = inject(BreakpointObserver);
@@ -26,6 +27,17 @@ export class SupportPanelComponent {
   private readonly lastDiscard = signal<StatusItem | undefined>(undefined);
   readonly focusDestination = output<void>();
   readonly expandedTodo = signal<string | undefined>(undefined);
+  readonly helpParagraphs = computed(() => {
+    const isInfo = this.navigation.activeSection() === 'info';
+    return this.navigation.panelContent().help.map(text => {
+      if (!isInfo) return [{ text, emphasized: false }];
+      // Info copy marks emphasized references with **; render every fragment as text.
+      return text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map(part => {
+        const emphasized = part.startsWith('**') && part.endsWith('**');
+        return { text: emphasized ? part.slice(2, -2) : part, emphasized };
+      });
+    });
+  });
 
   @ViewChild('todoRegion', { read: ElementRef }) private readonly todoRegion?: ElementRef<HTMLElement>;
   @ViewChild('undoButton', { read: ElementRef }) private readonly undoButton?: ElementRef<HTMLButtonElement>;

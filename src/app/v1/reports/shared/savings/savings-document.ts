@@ -1,6 +1,6 @@
 import { AnalysisGroup, AnalysisTableColumns, AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from '@data/models/analysis';
 import { IdbFacility } from '@data/models/idbModels/facility';
-import { SavingsSummary } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
+import { SavingsSummary } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import { ANALYSIS_RESULT_COLUMNS, analysisResultCell, finiteAnalysisResultValue } from '@app/v1/shared/analysis-results/columns/analysis-result-columns';
 import { AnalysisResultMarker, annualResultMarkers, monthlyResultMarkers, orderedUniqueResultMarkers } from '@app/v1/shared/analysis-results/result-markers/analysis-result-markers';
 import { AnalysisResultsTableCell, AnalysisResultsTableRow, AnalysisResultsTableView } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.models';
@@ -8,10 +8,13 @@ import { SavingsChart, monthlySavingsCharts, rollingSavingsChart } from './savin
 
 export interface SavingsDocument {
   readonly title: string;
+  readonly accountName?: string;
+  readonly facilityName?: string;
   readonly subtitle: string;
   readonly previewSubtitle: string;
   readonly unit: string;
   readonly category: 'energy' | 'water';
+  readonly introduction?: string;
   readonly sections: readonly SavingsSection[];
   readonly modelIssues?: readonly SavingsModelIssues[];
 }
@@ -26,10 +29,49 @@ export interface SavingsModelIssues {
 export interface SavingsSection {
   readonly id: string;
   readonly title: string;
+  readonly description?: string;
+  readonly hideTitle?: boolean;
+  readonly groupRelatedContent?: boolean;
   readonly entries: readonly SavingsEntry[];
 }
 
-export type SavingsEntry = SavingsTable | SavingsChart | { readonly kind: 'notice'; readonly id: string; readonly message: string };
+export type SavingsEntry = SavingsTable | SavingsChart | SavingsDataTable | { readonly kind: 'notice'; readonly id: string; readonly message: string };
+
+/** Already formatted at the shared preview/file presentation boundary. */
+export interface SavingsDataTable {
+  readonly kind: 'data-table';
+  readonly id: string;
+  readonly title: string;
+  readonly headers: readonly string[];
+  readonly units?: readonly string[];
+  /** Stable group identities travel with rows when the displayed order changes. */
+  readonly rowGroupKeys?: readonly (string | number)[];
+  readonly rows: readonly (readonly string[])[];
+  readonly headerGroups?: readonly { readonly label: string; readonly span: number }[];
+  readonly sortValues?: readonly (readonly (string | number | null)[])[];
+  readonly cellStyles?: readonly (readonly SavingsDataCellStyle[])[];
+  readonly totalsRow?: boolean;
+  readonly shadedColumns?: readonly number[];
+  /** PDF-specific column blocks; preview and PowerPoint retain the combined table. */
+  readonly pdfBlocks?: readonly { readonly title: string; readonly columns: readonly number[] }[];
+}
+
+/** Opt-in grouping preserves each independently selected table/chart and its export identity. */
+export function savingsEntryGroups(section: SavingsSection): readonly { id: string; title?: string; entries: SavingsEntry[] }[] {
+  const groups: { id: string; title?: string; entries: SavingsEntry[] }[] = [];
+  for (const entry of section.entries) {
+    const title = section.groupRelatedContent && entry.kind !== 'notice' ? entry.title : undefined;
+    const previous = groups.at(-1);
+    if (title && previous?.title === title) previous.entries.push(entry);
+    else groups.push({ id: entry.id, title, entries: [entry] });
+  }
+  return groups;
+}
+
+export interface SavingsDataCellStyle {
+  readonly background?: string;
+  readonly fill?: number;
+}
 
 export interface SavingsTable {
   readonly kind: 'table';

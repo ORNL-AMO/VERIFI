@@ -15,6 +15,20 @@ describe('SettingsFormService', () => {
     service = TestBed.inject(SettingsFormService);
   });
 
+  it('preserves an explicit off choice independently of the other utility', () => {
+    const account = accountFixture();
+    const form = service.getSustainabilityQuestionsForm(account);
+    form.patchValue({ energyReductionGoal: true, waterReductionGoal: false, waterGoalOffConfirmed: true });
+    const updated = service.updateAccountFromSustainabilityQuestionsForm(form, { ...account });
+    expect(updated.sustainabilityQuestions.waterGoalOffConfirmed).toBe(true);
+    expect(updated.sustainabilityQuestions.energyGoalOffConfirmed).toBeUndefined();
+    const reloaded = service.getSustainabilityQuestionsForm(updated);
+    expect(reloaded.controls.waterGoalOffConfirmed.value).toBe(true);
+    reloaded.controls.waterReductionGoal.setValue(true);
+    expect(service.updateAccountFromSustainabilityQuestionsForm(reloaded, { ...updated })
+      .sustainabilityQuestions.waterGoalOffConfirmed).toBeUndefined();
+  });
+
   it('maps account profile fields without changing identifiers', () => {
     const account = accountFixture();
     const form = service.getGeneralInformationForm(account);
@@ -120,6 +134,32 @@ describe('SettingsFormService', () => {
     expect(updated.name).toBe('Updated Facility');
     expect(updated.city).toBe('Oak Ridge');
     expect(updated.size).toBe(45000);
+  });
+
+  it('restores the exact square feet with a discarded metric Profile draft', () => {
+    const squareFeet = 1234.567891234567;
+    const facility: IdbFacility = { ...facilityFixture(), size: squareFeet, floorAreaUnit: 'm2' };
+    const form = service.getFacilityGeneralInformationForm(facility);
+    const originalDraft = structuredClone(form.getRawValue());
+    expect(form.controls.floorAreaUnit.value).toBe('m2');
+    expect(form.controls.size.value).toBeCloseTo(squareFeet / 10.7639, 8);
+
+    form.controls.size.setValue(100.5);
+    form.controls.floorAreaUnit.setValue('ft2');
+    expect(service.changeFacilityFloorAreaUnit(form)).toBe(true);
+    const edited = service.updateFacilityFromGeneralInformationForm(form, { ...facility });
+    expect(edited).toMatchObject({ size: 100.5 * 10.7639, floorAreaUnit: 'ft2' });
+
+    form.reset(originalDraft, { emitEvent: false });
+    const restored = service.updateFacilityFromGeneralInformationForm(form, { ...facility });
+    expect(restored).toMatchObject({ size: squareFeet, floorAreaUnit: 'm2' });
+  });
+
+  it('keeps a creation form in square feet regardless of the general unit system', () => {
+    const facility = { ...facilityFixture(), size: 1200, unitsOfMeasure: 'Metric' };
+    const form = service.getFacilityCreationForm(facility);
+    expect(form.controls.size.value).toBe(1200);
+    expect(form.getRawValue()).not.toHaveProperty('floorAreaUnit');
   });
 
   it('detects and copies account unit settings for facilities', () => {

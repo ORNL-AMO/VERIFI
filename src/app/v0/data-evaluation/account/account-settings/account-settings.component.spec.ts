@@ -18,7 +18,8 @@ import { AutomaticBackupsService } from '@platform/electron/automatic-backups.se
 import { ElectronBackupFileGateway } from '@platform/electron/electron-backup-file.gateway';
 import { ElectronService } from '@platform/electron/electron.service';
 import { BackupFile } from '@data/models/backup-file';
-import { IdbAccount } from '@data/models/idbModels/account';
+import { getNewIdbAccount, IdbAccount } from '@data/models/idbModels/account';
+import { getNewIdbFacility } from '@data/models/idbModels/facility';
 import { AccountSettingsComponent } from '@v0/data-evaluation/account/account-settings/account-settings.component';
 
 @Pipe({ name: 'naicsDisplay', standalone: false })
@@ -85,6 +86,24 @@ describe('AccountSettingsComponent', () => {
     fixture = TestBed.createComponent(AccountSettingsComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('copies goal values without moving or clearing another owner’s off confirmation', async () => {
+    const account = getNewIdbAccount();
+    const facility = getNewIdbFacility(account);
+    facility.sustainabilityQuestions.waterGoalOffConfirmed = true;
+    account.sustainabilityQuestions.energyReductionGoal = false;
+    account.sustainabilityQuestions.energyGoalOffConfirmed = true;
+    component.selectedAccount = account;
+    component.facilityList = [facility];
+    component.applySettingsOptions.sustainabilityQuestions = true;
+
+    await component.applySettingsToFacility();
+
+    expect(facility.sustainabilityQuestions).toMatchObject({
+      energyReductionGoal: false, waterReductionGoal: false, waterGoalOffConfirmed: true
+    });
+    expect(facility.sustainabilityQuestions.energyGoalOffConfirmed).toBeUndefined();
   });
 
   it('does not mutate selected account backup fields when persistence fails in automatic backup', async () => {

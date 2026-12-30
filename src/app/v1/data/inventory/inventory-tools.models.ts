@@ -15,10 +15,9 @@ export interface InventoryToolsSource {
   readonly matchingGuids: Signal<readonly string[]>;
   readonly scopeGuids: Signal<readonly string[]>;
   readonly filtersKey: Signal<string>;
-  /** Capture intent supplied by the source feature, independent of paging and opaque browse keys. */
-  readonly captureSelection?: Signal<InventoryUtilityCaptureSelection>;
 }
 
+/** Capture intent independent of paging and opaque browse keys. */
 export type InventoryUtilityCaptureSelection =
   | { readonly state: 'supported'; readonly selection: Extract<ResourceSelection, { kind: 'rule' }> }
   | { readonly state: 'unsupported'; readonly reason: string };

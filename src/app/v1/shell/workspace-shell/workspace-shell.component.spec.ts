@@ -27,6 +27,7 @@ import { LocalStorageService } from 'ngx-webstorage';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { presentFinding } from '@app/v1/status/status.catalog';
 import { makeFinding, StatusItem } from '@app/v1/status/status.models';
+import { infoPageHelp } from '@app/v1/info/info-help';
 
 @NgModule({
   imports: [NavigationMotionDirective, SectionNavModule, StatusEvaluationMessageComponent, CommonModule, FormsModule, IconComponent, ImportStepperComponent, NotificationsModule, RouterModule.forRoot([]), ScrollingModule],
@@ -112,6 +113,39 @@ describe('WorkspaceShellComponent', () => {
     expect(fixture.nativeElement.querySelector('app-primary-rail')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('app-section-nav')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('app-support-panel')).not.toBeNull();
+  });
+
+  it.each([
+    { page: 'about', references: ['Desktop Application', 'Web Application'] },
+    { page: 'feedback', references: ['Stay Up to Date!', 'Subscribe to Updates', 'Bug Reporting', 'GitHub Page', 'Updating Issues', 'Assets'] },
+    { page: 'acknowledgments', references: ['staff list', 'Feedback'] },
+    { page: 'privacy', references: ['ORNL Security & Privacy Notice', 'About', 'Data Storage'] }
+  ])('emphasizes referenced labels in $page Help while retaining all wording', ({ page, references }) => {
+    fixture.destroy();
+    navigation.activeSection.mockReturnValue('info');
+    navigation.panelContent.mockReturnValue({ help: infoPageHelp(page), todos: [], discardedWarnings: [], results: [], details: [] });
+    const panel = TestBed.createComponent(SupportPanelComponent);
+    try {
+      panel.detectChanges();
+      const help: HTMLElement = panel.nativeElement.querySelector('[aria-label="Help content"]');
+      const emphasized = [...help.querySelectorAll('strong')].map(item => item.textContent);
+      for (const reference of references) expect(emphasized).toContain(reference);
+      expect([...help.querySelectorAll('p')].map(item => item.textContent))
+        .toEqual(infoPageHelp(page).map(text => text.replaceAll('**', '')));
+    } finally { panel.destroy(); }
+  });
+
+  it('keeps markup literal in Help and leaves non-Info Help formatting unchanged', () => {
+    fixture.destroy();
+    const text = '<img src=x onerror=alert(1)> **About**';
+    navigation.panelContent.mockReturnValue({ help: [text], todos: [], discardedWarnings: [], results: [], details: [] });
+    const panel = TestBed.createComponent(SupportPanelComponent);
+    try {
+      panel.detectChanges();
+      const help: HTMLElement = panel.nativeElement.querySelector('[aria-label="Help content"]');
+      expect(help.querySelector('p')?.textContent).toBe(text);
+      expect(help.querySelector('strong, img')).toBeNull();
+    } finally { panel.destroy(); }
   });
 
   it('shows shared checking and failure messages instead of reporting unavailable status as valid', () => {

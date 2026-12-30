@@ -9,8 +9,53 @@ import { calendarizedMeter, facility, group, meter, monthlyData, reading, accoun
 import { evaluateWorkspaceStatus, isOlderThanThreshold } from './status.evaluator';
 import { StatusRuleCode } from './status.models';
 import { getNewIdbAccountReport } from '@data/models/idbModels/accountReport';
+import { getNewIdbAccount } from '@data/models/idbModels/account';
 
 describe('v1 workspace status evaluator', () => {
+  it('asks about the matching utility until that owner sets or explicitly turns off its goal', () => {
+    const defaults = getNewIdbAccount().sustainabilityQuestions;
+    const questions = { ...defaults, energyReductionGoal: false };
+    const energy = meter({});
+    const water = meter({ guid: 'water-a', source: 'Water Intake' });
+    const value = snapshot({ account: account({ sustainabilityQuestions: questions }), meters: [energy, water],
+      facilities: [facility({ sustainabilityQuestions: questions })] });
+    const energyMonth = calendarizedMeter(energy, [monthlyData({ hasMeterData: true, energyUse: 0 })]);
+    const waterMonth = calendarizedMeter(water, [monthlyData({ hasMeterData: true, energyConsumption: 42 })]);
+    const goalCodes = (input: AccountWorkspaceSnapshot, data: ReturnType<typeof calendarizedMeter>[]) =>
+      evaluate(input, data).findings.filter(item => item.code.startsWith('goal.')).map(item => [item.entity.guid, item.code]);
+
+    expect(goalCodes(value, [])).toEqual([]);
+    expect(goalCodes(value, [energyMonth])).toEqual([['account-a', 'goal.energy.setup'], ['facility-a', 'goal.energy.setup']]);
+    expect(goalCodes(value, [waterMonth])).toEqual([['account-a', 'goal.water.setup'], ['facility-a', 'goal.water.setup']]);
+    expect(goalCodes(value, [energyMonth, waterMonth])).toHaveLength(4);
+    const updated = { ...value, facilities: [facility({ sustainabilityQuestions: { ...defaults, waterGoalOffConfirmed: true } })] };
+    expect(goalCodes(updated, [energyMonth, waterMonth])).toEqual([['account-a', 'goal.energy.setup'], ['account-a', 'goal.water.setup']]);
+  });
+
+  it('offers facility energy analysis only with a valid goal and a complete eligible fiscal baseline', () => {
+    const energy = meter({ groupId: 'group-a' });
+    const questions = { ...getNewIdbAccount().sustainabilityQuestions, energyReductionBaselineYear: 2023 };
+    const value = snapshot({ meters: [energy], facilities: [facility({ sustainabilityQuestions: questions,
+      fiscalYear: 'nonCalendarYear', fiscalYearMonth: 6, fiscalYearCalendarEnd: true })] });
+    const months = Array.from({ length: 12 }, (_, index) => monthlyData({
+      year: 2024, monthNumValue: 6 + index, hasMeterData: true, energyUse: 100
+    }));
+    const finding = (input: AccountWorkspaceSnapshot, data = months) =>
+      evaluate(input, [calendarizedMeter(energy, data)]).findings.find(item => item.code === 'facility.analysis.energy.create');
+    expect(finding(value, months.slice(0, 6))).toBeUndefined();
+    expect(finding(value, months.map((month, index) => index === 6 ? { ...month, hasMeterData: false } : month))).toBeUndefined();
+    expect(finding(value)).toMatchObject({ evidence: { baselineYear: 2025 } });
+    expect(finding({ ...value, meters: [{ ...energy, groupId: undefined }] })).toBeUndefined();
+    const secondMeter = meter({ guid: 'meter-b', groupId: 'group-a' });
+    const twoMeters = { ...value, meters: [energy, secondMeter] };
+    const complementaryMonths = [calendarizedMeter(energy, months.slice(0, 6)), calendarizedMeter(secondMeter, months.slice(6))];
+    expect(codes(evaluate(twoMeters, complementaryMonths))).not.toContain('facility.analysis.energy.create');
+    expect(finding(twoMeters)).toBeUndefined();
+    expect(finding({ ...value, meterGroups: [] })).toBeUndefined();
+    expect(finding({ ...value, facilityAnalyses: [facilityAnalysis('analysis-a', [])] })).toBeUndefined();
+    expect(finding({ ...value, facilities: [{ ...value.facilities[0],
+      sustainabilityQuestions: { ...questions, energyReductionGoal: false, energyGoalOffConfirmed: true } }] })).toBeUndefined();
+  });
   it('keeps status available and uses numeric names saved by spreadsheet imports', () => {
     const result = evaluate(snapshot({
       facilities: [facility({ name: 1001 as unknown as string })],
@@ -21,6 +66,23 @@ describe('v1 workspace status evaluator', () => {
 
     expect(result.findings.find(finding => finding.code === 'facility.predictors.missing')?.entity.name).toBe('1001');
     expect(result.findings.find(finding => finding.code === 'meter.data.missing')?.entity.name).toBe('204');
+  });
+
+  it('reports only selected regression checks and retains their severity', () => {
+    const group = analysisGroup({ analysisType: 'regression', isGeneratedModel: true, selectedModelId: 'selected',
+      regressionModelYear: 2026, regressionConstant: 12,
+      models: [
+        { modelId: 'unselected', predictorVariables: [], isValid: false, modelValidationNotes: ['Unselected check'] },
+        { modelId: 'selected', predictorVariables: [], isValid: false, SEPValidationPass: false,
+          modelValidationNotes: ['Model p-value'], dataValidationNotes: ['Predictor range'], modelNotes: ['Negative constant'] }
+      ] });
+    const input = snapshot({ facilityAnalyses: [facilityAnalysis('analysis-a', [group])] });
+    const warning = evaluate(input).findings.find(item => item.code === 'analysis-group.model.invalid');
+    expect(warning).toMatchObject({ severity: 'warning', evidence: {
+      modelId: 'selected', checks: ['Critical: Model p-value', 'Moderate: Predictor range', 'Minor: Negative constant']
+    } });
+    expect(codes(evaluate({ ...input, facilityAnalyses: [facilityAnalysis('analysis-a', [{ ...group, selectedModelId: undefined }])] })))
+      .not.toContain('analysis-group.model.invalid');
   });
 
   it('applies inherited and overridden weather gap settings without suppressing source changes or confirmed missing data', () => {
@@ -318,6 +380,18 @@ describe('v1 workspace status evaluator', () => {
     expect(entityCodes(evaluate(snapshot({ facilityAnalyses: [foreign], facilityReports: [report] })), report.guid)).toContain('report.analysis.invalid');
   });
 
+  it('keeps account Savings inventory period errors aligned with Setup', () => {
+    const value = snapshot();
+    const linked = { guid: 'savings-analysis', accountId: value.account.guid, baselineYear: 2022, name: 'Savings', facilityAnalysisItems: [] } as unknown as IdbAccountAnalysisItem;
+    const report = { ...getNewIdbAccountReport(value.account, [...value.facilities], []), reportType: 'accountSavings' as const, endMonth: 11, endYear: 2023 };
+    report.accountSavingsReportSetup.analysisItemId = linked.guid;
+    const input = { ...value, accountAnalyses: [linked], accountReports: [report] };
+    expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.dates.invalid');
+    report.endYear = 2022;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.dates.invalid');
+    report.endYear = 2023; report.endMonth = 12;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.configuration.invalid');
+  });
   it('flags a Savings month before the start of its fiscal baseline year', () => {
     const analysis = facilityAnalysis('analysis-a', [], { baselineYear: 2022 });
     const report = getNewIdbFacilityReport('facility-a', 'account-a', 'savings', []);
@@ -329,6 +403,21 @@ describe('v1 workspace status evaluator', () => {
     expect(entityCodes(evaluate(input), report.guid)).toContain('report.dates.invalid');
     report.savingsReportSettings.endMonth = 9;
     expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.dates.invalid');
+  });
+
+  it('derives Cost Savings rate completeness and analysis eligibility without repairing saved flags', () => {
+    const analysis = facilityAnalysis('cost-analysis', [analysisGroup()], { baselineYear: 2022 });
+    const report = getNewIdbFacilityReport('facility-a', 'account-a', 'costSavings', []);
+    report.analysisItemId = analysis.guid;
+    Object.assign(report.costSavingsReportSettings, { endYear: 2022, endMonth: 0, isDataComplete: false, unitCostTable: { 2022: { 'group-a': 0 } } });
+    const input = snapshot({ facilityAnalyses: [analysis], facilityReports: [report] });
+    expect(entityCodes(evaluate(input), report.guid)).not.toContain('report.data.incomplete');
+    expect(report.costSavingsReportSettings.isDataComplete).toBe(false);
+    report.costSavingsReportSettings.isDataComplete = true;
+    delete report.costSavingsReportSettings.unitCostTable[2022]['group-a'];
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.data.incomplete');
+    analysis.energyIsSource = true;
+    expect(entityCodes(evaluate(input), report.guid)).toContain('report.analysis.invalid');
   });
 
   it('reports analysis, account-analysis, and report setup errors', () => {

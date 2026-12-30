@@ -126,9 +126,9 @@ describe('FacilityAnalysisBankingComponent', () => {
     const charts = fixture.debugElement.queryAll(By.directive(MeterResultsChartComponent))
       .map(element => element.componentInstance as MeterResultsChartComponent);
     expect(charts.map(chart => chart.ariaLabel)).toEqual([
-      'Banking annual actual and calculated use chart',
+      'Banking annual actual and adjusted baseline use chart',
       'Banking annual and total improvement chart',
-      'Banking monthly actual and calculated use chart',
+      'Banking monthly actual and adjusted baseline use chart',
       'Banking monthly rolling savings chart'
     ]);
     expect(charts.map(chart => chart.chartRows.length)).toEqual([2, 2, 2, 2]);

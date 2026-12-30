@@ -33,11 +33,11 @@
     [chartRows]="chartRows()"
     [metrics]="metrics()"
     [defaultLeftMetricId]="defaultLeftMetricId()"
-    [defaultRightMetricId]="defaultRightMetricId()" [visualize]="visualizeAction()"
-    (presentationChanged)="chartView.set($event)" (visualizeRequested)="openCapture($event)">
+    [defaultRightMetricId]="defaultRightMetricId()"
+    [trackLegendVisibility]="true">
   <div chartControls class="v1-meter-yearly-data__mode" role="group" aria-label="Yearly totals">
-    <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [disabled]="capture.saving() || capture.refreshRequired()" [attr.aria-pressed]="!ytd()" (click)="setYearToDate(false)">Full year</button>
-    <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [disabled]="capture.saving() || capture.refreshRequired()" [attr.aria-pressed]="ytd()" (click)="setYearToDate(true)">Year to Date</button>
+    <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [attr.aria-pressed]="!ytd()" (click)="yearToDate.setValue(false)">Full year</button>
+    <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [attr.aria-pressed]="ytd()" (click)="yearToDate.setValue(true)">Year to Date</button>
   </div>
   </app-meter-results-chart>
 
@@ -99,8 +99,4 @@
       </footer>
     </section>
   }
-}
-
-@if (reviewed(); as captureReview) {
-  <app-visualization-capture-slideout [definition]="captureReview.definition" [session]="capture" [error]="captureError()" (saveRequested)="saveCapture($event)" (closed)="closeCapture()"/>
 }

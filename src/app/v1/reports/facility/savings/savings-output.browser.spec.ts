@@ -44,6 +44,8 @@ describe('Facility Savings files', () => {
     expect(flush).toHaveBeenCalledTimes(2);
 
     const [pdf, ppt] = downloaded;
+    expect(pdf.fileName).toBe(facility.name + ' - ' + report.name + '.pdf');
+    expect(ppt.fileName).toBe(facility.name + ' - ' + report.name + '.pptx');
     await saveArtifact(pdf, 'facility-savings.pdf');
     await saveArtifact(ppt, 'facility-savings.pptx');
     const pdfText = new TextDecoder().decode(await pdf.blob.arrayBuffer());

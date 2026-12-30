@@ -3,13 +3,18 @@ import { FocusTrap, FocusTrapFactory, InteractivityChecker } from '@angular/cdk/
 import { DestroyRef, Directive, ElementRef, HostListener, afterEveryRender, afterNextRender, inject, input, output } from '@angular/core';
 import { ModalFocusStackService } from './modal-focus-stack.service';
 
+export type ModalFocusFallback = string | {
+  readonly preferred?: string;
+  readonly fallbacks: readonly string[];
+};
+
 /** CDK owns tabbing; this adapter owns the modal's focus and dismissal policy. */
 @Directive({ selector: '[appModalFocusTrap]', standalone: true, host: { tabindex: '-1' } })
 export class ModalFocusTrapDirective {
   /** Modeless sheets keep initial focus and Escape handling while allowing header navigation. */
   readonly modalFocusEnabled = input(true);
   readonly modalInitialFocus = input<string>();
-  readonly modalFocusFallback = input<string>();
+  readonly modalFocusFallback = input<ModalFocusFallback>();
   readonly escapePressed = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -51,9 +56,14 @@ export class ModalFocusTrapDirective {
       const active = this.stack.remove(this.trap);
       this.trap.destroy();
       if (!active) return;
-      if (this.focus(this.opener)) return;
       const fallback = this.modalFocusFallback();
-      if (fallback) this.focus(this.document.querySelector<HTMLElement>(fallback));
+      const preferred = typeof fallback === 'object' ? fallback.preferred : undefined;
+      if (preferred && this.focus(this.document.querySelector<HTMLElement>(preferred))) return;
+      if (this.focus(this.opener)) return;
+      const selectors = typeof fallback === 'string' ? [fallback] : fallback?.fallbacks ?? [];
+      for (const selector of selectors) {
+        if (this.focus(this.document.querySelector<HTMLElement>(selector))) return;
+      }
     });
   }
 

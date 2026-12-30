@@ -1,4 +1,4 @@
-import { buildInventoryMeterCharts } from './meter-inventory-charts';
+import { buildInventoryMeterCharts, hasCombinedMeterGroups } from './meter-inventory-charts';
 import { calendarizedMeter, facility, group, meter, monthlyData } from '@app/v1/data/meters/facility-meters.testing';
 
 describe('scoped inventory meter chart projections', () => {
@@ -7,6 +7,14 @@ describe('scoped inventory meter chart projections', () => {
   const meters = [calendarizedMeter(meter({ guid: 'ma', facilityId: 'a', groupId: 'ga', name: 'Electricity' }), [monthlyData({ year: 2025, monthNumValue: 0, energyUse: 10, energyCost: 0 })], { showEnergyUse: true }),
     calendarizedMeter(meter({ guid: 'mb', facilityId: 'b', groupId: 'gb', name: 'Electricity' }), [monthlyData({ year: 2025, monthNumValue: 0, energyUse: 20, energyCost: -2 })], { showEnergyUse: true }),
     calendarizedMeter(meter({ guid: 'mc', facilityId: 'a', groupId: undefined }), [monthlyData({ year: 2025, monthNumValue: 2, energyUse: 5, energyCost: 0 })], { showEnergyUse: true })];
+  it('offers meter grouping only when a chart group combines multiple meters', () => {
+    const singles = meters.map(item => item.meter);
+    expect(hasCombinedMeterGroups([], groups)).toBe(false);
+    expect(hasCombinedMeterGroups(singles, groups)).toBe(false);
+    expect(hasCombinedMeterGroups([...singles, meter({ guid: 'md', facilityId: 'a', groupId: 'ga' })], groups)).toBe(true);
+    expect(hasCombinedMeterGroups([...singles, meter({ guid: 'md', facilityId: 'b', groupId: undefined })], groups)).toBe(false);
+    expect(hasCombinedMeterGroups([...singles, meter({ guid: 'md', facilityId: 'a', groupId: 'gb' })], groups)).toBe(true);
+  });
   it.each(['facilities', 'groups', 'meters'] as const)('preserves totals, zero costs, negative values and missing-month gaps when grouped by %s', grouping => {
     const charts = buildInventoryMeterCharts(meters, facilities, groups, grouping, 'kWh', 'gal');
     expect(charts.map(c => c.id)).toEqual(['energy', 'cost']);

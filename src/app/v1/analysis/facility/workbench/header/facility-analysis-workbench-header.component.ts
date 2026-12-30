@@ -23,6 +23,7 @@ import { FacilityAnalysisGroupModelRosterComponent } from '../../group-model-ros
 import { AccountAnalysisReturnService } from '../navigation/account-analysis-return.service';
 import { StatusItem } from '@app/v1/status/status.models';
 import { presentFinding } from '@app/v1/status/status.catalog';
+import { FacilityAnalysisWorkbenchNavigationService } from '../navigation/facility-analysis-workbench-navigation.service';
 
 @Component({
   selector: 'app-facility-analysis-workbench-header',
@@ -43,6 +44,7 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
   private readonly router = inject(Router);
   readonly context = inject(FacilityAnalysisWorkbenchContext);
   readonly navigation = inject(WorkspaceNavigationService);
+  readonly workflow = inject(FacilityAnalysisWorkbenchNavigationService);
   readonly autosave = inject(FacilityAnalysisAutosaveService);
   readonly results = inject(FacilityAnalysisResultsService);
   readonly accountAnalysisReturn = inject(AccountAnalysisReturnService);
@@ -55,7 +57,9 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
       { label: 'Analysis', icon: 'analysis', ...this.navigation.facilityInventoryLink(facility.guid, 'analysis') }
     ) : [];
   });
-  readonly statusNotes = computed(() => facilityAnalysisHeaderFindings(this.context.findings()));
+  readonly statusNotes = computed(() => facilityAnalysisHeaderFindings(
+    this.context.findings().filter(finding => finding.code !== 'analysis-group.model.invalid')
+  ));
   readonly analysisResources = computed(() => this.context.analyses().map(analysis => ({
     id: analysis.guid,
     label: analysis.name || 'Untitled analysis',
@@ -92,7 +96,7 @@ export class FacilityAnalysisWorkbenchHeaderComponent {
   }
 }
 
-export function facilityAnalysisHeaderFindings(findings: readonly StatusItem[]): readonly StatusItem[] {
+function facilityAnalysisHeaderFindings(findings: readonly StatusItem[]): readonly StatusItem[] {
   const regressionFindings = findings.filter(isRegressionSetupNote);
   if (regressionFindings.length < 2) return findings;
 

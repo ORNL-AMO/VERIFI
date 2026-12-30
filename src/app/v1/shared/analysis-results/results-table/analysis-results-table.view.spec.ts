@@ -26,9 +26,10 @@ describe('Analysis table display projection', () => {
   it('retains monthly fiscal years, group modeled values, missing rows and banking visibility', () => {
     const row = { date: new Date(2023, 6, 1), fiscalYear: 2024, energyUse: 2.123456789, modeledEnergy: 3,
       rolling12MonthImprovement: 1.2345, missingValueWarning: true } as MonthlyAnalysisSummaryData;
-    const table = analysisResultsTableView([{ row, markers: [], isFiscalYearEnd: true }], columns, [], 'monthly', false, true);
-    expect(table.rows[0]).toMatchObject({ label: 'Jul 2023', missing: true, fiscalYearEnd: true });
-    expect(table.rows[0].cells[0]).toEqual({ value: null, text: '2024' });
+    const table = analysisResultsTableView([{ row, markers: [] }], columns, [], 'monthly', false,
+      { showModeled: true, showFiscalYear: true });
+    expect(table.rows[0]).toMatchObject({ label: 'Jul 2023', missing: true, fiscalYear: 2024 });
+    expect(table.rows[0].cells[0]).toEqual({ value: 2024, text: '2024' });
     const values = Object.fromEntries(table.headers.map((header, index) => [header.id, table.rows[0].cells[index].value]));
     expect(values['actualEnergy']).toBe(2.123456789);
     expect(values['modeledEnergy']).toBe(3);

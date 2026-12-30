@@ -32,6 +32,7 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
   private resizeFrame: number | undefined;
   private appliedSize: { width: number; height: number } | undefined;
   private hasRenderedOption = false;
+  private usedLegendArray = false;
   private visibilityObserver: IntersectionObserver | undefined;
   private viewInitialized = false;
   private destroyed = false;
@@ -192,10 +193,13 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
 
     const isInitialRender = !this.hasRenderedOption;
     const option = this.withThemeDefaults(this.option, isInitialRender);
+    const usesLegendArray = Array.isArray(option.legend);
     this.chart.setOption(option, {
       lazyUpdate: false,
-      replaceMerge: isInitialRender ? undefined : ['series', 'xAxis', 'yAxis', 'grid', 'dataZoom']
+      replaceMerge: isInitialRender ? undefined : ['series', 'xAxis', 'yAxis', 'grid', 'dataZoom',
+        ...(usesLegendArray || this.usedLegendArray ? ['legend'] : [])]
     });
+    this.usedLegendArray = usesLegendArray;
     this.hasRenderedOption = true;
     this.notifyGeoViewport();
   }
@@ -241,7 +245,9 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
           crossStyle: { color: theme.annotation }
         }
       }, optionRecord['tooltip']),
-      legend: mergePlain({ textStyle: { color: theme.muted } }, optionRecord['legend'])
+      legend: Array.isArray(optionRecord['legend'])
+        ? optionRecord['legend'].map(legend => mergePlain({ textStyle: { color: theme.muted } }, legend))
+        : mergePlain({ textStyle: { color: theme.muted } }, optionRecord['legend'])
     };
 
     themedOption['toolbox'] = mergePlain(defaultToolbox(theme), optionRecord['toolbox']);

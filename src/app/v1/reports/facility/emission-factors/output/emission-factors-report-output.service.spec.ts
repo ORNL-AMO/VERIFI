@@ -29,7 +29,7 @@ describe('Emission Factors PDF lifecycle', () => {
     expect(view.flush).toHaveBeenCalledOnce(); expect(view.build).toHaveBeenCalledOnce();
     expect(view.build.mock.calls[0][0].metadata.title).toBe('Saved factors');
     expect(view.build.mock.calls[0][1]).toMatchObject({ orientation: 'landscape', format: 'a4', strictAssets: true });
-    expect(view.download).toHaveBeenCalledWith(expect.objectContaining({ fileName: expect.stringContaining('Saved factors'), mimeType: 'application/pdf' }), expect.any(AbortSignal));
+    expect(view.download).toHaveBeenCalledWith(expect.objectContaining({ fileName: view.snapshot()!.results.facility.name + ' - Saved factors.pdf', mimeType: 'application/pdf' }), expect.any(AbortSignal));
   });
   it('gates Setup, invalid, loading and empty reports', () => {
     const view = setup(); view.stage.set('setup'); expect(view.output.available()).toBe(false);

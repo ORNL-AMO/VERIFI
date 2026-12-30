@@ -5,7 +5,7 @@ import { IdbPredictor } from "@data/models/idbModels/predictor";
 import { IdbPredictorData } from "@data/models/idbModels/predictorData";
 import { AnnualFacilityAnalysisSummaryClass } from "../analysis-calculations/annualFacilityAnalysisSummaryClass";
 import { AnalysisGroup, AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from "@data/models/analysis";
-import { getLatestMonthSummary, getSavingsReportAnnualAnalysisSummaries, getSavingsReportMonthlyAnalysisSummaryData, SavingsPeriod } from "./sharedSavingsReport";
+import { getLatestMonthSummary, getSavingsReportAnnualAnalysisSummaries, getSavingsReportMonthlyAnalysisSummaryData, SavingsPeriod } from "./shared/savings-report";
 
 export class FacilitySavingsReport {
 

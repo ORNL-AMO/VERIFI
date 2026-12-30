@@ -1,0 +1,7 @@
+@import '../performance-report-headings.css';
+:host { display: block; min-width: 0; }
+figure { margin: 0; }
+.performance-chart__heading { display: grid; grid-template-columns: minmax(0, 1fr) var(--v1-control-height); align-items: center; gap: .75rem; margin-block-end: 1.25rem; }
+.performance-chart__heading h4 { grid-column: 1; grid-row: 1; margin: 0; }
+.performance-chart__heading .v1-icon-btn { grid-column: 2; grid-row: 1; justify-self: end; }
+.performance-chart { height: 25rem; min-width: 0; width: 100%; }

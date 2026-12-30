@@ -91,6 +91,26 @@ describe('account report setup transactions in Chromium', () => {
       { provide: WorkspaceCommandBoundary, useValue: boundary }, { provide: ReportCommandHandler, useValue: handler }] });
     return { store, transactions, repository, handler, boundary, actions: injector.get(AccountReportActionsService) };
   }
+  it('merges Savings period, content and columns into the latest durable record and rejects malformed edits atomically', async () => {
+    const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'accountSavings';
+    const { actions, transactions, store } = await setup(snapshot);
+    const original = snapshot.accountReports[0];
+    await transactions.runTransaction(['accountReports'], 'readwrite', tx => tx.put('accountReports', { ...original,
+      accountSavingsReportSetup: { ...original.accountSavingsReportSetup, includeFacilityResults: false,
+        analysisTableColumns: { ...original.accountSavingsReportSetup.analysisTableColumns, savingsUnbanked: true } } }));
+    const saved = await actions.updateSetup(original.guid, { endMonth: 5, endYear: 2024, savings: { includeAnnualResults: false,
+      analysisTableColumns: { bankedSavings: true } } });
+    expect(saved).toMatchObject({ endMonth: 5, endYear: 2024, baselineYear: original.baselineYear,
+      accountSavingsReportSetup: { includeFacilityResults: false, includeAnnualResults: false,
+        analysisTableColumns: { bankedSavings: true, savingsUnbanked: true } } });
+    const revision = store.revision();
+    await expect(actions.updateSetup(original.guid, { name: 'Rejected', endMonth: 12 })).rejects.toThrow('valid end month');
+    expect(store.revision()).toBe(revision);
+    await harness.reopen();
+    const reopened = (await harness.getAll('accountReports'))[0];
+    expect(reopened['name']).toBe(saved.name); expect(reopened['accountSavingsReportSetup']).toEqual(saved.accountSavingsReportSetup);
+    expect(reopened['endMonth']).toBe(5);
+  });
   it.each(['betterPlants', 'performance', 'analysis', 'accountSavings'] as const)('edits only $value setup fields and preserves settings through copying and reopen', async type => {
     const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = type; snapshot.accountReports[0].baselineYear = 1990;
     const { actions, transactions, store } = await setup(snapshot);
@@ -236,6 +256,78 @@ describe('account report setup transactions in Chromium', () => {
     await expect(actions.updateSetup('account-report', { betterPlants: { includeAllYears: true } })).rejects.toMatchObject({ code: 'validation-failed' });
     await expect(actions.updateSetup('account-report', { reportYear: 2024.5 })).rejects.toMatchObject({ code: 'validation-failed' });
     expect((await harness.getAll('accountReports')).find(report => report.guid === saved.guid)!['analysisReportSetup']).toEqual(saved.analysisReportSetup);
+  });
+  it('keeps inherited chart selections when legacy table columns are edited and persists independent content options', async () => {
+    const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';
+    const settings = snapshot.accountReports[0].performanceReportSetup;
+    settings.includeSavings = false; settings.includeContribution = false;
+    delete settings.includeUtilitySavingsChart; delete settings.includeFacilitySavingsChart; delete settings.includeGroupSavingsChart;
+    delete settings.includeUtilityContributionChart; delete settings.includeFacilityContributionChart; delete settings.includeGroupContributionChart;
+    delete settings.includeFacilityHeatmap; delete settings.includeFacilityFocusedTrend; delete settings.includeGroupBreakdown; delete settings.includeGroupRankedChart;
+    const { actions } = await setup(snapshot);
+    const saved = await actions.updateSetup('account-report', { performance: { includeSavings: true, includeContribution: true,
+      includeOverviewContributions: false, includeFacilityTable: false, includeFacilityRankings: false } });
+    expect(saved.performanceReportSetup).toMatchObject({ includeSavings: true, includeContribution: true,
+      includeUtilitySavingsChart: false, includeFacilitySavingsChart: false, includeGroupSavingsChart: false,
+      includeUtilityContributionChart: false, includeFacilityContributionChart: false, includeGroupContributionChart: false,
+      includeOverviewContributions: false, includeFacilityTable: false, includeFacilityRankings: false,
+      includeFacilityHeatmap: false, includeFacilityFocusedTrend: false, includeGroupBreakdown: false, includeGroupRankedChart: false });
+    await harness.reopen();
+    const stored = (await harness.getAll('accountReports')).find(report => report.guid === saved.guid)!;
+    expect(stored['performanceReportSetup']).toEqual(saved.performanceReportSetup);
+  });
+  it('persists independent performance table and heatmap selections through partial edits, copying and reopening', async () => {
+    const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';
+    const { actions } = await setup(snapshot);
+    const choices = { includeFacilityActualTable: false, includeFacilityAdjustedTable: true,
+      includeFacilitySavingsHeatmap: false, includeFacilityContributionHeatmap: true,
+      includeUtilityActualTable: true, includeUtilityAdjustedTable: false, includeUtilitySavingsTable: true, includeUtilityContributionTable: false,
+      includeGroupActualTable: false, includeGroupAdjustedTable: true, includeGroupSavingsTable: false, includeGroupContributionTable: true };
+    const saved = await actions.updateSetup('account-report', { performance: choices });
+    expect(saved.performanceReportSetup).toMatchObject(choices);
+    const renamed = await actions.updateSetup(saved.guid, { name: 'Selected performance content' });
+    expect(renamed.performanceReportSetup).toEqual(saved.performanceReportSetup);
+    const copy = await actions.copy(saved.guid);
+    await harness.reopen();
+    const stored = await harness.getAll('accountReports');
+    for (const guid of [saved.guid, copy.guid]) expect(stored.find(report => report.guid === guid)!['performanceReportSetup']).toEqual(saved.performanceReportSetup);
+    await expect(actions.updateSetup(saved.guid, { performance: { includeFacilitySavingsHeatmap: 'true' } as never })).rejects.toMatchObject({ code: 'validation-failed' });
+  });
+  it.each([false, true])('preserves inherited additional graph visibility=%s when legacy trends change', async enabled => {
+    const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';
+    const settings = snapshot.accountReports[0].performanceReportSetup;
+    Object.assign(settings, { includeFacilitySavingsChart: enabled, includeFacilityContributionChart: false,
+      includeGroupSavingsChart: enabled, includeGroupContributionChart: false });
+    delete settings.includeFacilityHeatmap; delete settings.includeFacilityFocusedTrend; delete settings.includeGroupBreakdown; delete settings.includeGroupRankedChart;
+    const { actions } = await setup(snapshot);
+    const saved = await actions.updateSetup('account-report', { performance: { includeFacilitySavingsChart: !enabled, includeGroupSavingsChart: !enabled } });
+    expect(saved.performanceReportSetup).toMatchObject({ includeFacilityHeatmap: enabled, includeFacilityFocusedTrend: enabled,
+      includeGroupBreakdown: enabled, includeGroupRankedChart: enabled });
+    const selected = await actions.updateSetup('account-report', { performance: { includeFacilityHeatmap: false,
+      includeFacilityFocusedTrend: true, includeGroupBreakdown: false, includeGroupRankedChart: true } });
+    await harness.reopen();
+    expect((await harness.getAll('accountReports')).find(report => report.guid === saved.guid)!['performanceReportSetup']).toEqual(selected.performanceReportSetup);
+    const copy = await actions.copy(saved.guid);
+    expect(copy.performanceReportSetup).toEqual(selected.performanceReportSetup);
+    await expect(actions.updateSetup(saved.guid, { performance: { includeGroupBreakdown: 'true' } as never })).rejects.toMatchObject({ code: 'validation-failed' });
+  });
+  it('merges Performance options with durable settings, preserving links through copy and reopen', async () => {
+    const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'performance';
+    const { actions, transactions } = await setup(snapshot);
+    await transactions.runTransaction(['accountReports'], 'readwrite', tx => tx.put('accountReports', {
+      ...snapshot.accountReports[0], performanceReportSetup: { ...snapshot.accountReports[0].performanceReportSetup,
+        analysisItemId: 'unavailable-saved-link', includeSavings: false, compatibilityOption: 'preserved' }
+    }));
+    const saved = await actions.updateSetup('account-report', { reportYear: 2018, performance: { includeActual: true, numberOfTopPerformers: 0 } });
+    expect(saved.performanceReportSetup).toMatchObject({ analysisItemId: 'unavailable-saved-link', includeSavings: false,
+      compatibilityOption: 'preserved', includeActual: true, numberOfTopPerformers: 0 });
+    const copy = await actions.copy(saved.guid); await harness.reopen();
+    expect((await harness.getAll('accountReports')).find(item => item.guid === copy.guid)).toMatchObject({ reportYear: 2018, performanceReportSetup: saved.performanceReportSetup });
+    for (const options of [{ numberOfTopPerformers: 11 }, { numberOfTopPerformers: '2' }, { includeSavings: null }, { analysisItemId: 'foreign' }]) {
+      await expect(actions.updateSetup('account-report', { name: 'Not committed', performance: options as never })).rejects.toMatchObject({ code: 'validation-failed' });
+    }
+    await expect(actions.updateSetup('account-report', { modeling: { includeExecutiveSummary: false } })).rejects.toThrow();
+    expect((await harness.getAll('accountReports')).find(item => item.guid === saved.guid)!['name']).toBe(saved.name);
   });
   it('rejects Modeling patches on other account report formats', async () => {
     const snapshot = accountReportSnapshot(); snapshot.accountReports[0].reportType = 'betterPlants';

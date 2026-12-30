@@ -2,7 +2,7 @@ import { AnalysisGroup, JStatRegressionModel } from '@data/models/analysis';
 import { convertOrphanedGeneratedModelToUserDefined, getSelectedRegressionModel } from '@shared/shared-analysis/calculations/regression-model-recovery';
 import { buildUserDefinedRegressionModel } from '@shared/shared-analysis/calculations/regression-models-calculation';
 import { RegressionModelsCalculator } from '@shared/shared-analysis/calculations/regression-models-calculator';
-import { CheckedAnalysisReportInputs, analysisReportLinks, assertAnalysisReportYears } from './analysis-report-inputs';
+import { AnalysisReportPeriodPurpose, CheckedAnalysisReportInputs, analysisReportLinks, assertAnalysisReportYears } from './analysis-report-inputs';
 
 export interface AnalysisDataCheckGroup {
   readonly facilityGuid: string;
@@ -23,7 +23,7 @@ export interface AnalysisDataChecks {
 
 /** Use the same model validation as v0, on detached inputs and at the requested year. */
 export function calculateAnalysisDataChecks(inputs: CheckedAnalysisReportInputs, reportYear: number,
-  purpose: 'review' | 'modeling' = 'review', availableModelingYears?: readonly number[]): AnalysisDataChecks {
+  purpose: AnalysisReportPeriodPurpose = 'review', availableModelingYears?: readonly number[]): AnalysisDataChecks {
   assertAnalysisReportYears(inputs, [reportYear], purpose, availableModelingYears);
   const detached = structuredClone(inputs);
   const groups: AnalysisDataCheckGroup[] = [];

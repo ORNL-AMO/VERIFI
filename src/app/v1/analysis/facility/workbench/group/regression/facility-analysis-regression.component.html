@@ -23,9 +23,10 @@
       [group]="currentGroup"
       [analysis]="currentAnalysis"
       [currentModel]="reviewComparisonModel()"
+      [reviewFromWarningGroup]="reviewFromWarningGroup()"
       [validationState]="validation.state()"
-      (closed)="controller.closeReview()"
-      (selected)="controller.selectModel($event)"
+      (closed)="closeReview()"
+      (selected)="selectModel($event)"
       (retryRequested)="validation.retry()">
     </app-regression-model-review-slideout>
   }

@@ -26,8 +26,13 @@
   <div class="v1-panel__content">
     @if (activeTab === 'help') {
       <section aria-label="Help content">
-        @for (item of content.help; track item) {
-          <p>{{ item }}</p>
+        @for (paragraph of helpParagraphs(); track $index) {
+          <p>
+            @for (part of paragraph; track $index) {
+              @if (part.emphasized) {<strong>{{ part.text }}</strong>}
+              @else {<ng-container>{{ part.text }}</ng-container>}
+            }
+          </p>
         }
       </section>
     }
@@ -92,7 +97,7 @@
                         <app-ui-icon class="todo-chevron" name="chevronDown" [size]="16"/>
                       </button>
                     }
-                    @if (item.severity === 'warning') {
+                    @if (canDiscardStatusWarning(item)) {
                       <button #discardButton type="button" class="todo-control todo-discard" title="Discard warning"
                         [attr.aria-disabled]="!canManage"
                         [attr.aria-label]="'Discard warning: ' + item.title + (row.context ? ' for ' + row.context : '')"

@@ -9,6 +9,9 @@ export type StatusRuleCode =
   | 'facility.meters.missing'
   | 'facility.meter-groups.missing'
   | 'facility.predictors.missing'
+  | 'goal.energy.setup'
+  | 'goal.water.setup'
+  | 'facility.analysis.energy.create'
   | 'meter.configuration.invalid'
   | 'meter.data.missing'
   | 'meter.data.duplicate-date'
@@ -75,6 +78,8 @@ export interface StatusAttentionSummary {
 
 export type StatusDestination =
   | { readonly kind: 'account-settings'; readonly accountGuid: string; readonly detail: string }
+  | { readonly kind: 'facility-goals'; readonly facilityGuid: string }
+  | { readonly kind: 'create-facility-energy-analysis'; readonly accountGuid: string; readonly facilityGuid: string }
   | { readonly kind: 'facility-data'; readonly facilityGuid: string; readonly detail: string }
   | { readonly kind: 'meter-tab'; readonly facilityGuid: string; readonly meterGuid: string; readonly tab: 'settings' | 'readings' | 'quality' }
   | { readonly kind: 'predictor-tab'; readonly facilityGuid: string; readonly predictorGuid: string; readonly tab: 'settings' | 'readings' | 'quality' }
@@ -102,6 +107,7 @@ export interface StatusItem extends StatusFinding {
 
 /** Data views exclude analysis and report findings without changing their evaluation. */
 export function isDataFinding(finding: StatusFinding): boolean {
+  if (finding.code === 'goal.energy.setup' || finding.code === 'goal.water.setup' || finding.code === 'facility.analysis.energy.create') return false;
   return finding.entity.kind === 'account' || finding.entity.kind === 'facility'
     || finding.entity.kind === 'meter' || finding.entity.kind === 'predictor';
 }

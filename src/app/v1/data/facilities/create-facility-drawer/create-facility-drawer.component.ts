@@ -1,6 +1,6 @@
 import { Component, DestroyRef, EventEmitter, Output, inject, output } from '@angular/core';
 import { Validators } from '@angular/forms';
-import { FacilityProfileForm } from '@shared/settings-forms/settings-form.models';
+import { FacilityCreationForm } from '@shared/settings-forms/settings-form.models';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { FacilityClassifications } from '@data/models/constantsAndTypes';
 import { getNewIdbFacility, IdbFacility } from '@data/models/idbModels/facility';
@@ -110,10 +110,10 @@ export class CreateFacilityDrawerComponent {
     } finally { if (!this.destroyRef.destroyed) this.isCreating = false; }
   }
 
-  private buildForm(): FacilityProfileForm {
+  private buildForm(): FacilityCreationForm {
     const account = this.navigation.account();
     const facility = account ? getNewIdbFacility(account) : getNewIdbFacility({ guid: '' } as any);
-    const form = this.settingsForms.getFacilityGeneralInformationForm(facility);
+    const form = this.settingsForms.getFacilityCreationForm(facility);
     form.controls['name'].setValue('');
     form.controls['name'].addValidators([Validators.required, Validators.maxLength(42)]);
     return form;

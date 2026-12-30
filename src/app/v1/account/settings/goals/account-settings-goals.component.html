@@ -26,7 +26,7 @@
 
     <div class="v1-settings-goal v1-settings-choice--block">
       <label class="v1-settings-choice">
-        <input type="checkbox" formControlName="energyReductionGoal" (change)="saveGoals()">
+        <input type="checkbox" formControlName="energyReductionGoal" (change)="saveGoalChoice('energy')">
         <span>Energy reduction goal</span>
       </label>
       @if (form.controls['energyReductionGoal'].value) {
@@ -41,14 +41,14 @@
           </label>
           <label>
             <span>Baseline year</span>
-            <select formControlName="energyReductionBaselineYear"
+            <select class="v1-select" formControlName="energyReductionBaselineYear"
               (change)="changeBaselineYear('energyReductionBaselineYear', 'energyReductionTargetYear')">
               @for (year of years; track year) { <option [ngValue]="year">{{ year }}</option> }
             </select>
           </label>
           <label>
             <span>Target year</span>
-            <select formControlName="energyReductionTargetYear" (change)="saveGoals()">
+            <select class="v1-select" formControlName="energyReductionTargetYear" (change)="saveGoals()">
               @for (year of years; track year) { <option [ngValue]="year">{{ year }}</option> }
             </select>
           </label>
@@ -69,7 +69,7 @@
 
     <div class="v1-settings-goal v1-settings-choice--block">
       <label class="v1-settings-choice">
-        <input type="checkbox" formControlName="waterReductionGoal" (change)="saveGoals()">
+        <input type="checkbox" formControlName="waterReductionGoal" (change)="saveGoalChoice('water')">
         <span>Water reduction goal</span>
       </label>
       @if (form.controls['waterReductionGoal'].value) {
@@ -84,14 +84,14 @@
           </label>
           <label>
             <span>Baseline year</span>
-            <select formControlName="waterReductionBaselineYear"
+            <select class="v1-select" formControlName="waterReductionBaselineYear"
               (change)="changeBaselineYear('waterReductionBaselineYear', 'waterReductionTargetYear')">
               @for (year of years; track year) { <option [ngValue]="year">{{ year }}</option> }
             </select>
           </label>
           <label>
             <span>Target year</span>
-            <select formControlName="waterReductionTargetYear" (change)="saveGoals()">
+            <select class="v1-select" formControlName="waterReductionTargetYear" (change)="saveGoals()">
               @for (year of years; track year) { <option [ngValue]="year">{{ year }}</option> }
             </select>
           </label>
@@ -117,11 +117,11 @@
       </label>
       @if (form.controls['displayEmissions'].value) {
         <fieldset>
-          <legend>IPCC assessment report version</legend>
-          @for (version of assessmentReportVersions; track version) {
+          <legend>IPCC Report version for GWP</legend>
+          @for (version of assessmentReportVersions; track version.value) {
             <label class="v1-settings-choice">
-              <input type="radio" formControlName="assessmentReportVersion" [value]="version" (change)="saveGoals()">
-              <span>{{ version }}</span>
+              <input type="radio" formControlName="assessmentReportVersion" [value]="version.value" (change)="saveGoals()">
+              <span>{{ version.label }}</span>
             </label>
           }
         </fieldset>
@@ -132,7 +132,7 @@
       <div class="v1-settings-goal v1-settings-choice--block">
         <label class="v1-settings-choice">
           <input type="checkbox" formControlName="greenhouseReductionGoal" (change)="saveGoals()">
-          <span>Greenhouse emission/carbon reduction goal</span>
+          <span>Greenhouse gas reduction goal</span>
         </label>
         @if (form.controls['greenhouseReductionGoal'].value) {
           <div class="v1-settings-grid v1-settings-grid--4">
@@ -146,14 +146,14 @@
             </label>
             <label>
               <span>Baseline year</span>
-              <select formControlName="greenhouseReductionBaselineYear"
+              <select class="v1-select" formControlName="greenhouseReductionBaselineYear"
                 (change)="changeBaselineYear('greenhouseReductionBaselineYear', 'greenhouseReductionTargetYear')">
                 @for (year of years; track year) { <option [ngValue]="year">{{ year }}</option> }
               </select>
             </label>
             <label>
               <span>Target year</span>
-              <select formControlName="greenhouseReductionTargetYear" (change)="saveGoals()">
+              <select class="v1-select" formControlName="greenhouseReductionTargetYear" (change)="saveGoals()">
                 @for (year of years; track year) { <option [ngValue]="year">{{ year }}</option> }
               </select>
             </label>

@@ -1,7 +1,41 @@
 import { JsonBackupSerializer } from './backup-serializer.service';
 import { BackupFile } from '@data/models/backup-file';
+import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
+import { BackupPreparationService } from './backup-preparation.service';
+import { getNewIdbAccount } from '@data/models/idbModels/account';
+import { getNewIdbFacility } from '@data/models/idbModels/facility';
 
 describe('JsonBackupSerializer', () => {
+  it('round-trips a facility area and its display unit in company and facility backups', () => {
+    const account = getNewIdbAccount();
+    const facility = { ...getNewIdbFacility(account), size: 1080.4321, floorAreaUnit: 'm2' as const };
+    const preparation = new BackupPreparationService();
+    const serializer = new JsonBackupSerializer();
+    const backup = { ...createBackup(), account, facilities: [facility] };
+    const prepared = preparation.prepare(JSON.parse(serializer.serialize(backup)));
+    expect(prepared.facilities[0]).toMatchObject({ size: 1080.4321, floorAreaUnit: 'm2' });
+
+    const extracted = preparation.extractFacility(prepared, facility.guid);
+    const restored = preparation.prepare(JSON.parse(serializer.serialize(extracted)));
+    expect(restored.facility).toMatchObject({ size: 1080.4321, floorAreaUnit: 'm2' });
+  });
+
+  it.each([false, true])('preserves Performance graph preferences through JSON preparation (explicit: %s)', explicit => {
+    const snapshot = analysisReportFixture(), backup = { ...createBackup(), account: snapshot.account,
+      facilities: [...snapshot.facilities], accountReports: [...snapshot.accountReports],
+      accountAnalysisItems: [...snapshot.accountAnalyses], facilityAnalysisItems: snapshot.facilityAnalyses.map(analysis => ({ ...analysis, groups: [] })) };
+    const setup = backup.accountReports[0].performanceReportSetup;
+    for (const key of ['includeFacilityHeatmap', 'includeFacilityFocusedTrend', 'includeGroupBreakdown', 'includeGroupRankedChart'] as const) delete setup[key];
+    if (explicit) Object.assign(setup, { includeFacilityHeatmap: false, includeFacilityFocusedTrend: true,
+      includeGroupBreakdown: false, includeGroupRankedChart: true,
+      includeFacilityActualTable: false, includeFacilityAdjustedTable: true, includeFacilitySavingsHeatmap: false, includeFacilityContributionHeatmap: true,
+      includeUtilityActualTable: true, includeUtilityAdjustedTable: false, includeUtilitySavingsTable: true, includeUtilityContributionTable: false,
+      includeGroupActualTable: false, includeGroupAdjustedTable: true, includeGroupSavingsTable: false, includeGroupContributionTable: true });
+    const before = structuredClone(setup);
+    const prepared = new BackupPreparationService().prepare(JSON.parse(new JsonBackupSerializer().serialize(backup)));
+    expect(prepared.accountReports[0].performanceReportSetup).toEqual(before);
+    expect(setup).toEqual(before);
+  });
   it('uses the legacy backup field names when serializing', () => {
     const serializer = new JsonBackupSerializer();
     const backup = createBackup();

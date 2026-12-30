@@ -132,6 +132,19 @@ describe('FacilityActionsService', () => {
     expect(updated).toHaveLength(1);
   });
 
+  it('preserves a facility’s own off confirmation while applying account goals', async () => {
+    account.update(value => ({ ...value!, sustainabilityQuestions: { ...value!.sustainabilityQuestions,
+      energyReductionGoal: true, waterReductionGoal: false } }));
+    facilities.update(values => values.map(value => ({ ...value, sustainabilityQuestions: { ...value.sustainabilityQuestions,
+      energyReductionGoal: false, energyGoalOffConfirmed: true, waterReductionGoal: false, waterGoalOffConfirmed: true } })));
+
+    const [updated] = await service.applyAccountSettingsToFacilities(['facility-b']);
+    expect(updated.sustainabilityQuestions).toMatchObject({
+      energyReductionGoal: true, waterReductionGoal: false, waterGoalOffConfirmed: true
+    });
+    expect(updated.sustainabilityQuestions.energyGoalOffConfirmed).toBeUndefined();
+  });
+
   it('deletes facilities through the command boundary', async () => {
     await service.deleteFacility(facilities()[0]);
 

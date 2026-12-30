@@ -1,4 +1,5 @@
 import { HOME_STARTERS } from '@domain/home/home-dashboard';
+import { infoPageId, type InfoPageId } from '@app/v1/info/info-pages';
 import type { HomeOwner, HomeDashboardReference } from '@domain/home/home-dashboard';
 import type { NavigationMotion } from '@app/v1/shared/navigation/navigation-motion/navigation-motion.directive';
 import type { ReportStageId } from '@app/v1/reports/shared/workbench/report-workbench.models';
@@ -6,7 +7,7 @@ import { homeScreenForPath, type HomeScreenPath } from '@app/v1/home/home-screen
 
 export type ContextMode = 'account' | 'facility';
 export type WorkspaceRouteMotion = NavigationMotion;
-export type SectionId = 'home' | 'data' | 'visualization' | 'analysis' | 'reports' | 'settings' | 'imports';
+export type SectionId = 'home' | 'data' | 'visualization' | 'analysis' | 'reports' | 'settings' | 'imports' | 'info';
 export type FacilityMeterRouteTab = 'settings' | 'readings' | 'bill-inspection' | 'monthly' | 'monthly-chart' | 'yearly' | 'quality';
 export type FacilityMeterGroupRouteTab = 'monthly-table' | 'monthly-chart' | 'yearly';
 export type PredictorDataTab = 'monthly-chart' | 'yearly';
@@ -23,7 +24,7 @@ export type FacilityAnalysisStageScope = 'analysis' | 'group' | 'facility' | 'us
 
 export interface RouteState {
   readonly portfolioTab?: AccountPortfolioTab;
-  readonly view: 'welcome' | 'workspace';
+  readonly view: 'welcome' | 'workspace' | 'info';
   readonly contextMode: ContextMode;
   readonly accountGuid?: string;
   readonly facilityGuid?: string;
@@ -60,7 +61,7 @@ export function facilityScopeQuery(scope: FacilityScope): { facility?: string } 
   return scope.kind === 'facility' ? { facility: scope.facilityGuid } : {};
 }
 
-const VALID_SECTION_IDS: ReadonlyArray<SectionId> = ['home', 'data', 'visualization', 'analysis', 'reports', 'settings', 'imports'];
+const VALID_SECTION_IDS: ReadonlyArray<SectionId> = ['home', 'data', 'visualization', 'analysis', 'reports', 'settings', 'imports', 'info'];
 const DEFAULT_DETAILS: Record<SectionId, string> = {
   home: 'overview',
   data: 'portfolio',
@@ -68,7 +69,8 @@ const DEFAULT_DETAILS: Record<SectionId, string> = {
   analysis: 'dashboard',
   reports: 'dashboard',
   settings: 'profile',
-  imports: 'upload'
+  imports: 'upload',
+  info: 'about'
 };
 const DEFAULT_FACILITY_DETAILS: Record<SectionId, string> = {
   ...DEFAULT_DETAILS,
@@ -111,6 +113,18 @@ function homeBuiltInReference(parts: readonly string[]): Extract<HomeDashboardRe
 
 export function accountRoute(accountGuid: string): Array<string> {
   return ['/v1', 'workspace', 'account', accountGuid, 'home'];
+}
+
+export function publicInfoRoute(page: InfoPageId = 'about'): string[] {
+  return ['/v1', 'info', page];
+}
+
+export function accountInfoRoute(accountGuid: string, page: InfoPageId = 'about'): string[] {
+  return ['/v1', 'workspace', 'account', accountGuid, 'info', page];
+}
+
+export function facilityInfoRoute(facilityGuid: string, page: InfoPageId = 'about'): string[] {
+  return ['/v1', 'workspace', 'facility', facilityGuid, 'info', page];
 }
 
 export function accountSettingsRoute(accountGuid: string, detail = 'profile'): Array<string> {
@@ -269,6 +283,9 @@ export function parseWorkspaceRoute(url: string): RouteState {
   const parts = url.split(/[?#]/, 1)[0].split('/').filter(Boolean);
   const v1Index = parts.indexOf('v1');
   const routeParts = v1Index >= 0 ? parts.slice(v1Index + 1) : parts;
+  if (routeParts[0] === 'info') {
+    return { view: 'info', contextMode: 'account', section: 'info', detail: infoPageId(routeParts[1]) };
+  }
   if (routeParts[0] !== 'workspace') {
     return {
       view: 'welcome',

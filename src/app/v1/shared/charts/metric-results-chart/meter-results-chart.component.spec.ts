@@ -5,40 +5,25 @@ import { EChartsChartDirective, V1EChartsDataZoomRange, V1EChartsOption } from '
 import { MeterResultsChartComponent } from './meter-results-chart.component';
 
 describe('MeterResultsChartComponent', () => {
-  it('retains capture controls and zoom across a temporary workspace refresh', () => {
+  it('retains chart controls and zoom across a temporary workspace refresh', () => {
     const fixture = setup(), component = fixture.componentInstance;
     const metrics = component.metrics, rows = component.chartRows;
-    fixture.componentRef.setInput('visualize', { disabled: false }); fixture.detectChanges();
+    fixture.componentRef.setInput('trackLegendVisibility', true); fixture.detectChanges();
     component.setUtilityDisplay('bar'); component.syncDataZoom({ start: 20, end: 80 });
     fixture.componentRef.setInput('state', 'loading'); fixture.componentRef.setInput('metrics', []); fixture.componentRef.setInput('chartRows', []); fixture.detectChanges();
     fixture.componentRef.setInput('state', 'ready'); fixture.componentRef.setInput('metrics', metrics); fixture.componentRef.setInput('chartRows', rows); fixture.detectChanges();
-    expect(component.presentation()).toMatchObject({ leftDisplay: 'bar', zoom: { start: 20, end: 80 } });
+    expect(component.utilityDisplay()).toBe('bar');
+    expect([component.zoomStart(), component.zoomEnd()]).toEqual([20, 80]);
   });
-  it('waits for matching metrics before restoring a captured view and does not overwrite later user controls', () => {
+  it('keeps legend visibility and accessible values in sync without a save control', () => {
     const fixture = setup(), component = fixture.componentInstance;
-    const saved = { ...component.presentation(), leftDisplay: 'bar' as const, leftTraceType: 'bar' as const, zoom: { start: 20, end: 80 } };
-    fixture.componentRef.setInput('metrics', []); fixture.componentRef.setInput('initialPresentation', saved); fixture.detectChanges();
-    fixture.componentRef.setInput('metrics', [{ id: 'utility', label: 'Total Energy' }, { id: 'cost', label: 'Total Cost', currency: true }]); fixture.detectChanges();
-    expect(component.presentation()).toMatchObject({ leftDisplay: 'bar', zoom: { start: 20, end: 80 } });
-    component.setUtilityDisplay('line');
-    fixture.componentRef.setInput('metrics', [{ id: 'utility', label: 'Energy updated' }, { id: 'cost', label: 'Cost updated', currency: true }]); fixture.detectChanges();
-    expect(component.presentation().leftDisplay).toBe('line');
-  });
-  it('exposes opt-in capture with current controls, legend visibility and transient zoom', () => {
-    const fixture = setup(), component = fixture.componentInstance, captured = vi.fn();
+    fixture.componentRef.setInput('trackLegendVisibility', true); fixture.detectChanges();
+    component.syncLegend({ 'Total Cost': false, 'Total Energy': true }); fixture.detectChanges();
+    expect(component.accessibleColumns().map(column => column.id)).toEqual(['utility']);
+    expect(component.chartOption().legend).toMatchObject({ selected: { 'Total Cost': false, 'Total Energy': true } });
     expect(fixture.nativeElement.querySelector('[aria-label="Visualize"]')).toBeNull();
-    fixture.componentRef.setInput('visualize', { disabled: false }); fixture.detectChanges();
-    component.visualizeRequested.subscribe(captured);
-    component.setUtilityDisplay('bar'); component.setUtilityDisplay('off');
-    component.syncLegend({ 'Total Cost': false, 'Total Energy': true });
-    component.syncDataZoom({ start: 25, end: 75 }); fixture.detectChanges();
-    (fixture.nativeElement.querySelector('[aria-label="Visualize"]') as HTMLButtonElement).click();
-    expect(captured).toHaveBeenCalledWith(expect.objectContaining({ leftDisplay: 'off', leftTraceType: 'bar', hiddenMetricIds: ['cost'], zoom: { start: 25, end: 75 } }));
     component.setCostDisplay('line'); fixture.detectChanges();
-    expect(component.presentation().hiddenMetricIds).toEqual([]);
-    fixture.componentRef.setInput('visualize', { disabled: true, reason: 'No visible series' }); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[aria-label="Visualize"]').disabled).toBe(true);
-    expect(fixture.nativeElement.textContent).toContain('No visible series');
+    expect(component.accessibleColumns().map(column => column.id)).toEqual(['utility', 'cost']);
   });
   it('keeps immediate canvas initialization by default and forwards explicit viewport deferral', () => {
     const fixture = setup();
@@ -67,11 +52,11 @@ describe('MeterResultsChartComponent', () => {
     expect(option.tooltip.formatter([{ seriesId: 'utility', seriesName: 'Total Energy', value: [3, null] }])).toContain('—');
     fixture.destroy();
   });
-  it('can plot unsmoothed raw monthly readings without changing the default', () => {
+  it('can explicitly request smoothing for shared chart series', () => {
     const fixture = setup(); fixture.componentRef.setInput('showAllMetrics', true); fixture.detectChanges();
-    expect((fixture.componentInstance.chartOption() as any).series[0].smooth).toBe(true);
-    fixture.componentRef.setInput('smoothLines', false); fixture.detectChanges();
     expect((fixture.componentInstance.chartOption() as any).series[0].smooth).toBe(false);
+    fixture.componentRef.setInput('smoothLines', true); fixture.detectChanges();
+    expect((fixture.componentInstance.chartOption() as any).series[0].smooth).toBe(true);
   });
 
   it('highlights a visible trace without changing its values, zoom, or hidden trace membership', () => {
@@ -129,7 +114,7 @@ describe('MeterResultsChartComponent', () => {
     fixture.componentRef.setInput('tooltipMaxRows', 1); fixture.detectChanges();
     const params = [{ seriesId: 'utility', seriesName: 'Total Energy', value: 10, axisValueLabel: 'Jan 2026' }, { seriesId: 'cost', seriesName: 'Total Cost', value: 20 }];
     const format = () => (fixture.componentInstance.chartOption() as any).tooltip.formatter(params);
-    expect(format()).toContain('+1 more meters');
+    expect(format()).toContain('+1 more series');
     expect(format()).toContain('Use the legend to show fewer series.');
     fixture.componentRef.setInput('tooltipOverflowHint', 'Use the legend to show fewer meters.'); fixture.detectChanges();
     expect(format()).toContain('Use the legend to show fewer meters.');
@@ -156,6 +141,15 @@ describe('MeterResultsChartComponent', () => {
     expect(option.yAxis[1].axisLabel).toEqual({ formatter: '${value}' });
     expect(option.xAxis.axisLine).toBeUndefined();
     expect(option.dataZoom).toHaveLength(2);
+  });
+
+  it.each([false, true])('defaults to straight line segments with showAllMetrics=%s', showAllMetrics => {
+    const fixture = setup();
+    fixture.componentRef.setInput('showAllMetrics', showAllMetrics);
+    fixture.detectChanges();
+    const series = (fixture.componentInstance.chartOption() as any).series;
+    expect(series).toHaveLength(showAllMetrics ? fixture.componentInstance.metrics.length : 2);
+    expect(series.every(item => item.type === 'line' && item.smooth === false && item.connectNulls === false)).toBe(true);
   });
 
   it.each([

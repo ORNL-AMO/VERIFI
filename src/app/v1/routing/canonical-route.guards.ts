@@ -15,10 +15,10 @@ export const singleSiteAccountRedirectGuard: CanActivateChildFn = async (_route,
     return true;
   }
 
-  // Reports and Upload retain account scope even for a single-facility workspace.
+  // These sections retain account scope without initializing hidden analysis pairs.
   const parts = accountRouteParts(state);
   const section = parts[3];
-  if (section === 'reports' || section === 'visualization' || section === 'imports' || (section === 'settings' && parts[4] === 'backup')) return true;
+  if (section === 'info' || section === 'reports' || section === 'visualization' || section === 'imports' || (section === 'settings' && parts[4] === 'backup')) return true;
 
   // Energy Uses is read-only in phase 1; entering its inventory must not initialize analysis records.
   if (section === 'data' && parts[4] === 'portfolio' && parts[5] === 'energy-uses') return true;

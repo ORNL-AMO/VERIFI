@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
 import { FacilityCommandHandler } from '@data/account-workspace/handlers/facility-command-handler.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { copySustainabilityQuestionsForOwner } from '@data/models/sustainabilityQuestions';
 import { FacilityClassification } from '@data/models/constantsAndTypes';
 import { IdbAccount } from '@data/models/idbModels/account';
 import { getNewIdbFacility, IdbFacility } from '@data/models/idbModels/facility';
@@ -95,9 +96,9 @@ export class FacilityActionsService {
         entityKind: 'facility',
         changeKind: 'bulk',
         entityGuid: account.guid,
-        label: 'Applying account settings',
+        label: 'Applying company settings',
         notification: {
-          successTitle: 'Account settings applied',
+          successTitle: 'Company settings applied',
           successMessage: `${facilities.length} ${facilities.length === 1 ? 'facility' : 'facilities'} updated`
         },
         publication: {
@@ -154,6 +155,7 @@ export class FacilityActionsService {
   }
 
   private applyAccountSettings(account: IdbAccount, facility: IdbFacility): IdbFacility {
+    const goals = this.settingsForms.normalizeSustainabilityQuestions(account.sustainabilityQuestions);
     return {
       ...facility,
       unitsOfMeasure: account.unitsOfMeasure,
@@ -164,7 +166,7 @@ export class FacilityActionsService {
       massUnit: account.massUnit,
       energyIsSource: account.energyIsSource,
       eGridSubregion: account.eGridSubregion,
-      sustainabilityQuestions: structuredClone(this.settingsForms.normalizeSustainabilityQuestions(account.sustainabilityQuestions)),
+      sustainabilityQuestions: copySustainabilityQuestionsForOwner(goals, facility.sustainabilityQuestions),
       fiscalYear: account.fiscalYear,
       fiscalYearMonth: account.fiscalYearMonth,
       fiscalYearCalendarEnd: account.fiscalYearCalendarEnd,

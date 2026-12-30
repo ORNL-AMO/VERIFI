@@ -1,3 +1,5 @@
+import { Location } from '@angular/common';
+import { ImportUploadComponent } from '@app/v1/account/imports/import-upload/import-upload.component';
 import { Component, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -52,14 +54,17 @@ import { ExportToExcelTemplateV3Service } from '@shared/helper-services/export-t
 class DefaultHomeHost { readonly modal = inject(ModalPortalService); }
 
 const initialAccount = getNewIdbAccount();
-const account = { ...initialAccount, guid: 'account-a', id: 1, name: 'Account A',
-  sustainabilityQuestions: { ...initialAccount.sustainabilityQuestions, energyReductionGoal: false, waterReductionGoal: false } };
+const account = { ...initialAccount, guid: 'account-a', id: 1, name: 'Account A' };
 const facility = { ...getNewIdbFacility(account), guid: 'facility-a', id: 1, name: 'Facility A' };
 const accountOwner = { kind: 'account' as const, guid: account.guid }, facilityOwner = { kind: 'facility' as const, guid: facility.guid };
 const routes = ['account/:accountGuid', 'facility/:facilityGuid'].map(owner => ({
   path: `v1/workspace/${owner}`,
   canActivateChild: owner.startsWith('account') ? [singleSiteAccountRedirectGuard] : undefined,
-  children: [HOME_ROUTE, { path: '**', redirectTo: 'home' }]
+  children: [
+    HOME_ROUTE,
+    ...(owner.startsWith('account') ? [{ path: 'imports/upload', component: ImportUploadComponent }] : []),
+    { path: '**', redirectTo: 'home' }
+  ]
 }));
 
 describe('complete production Home first entry', () => {
@@ -188,7 +193,7 @@ describe('complete production Home first entry', () => {
     expect(quickLinks()!.scrollWidth).toBe(quickLinks()!.clientWidth);
     showTodos.set(true); fixture.detectChanges();
     await page.viewport(1200, 900);
-    expect(goals.textContent).toContain('No goal set');
+    expect(goals.textContent).toContain('25%');
     expect(goals.textContent).toContain('Choose a reporting analysis');
     expect(TestBed.inject(HomeContext).owner()).toEqual(accountOwner); // A one-facility portfolio retains account ownership.
     await router.navigate(homeOwnerRoute(facilityOwner)); await settle();
@@ -198,7 +203,8 @@ describe('complete production Home first entry', () => {
     expect(titleIcon()).toBe('facility');
     expect(quickLinkAnchors().map(link => link.getAttribute('href'))).toEqual([
       ...destinations.slice(0, 6).map(([, path]) => `${accountPath}${path}?facility=facility-a`),
-      `${accountPath}/imports/upload?facilityGuid=facility-a`, '/v1/workspace/facility/facility-a/settings/profile'
+      `${accountPath}/imports/upload?facilityGuid=facility-a`,
+      '/v1/workspace/facility/facility-a/settings/profile'
     ]);
     const snapshot = store.snapshot()!;
     const other = { ...facility, guid: 'other', id: 2 };
@@ -206,6 +212,10 @@ describe('complete production Home first entry', () => {
     store.publishCommitted({ ...snapshot, facilities: [facility, other], meters: [water] }, {}); await settle();
     expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
     store.publishCommitted({ ...snapshot, meters: [{ ...water, facilityId: facility.guid }] }, {}); await settle();
+    expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
+    const waterOwner = { ...facility, sustainabilityQuestions: { ...facility.sustainabilityQuestions,
+      waterReductionGoal: true, waterReductionPercent: 20 } };
+    store.publishCommitted({ ...store.snapshot()!, facilities: [waterOwner] }, {}); await settle();
     expect(ids()).toEqual(['HOME.energy-goal', 'HOME.water-goal', 'HOME.actions']);
     expect(fixture.nativeElement.querySelector('.home-widget-grid')).toBeNull();
     expect([...fixture.nativeElement.querySelectorAll('.home-goals-grid h2')].map((heading: HTMLElement) => heading.textContent)).toEqual([
@@ -218,6 +228,10 @@ describe('complete production Home first entry', () => {
     expect(waterGoal.width).toBeCloseTo(energy.width);
     expect(energy.bottom).toBeLessThan(waterGoal.top);
     expect(waterGoal.bottom).toBeCloseTo(newGoals.getBoundingClientRect().bottom);
+    store.publishCommitted({ ...store.snapshot()!, facilities: [{ ...waterOwner,
+      sustainabilityQuestions: { ...waterOwner.sustainabilityQuestions, waterReductionGoal: false, waterGoalOffConfirmed: true } }] }, {});
+    await settle();
+    expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
     await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: account.name }).click();
     await vi.waitFor(() => expect(router.url).toBe(`${accountPath}/home`));
     await settle();
@@ -240,6 +254,19 @@ describe('complete production Home first entry', () => {
     expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
     expect(quickLinks()).not.toBeNull();
     expect(await database()).toEqual(before);
+  });
+
+  it('returns from Upload to filtered Home using navigation state', async () => {
+    await start({ accounts: [account], facilities: [facility] });
+    const origin = '/v1/workspace/facility/facility-a/home?review=upload';
+    await router.navigateByUrl(origin); await settle();
+
+    await page.getByRole('link', { name: 'Upload Data', exact: true }).click(); await settle();
+    expect(router.url).toBe('/v1/workspace/account/account-a/imports/upload?facilityGuid=facility-a');
+    expect(TestBed.inject(Location).getState()).toMatchObject({ uploadCancelUrl: origin });
+
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click(); await settle();
+    expect(router.url).toBe(origin);
   });
 
   it('opens scaffold links and handles unavailable deep links and sole-site routes without writes', async () => {

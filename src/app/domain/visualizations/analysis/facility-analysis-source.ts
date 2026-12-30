@@ -38,7 +38,7 @@ export function accountAnalysisInclusionIssue(selectedFacilityGuids: readonly st
     ? 'Include every selected facility to display this saved account analysis, or choose another analysis.' : undefined;
 }
 export const analysisMeasureLabels: Readonly<Record<AnalysisResultVisualizationSource['measure'], string>> = {
-  'rolling-improvement': 'Rolling 12-month improvement (%)', actual: 'Actual use', calculated: 'Calculated use', savings: 'Rolling 12-month savings (%)', losses: 'Rolling 12-month losses (%)',
+  'rolling-improvement': 'Rolling 12-month improvement (%)', actual: 'Actual use', calculated: 'Adjusted baseline use', savings: 'Rolling 12-month savings (%)', losses: 'Rolling 12-month losses (%)',
   'banked-savings': 'Banked savings (%)', 'banked-losses': 'Banked losses (%)',
   'annual-improvement': 'Annual improvement (%)', 'total-improvement': 'Total improvement (%)'
 };
@@ -124,8 +124,9 @@ function resolveAnalysisResults(value: AnalysisVisualizationResults, request: Vi
   const intermediateYears = new Set((value.scope === 'facility' ? value.groups : []).flatMap(group => group.annualAnalysisSummaryData.filter(row => row.isIntermediateBanked).map(row => row.year)));
   const intermediateMonths = new Set((value.scope === 'facility' ? value.groups : []).flatMap(group => group.monthlyAnalysisSummaryData.filter(row => row.isIntermediateBanked && Number.isFinite(new Date(row.date).getTime())).map(row => civilMonthIndex(civilDate(new Date(row.date))))));
   const warnings: string[] = value.scope === 'facility' && value.groupOnly ? ['Selected-group results end at its latest complete fiscal year while another group blocks facility results.'] : [];
+  const transitionMeasure = source.measure === 'annual-improvement' ? 'Annual improvement' : analysisMeasureLabels.calculated;
   const point = (amount: number | null | undefined, partial: boolean, notes: string[], excluded = false): VisualizationObservation =>
-    excluded ? { state: 'excluded', value: null, reason: 'Calculated/annual improvement is unavailable during this banking transition.' }
+    excluded ? { state: 'excluded', value: null, reason: `${transitionMeasure} is unavailable during this banking transition.` }
       : amount == null || !Number.isFinite(amount) ? { state: 'missing', value: null, reason: 'No finite analysis result is available for this period.' }
         : { state: 'observed', value: percentage || unit === originalUnit ? amount : new ConvertValue(amount, originalUnit, unit).convertedValue,
           provenance: source.measure === 'actual' ? 'measured' : source.measure === 'calculated' ? 'modeled' : 'savings', partial,

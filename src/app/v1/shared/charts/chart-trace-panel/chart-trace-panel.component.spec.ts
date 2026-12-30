@@ -43,7 +43,7 @@ describe('facility-grouped chart traces', () => {
   });
   it('maintains aggregate checkbox state and restores all traces after hiding them', () => {
     const fixture = setup(traces, ['a2', 'other-metric']);
-    const facility = fixture.nativeElement.querySelector('[aria-label="Show traces for Alpha"]') as HTMLInputElement;
+    const facility = fixture.nativeElement.querySelector('[aria-label="Show lines for Alpha"]') as HTMLInputElement;
     expect(facility.indeterminate).toBe(true);
     facility.click(); fixture.detectChanges();
     expect(fixture.componentInstance.visibleCount()).toBe(3); expect(facility.indeterminate).toBe(false);
@@ -95,8 +95,8 @@ describe('facility-grouped chart traces', () => {
   });
   it('makes loading, errors and empty metrics explicit', () => {
     const fixture = setup([]);
-    fixture.componentRef.setInput('state', 'loading'); fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('Preparing traces');
-    fixture.componentRef.setInput('state', 'error'); fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('Traces are unavailable');
-    fixture.componentRef.setInput('state', 'ready'); fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('No traces for this chart'); fixture.destroy();
+    fixture.componentRef.setInput('state', 'loading'); fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('Preparing data lines');
+    fixture.componentRef.setInput('state', 'error'); fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('Data lines are unavailable');
+    fixture.componentRef.setInput('state', 'ready'); fixture.detectChanges(); expect(fixture.nativeElement.textContent).toContain('No data lines for this chart'); fixture.destroy();
   });
 });

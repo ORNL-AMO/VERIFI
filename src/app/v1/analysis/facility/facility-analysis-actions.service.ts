@@ -35,7 +35,7 @@ export class FacilityAnalysisActionsService {
     return getActiveAnalysisEligibility(this.requireAccount(false), this.requireFacility(false, facilityGuid), analysis);
   }
 
-  async createAnalysis(category: AnalysisCategory, facilityGuid?: string, name?: string): Promise<IdbAnalysisItem> {
+  async createAnalysis(category: AnalysisCategory, facilityGuid?: string, name?: string, firstAnalysisBaselineYear?: number): Promise<IdbAnalysisItem> {
     const account = this.requireAccount();
     const facility = this.requireFacility(true, facilityGuid);
     if (!this.categoryAvailable(category, facilityGuid)) {
@@ -48,16 +48,28 @@ export class FacilityAnalysisActionsService {
       [...this.workspace.predictors()],
       category
     );
+    const isGuidedFirstAnalysis = firstAnalysisBaselineYear !== undefined;
+    if (isGuidedFirstAnalysis) analysis.baselineYear = firstAnalysisBaselineYear;
     if (name !== undefined) {
       if (!name.trim()) throw new WorkspaceWriteError('validation-failed', 'Enter an analysis name.');
       analysis.name = name.trim();
     }
-    const result = await this.boundary.execute({
-      entityKind: 'facilityAnalysis', changeKind: 'add', entityGuid: analysis.guid, label: 'Adding facility analysis',
-      notification: { successTitle: 'Analysis added', successMessage: analysis.name },
-      publication: { mode: 'patch', buildPatch: facilityAnalysisPairWritePatch }
-    }, () => this.analysisHandler.addFacilityAnalysisWithSingleSitePair(analysis, account.guid));
-    return result.value.analysis;
+    try {
+      const result = await this.boundary.execute({
+        entityKind: 'facilityAnalysis', changeKind: 'add', entityGuid: analysis.guid, label: 'Adding facility analysis',
+        notification: { successTitle: 'Analysis added', successMessage: analysis.name },
+        publication: { mode: 'patch', buildPatch: facilityAnalysisPairWritePatch }
+      }, () => isGuidedFirstAnalysis
+        ? this.analysisHandler.addFacilityAnalysisWithSingleSitePair(analysis, account.guid, true)
+        : this.analysisHandler.addFacilityAnalysisWithSingleSitePair(analysis, account.guid));
+      return result.value.analysis;
+    } catch (error) {
+      if (!isGuidedFirstAnalysis || !(error instanceof WorkspaceWriteError) || !error.persistenceCommitted) throw error;
+      await this.boundary.recoverCommittedPublication(account.guid);
+      const saved = this.workspace.facilityAnalyses().find(item => item.guid === analysis.guid);
+      if (saved) return saved;
+      throw error;
+    }
   }
 
   async copyAnalysis(analysisGuid: string, facilityGuid?: string): Promise<IdbAnalysisItem> {

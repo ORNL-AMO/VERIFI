@@ -95,7 +95,7 @@ describe('Modeling file output in Chromium', () => {
     await output.generate('pptx');
     expect(delivered).toHaveLength(1);
     const artifact = delivered[0], zip = await JSZip.loadAsync(await artifact.blob.arrayBuffer());
-    expect(artifact.fileName).toContain(`Modeling — ${snapshot.view.reportYear}.pptx`);
+    expect(artifact.fileName).toBe(`${snapshot.scopeName} - ${snapshot.name}.pptx`);
     expect(artifact.mimeType).toBe('application/vnd.openxmlformats-officedocument.presentationml.presentation');
     const presentation = await zip.file('ppt/presentation.xml')!.async('string');
     expect(presentation).toContain('cx="12192000" cy="6858000"');

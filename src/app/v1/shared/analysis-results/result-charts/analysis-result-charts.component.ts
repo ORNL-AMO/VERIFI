@@ -13,6 +13,6 @@ export class AnalysisResultChartsComponent {
     ? `${this.view().category === 'water' ? 'Consumption' : 'Energy Use'}${this.view().unit ? ` (${this.view().unit})` : ''}`
     : this.view().unit);
   readonly scopeLabel = computed(() => this.scope() === 'facility' ? 'Facility' : 'Group');
-  readonly useLabel = computed(() => `${this.scopeLabel()} ${this.view().period} actual and calculated use chart${this.annual() ? ''
-    : '. Green indicates savings where calculated use exceeds actual use; red indicates actual use exceeds calculated use.'}`);
+  readonly useLabel = computed(() => `${this.scopeLabel()} ${this.view().period} actual and adjusted baseline use chart${this.annual() ? ''
+    : '. Green shows periods when adjusted baseline use exceeds actual use. Red shows periods when actual use exceeds adjusted baseline use.'}`);
 }

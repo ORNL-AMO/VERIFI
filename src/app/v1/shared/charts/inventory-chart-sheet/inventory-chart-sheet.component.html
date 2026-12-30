@@ -1,4 +1,4 @@
-<app-workspace-bottom-sheet [modal]="false" [showHeader]="false" [fillBody]="true" [closeBlocked]="closeBlocked()" panelId="inventory-chart-sheet" surfaceClass="inventory-chart-sheet" [title]="customTitle() || facilityName() + ' · Monthly data'" closeLabel="Close charts" dismissLabel="Dismiss chart sheet" (closed)="closed.emit()">
+<app-workspace-bottom-sheet [modal]="false" [showHeader]="false" [fillBody]="true" panelId="inventory-chart-sheet" surfaceClass="inventory-chart-sheet" [title]="customTitle() || facilityName() + ' · Monthly data'" closeLabel="Close charts" dismissLabel="Dismiss chart sheet" (closed)="closed.emit()">
     @if (content(); as custom) { <ng-container [ngTemplateOutlet]="custom"/> } @else {
     <div class="inventory-chart-sheet__body inventory-chart-sheet__body--fill"><ng-content/>
       @if (!charts().length) {
@@ -14,7 +14,7 @@
         <ng-content select="[chartGrouping]"/>
         </div>
         <div class="inventory-chart-sheet__actions" role="group" aria-label="Chart actions">
-          <button #traceToggle type="button" class="v1-btn v1-btn--quiet inventory-chart-sheet__trace-toggle" [attr.aria-expanded]="tracePanelOpen()" aria-controls="chart-trace-browser" [disabled]="!traceChoices().length" (click)="toggleTracePanel()"><app-ui-icon name="settingsSliders"/>Traces <span>{{ traceVisibleCount() }}/{{ traceChoices().length }}</span></button>
+          <button #traceToggle type="button" class="v1-btn v1-btn--quiet inventory-chart-sheet__trace-toggle" [attr.aria-expanded]="tracePanelOpen()" aria-controls="chart-trace-browser" [disabled]="!traceChoices().length" (click)="toggleTracePanel()"><app-ui-icon name="settingsSliders"/>Data lines <span>{{ traceVisibleCount() }}/{{ traceChoices().length }}</span></button>
           <button type="button" class="v1-icon-btn" aria-label="Download chart" title="Download chart" [disabled]="!visibleMetrics().length || state() !== 'ready'" (click)="download()"><app-ui-icon name="download"/></button>
           <button type="button" class="v1-icon-btn" aria-label="Zoom in" (click)="zoom(.6)"><app-ui-icon name="zoomIn"/></button>
           <button type="button" class="v1-icon-btn" aria-label="Zoom out" (click)="zoom(1.6)"><app-ui-icon name="zoomOut"/></button>
@@ -27,20 +27,20 @@
         <div class="inventory-chart-sheet__plot-layout inventory-chart-sheet__plot-layout--browser" [class.inventory-chart-sheet__plot-layout--with-traces]="tracePanelOpen() && !narrowTracePanel()">
         <div class="inventory-chart-sheet__plot">
         <p class="inventory-chart-sheet__coverage">{{ chart.title }} {{ chart.unit }} · {{ state() === 'loading' || state() === 'idle' ? 'Preparing data' : state() === 'error' ? 'Unavailable' : chart.coverage }}</p>
-        <app-meter-results-chart noVisibleSeriesTitle="No traces visible" noVisibleSeriesDescription="Use the Traces panel to show a trace." [chartRows]="chart.rows" [metrics]="visibleMetrics()" [state]="state() === 'idle' ? 'loading' : state()" [showAllMetrics]="true" [showLegend]="false" [showSeriesControls]="false" [showChartActions]="false" [showPointSymbols]="resource() === 'predictors'" [smoothLines]="false" [highlightedMetricId]="highlightedTrace()" [tooltipMaxRows]="8" tooltipOverflowHint="Use the Traces panel to show fewer traces." [allowNegativeValues]="true" [compactAxes]="true" [yAxisTitle]="''" [embedded]="true" [compact]="true" [zoomRange]="zoomRange()" (zoomRangeChanged)="zoomChanged.emit($event)" [ariaLabel]="chart.title + ' monthly data by ' + singular()" [emptyTitle]="!visibleMetrics().length && chart.metrics.length ? 'No traces visible' : 'No monthly ' + chart.title.toLowerCase() + ' data'" [emptyDescription]="!visibleMetrics().length && chart.metrics.length ? 'Use the Traces panel to show a trace.' : 'No facility ' + resource() + ' have monthly data for this chart.'"/>
+        <app-meter-results-chart noVisibleSeriesTitle="No data lines visible" noVisibleSeriesDescription="Use Data lines to show a line." [chartRows]="chart.rows" [metrics]="visibleMetrics()" [state]="state() === 'idle' ? 'loading' : state()" [showAllMetrics]="true" [showLegend]="false" [showSeriesControls]="false" [showChartActions]="false" [showPointSymbols]="resource() === 'predictors'" [smoothLines]="false" [highlightedMetricId]="highlightedTrace()" [tooltipMaxRows]="8" tooltipOverflowHint="Use Data lines to show fewer lines." [allowNegativeValues]="true" [compactAxes]="true" [yAxisTitle]="''" [embedded]="true" [compact]="true" [zoomRange]="zoomRange()" (zoomRangeChanged)="zoomChanged.emit($event)" [ariaLabel]="chart.title + ' monthly data by ' + singular()" [emptyTitle]="!visibleMetrics().length && chart.metrics.length ? 'No data lines visible' : 'No monthly ' + chart.title.toLowerCase() + ' data'" [emptyDescription]="!visibleMetrics().length && chart.metrics.length ? 'Use Data lines to show a line.' : 'No facility ' + resource() + ' have monthly data for this chart.'"/>
         </div>
         @if (tracePanelOpen()) {
           @if (narrowTracePanel()) {
-            <button type="button" class="inventory-chart-sheet__trace-backdrop" aria-label="Dismiss trace chooser" (click)="closeTracePanel()"></button>
-            <section id="chart-trace-browser" class="inventory-chart-sheet__trace-panel inventory-chart-sheet__trace-panel--drawer" role="dialog" aria-modal="true" aria-label="Choose traces" appModalFocusTrap modalInitialFocus="[data-trace-close]" (escapePressed)="closeTracePanel()"><ng-container [ngTemplateOutlet]="tracePanelContent"/></section>
+            <button type="button" class="inventory-chart-sheet__trace-backdrop" aria-label="Dismiss data lines chooser" (click)="closeTracePanel()"></button>
+            <section id="chart-trace-browser" class="inventory-chart-sheet__trace-panel inventory-chart-sheet__trace-panel--drawer" role="dialog" aria-modal="true" aria-label="Choose data lines" appModalFocusTrap modalInitialFocus="[data-trace-close]" (escapePressed)="closeTracePanel()"><ng-container [ngTemplateOutlet]="tracePanelContent"/></section>
           } @else {
-            <aside id="chart-trace-browser" class="inventory-chart-sheet__trace-panel" aria-label="Chart traces"><ng-container [ngTemplateOutlet]="tracePanelContent"/></aside>
+            <aside id="chart-trace-browser" class="inventory-chart-sheet__trace-panel" aria-label="Data lines"><ng-container [ngTemplateOutlet]="tracePanelContent"/></aside>
           }
         }
         </div>
         <ng-template #tracePanelContent>
           <app-chart-trace-panel [traces]="traceChoices()" [singleSelection]="singleTrace()" [selectedGuid]="chart.id" [hiddenGuids]="traceHiddenGuids()" [collapsedFacilities]="view().collapsedTraceFacilities ?? []" [state]="state()" (selected)="chooseMetric($event)" (visibilityChanged)="updateView({ hiddenGuids: $event })" (collapsedChanged)="updateView({ collapsedTraceFacilities: $event })" (highlighted)="highlightedTrace.set($event)">
-            <button tracePanelAction data-trace-close type="button" class="v1-icon-btn inventory-chart-sheet__trace-close" [attr.aria-label]="narrowTracePanel() ? 'Close trace chooser' : 'Hide traces'" (click)="closeTracePanel()"><app-ui-icon name="close"/></button>
+            <button tracePanelAction data-trace-close type="button" class="v1-icon-btn inventory-chart-sheet__trace-close" [attr.aria-label]="narrowTracePanel() ? 'Close data lines chooser' : 'Hide data lines'" (click)="closeTracePanel()"><app-ui-icon name="close"/></button>
           </app-chart-trace-panel>
         </ng-template>
         </div>

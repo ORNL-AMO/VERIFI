@@ -42,6 +42,7 @@ describe('Facility Analysis files without a mounted preview', () => {
       await outputs.generate('pdf');
       expect(outputs.state().phase).toBe('idle');
       expect(delivered).toHaveLength(1);
+      expect(delivered[0].fileName).toBe(fixture.facility.name + ' - ' + fixture.report.name + '.pdf');
       expect(await delivered[0].blob.slice(0, 5).text()).toBe('%PDF-');
       const pdf = new TextDecoder().decode(await delivered[0].blob.arrayBuffer());
       expect(pdf).toContain('/DCTDecode');
@@ -57,6 +58,7 @@ describe('Facility Analysis files without a mounted preview', () => {
       capture.mockClear();
       await outputs.generate('pptx');
       expect(delivered).toHaveLength(2);
+      expect(delivered[1].fileName).toBe(fixture.facility.name + ' - ' + fixture.report.name + '.pptx');
       const zip = await JSZip.loadAsync(await delivered[1].blob.arrayBuffer());
       const charts = Object.keys(zip.files).filter(path => /^ppt\/charts\/chart\d+\.xml$/.test(path));
       expect(charts.length).toBeGreaterThan(0);

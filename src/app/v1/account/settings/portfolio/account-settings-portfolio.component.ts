@@ -190,7 +190,7 @@ export class AccountSettingsPortfolioComponent extends AccountSettingsDetailBase
     this.pendingAction = undefined;
     this.modalPortal.hide();
     this.isApplying = true;
-    await this.runSave('Applying account settings to facilities', async () => {
+    await this.runSave('Applying company settings to facilities', async () => {
       await this.portfolioFacilities.applyAccountSettingsToFacilities(facilityGuids);
     });
     this.isApplying = false;

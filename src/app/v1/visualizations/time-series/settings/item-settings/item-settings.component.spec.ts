@@ -45,7 +45,7 @@ describe('combined item settings', () => {
     expect(root.querySelector('.decision-section__toggle strong')?.textContent).toBe('Main meter');
     const body = root.querySelector<HTMLElement>('.decision-section__body')!;
     expect(body.hidden).toBe(false);
-    expect(body.querySelector('[aria-label="Main meter trace type"]')).not.toBeNull();
+    expect(body.querySelector('[aria-label="Main meter series type"]')).not.toBeNull();
     expect(body.querySelector('[aria-label="Main meter axis"]')).not.toBeNull();
     expect(body.querySelector('input[formcontrolname="visible"]')).not.toBeNull();
     expect(body.querySelector('input[formcontrolname="label"]')).not.toBeNull();

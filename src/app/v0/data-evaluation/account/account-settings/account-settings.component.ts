@@ -14,6 +14,7 @@ import { FACILITY_DELETION_MESSAGES } from '@data/indexedDB/facility-deletion.co
 import { ElectronService } from '@platform/electron/electron.service';
 import { AutomaticBackupsService } from '@platform/electron/automatic-backups.service';
 import { ElectronBackupFileGateway } from '@platform/electron/electron-backup-file.gateway';
+import { copySustainabilityQuestionsForOwner } from '@data/models/sustainabilityQuestions';
 import { IdbAccount } from '@data/models/idbModels/account';
 import { getNewIdbFacility, IdbFacility } from '@data/models/idbModels/facility';
 import { BackupFile } from '@data/models/backup-file';
@@ -245,7 +246,8 @@ export class AccountSettingsComponent implements OnInit {
         facility.fiscalYearCalendarEnd = accountCopy.fiscalYearCalendarEnd;
       }
       if (this.applySettingsOptions.sustainabilityQuestions) {
-        facility.sustainabilityQuestions = accountCopy.sustainabilityQuestions
+        const goals = accountCopy.sustainabilityQuestions;
+        facility.sustainabilityQuestions = goals ? copySustainabilityQuestionsForOwner(goals, facility.sustainabilityQuestions) : goals;
       }
       await this.commandBoundary.execute(
         { entityKind: 'facility', changeKind: 'update', entityGuid: facility.guid, label: 'Updating facility settings' ,

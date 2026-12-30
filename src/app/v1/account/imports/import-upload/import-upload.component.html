@@ -4,10 +4,13 @@
       <p class="v1-eyebrow">Data upload</p>
       <h1 id="upload-title">Upload spreadsheet data</h1>
     </div>
-    <a class="v1-btn v1-btn--secondary template-link" href="assets/csv_templates/VERIFI-Import-Data.xlsx" download>
-      <app-ui-icon name="download"></app-ui-icon>
-      Download VERIFI Excel template
-    </a>
+    <div class="upload-actions">
+      <button type="button" class="v1-btn v1-btn--quiet" [disabled]="queueLocked()" (click)="cancel()">Cancel</button>
+      <a class="v1-btn v1-btn--secondary template-link" href="assets/csv_templates/VERIFI-Import-Data.xlsx" download>
+        <app-ui-icon name="download"></app-ui-icon>
+        Download VERIFI Excel template
+      </a>
+    </div>
   </header>
 
   @if (sessionLost()) {

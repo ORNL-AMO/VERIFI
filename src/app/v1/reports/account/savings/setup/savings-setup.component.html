@@ -1,0 +1,110 @@
+@let settings = editor.form.controls.settings.controls;
+@let draft = editor.draft().settings;
+@let beforeBaseline = editor.periodBeforeBaseline() && !unavailableYear();
+<section class="report-section report-setup" aria-label="Report setup">
+  <section class="report-setup-section" aria-labelledby="savings-information-heading">
+    <h2 id="savings-information-heading" class="setup-section-heading">Report information</h2>
+    <div class="report-setup-body report-setup-body--with-period">
+      <div class="report-setup-field report-setup-name">
+        <label for="report-workbench-name">Name <span class="report-setup-required" aria-hidden="true">*</span></label>
+        <input id="report-workbench-name" class="v1-input" [formControl]="editor.name" autocomplete="off" required
+          [attr.aria-invalid]="editor.name.invalid && editor.name.touched || null" [attr.aria-describedby]="editor.name.invalid && editor.name.touched ? 'savings-name-help' : null">
+        @if (editor.name.invalid && editor.name.touched) { <p id="savings-name-help" class="v1-field-error">Enter a nonblank report name.</p> }
+      </div>
+      <div class="savings-period">
+        <div class="report-setup-field">
+          <label for="savings-end-month">End month <span class="report-setup-required" aria-hidden="true">*</span></label>
+          <select id="savings-end-month" class="v1-select" [formControl]="settings.endMonth" [attr.aria-invalid]="unavailableMonth() || beforeBaseline || null"
+            [attr.aria-describedby]="unavailableMonth() || beforeBaseline ? 'savings-month-help' : null" required>
+            <option [ngValue]="null">Not selected</option>
+            @if (unavailableMonth()) { <option [ngValue]="draft.endMonth">Saved month unavailable</option> }
+            @for (month of months; track month.monthNumValue) { <option [ngValue]="month.monthNumValue">{{ month.name }}</option> }
+          </select>
+        </div>
+        <div class="report-setup-field">
+          <label for="savings-end-year">End year <span class="report-setup-required" aria-hidden="true">*</span></label>
+          <select id="savings-end-year" class="v1-select" [formControl]="settings.endYear" [attr.aria-invalid]="unavailableYear() || null"
+            [attr.aria-describedby]="unavailableYear() ? 'savings-year-help' : null" required>
+            <option [ngValue]="null">Not selected</option>
+            @if (retainedYear()) { <option [ngValue]="draft.endYear">{{ draft.endYear }} — saved year unavailable</option> }
+            @for (year of editor.years(); track year) { <option [ngValue]="year">{{ context.workspace.account()?.fiscalYear === 'nonCalendarYear' ? 'FY ' : '' }}{{ year }}</option> }
+          </select>
+        </div>
+        @if (unavailableMonth()) { <p id="savings-month-help" class="report-setup-help v1-field-error">Choose a valid end month.</p> }
+        @else if (beforeBaseline) { <p id="savings-month-help" class="report-setup-help v1-field-error">Choose a month on or after the analysis baseline starts.</p> }
+        @if (unavailableYear()) { <p id="savings-year-help" class="report-setup-help v1-field-error">Choose an available year after the analysis baseline.</p> }
+        @switch (editor.calendarizationState()) {
+          @case ('ready') {
+            @if (!editor.years().length) { <p class="report-setup-help" role="status">There are no reporting years available for this selection.</p> }
+          }
+          @case ('error') {
+            <p class="v1-field-error" role="alert">Reporting years could not be loaded.</p>
+            <button type="button" class="v1-btn v1-btn--secondary" (click)="editor.retryCalendarization()">Retry reporting years</button>
+          }
+          @default { <p class="report-setup-help" role="status">Finding reporting years…</p> }
+        }
+      </div>
+    </div>
+  </section>
+
+  <app-account-report-analysis-selection [sectioned]="true"/>
+  <section class="report-setup-section report-content" aria-labelledby="account-savings-content">
+    <h2 id="account-savings-content" class="setup-section-heading">Included content</h2>
+    <div class="report-setup-body">
+      <div class="content-presets" role="group" aria-label="Content presets">
+        @for (preset of presets; track preset.id) {
+          <button type="button" class="content-preset v1-segmented__btn" [attr.aria-pressed]="presetControl.value === preset.id"
+            [disabled]="presetControl.disabled" (click)="presetControl.setValue(preset.id)">{{ preset.label }}</button>
+        }
+        <button type="button" class="content-preset v1-segmented__btn" [attr.aria-pressed]="presetControl.value === 'custom'"
+          [disabled]="presetControl.disabled" (click)="presetControl.setValue('custom')">Custom</button>
+      </div>
+      <table class="content-matrix" aria-labelledby="account-savings-content">
+        <colgroup><col><col class="content-format-column"><col class="content-format-column"></colgroup>
+        <thead><tr><th scope="col">Section</th><th scope="col" class="content-format">Tables</th><th scope="col" class="content-format">Charts</th></tr></thead>
+        @for (group of content; track group.flag) {
+          <tbody><tr class="content-scope"><th colspan="3" scope="rowgroup"><label class="report-setup-option"><input type="checkbox" [formControl]="settings[group.flag]"><span>{{ group.label }}</span></label></th></tr>
+          @for (row of group.rows; track row.label) {
+            <tr><th scope="row">{{ row.label }}</th>
+              @if (row.table) {
+                <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="settings[row.table]" [attr.aria-label]="group.label + ': ' + row.label + ' table'"><span class="content-mobile-label">Tables</span></label></td>
+              } @else { <td class="content-format content-not-applicable" aria-label="Not applicable">&#8212;</td> }
+              @if (row.chart) {
+                <td class="content-format"><label class="report-setup-option"><input type="checkbox" [formControl]="settings[row.chart]" [attr.aria-label]="group.label + ': ' + row.label + ' charts'"><span class="content-mobile-label">Charts</span></label></td>
+              } @else { <td class="content-format content-not-applicable" aria-label="Not applicable">&#8212;</td> }
+            </tr>
+          }
+          @if (group.flag === 'includePerformanceResults') {
+            <tr class="content-options-row"><td colspan="3">
+              <div class="performance-options" role="group" aria-label="Facility performance options">
+                <fieldset class="performance-metrics">
+                  <legend>Performance table metrics</legend>
+                  <div class="performance-metric-options">
+                    @for (metric of metrics; track metric.key) {
+                      <label class="report-setup-option"><input type="checkbox" [formControl]="settings[metric.key]"><span>{{ metric.label }}</span></label>
+                    }
+                  </div>
+                </fieldset>
+                <fieldset class="performance-chart-options">
+                  <legend>Chart display</legend>
+                  <div class="performance-performer-count">
+                    <label for="savings-performers">Top and bottom performers</label>
+                    <select id="savings-performers" class="v1-select" [formControl]="settings.numberOfTopPerformers">
+                      @for (count of performerCounts; track count) { <option [ngValue]="count">{{ count }}</option> }
+                    </select>
+                  </div>
+                </fieldset>
+              </div>
+            </td></tr>
+          }
+          </tbody>
+        }
+      </table>
+    </div>
+  </section>
+  <section class="report-setup-section" aria-labelledby="account-savings-columns">
+    <h2 id="account-savings-columns" class="setup-section-heading">Table columns</h2>
+    <div class="report-setup-body"><app-savings-column-options [columns]="settings.analysisTableColumns" [draft]="draft.analysisTableColumns" [defaults]="defaults"
+      [category]="editor.selectedAnalysis()?.analysisCategory === 'water' ? 'water' : 'energy'" [showProductionVariables]="false" defaultsLabel="Reset Columns" [canEdit]="editor.canEdit()"/></div>
+  </section>
+</section>

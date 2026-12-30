@@ -260,6 +260,139 @@ describe('Facility settings routed components', () => {
     );
   });
 
+  it.each([1234.567891234567, '1234.567891234567'])(
+    'preserves legacy square feet (%j) across unit changes, saves metric entry and reloads the preference', async storedArea => {
+    const squareFeet = Number(storedArea);
+    selectedFacility.set({ ...selectedFacility()!, size: storedArea as number, unitsOfMeasure: 'Metric' });
+    facilityHandler.update.mockImplementation(async updated => {
+      selectedFacility.set(updated);
+      return updated;
+    });
+    const fixture = createDetail(FacilitySettingsProfileComponent);
+    const size: HTMLInputElement = fixture.nativeElement.querySelector('[formControlName="size"]');
+    const unit: HTMLSelectElement = fixture.nativeElement.querySelector('[formControlName="floorAreaUnit"]');
+    expect(unit.value).toBe('ft2');
+    expect(size.valueAsNumber).toBe(squareFeet);
+    expect(facilityHandler.update).not.toHaveBeenCalled();
+
+    for (const [index, value] of ['m2', 'ft2', 'm2'].entries()) {
+      unit.value = value;
+      unit.dispatchEvent(new Event('change'));
+      await vi.waitFor(() => expect(fixture.componentInstance.saveState).toBe('saved'));
+      expect(facilityHandler.update).toHaveBeenNthCalledWith(index + 1,
+        expect.objectContaining({ size: squareFeet, floorAreaUnit: value }), 'account-a');
+      expect(size.valueAsNumber).toBeCloseTo(value === 'ft2' ? squareFeet : squareFeet / 10.7639, 8);
+    }
+
+    const area = fixture.componentInstance.form.controls.size;
+    for (const invalid of [-1, Infinity, Number.MAX_VALUE]) {
+      area.setValue(invalid);
+      await fixture.componentInstance.saveProfile();
+      expect(area.invalid).toBe(true);
+    }
+    expect(facilityHandler.update).toHaveBeenCalledTimes(3);
+    for (const [amount, stored] of [[0, 0], [null, undefined], [100.5, 100.5 * 10.7639]] as const) {
+      area.setValue(amount);
+      await fixture.componentInstance.saveProfile();
+      expect(facilityHandler.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ size: stored, floorAreaUnit: 'm2' }), 'account-a');
+    }
+
+    const saved = facilityHandler.update.mock.lastCall![0] as IdbFacility;
+    fixture.destroy();
+    selectedFacility.set({ ...saved, unitsOfMeasure: 'Imperial' });
+    const reopened = createDetail(FacilitySettingsProfileComponent);
+    expect(reopened.componentInstance.form.controls.floorAreaUnit.value).toBe('m2');
+    expect(reopened.componentInstance.form.controls.size.value).toBe(100.5);
+    expect(facilityHandler.update).toHaveBeenCalledTimes(6);
+  });
+
+  it('can save an unrelated profile edit when an older record has an unusable floor area', async () => {
+    const legacyArea = 'not recorded' as unknown as number;
+    selectedFacility.set({ ...selectedFacility()!, size: legacyArea });
+    const fixture = createDetail(FacilitySettingsProfileComponent);
+    const form = fixture.componentInstance.form;
+
+    expect(form.controls.size.value).toBeNull();
+    expect(facilityHandler.update).not.toHaveBeenCalled();
+    form.controls.name.setValue('Updated Facility');
+    await fixture.componentInstance.saveProfile();
+    expect(facilityHandler.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'Updated Facility', size: legacyArea }), 'account-a');
+
+    form.controls.size.setValue(1200);
+    form.controls.size.markAsDirty();
+    await fixture.componentInstance.saveProfile();
+    expect(facilityHandler.update).toHaveBeenLastCalledWith(expect.objectContaining({ size: 1200 }), 'account-a');
+  });
+
+  it('preserves the saved area when the browser reports a malformed number as empty', async () => {
+    selectedFacility.set({ ...selectedFacility()!, size: 1200 });
+    const fixture = createDetail(FacilitySettingsProfileComponent);
+    const size: HTMLInputElement = fixture.nativeElement.querySelector('[formControlName="size"]');
+    const unit: HTMLSelectElement = fixture.nativeElement.querySelector('[formControlName="floorAreaUnit"]');
+    const validity = vi.spyOn(size, 'validity', 'get').mockReturnValue({ ...size.validity, badInput: true });
+
+    size.value = '';
+    size.dispatchEvent(new Event('input'));
+    await fixture.componentInstance.saveProfile();
+    unit.value = 'm2';
+    unit.dispatchEvent(new Event('change'));
+
+    expect(fixture.componentInstance.form.controls.size.value).toBeNull();
+    expect(fixture.componentInstance.form.controls.size.hasError('badInput')).toBe(true);
+    expect(unit.value).toBe('ft2');
+    expect(facilityHandler.update).not.toHaveBeenCalled();
+
+    validity.mockRestore();
+    size.dispatchEvent(new Event('input'));
+    await fixture.componentInstance.saveProfile();
+    expect(facilityHandler.update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ size: undefined }), 'account-a');
+  });
+
+  it.each([
+    { action: 'Use company units', component: FacilitySettingsUnitsComponent, changes: { energyUnit: 'MMBtu' } },
+    { action: 'Use company goals', component: FacilitySettingsGoalsComponent,
+      changes: { sustainabilityQuestions: expect.objectContaining({ energyReductionPercent: 25 }) } },
+    { action: 'Use company reporting settings', component: FacilitySettingsFinancialComponent,
+      changes: { fiscalYear: 'calendarYear' } }
+  ])('copies only the confirmed settings for "$action"', async ({ action, component, changes }) => {
+    const facility = {
+      ...selectedFacility()!, energyUnit: 'GJ', fiscalYear: 'nonCalendarYear' as const, size: 1500, floorAreaUnit: 'm2' as const,
+      sustainabilityQuestions: { ...selectedFacility()!.sustainabilityQuestions, energyReductionPercent: 17 }
+    };
+    selectedFacility.set(facility);
+    const fixture = createDetail<FacilitySettingsUnitsComponent | FacilitySettingsGoalsComponent | FacilitySettingsFinancialComponent>(component);
+    const trigger = buttonByText(fixture, action);
+    trigger.focus();
+    trigger.click();
+
+    const modal = TestBed.inject(ModalPortalService);
+    const portal = modal.activePortal() as TemplatePortal;
+    expect(portal).toBeInstanceOf(TemplatePortal);
+    const view = portal.viewContainerRef.createEmbeddedView(portal.templateRef);
+    view.detectChanges();
+    const dialog = view.rootNodes.find(node => node.nodeName === 'APP-CONFIRMATION-DIALOG') as HTMLElement;
+    expect(dialog.querySelector('h2')!.textContent).toBe(`${action}?`);
+    expect(dialog.textContent).toContain('one-time update');
+    const cancel = [...dialog.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Cancel')!;
+    cancel.click();
+    expect(modal.activePortal()).toBeNull();
+    expect(facilityHandler.update).not.toHaveBeenCalled();
+    view.destroy();
+
+    trigger.click();
+    await fixture.componentInstance.confirmAccountSettingsUpdate();
+    expect(facilityHandler.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        energyUnit: facility.energyUnit, fiscalYear: facility.fiscalYear, size: facility.size, floorAreaUnit: facility.floorAreaUnit,
+        sustainabilityQuestions: expect.objectContaining({ energyReductionPercent: 17 }),
+        ...changes
+      }),
+      'account-a'
+    );
+  });
+
   it('shows validation without saving a blank facility name', async () => {
     vi.useFakeTimers();
     const fixture = createDetail(FacilitySettingsProfileComponent);
@@ -393,7 +526,7 @@ describe('Facility settings routed components', () => {
     const fixture = createDetail(FacilitySettingsGoalsComponent);
 
     expect(fixture.componentInstance.form.controls['displayEmissions']).toBeUndefined();
-    expect(fixture.nativeElement.textContent).toContain('Greenhouse emission/carbon reduction goal');
+    expect(fixture.nativeElement.textContent).toContain('Greenhouse gas reduction goal');
   });
 
   it('copies account goals only after confirmation and preserves failed local edits', async () => {
@@ -425,6 +558,27 @@ describe('Facility settings routed components', () => {
 
     expect(fixture.componentInstance.form.controls['energyReductionPercent'].value).toBe(40);
     expect(fixture.componentInstance.saveState).toBe('error');
+  });
+
+  it('saves an explicit water goal toggle without a separate Settings action', async () => {
+    const record = selectedFacility()!;
+    selectedFacility.set({ ...record, sustainabilityQuestions: { ...record.sustainabilityQuestions, waterReductionGoal: true } });
+    const fixture = createDetail(FacilitySettingsGoalsComponent);
+    const toggle = fixture.nativeElement.querySelector('input[formControlName="waterReductionGoal"]') as HTMLInputElement;
+
+    toggle.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(toggle.checked).toBe(false);
+    expect(fixture.nativeElement.textContent).not.toContain('Keep water goal off');
+    expect(facilityHandler.update).toHaveBeenCalledWith(expect.objectContaining({
+      guid: record.guid,
+      sustainabilityQuestions: expect.objectContaining({
+        energyReductionGoal: record.sustainabilityQuestions.energyReductionGoal,
+        waterReductionGoal: false, waterGoalOffConfirmed: true
+      })
+    }), 'account-a');
   });
 
   it('mirrors matching goal fields to the account for single-facility accounts', async () => {
@@ -575,7 +729,7 @@ describe('Facility settings routed components', () => {
     const units = createDetail(FacilitySettingsUnitsComponent);
     const goals = createDetail(FacilitySettingsGoalsComponent);
     const financial = createDetail(FacilitySettingsFinancialComponent);
-    for (const fixture of [profile, units, goals, financial]) expect(fixture.nativeElement.textContent).not.toContain('Update from account settings');
+    for (const fixture of [profile, units, goals, financial]) expect(fixture.nativeElement.textContent).not.toContain('Use company');
     expect(units.componentInstance.form.controls['energyUnit'].value).toBe('GJ');
     expect(commandBoundary.execute).not.toHaveBeenCalled();
     expect(singleFacilitySettings.update).not.toHaveBeenCalled();

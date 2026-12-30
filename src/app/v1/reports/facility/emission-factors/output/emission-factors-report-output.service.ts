@@ -27,7 +27,7 @@ export class EmissionFactorsReportOutputService {
       const blob = await this.pdf.build(emissionFactorsPdfDocument(snapshot), { signal: context.signal,
         strictAssets: true, orientation: 'landscape', format: 'a4',
         onProgress: (completed, total) => context.progress('Building emission factors report…', completed, total) });
-      return reportArtifact(blob, `${snapshot.name} - ${snapshot.results.facility.name} - ${snapshot.startYear}-${snapshot.endYear}`, 'pdf');
+      return reportArtifact(blob, snapshot.name, 'pdf', snapshot.results.facility.name);
     }
   });
 }

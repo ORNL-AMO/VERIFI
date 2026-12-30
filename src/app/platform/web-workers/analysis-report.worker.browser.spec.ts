@@ -2,6 +2,7 @@ import { firstValueFrom } from 'rxjs';
 import { buildAnalysisReportInputs } from '@domain/reports/analysis-report-inputs';
 import { calculateAnalysisDataChecks } from '@domain/reports/analysis-data-checks';
 import { calculateBetterPlantsReport } from '@domain/reports/better-plants-report-calculation';
+import { calculatePerformanceReport } from '@domain/reports/performance-report-calculation';
 import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
 import { AnalysisReportWorkerRequest, AnalysisReportWorkerResponse } from './analysis-report-worker.contract';
 import { runWorker } from './run-worker';
@@ -11,6 +12,13 @@ import { regressionAnalysisReportFixture } from '@domain/reports/testing/analysi
 import { getCalanderizedMeterData } from '@domain/calculations/calanderization/calanderizeMeters';
 
 describe('analysis report Worker', () => {
+  it.each([2022, 2024])('round-trips Performance year %s and its explicit checks policy', async reportYear => {
+    const inputs = buildAnalysisReportInputs(analysisReportFixture(), 'account-analysis');
+    expect(await run(await createWorker(), { operation: 'performance', inputs, reportYear })).toEqual({ ok: true,
+      operation: 'performance', value: calculatePerformanceReport(inputs, reportYear) });
+    expect(await run(await createWorker(), { operation: 'checks', inputs, years: [reportYear], purpose: 'performance' })).toEqual({ ok: true,
+      operation: 'checks', value: [calculateAnalysisDataChecks(inputs, reportYear, 'performance')] });
+  });
   it('uses account Modeling periods independently of selected-facility history, retaining review bounds', async () => {
     const inputs = buildAnalysisReportInputs(regressionAnalysisReportFixture(), 'account-analysis');
     const worker = await createWorker();

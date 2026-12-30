@@ -57,6 +57,14 @@ import { join } from 'path';
     <app-ui-icon name="emissionsFactorsReport" [size]="16" [strokeWidth]="2" [decorative]="false" label="Emissions factors report override"></app-ui-icon>
     <app-ui-icon name="emissionsReport" [size]="24" [decorative]="false" label="Emissions report"></app-ui-icon>
     <app-ui-icon name="emissionsReport" [size]="16" [strokeWidth]="2" [decorative]="false" label="Emissions report override"></app-ui-icon>
+    <app-ui-icon name="savingsReport" [size]="24" [decorative]="false" label="Savings report"></app-ui-icon>
+    <app-ui-icon name="savingsReport" [size]="16" [strokeWidth]="2" [decorative]="false" label="Savings report override"></app-ui-icon>
+    <app-ui-icon name="dataQualityReport" [size]="24" [decorative]="false" label="Data quality report"></app-ui-icon>
+    <app-ui-icon name="dataQualityReport" [size]="16" [strokeWidth]="2" [decorative]="false" label="Data quality report override"></app-ui-icon>
+    <app-ui-icon name="costSavingsReport" [size]="24" [decorative]="false" label="Cost savings report"></app-ui-icon>
+    <app-ui-icon name="costSavingsReport" [size]="16" [strokeWidth]="2" [decorative]="false" label="Cost savings report override"></app-ui-icon>
+    <app-ui-icon name="performanceReport" [size]="24" [decorative]="false" label="Performance report"></app-ui-icon>
+    <app-ui-icon name="performanceReport" [size]="16" [strokeWidth]="2" [decorative]="false" label="Performance report override"></app-ui-icon>
   `,
   imports: [IconComponent],
   standalone: true
@@ -78,8 +86,8 @@ describe('IconComponent', () => {
   it('renders Hugeicons icons with the v1 icon host class', () => {
     const icons = fixture.nativeElement.querySelectorAll('app-ui-icon hugeicons-icon');
 
-    expect(icons.length).toBe(44);
-    expect(fixture.nativeElement.querySelectorAll('app-ui-icon.v1-icon').length).toBe(44);
+    expect(icons.length).toBe(52);
+    expect(fixture.nativeElement.querySelectorAll('app-ui-icon.v1-icon').length).toBe(52);
   });
 
   it('keeps decorative icons hidden from assistive technology by default', () => {
@@ -111,6 +119,27 @@ describe('IconComponent', () => {
 
   it('retains the default stroke width for Hugeicons', () => {
     expect(fixture.nativeElement.querySelector('app-ui-icon path').getAttribute('stroke-width')).toBe('1.75');
+  });
+
+  it('renders the filled GitHub brand geometry from its design source', () => {
+    const github = TestBed.createComponent(IconComponent);
+    github.componentRef.setInput('name', 'github');
+    github.componentRef.setInput('size', 20);
+    github.componentRef.setInput('decorative', false);
+    github.componentRef.setInput('label', 'GitHub');
+    github.detectChanges();
+    const source = new DOMParser().parseFromString(
+      readFileSync(join(process.cwd(), 'src/assets/icons/github.svg'), 'utf8'), 'image/svg+xml'
+    );
+    const svg = github.nativeElement.querySelector('svg') as SVGElement;
+    const path = svg.querySelector('path')!;
+    expect(svg.getAttribute('width')).toBe('20');
+    expect(svg.querySelectorAll('path')).toHaveLength(1);
+    expect(path.getAttribute('d')).toBe(source.querySelector('path')?.getAttribute('d'));
+    expect(path.getAttribute('fill')).toBe('currentColor');
+    expect(path.getAttribute('stroke')).toBe('none');
+    expect(github.nativeElement.getAttribute('aria-label')).toBe('GitHub');
+    expect(github.nativeElement.getAttribute('role')).toBe('img');
   });
 
   it.each([
@@ -153,7 +182,15 @@ describe('IconComponent', () => {
     { file: 'emissions-factors-report.svg', index: 40, label: 'Emissions factors report', size: '24', stroke: undefined },
     { file: 'emissions-factors-report.svg', index: 41, label: 'Emissions factors report override', size: '16', stroke: '2' },
     { file: 'emissions-report.svg', index: 42, label: 'Emissions report', size: '24', stroke: undefined },
-    { file: 'emissions-report.svg', index: 43, label: 'Emissions report override', size: '16', stroke: '2' }
+    { file: 'emissions-report.svg', index: 43, label: 'Emissions report override', size: '16', stroke: '2' },
+    { file: 'savings-report.svg', index: 44, label: 'Savings report', size: '24', stroke: undefined },
+    { file: 'savings-report.svg', index: 45, label: 'Savings report override', size: '16', stroke: '2' },
+    { file: 'data-quality-report.svg', index: 46, label: 'Data quality report', size: '24', stroke: undefined },
+    { file: 'data-quality-report.svg', index: 47, label: 'Data quality report override', size: '16', stroke: '2' },
+    { file: 'cost-savings-report.svg', index: 48, label: 'Cost savings report', size: '24', stroke: undefined },
+    { file: 'cost-savings-report.svg', index: 49, label: 'Cost savings report override', size: '16', stroke: '2' },
+    { file: 'performance-report.svg', index: 50, label: 'Performance report', size: '24', stroke: undefined },
+    { file: 'performance-report.svg', index: 51, label: 'Performance report override', size: '16', stroke: '2' }
   ])('renders $file through the same themed, accessible icon API', ({ file, index, label, size, stroke }) => {
     const source = readFileSync(join(process.cwd(), 'src/assets/icons', file), 'utf8');
     const document = new DOMParser().parseFromString(source, 'image/svg+xml');

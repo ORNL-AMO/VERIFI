@@ -1,11 +1,42 @@
 import { PdfReportWriter } from './pdf-report-writer';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { inflateSync } from 'zlib';
+import { inflateSync } from 'node:zlib';
 import { ReportDocument } from '@shared/report-output/report-document.model';
 import { TextSection, ReportSection } from '@shared/report-output/report-section.model';
 
 describe('PdfReportWriter', () => {
+  it('keeps explicitly fitted columns on one page with all values and weighted widths', async () => {
+    const headers = Array.from({ length: 12 }, (_, index) => 'Metric ' + index);
+    const table: ReportSection = { type: 'table', title: 'Incremental improvement', headers,
+      rows: [headers.map((_, index) => 'value-' + index)], fitColumns: true, columnWidths: headers.map((_, index) => index ? 1 : .75) };
+    const blob = await new PdfReportWriter().build({ metadata: { title: 'Savings', dateGenerated: '', skipPage: true }, sections: [table] }, { strictAssets: true });
+    const pages = await pageStreams(blob);
+    expect(pages).toHaveLength(1);
+    for (let index = 0; index < headers.length; index++) expect(pages[0]).toContain('(value-' + index + ')');
+  });
+  it('repeats both name and utility on every wide-table column band', async () => {
+    const document: ReportDocument = { metadata: { title: 'Groups', dateGenerated: '', skipPage: true }, sections: [
+      { type: 'table', headers: ['Name', 'Utility', ...Array.from({ length: 12 }, (_, index) => `Year ${index}`)],
+        rows: [['Plant A', 'Heating', ...Array.from({ length: 12 }, (_, index) => String(index))]], repeatLeadingColumns: 2 }
+    ] as ReportSection[] };
+    const blob = await new PdfReportWriter().build(document, { strictAssets: true, orientation: 'landscape' });
+    const content = await blobText(blob);
+    const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(blob);
+    });
+    const raw = Buffer.from(bytes).toString('latin1');
+    const text = [...raw.matchAll(/<<([^]*?)>>\s*stream\r?\n([^]*?)\r?\nendstream/g)]
+      .map(match => match[1].includes('/FlateDecode') ? inflateSync(Buffer.from(match[2], 'latin1')).toString('latin1') : match[2]).join('\n');
+    await saveArtifact(blob, 'group-wide-identifiers.pdf');
+    const pages = (content.match(/\/Type \/Page\b/g) ?? []).length;
+    expect(pages).toBeGreaterThan(1);
+    expect((text.match(/\(Utility\) Tj/g) ?? []).length).toBe(pages);
+    expect((text.match(/\(Heating\) Tj/g) ?? []).length).toBe(pages);
+  });
   it('generates a PDF with wide tables and multi-page notes without downloading', async () => {
     const writer = new PdfReportWriter();
     const document: ReportDocument = { metadata: { title: 'Facility report', dateGenerated: '2026-01-01', skipPage: true }, sections: [

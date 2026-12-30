@@ -288,9 +288,9 @@ function useChartMetrics(
   const unit = comparisonUnit(first);
   return [
     { id: 'firstActual', label: `${first.analysis.name} actual`, unit, color: 'var(--v1-chart-series-1)' },
-    { id: 'firstAdjusted', label: `${first.analysis.name} adjusted`, unit, color: 'var(--v1-chart-series-2)' },
+    { id: 'firstAdjusted', label: `${first.analysis.name} · Adjusted baseline use`, unit, color: 'var(--v1-chart-series-2)' },
     { id: 'secondActual', label: `${second.analysis.name} actual`, unit, color: 'var(--v1-chart-series-3)' },
-    { id: 'secondAdjusted', label: `${second.analysis.name} adjusted`, unit, color: 'var(--v1-chart-series-4)' }
+    { id: 'secondAdjusted', label: `${second.analysis.name} · Adjusted baseline use`, unit, color: 'var(--v1-chart-series-4)' }
   ];
 }
 
@@ -433,7 +433,7 @@ function useChartCompatibilityMessage(
   if (first.category === 'energy' && first.analysis.energyIsSource !== second.analysis.energyIsSource) {
     reasons.push('different site/source bases');
   }
-  return `Actual and adjusted use cannot share one chart because these analyses use ${reasons.join(' and ')}. Their percentage-improvement results remain comparable.`;
+  return `Actual and adjusted baseline use cannot share one chart because these analyses use ${reasons.join(' and ')}. Their percentage-improvement results remain comparable.`;
 }
 
 function readyAnnualRows(card: FacilityAnalysisInventoryCard): readonly AnnualAnalysisSummary[] {

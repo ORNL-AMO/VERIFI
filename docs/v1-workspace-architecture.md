@@ -16,6 +16,14 @@ Path exits from Data inventory leaves and Analysis use registration-backed leave
 
 Async completions check captured ownership and component lifetime before navigation, output, error, or focus effects. Durable commits are not undone when their view disappears. Successful creation/copy releases blocking state, closes the parent drawer, then opens the committed record; failed navigation must not offer to create it again.
 
+## Info pages
+
+Info follows Upload in the primary rail. Its section navigation lists About, Feedback, Acknowledgments, and Privacy; Help remains outside this section. Welcome exposes the same four pages through its Info group.
+
+Public `/v1/info/<page>` routes require no active workspace. Account and facility workspace routes append `/info/<page>` and render the same content within the workspace shell. Bare and unknown Info paths open About. Account Info is exempt from single-facility canonicalization and never initializes analysis pairs.
+
+Workspace entry uses the effective account/facility context and captures the accepted source URL as `returnUrl`, retaining scope, query parameters, and fragment across Info pages and refreshes. Return destinations must be local, non-Info workspace routes owned by the committed account; invalid origins fall back to owner Home. Existing destination recovery handles removed resources. Changing facility scope retains the Info page and clears its previous origin. Entry and return retain normal editor leave protection.
+
 ## Panel sizing
 
 `WorkspaceLayoutService` owns device-local panel widths separately from navigation/open state and account data. Navigation defaults to 17rem (14–26rem), support to 22rem (18–36rem). Versioned `v1WorkspaceLayout` local-storage preferences use rem and survive routes, account changes, and restarts; unavailable storage leaves resizing usable in memory. Widths never enter IndexedDB or backups.
@@ -62,17 +70,21 @@ Selection spans pages and clears on filter/scope changes. Bulk deletion reviews 
 
 ## Inventory charts and capture
 
+Use the shared [chart standards](agents/v1-visual-foundation.md#chart-standards) for chart lines, markers, labels, and keyboard interaction.
+
 Resource-owned pure projections shape charts; the shared renderer owns canvas lifetime and resizing. Meter energy/water/cost projections reuse one canonical calendarization result with account settings at All facilities and facility settings under named scope. Group, facility, and individual series retain owner/GUID provenance, qualified labels, and Unassigned grouping. Never replace missing observations with zero or confuse genuine gaps with alignment padding. Meter totals must match their represented individual contributions without double counting.
 
 Predictor charts use saved histories only, preserving units, duplicate observations, and gaps without weather retrieval or automatic aggregation/conversion. Default single-history selection uses radios; explicit multiple-predictor mode compares raw values on a shared scale labeled Units ignored. Keep original units in accessible labels.
 
 Charts follow all matching items rather than the current page. Offer meter metrics with finite samples, including real zero; trace visibility does not determine availability. A sole available metric needs no toggle; an unavailable choice falls back to the first available metric. Chart demand remains lazy and ends with its route/controller lifetime.
 
+Meter grouping controls appear in the order Individual meters, Meter groups, and Facility totals. Show Meter groups when a chart group combines at least two matching meters. A Meter groups preference falls back to Individual meters while grouping is unavailable and resumes when grouping is available again.
+
 Scope-keyed chart memory retains grouping, metric, visibility, zoom, and Predictor mode. Charts stay open across scope changes while bulk selection clears. Facility-grouped trace metadata separates short names from full owner-qualified labels. Checkboxes control visibility; double-click/keyboard activation isolates a trace or facility, and repeating restores current traces. Collapse retains visibility. Hover/focus changes presentation without recalculation or zoom changes. Narrow trace panels become focus-managed drawers.
 
 The chart sheet keeps the header chooser accessible while the shell dims and makes routed content inert below the actual header. Closing/replacing the portal clears blocking before restoring focus; print omits the backdrop. Comparison sessions keep two ordered choices and clear on context changes.
 
-Inventory capture preserves actual membership, grouping, resource identities, order, appearance, settings, and measured-value/quality meaning. Explain and block capture when that fidelity cannot be represented. Keep one proposal identity across write retry or committed-refresh recovery; pending capture participates in sheet-close protection. Saved intent and provider/version compatibility belong to [utility visualizations](v1-utility-visualizations.md).
+Inventory chart saving is paused. Users create and edit saved charts in Visualizations. The retained fidelity adapter is described in the [utility visualization reference](v1-utility-visualizations.md#monthly-meter-capture).
 
 ## Single-facility presentation and Settings
 

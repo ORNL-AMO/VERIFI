@@ -1,113 +1,141 @@
 @let account = editor.account();
 @let state = editor.saveState();
 @if (account) {
-  <div class="data-validation-settings">
-    <form class="v1-settings-panel" [class.v1-settings-panel--facility]="facilityContext" [formGroup]="editor.stalenessForm" aria-label="Data staleness">
-      <div class="v1-settings-panel__heading">
-        <div><p>Data Validation</p><h2>Data staleness alerts</h2></div>
-        <div class="data-validation-settings__save-feedback">
-          <span role="status" class="v1-settings-panel__status" [class.v1-settings-panel__status--error]="state === 'error'">
-            @if (state === 'saving') { <app-ui-icon name="loading" spin></app-ui-icon> Saving }
-            @else if (state === 'saved') { <app-ui-icon name="check"></app-ui-icon> Saved }
-            @else if (state === 'error') {
-              <app-ui-icon name="warning"></app-ui-icon><span aria-hidden="true">Action needed</span>
-              <span class="visually-hidden">{{ editor.saveError() }}</span>
-            }
-          </span>
-          @if (state === 'error') {
-            <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [title]="editor.saveError()" [disabled]="!editor.canWrite()" (click)="editor.retry()">Retry</button>
+  @let showSources = facilityContext && !editor.singleFacilityPresentation();
+  <section class="v1-settings-panel data-validation-settings" [class.v1-settings-panel--facility]="facilityContext" aria-labelledby="data-validation-title">
+    <div class="v1-settings-panel__heading">
+      <h2 id="data-validation-title">Data Validation</h2>
+      <span role="status" class="v1-settings-panel__status">
+        @if (state === 'saving') { <app-ui-icon name="loading" spin></app-ui-icon> Saving }
+        @else if (state === 'saved') { <app-ui-icon name="check"></app-ui-icon> Saved }
+      </span>
+    </div>
+    <div role="status" [class.data-validation-settings__save-feedback]="state === 'error'">
+      @if (state === 'error') {
+        <div>
+          <strong>{{ editor.saveFailureTitle() }}</strong>
+          <p>{{ editor.saveError() }}</p>
+        </div>
+        <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet"
+          [disabled]="!editor.canRetry()" (click)="editor.retry()">Try again</button>
+      }
+    </div>
+
+    <form class="data-validation-settings__row" [formGroup]="editor.stalenessForm" aria-labelledby="staleness-setting-title">
+      @let staleness = editor.stalenessForm.controls;
+      @let stalenessInherited = showSources && staleness.useAccountSettings.value;
+      <h3 id="staleness-setting-title">Data staleness alerts</h3>
+      @if (showSources) {
+        <ng-container *ngTemplateOutlet="companySettings; context: { $implicit: 'staleness', inherited: stalenessInherited }"></ng-container>
+      }
+      <div class="data-validation-settings__body">
+        @if (stalenessInherited) {
+          @if (staleness.enabled.value) {
+            <p>Warn after {{ staleness.thresholdMonths.value }} months without a reading.</p>
+          } @else {
+            <p>Alerts off</p>
           }
-        </div>
-      </div>
-      @if (facilityContext && !editor.singleFacilityPresentation()) {
-        @if (editor.stalenessDiffer()) {
-          <div class="v1-alert v1-alert--info">
-            <span>Facility staleness settings differ from {{ account.name }}.</span>
-            <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!editor.canWrite()" (click)="openAccountUpdateConfirm('staleness')">Update from account settings</button>
-          </div>
-        }
-        <label class="v1-settings-choice v1-settings-choice--block">
-          <input type="checkbox" formControlName="useAccountSettings"><span>Use account-level settings</span>
-        </label>
-        @if (editor.stalenessForm.controls.useAccountSettings.value) {
-          <p>This facility inherits staleness settings from {{ account.name }}.</p>
-        }
-      }
-      <label class="v1-settings-choice v1-settings-choice--block">
-        <input type="checkbox" formControlName="enabled"><span>Enable time-based staleness alerts</span>
-      </label>
-      @if (editor.stalenessForm.controls.enabled.value) {
-        <label><span>Alert when data is older than</span>
-          <select class="v1-select" formControlName="thresholdMonths">
-            @for (option of stalenessOptions; track option.value) { <option [ngValue]="option.value">{{ option.label }}</option> }
-          </select>
-        </label>
-      }
-    </form>
-    <form class="v1-settings-panel" [class.v1-settings-panel--facility]="facilityContext" [formGroup]="editor.expectedRangeForm" aria-label="Expected-range warnings">
-      <div class="v1-settings-panel__heading"><div><p>Data Validation</p><h2>Expected-range warnings</h2></div></div>
-      @if (facilityContext && !editor.singleFacilityPresentation()) {
-        @if (editor.expectedRangeDiffer()) {
-          <div class="v1-alert v1-alert--info">
-            <span>Facility expected-range settings differ from {{ account.name }}.</span>
-            <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!editor.canWrite()" (click)="openAccountUpdateConfirm('expectedRange')">Update from account settings</button>
-          </div>
-        }
-        <label class="v1-settings-choice v1-settings-choice--block">
-          <input type="checkbox" formControlName="useAccountSettings"><span>Use account-level settings</span>
-        </label>
-        @if (editor.expectedRangeForm.controls.useAccountSettings.value) {
-          <p>This facility inherits expected-range settings from {{ account.name }}.</p>
-        }
-      }
-      <label class="v1-settings-choice v1-settings-choice--block">
-        <input type="checkbox" formControlName="enabled" aria-describedby="expected-range-help"><span>Enable expected-range warnings</span>
-      </label>
-      <div id="expected-range-help" class="data-validation-settings__help">
-        <p>Show status warnings for meter consumption, meter cost, and predictor values outside the expected range.</p>
-        <p>Data Quality Reports calculate the expected range from your readings using the median and median absolute deviation (MAD). The reports continue to show expected ranges, outlier statistics, and highlighting when these warnings are disabled.</p>
-      </div>
-    </form>
-    <form class="v1-settings-panel" [class.v1-settings-panel--facility]="facilityContext" [formGroup]="editor.weatherGapForm" aria-label="Weather data gap warnings">
-      <div class="v1-settings-panel__heading"><div><p>Data Validation</p><h2>Weather data gap warnings</h2></div></div>
-      @if (facilityContext && !editor.singleFacilityPresentation()) {
-        <label class="v1-settings-choice v1-settings-choice--block">
-          <input type="checkbox" formControlName="useAccountSettings"><span>Use account-level settings</span>
-        </label>
-        @if (editor.weatherGapForm.controls.useAccountSettings.value) {
-          <p>This facility inherits weather gap settings from {{ account.name }}.</p>
         } @else {
-          <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet data-validation-settings__use-account" [disabled]="!editor.canWrite()" (click)="openAccountUpdateConfirm('weatherGap')">Update from account settings</button>
+          <div class="data-validation-settings__controls">
+            <label class="v1-settings-choice">
+              <input type="checkbox" formControlName="enabled"><span>Enable staleness alerts</span>
+            </label>
+            @if (staleness.enabled.value) {
+              <label class="data-validation-settings__inline-field">
+                <span>Latest reading older than</span>
+                <select class="v1-select" formControlName="thresholdMonths">
+                  @for (option of stalenessOptions; track option.value) { <option [ngValue]="option.value">{{ option.label }}</option> }
+                </select>
+              </label>
+            }
+          </div>
         }
-      }
-      <label class="v1-settings-choice v1-settings-choice--block">
-        <input type="checkbox" formControlName="enabled" aria-describedby="weather-gap-help"><span>Enable weather gap warnings</span>
-      </label>
-      @if (editor.weatherGapForm.controls.enabled.value) {
-        @let invalid = editor.weatherGapThresholdError();
-        <div class="data-validation-settings__threshold" [class.data-validation-settings__threshold--invalid]="invalid">
-          <label><span>Warn when a gap exceeds (hours)</span>
-            <input class="form-control" type="number" step="1" min="1" formControlName="thresholdHours"
-              [attr.aria-invalid]="invalid ? 'true' : null" aria-describedby="weather-gap-threshold-hint weather-gap-help"
-              (blur)="editor.commitWeatherGapThreshold()" (keydown.enter)="$event.preventDefault(); editor.commitWeatherGapThreshold()">
-          </label>
-          <small id="weather-gap-threshold-hint">Use whole hours (1 or more).</small>
-          <span class="visually-hidden" role="status">
-            @if (invalid) { Enter a positive whole number of hours. }
-          </span>
-        </div>
-      }
-      <div id="weather-gap-help" class="data-validation-settings__help">
-        <p>Warn when station readings are too far apart or too far from the start or end of the month. Missing source data and revised readings still warn when they can be identified separately.</p>
-        <p>Older readings store one warning for both gaps and missing source data. Turning off gap warnings hides that combined warning. Refresh source data to apply a custom cutoff to older readings.</p>
       </div>
     </form>
-  </div>
+
+    <form class="data-validation-settings__row" [formGroup]="editor.expectedRangeForm" aria-labelledby="expectedRange-setting-title">
+      @let range = editor.expectedRangeForm.controls;
+      @let rangeInherited = showSources && range.useAccountSettings.value;
+      <h3 id="expectedRange-setting-title">Unusual readings</h3>
+      @if (showSources) {
+        <ng-container *ngTemplateOutlet="companySettings; context: { $implicit: 'expectedRange', inherited: rangeInherited }"></ng-container>
+      }
+      <div class="data-validation-settings__body">
+        @if (rangeInherited) {
+          <p>{{ range.enabled.value ? 'Warn about unusual usage, cost, or predictor values.' : 'Alerts off' }}</p>
+        } @else {
+          <label class="v1-settings-choice">
+            <input type="checkbox" formControlName="enabled"><span>Warn about unusual usage, cost, or predictor values</span>
+          </label>
+        }
+        <details class="data-validation-settings__help">
+          <summary>How unusual readings are flagged</summary>
+          <p>The expected range uses the median and median absolute deviation of your readings. Data Quality Reports still show unusual readings when alerts are off.</p>
+        </details>
+      </div>
+    </form>
+
+    <form class="data-validation-settings__row" [formGroup]="editor.weatherGapForm" aria-labelledby="weatherGap-setting-title">
+      @let weather = editor.weatherGapForm.controls;
+      @let weatherInherited = showSources && weather.useAccountSettings.value;
+      <h3 id="weatherGap-setting-title">Weather gaps</h3>
+      @if (showSources) {
+        <ng-container *ngTemplateOutlet="companySettings; context: { $implicit: 'weatherGap', inherited: weatherInherited }"></ng-container>
+      }
+      <div class="data-validation-settings__body">
+        @if (weatherInherited) {
+          @if (weather.enabled.value) {
+            @let hours = weather.thresholdHours.value;
+            <p>Warn when readings are more than {{ hours }} {{ hours === 1 ? 'hour' : 'hours' }} apart.</p>
+          } @else {
+            <p>Alerts off</p>
+          }
+        } @else {
+          <div class="data-validation-settings__controls">
+            <label class="v1-settings-choice">
+              <input type="checkbox" formControlName="enabled"><span>Enable weather gap alerts</span>
+            </label>
+            @if (weather.enabled.value) {
+              @let invalid = editor.weatherGapThresholdError();
+              <label class="data-validation-settings__inline-field">
+                <span>Gap longer than</span>
+                <input type="number" step="1" min="1" formControlName="thresholdHours"
+                  [attr.aria-invalid]="invalid ? 'true' : null" aria-describedby="weather-gap-threshold-hint"
+                  (blur)="editor.commitWeatherGapThreshold()" (keydown.enter)="$event.preventDefault(); editor.commitWeatherGapThreshold()">
+                <span>hours</span>
+              </label>
+              <small id="weather-gap-threshold-hint" aria-live="polite" [class.visually-hidden]="!invalid">
+                {{ invalid ? 'Enter a whole number of hours, 1 or more.' : 'Whole hours, 1 or more.' }}
+              </small>
+            }
+          </div>
+        }
+        <details class="data-validation-settings__help">
+          <summary>What counts as a weather gap?</summary>
+          <p>Gaps include the time from the start of the month to the first reading and from the last reading to the end of the month.</p>
+          <p>Older readings combine gap and missing-data warnings. Turning off gap alerts hides the combined warning. Refresh weather data to apply a new cutoff to older readings.</p>
+        </details>
+      </div>
+    </form>
+  </section>
 }
+
+<ng-template #companySettings let-group let-inherited="inherited">
+  <div class="data-validation-settings__company">
+    <span class="v1-badge" [class.v1-badge--info]="inherited">{{ inherited ? 'Company Setting' : 'Facility Setting' }}</span>
+    <button type="button" class="v1-btn v1-btn--sm v1-btn--quiet" [disabled]="!editor.canWrite()"
+      [attr.aria-describedby]="group + '-setting-title'" (click)="toggleCompanySettings(group)">
+      <app-ui-icon [name]="inherited ? 'edit' : 'account'"/>
+      {{ inherited ? 'Modify this facility' : 'Use Company Setting' }}
+    </button>
+  </div>
+</ng-template>
+
 <ng-template #accountUpdateConfirm>
-  <app-confirmation-dialog title="Update this facility with the account settings?" titleId="data-quality-update-title"
-    cancelAriaLabel="Cancel account settings update" confirmLabel="Update facility" confirmClass="v1-btn--primary"
+  <app-confirmation-dialog title="Follow company settings?" titleId="data-quality-update-title"
+    cancelAriaLabel="Cancel following company settings" confirmLabel="Use Company Setting" confirmClass="v1-btn--primary"
+    [confirmDisabled]="!editor.canWrite()"
     (cancelled)="cancelAccountUpdateConfirm()" (confirmed)="confirmAccountSettingsUpdate()">
-    <p>The facility {{ groupNames[confirmGroup()] }} settings will be replaced with the settings from {{ account?.name }} and will inherit future account changes.</p>
+    <p>Use {{ account?.name }}’s settings for {{ groupNames[confirmGroup()] }}. Future company changes apply here too.</p>
   </app-confirmation-dialog>
 </ng-template>

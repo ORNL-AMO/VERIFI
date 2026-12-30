@@ -6,6 +6,7 @@ import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace
 import { HomeCommands } from '@data/account-workspace/home-commands.service';
 import { homeOwnerResolutionState } from '@data/home/home-references';
 import { HomeOwner } from '@domain/home/home-dashboard';
+import { homeGoalWidgetVisible } from '@domain/home/home-goals';
 import { WorkspaceContextService } from '@app/v1/shell/workspace-context.service';
 import { homeOwnerRoute } from '@app/v1/routing/workspace-route';
 import { HOME_SCREENS } from '../home-screens';
@@ -61,7 +62,9 @@ export class HomeContext {
   readonly shortcutChoices = computed(() => { const snapshot = this.workspace.snapshot(); return snapshot ? homeShortcutChoices(snapshot) : []; });
   readonly widgetShells = computed(() => {
     const entry = this.selected(), snapshot = this.workspace.snapshot();
-    return entry && snapshot ? this.widgets().map(widget => homeWidgetView(entry.record ?? { accountId: snapshot.account.guid }, widget, snapshot, [], this.shortcutChoices())) : [];
+    return entry && snapshot ? this.widgets()
+      .filter(widget => homeGoalWidgetVisible(widget, snapshot))
+      .map(widget => homeWidgetView(entry.record ?? { accountId: snapshot.account.guid }, widget, snapshot, [], this.shortcutChoices())) : [];
   });
   readonly ownerRoute = computed(() => { const owner = this.owner(); return owner ? homeOwnerRoute(owner) : ['/v1']; });
   readonly defaultRoute = computed(() => this.entries().find(entry => entry.key === this.defaultGuid())?.route ?? this.ownerRoute());

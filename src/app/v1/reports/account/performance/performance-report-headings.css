@@ -1,0 +1,34 @@
+/* Keep the report hierarchy consistent across independently scoped components. */
+h3 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--v1-text);
+  font-family: inherit;
+  font-size: 1.65rem;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+h4, h5, .performance-table-title {
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+  color: var(--v1-text);
+  font-family: inherit;
+  font-size: 1.2rem;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-align: left;
+  text-decoration-line: underline;
+  text-decoration-color: var(--v1-muted);
+  text-decoration-thickness: 1px;
+  text-underline-offset: .35em;
+  text-decoration-skip-ink: auto;
+  overflow-wrap: anywhere;
+}

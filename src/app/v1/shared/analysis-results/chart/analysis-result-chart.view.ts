@@ -69,11 +69,11 @@ export function annualUseChartMetrics(category: 'energy' | 'water' | undefined, 
   return category === 'water'
     ? [
       { id: 'actual', label: 'Actual Water Consumption', unit },
-      { id: 'calculated', label: 'Calculated Water Consumption', unit }
+      { id: 'calculated', label: 'Adjusted baseline use', unit }
     ]
     : [
       { id: 'actual', label: 'Actual Energy Use', unit },
-      { id: 'calculated', label: 'Calculated Energy Use', unit }
+      { id: 'calculated', label: 'Adjusted baseline use', unit }
     ];
 }
 
@@ -98,11 +98,11 @@ export function monthlyUseChartMetrics(category: 'energy' | 'water' | undefined,
   return category === 'water'
     ? [
       { id: 'actual', label: 'Actual Water Consumption', unit, color: 'var(--v1-muted)' },
-      { id: 'calculated', label: 'Calculated Water Consumption', unit, color: 'var(--v1-chart-series-3)' }
+      { id: 'calculated', label: 'Adjusted baseline use', unit, color: 'var(--v1-chart-series-3)' }
     ]
     : [
       { id: 'actual', label: 'Actual Energy Use', unit, color: 'var(--v1-muted)' },
-      { id: 'calculated', label: 'Calculated Energy Use', unit, color: 'var(--v1-chart-series-4)' }
+      { id: 'calculated', label: 'Adjusted baseline use', unit, color: 'var(--v1-chart-series-4)' }
     ];
 }
 

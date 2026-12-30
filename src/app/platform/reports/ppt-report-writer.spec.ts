@@ -6,6 +6,18 @@ import { PptDocument } from '@shared/report-output/ppt-document';
 import { getPptAxisSpec } from '@shared/report-output/ppt-slide';
 
 describe('PptReportWriter', () => {
+  it('keeps explicitly fitted columns editable on one wide slide at the minimum font size', async () => {
+    const headers = ['Year', ...Array.from({ length: 8 }, (_, index) => 'Improvement metric ' + index)];
+    const document: PptDocument = { metadata: { title: 'Savings' }, slides: [{ type: 'table', title: 'Incremental improvement', headers,
+      rows: [headers.map((_, index) => 'value-' + index)], fitColumns: true, columnWidths: headers.map((_, index) => index ? 1 : .75) }] };
+    const zip = await load(await new PptReportWriter().build(document, { layout: 'wide', minimumTableFontSize: 12 }));
+    const slides = zip.file(/ppt\/slides\/slide\d+\.xml$/);
+    expect(slides).toHaveLength(1);
+    const xml = await slides[0].async('string');
+    expect((xml.match(/<a:gridCol /g) ?? [])).toHaveLength(9);
+    for (let index = 0; index < headers.length; index++) expect(xml).toContain('value-' + index);
+    expect(xml).toContain('sz="1200"');
+  });
   it('keeps native charts and tables editable in a wide presentation', async () => {
     const document: PptDocument = { metadata: { title: 'Facility report' }, slides: [
       { type: 'chart', title: 'Annual consumption', chartType: 'bar', labels: ['2024', '2025'],

@@ -47,7 +47,7 @@ describe('Home goal demand', () => {
     expect(root.querySelector('button')).toBeNull();
   });
 
-  it('shows every facility, queues reporting demand, and cancels queued work when selections change', async () => {
+  it('hides disabled goals, includes owned facilities, and cancels queued reporting when selections change', async () => {
     const initial = homeSnapshot(), first = initial.facilities[0];
     const analysis = {...getNewIdbAnalysisItem(initial.account, first, [], [], 'energy'), guid: 'analysis'};
     const second = { ...getNewIdbFacility(initial.account), guid: 'second', name: 'Second facility', selectedEnergyAnalysisId: 'second-analysis' };
@@ -65,7 +65,8 @@ describe('Home goal demand', () => {
     fixture.componentRef.setInput('widget', {id: 'progress', kind: 'table', settings: {view: 'facility-progress', measure: 'energy', categories: ['energy', 'water'], period: 'latest-result'}});
     fixture.detectChanges();
     await vi.waitFor(() => expect(acquire).toHaveBeenCalledTimes(1));
-    expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(6);
+    const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody th')];
+    expect(rows.map(row => row.textContent?.trim())).toEqual(['Facility A · energy', 'Second facility · energy', 'No analysis · energy']);
     expect([...fixture.nativeElement.querySelectorAll('a[href*=settings]')].every((a: HTMLAnchorElement) => a.getAttribute('href')!.endsWith('/settings/goals'))).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('No analysis');
     snapshot.set({...snapshot(), facilities: snapshot().facilities.map(f => ({...f, selectedEnergyAnalysisId: undefined}))}); fixture.detectChanges();

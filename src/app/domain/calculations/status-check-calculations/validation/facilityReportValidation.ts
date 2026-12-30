@@ -1,7 +1,7 @@
 import { IdbFacilityReport } from "@data/models/idbModels/facilityReport";
 import { AnalysisSetupErrors, FacilityReportErrors } from "@data/models/validation";
 import { validEmissionFactorYear, validEmissionFactorsPeriod } from '@domain/reports/emission-factors/emission-factors-period';
-import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/sharedSavingsReport';
+import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 
 export function getFacilityReportErrors(facilityReport: IdbFacilityReport,
     analysisSetupErrors: Array<AnalysisSetupErrors>): FacilityReportErrors {

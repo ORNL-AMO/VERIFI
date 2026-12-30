@@ -93,7 +93,7 @@
   </article>
 } @else if (widget().kind === 'table') {
   <div class="table-region" role="region" aria-label="Facility progress" tabindex="0"><table>
-    <caption>Latest reporting results, goals and readiness for every owned facility</caption>
+    <caption>Latest reporting results, goals and readiness for participating facilities</caption>
     <thead><tr><th scope="col">Facility / category</th><th scope="col">Goal, analysis and latest result</th></tr></thead>
     <tbody>@for (context of contexts(); track context.key) { <tr><th scope="row"><a [routerLink]="context.analysisRoute" [queryParams]="context.query">{{ context.ownerName }}</a> · {{ context.category }}</th><td><ng-container [ngTemplateOutlet]="details" [ngTemplateOutletContext]="{ $implicit: context }"/></td></tr> }</tbody>
   </table></div>

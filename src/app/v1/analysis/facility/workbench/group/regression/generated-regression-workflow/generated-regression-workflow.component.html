@@ -69,22 +69,37 @@
             </label>
             <div class="v1-generated-regression__issue-filters">
               <label><input type="checkbox" [formControl]="controller.showInvalid" /> Show models with critical issues</label>
-              <label><input type="checkbox" [formControl]="controller.showFailedValidation" /> Show models with validation issues</label>
+              <label><input type="checkbox" [formControl]="controller.showFailedValidation" /> Show moderate warnings</label>
             </div>
           </div>
         </div>
         @if (rows().length) {
+          @let activeSortField = sortField();
+          @let ascending = sortDirection() === 'asc';
+          @let activeSortDirection = ascending ? 'ascending' : 'descending';
+          @let activeSortIcon = ascending ? 'sortAsc' : 'sortDesc';
           <div class="v1-table-scroll" tabindex="0" role="region" aria-label="Generated regression models">
             <table>
             <thead><tr>
               <th scope="col" class="v1-generated-regression__current-column">Current</th>
-              <th scope="col" [attr.aria-sort]="sortField() === 'modelYear' ? (sortDirection() === 'asc' ? 'ascending' : 'descending') : null"><button type="button" class="v1-generated-regression__sort" [class.active]="sortField() === 'modelYear'" (click)="sort('modelYear')">Model year<app-ui-icon [name]="sortDirection() === 'desc' ? 'sortDesc' : 'sortAsc'"></app-ui-icon></button></th>
-              <th scope="col">Predictors and {{ modeledQuantityLabel() }} Equation</th>
-              <th scope="col" class="v1-generated-regression__number" [attr.aria-sort]="sortField() === 'adjust_R2' ? (sortDirection() === 'asc' ? 'ascending' : 'descending') : null"><button type="button" class="v1-generated-regression__sort" [class.active]="sortField() === 'adjust_R2'" (click)="sort('adjust_R2')">Adjusted R²<app-ui-icon [name]="sortDirection() === 'desc' ? 'sortDesc' : 'sortAsc'"></app-ui-icon></button></th>
-              <th scope="col" class="v1-generated-regression__number" [attr.aria-sort]="sortField() === 'R2' ? (sortDirection() === 'asc' ? 'ascending' : 'descending') : null"><button type="button" class="v1-generated-regression__sort" [class.active]="sortField() === 'R2'" (click)="sort('R2')">R²<app-ui-icon [name]="sortDirection() === 'desc' ? 'sortDesc' : 'sortAsc'"></app-ui-icon></button></th>
-              <th scope="col" class="v1-generated-regression__number" [attr.aria-sort]="sortField() === 'modelPValue' ? (sortDirection() === 'asc' ? 'ascending' : 'descending') : null"><button type="button" class="v1-generated-regression__sort" [class.active]="sortField() === 'modelPValue'" (click)="sort('modelPValue')">Model p-value<app-ui-icon [name]="sortDirection() === 'desc' ? 'sortDesc' : 'sortAsc'"></app-ui-icon></button></th>
+              <th scope="col" [attr.aria-sort]="activeSortField === 'modelYear' ? activeSortDirection : null">
+                <button type="button" class="v1-generated-regression__sort" (click)="sort('modelYear')">
+                  Model year
+                  @if (activeSortField === 'modelYear') { <app-ui-icon [name]="activeSortIcon"/> }
+                </button>
+              </th>
+              <th scope="col">Predictors and<br>{{ modeledQuantityLabel() }} Equation</th>
+              @for (column of statisticColumns; track column.field) {
+                <th scope="col" class="v1-generated-regression__number"
+                  [attr.aria-sort]="activeSortField === column.field ? activeSortDirection : null">
+                  <button type="button" class="v1-generated-regression__sort" (click)="sort(column.field)">
+                    {{ column.label }}
+                    @if (activeSortField === column.field) { <app-ui-icon [name]="activeSortIcon"/> }
+                  </button>
+                </th>
+              }
               @if (controller.showInvalidValue()) { <th scope="col" class="v1-generated-regression__issues-column">Critical issues</th> }
-              @if (controller.showFailedValidationValue()) { <th scope="col" class="v1-generated-regression__issues-column">Validation issues</th> }
+              @if (controller.showFailedValidationValue()) { <th scope="col" class="v1-generated-regression__issues-column">Moderate warnings</th> }
               <th scope="col" class="v1-generated-regression__issues-column">Model notes</th>
               <th scope="col">Validation</th><th scope="col" class="v1-generated-regression__actions"><span class="visually-hidden">Actions</span></th>
             </tr></thead>
@@ -94,7 +109,9 @@
                   <td><label class="v1-generated-regression__radio"><input type="radio" name="selected-regression-model" [formControl]="controller.selectedModelId" [value]="row.model.modelId" [attr.disabled]="generating() || row.model.errorModeling ? true : null" /><span class="visually-hidden">Select model for {{ row.model.modelYear }}</span>@if (row.model.modelId === group().selectedModelId) { <span>Current</span> }</label></td>
                   <td>{{ row.model.modelYear }}</td>
                   <td><strong>{{ row.predictorSummary || 'No predictors' }}</strong><small>{{ row.equation }}</small></td>
-                  <td class="v1-generated-regression__number">{{ row.model.adjust_R2?.toFixed(4) ?? '—' }}</td><td class="v1-generated-regression__number">{{ row.model.R2?.toFixed(4) ?? '—' }}</td><td class="v1-generated-regression__number">{{ row.model.modelPValue?.toExponential(2) ?? '—' }}</td>
+                  @for (column of statisticColumns; track column.field) {
+                    <td class="v1-generated-regression__number">{{ row.statistics[column.field] }}</td>
+                  }
                   @if (controller.showInvalidValue()) {
                     <td class="v1-generated-regression__issues">
                       @if (row.criticalIssues.length) {
@@ -106,11 +123,11 @@
                   }
                   @if (controller.showFailedValidationValue()) {
                     <td class="v1-generated-regression__issues">
-                      @if (row.validationIssues.length) {
-                        <ul class="v1-generated-regression__findings v1-generated-regression__findings--warning" aria-label="Validation issues">
-                          @for (issue of row.validationIssues; track issue) { <li><app-ui-icon name="warning"></app-ui-icon><span>{{ issue }}</span></li> }
+                      @if (row.moderateWarnings.length) {
+                        <ul class="v1-generated-regression__findings v1-generated-regression__findings--warning" aria-label="Moderate warnings">
+                          @for (warning of row.moderateWarnings; track warning) { <li><app-ui-icon name="warning"></app-ui-icon><span>{{ warning }}</span></li> }
                         </ul>
-                      } @else { <span class="v1-generated-regression__no-findings" aria-label="No validation issues">—</span> }
+                      } @else { <span class="v1-generated-regression__no-findings" aria-label="No moderate warnings">—</span> }
                     </td>
                   }
                   <td class="v1-generated-regression__issues">
@@ -120,7 +137,7 @@
                       </ul>
                     } @else { <span class="v1-generated-regression__no-findings" aria-label="No model notes">—</span> }
                   </td>
-                  <td><span class="v1-chip v1-chip--{{ row.valid ? 'success' : 'warning' }}"><app-ui-icon [name]="row.valid ? 'success' : 'warning'"></app-ui-icon>{{ row.valid ? 'Valid' : 'Review' }}</span></td>
+                  <td><span class="v1-chip v1-chip--{{ row.status.tone }}"><app-ui-icon [name]="row.status.tone"/>{{ row.status.label }}</span></td>
                   <td><button #reviewButton type="button" class="v1-btn v1-btn--secondary v1-btn--sm" (click)="controller.openReview(row.model, reviewButton)"><app-ui-icon name="monocle"></app-ui-icon>Review</button></td>
                 </tr>
               }

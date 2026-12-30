@@ -123,6 +123,19 @@ describe('AccountWorkspaceStore', () => {
     expect(store.committedRevision()).toEqual({ accountGuid: 'account-a', revision: 1 });
   });
 
+  it('publishes canonical facility area when a transaction returns an unmigrated record', () => {
+    const store = new AccountWorkspaceStore();
+    const snapshot = createSnapshot();
+    const original = snapshot.facilities[0];
+    store.publish(snapshot, { facility: original });
+    const updated = { ...original, size: '0' };
+
+    store.publishCommittedPatch({ collections: [{ collection: 'facilities', upsert: [updated] }] });
+
+    expect(store.selectedFacility()?.size).toBe(0);
+    expect(updated.size).toBe('0');
+  });
+
   it('removes records with a committed patch and clears invalid selections', () => {
     const store = new AccountWorkspaceStore();
     const snapshot = createSnapshot();

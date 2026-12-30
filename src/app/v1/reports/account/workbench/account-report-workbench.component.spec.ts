@@ -50,15 +50,16 @@ describe('account report workbench', () => {
     const workbench = await open();
     expect(workbench.context.stages().map(stage => stage.id)).toEqual(['betterPlants', 'performance', 'accountSavings'].includes(value) ? ['setup', 'data-checks', 'report'] : ['setup', 'report']);
     const icon = value === 'betterPlants' ? 'betterPlantsReport' : value === 'accountEmissionFactors' ? 'emissionsFactorsReport' : value === 'analysis' ? 'modelingReport'
-      : value === 'betterClimate' ? 'emissionsReport' : 'report';
+      : value === 'betterClimate' ? 'emissionsReport' : value === 'accountSavings' ? 'savingsReport'
+      : value === 'performance' ? 'performanceReport' : 'report';
     expect(workbench.context.stages().find(stage => stage.id === 'report')?.icon).toBe(icon);
     expect(workbench.context.resources().find(resource => resource.id === 'account-report')?.icon).toBe(icon);
     expect(harness.routeDebugElement!.query(By.css('h1 app-ui-icon')).componentInstance.name).toBe(icon);
     expect(!!harness.routeNativeElement!.querySelector('#account-report-analysis')).toBe(['betterPlants', 'performance', 'analysis', 'accountSavings'].includes(value));
-    if (!['betterPlants', 'accountEmissionFactors', 'betterClimate'].includes(value)) {
+    if (!['betterPlants', 'accountEmissionFactors', 'betterClimate', 'accountSavings'].includes(value)) {
       const headings = [...harness.routeNativeElement!.querySelectorAll('.setup-section-heading')];
       expect(headings.map(heading => heading.textContent?.trim())).toEqual([
-        'Report information', ...(['performance', 'analysis', 'accountSavings'].includes(value) ? ['Analysis *'] : []), value === 'analysis' ? 'Included content' : 'Report-specific settings'
+        'Report information', ...(['performance', 'analysis', 'accountSavings'].includes(value) ? ['Analysis *'] : []), ['performance', 'analysis'].includes(value) ? 'Included content' : 'Report-specific settings'
       ]);
       for (const heading of headings) expect(heading.parentElement!.getAttribute('aria-labelledby')).toBe(heading.id);
       expect(harness.routeNativeElement!.querySelector('main > app-report-setup-delete')).not.toBeNull();
@@ -70,10 +71,12 @@ describe('account report workbench', () => {
     await open('account-report', 'report');
     expect(workbench.context.stage()).toBe('report');
     const outputs = harness.routeNativeElement!.querySelector('footer app-report-output-actions');
-    if (['betterPlants', 'accountEmissionFactors', 'betterClimate'].includes(value)) {
+    if (['betterPlants', 'accountEmissionFactors', 'betterClimate', 'performance'].includes(value)) {
       const outputButtons = Array.from(outputs!.querySelectorAll<HTMLButtonElement>('button'));
-      expect(outputButtons.map(button => button.textContent?.trim())).toEqual(value === 'accountEmissionFactors' ? ['PDF'] : ['PDF', 'Excel']);
+      expect(outputButtons.map(button => button.textContent?.trim())).toEqual(['accountEmissionFactors', 'performance'].includes(value) ? ['PDF'] : ['PDF', 'Excel']);
       expect(outputButtons.every(button => button.disabled && button.type === 'button')).toBe(true);
+    } else if (value === 'accountSavings') {
+      expect(Array.from(outputs!.querySelectorAll('button')).map(button => button.textContent?.trim())).toEqual(['PDF', 'PowerPoint']);
     } else if (value === 'analysis') {
       expect(Array.from(outputs!.querySelectorAll('button')).map(button => button.textContent?.trim())).toEqual(['PDF', 'PowerPoint', 'Excel']);
     } else expect(outputs).toBeNull();
@@ -85,8 +88,13 @@ describe('account report workbench', () => {
       expect(harness.routeNativeElement!.textContent).not.toContain('Report content pending');
     } else if (value === 'analysis') {
       expect(harness.routeNativeElement!.querySelector('app-account-modeling-report-preview')).not.toBeNull();
+    } else if (value === 'accountSavings') {
+      expect(harness.routeNativeElement!.querySelector('app-account-savings-preview')).not.toBeNull();
     } else if (value === 'betterClimate') {
       expect(harness.routeNativeElement!.querySelector('app-emissions-report-preview')).not.toBeNull();
+      expect(harness.routeNativeElement!.textContent).not.toContain('Report content pending');
+    } else if (value === 'performance') {
+      expect(harness.routeNativeElement!.querySelector('app-performance-preview')).not.toBeNull();
       expect(harness.routeNativeElement!.textContent).not.toContain('Report content pending');
     } else {
       expect(harness.routeNativeElement!.textContent).toContain('Report content pending');

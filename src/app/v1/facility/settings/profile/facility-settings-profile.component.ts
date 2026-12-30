@@ -11,6 +11,7 @@ import { formatUsPhoneNumber } from '@app/v1/shared/forms/phone-number';
 @Component({
   selector: 'app-facility-settings-profile',
   templateUrl: './facility-settings-profile.component.html',
+  styleUrl: './facility-settings-profile.component.css',
   host: { style: 'display: block;' },
   standalone: false
 })
@@ -50,6 +51,12 @@ export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase
 
   flushProfileSave(): void {
     this.flushSave(() => this.saveProfile());
+  }
+
+  changeFloorAreaUnit(): void {
+    if (this.settingsForms.changeFacilityFloorAreaUnit(this.form)) {
+      void this.saveProfile();
+    }
   }
 
   async saveProfile(): Promise<void> {

@@ -18,6 +18,7 @@ export interface MonthlyPatternsModel {
   readonly years: readonly MonthlyPatternYear[];
   readonly panels: readonly { readonly id: string; readonly label: string; readonly unit: string; readonly currency: boolean;
     readonly allowNegative: boolean;
+    readonly showOriginalValue: boolean;
     readonly years: readonly { readonly year: number; readonly points: readonly TimeSeriesPoint[] }[] }[];
   readonly warnings: readonly string[];
 }
@@ -31,7 +32,7 @@ export class MonthlyPatternsPresenter implements VisualizationPreviewPresenter {
     const model = prepareMonthlyPatterns(definition, evidence);
     return { inputs: { model }, details: { caption: `${model.title}: original monthly periods, values and quality`,
       columns: ['Panel', 'Year', 'Start', 'End', 'Value / quality'],
-      rows: model.panels.flatMap(panel => panel.years.flatMap(year => year.points.map(point => [panel.label, String(year.year), point.start, point.end, observationText(point, panel.unit)]))) } };
+      rows: model.panels.flatMap(panel => panel.years.flatMap(year => year.points.map(point => [panel.label, String(year.year), point.start, point.end, observationText(point, panel.unit, panel.showOriginalValue)]))) } };
   }
 }
 
@@ -62,7 +63,8 @@ export function prepareMonthlyPatterns(definition: VisualizationDefinition, evid
       byYearMonth.set(key, { slot: String((month - startMonth + 12) % 12), start: row.start, end: row.end, observation });
     }
     return { id: item.metadata.id, label: item.selected.label ?? (entry.source.measure === 'cost' ? 'Total Cost' : entry.source.measure === 'energy' ? 'Energy' : entry.source.kind === 'predictor' ? item.metadata.label : 'Consumption / water'),
-      unit: item.metadata.unit, currency: entry.source.measure === 'cost', allowNegative: entry.source.kind === 'predictor', years: years.map(year => {
+      unit: item.metadata.unit, currency: entry.source.measure === 'cost', allowNegative: entry.source.kind === 'predictor',
+      showOriginalValue: entry.source.kind === 'predictor', years: years.map(year => {
         const start = parseCivil(fiscalRange(year.year, calendar).start);
         return { year: year.year, points: Array.from({ length: 12 }, (_, index) => {
           const date = new Date(start.getFullYear(), start.getMonth() + index, 1, 12), bounds = monthRange(date.getFullYear(), date.getMonth());

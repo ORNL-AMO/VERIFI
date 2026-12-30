@@ -1,12 +1,13 @@
 import type { V1EChartsOption, V1EChartsDataZoomRange } from '@app/v1/shared/charts/echarts-chart.directive';
 import type { TimeSeriesModel, TimeSeriesPoint } from './time-series.models';
 
-export function observationText(point: TimeSeriesPoint, unit: string): string {
+export function observationText(point: TimeSeriesPoint, unit: string, showOriginalValue = false): string {
   const observation = point.observation;
   const share = point.percentageReason ? ` · Percentage unavailable: ${point.percentageReason}`
     : point.percentage !== undefined && point.percentage !== null ? ` · ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(point.percentage)}% of visible selection` : '';
   if (observation.state !== 'observed') return `${observation.state}: ${observation.reason}${share}`;
-  return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 8 }).format(observation.value)} ${unit} · ${observation.provenance}${observation.partial ? ' · partial subtotal' : ''}${observation.notes?.length ? ' · ' + observation.notes.join(' · ') : ''}${share}`;
+  const value = observation.value.toLocaleString('en-US', showOriginalValue ? { maximumSignificantDigits: 21 } : { maximumFractionDigits: 8 });
+  return `${value} ${unit} · ${observation.provenance}${observation.partial ? ' · partial subtotal' : ''}${observation.notes?.length ? ' · ' + observation.notes.join(' · ') : ''}${share}`;
 }
 
 /** Options are runtime presentation only; a missing observation remains an explicit gap. */

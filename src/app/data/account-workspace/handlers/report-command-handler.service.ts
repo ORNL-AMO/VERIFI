@@ -25,6 +25,11 @@ import { resolveDataQualitySelection } from '@domain/reports/data-quality-report
 import { validEmissionFactorYear } from '@domain/reports/emission-factors/emission-factors-period';
 import { validEmissionsYear } from '@domain/reports/emissions/emissions-report-selection';
 import { mergeEmissionsReportSettings } from '../merge-emissions-report-settings';
+import { mergeAccountSavingsSettings } from '../merge-account-savings-settings';
+import { mergeCostSavingsSettings } from '../cost-savings-report-setup';
+import { costSavingsGroups, costSavingsRatesComplete } from '@domain/reports/cost-savings-report';
+import { getGroupUnit } from '@shared/sharedHelperFunctions';
+import { validSavingsEndMonth, validSavingsEndYear } from '@domain/calculations/savings-report-calculations/shared/savings-report';
 import { IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { ReviewedReportDeletion } from '../report-deletion.models';
 
@@ -130,6 +135,33 @@ export class ReportCommandHandler {
         updated = { ...updated, dataQualityReportSettings: settings,
           ...(selectionChanged ? { analysisItemId: settings.selectedMode === 'analysis' ? settings.selectedAnalysisItemId : undefined } : {}) };
       }
+      if (changes.costSavingsReportSettings !== undefined && report.facilityReportType !== 'costSavings') {
+        throw new WorkspaceWriteError('validation-failed', 'These settings belong to a Cost Savings report.');
+      }
+      if (report.facilityReportType === 'costSavings') {
+        const analysis = (await tx.getAllByIndex<IdbAnalysisItem>('analysisItems', 'accountId', accountGuid))
+          .find(item => item.guid === updated.analysisItemId && item.facilityId === facilityGuid);
+        const selectionChanged = updated.analysisItemId !== report.analysisItemId;
+        const saved = selectionChanged ? { ...report.costSavingsReportSettings, unitCostTable: {}, groupUnits: {}, calendarizedMetersActualCost: {} }
+          : report.costSavingsReportSettings;
+        const settings = mergeCostSavingsSettings(saved, changes.costSavingsReportSettings ?? {});
+        const groups = costSavingsGroups(analysis), ids = new Set(groups.map(group => group.idbGroupId));
+        for (const key of ['unitCostTable', 'calendarizedMetersActualCost'] as const) {
+          if (Object.values(changes.costSavingsReportSettings?.[key] ?? {}).some(cells => Object.keys(cells).some(id => !ids.has(id)))) {
+            throw new WorkspaceWriteError('validation-failed', 'A rate group is no longer included in this analysis.');
+          }
+        }
+        const meters = (await tx.getAllByIndex<IdbUtilityMeter>('utilityMeter', 'accountId', accountGuid)).filter(item => item.facilityId === facilityGuid);
+        for (const [groupId, unit] of Object.entries(changes.costSavingsReportSettings?.groupUnits ?? {})) {
+          if (!ids.has(groupId) || unit !== getGroupUnit(meters.filter(meter => meter.groupId === groupId), analysis)) {
+            throw new WorkspaceWriteError('validation-failed', 'A rate unit no longer matches this analysis group. Recalculate the rates.');
+          }
+        }
+        // Rates retain their saved unit; derive units only for new groups or a changed analysis.
+        for (const group of groups) settings.groupUnits[group.idbGroupId] ??= getGroupUnit(meters.filter(meter => meter.groupId === group.idbGroupId), analysis);
+        settings.isDataComplete = costSavingsRatesComplete(analysis, settings);
+        updated = { ...updated, costSavingsReportSettings: settings };
+      }
       if (JSON.stringify(updated) !== JSON.stringify(report)) {
         updated = { ...updated, modifiedDate: new Date() };
         await tx.put('facilityReports', updated);
@@ -193,13 +225,27 @@ export class ReportCommandHandler {
       if (changes.name !== undefined && !changes.name.trim()) throw new WorkspaceWriteError('validation-failed', 'Enter a nonblank report name.');
       let updated = { ...report, ...(changes.name !== undefined ? { name: changes.name.trim() } : {}) };
       if (changes.startYear !== undefined || changes.endYear !== undefined) {
-        if (report.reportType !== 'accountEmissionFactors') throw new WorkspaceWriteError('validation-failed', 'These year settings belong to an account Emission Factors report.');
+        if (report.reportType !== 'accountEmissionFactors' && !(report.reportType === 'accountSavings' && changes.startYear === undefined)) {
+          throw new WorkspaceWriteError('validation-failed', 'These year settings do not belong to this report type.');
+        }
         for (const field of ['startYear', 'endYear'] as const) {
           const year = changes[field];
           if (year === undefined) continue;
-          if (year !== null && !validEmissionFactorYear(year)) throw new WorkspaceWriteError('validation-failed', 'Enter a valid emission-factor year.');
+          if (year !== null && !(report.reportType === 'accountSavings' ? validSavingsEndYear(year) : validEmissionFactorYear(year))) {
+            throw new WorkspaceWriteError('validation-failed', report.reportType === 'accountSavings'
+              ? 'Enter a valid report year.' : 'Enter a valid emission-factor year.');
+          }
           updated = { ...updated, [field]: year ?? undefined };
         }
+      }
+      if (changes.endMonth !== undefined || changes.savings !== undefined) {
+        if (report.reportType !== 'accountSavings') throw new WorkspaceWriteError('validation-failed', 'These settings belong to an account Savings report.');
+        if (changes.endMonth !== undefined) {
+          if (changes.endMonth !== null && !validSavingsEndMonth(changes.endMonth)) throw new WorkspaceWriteError('validation-failed', 'Choose a valid end month.');
+          updated = { ...updated, endMonth: changes.endMonth ?? undefined };
+        }
+        if (changes.savings !== undefined) updated = { ...updated,
+          accountSavingsReportSetup: mergeAccountSavingsSettings(updated.accountSavingsReportSetup, changes.savings) };
       }
       if (report.reportType === 'betterClimate' && changes.reportYear !== undefined) {
         if (changes.reportYear !== null && !validEmissionsYear(changes.reportYear)) throw new WorkspaceWriteError('validation-failed', 'Enter a valid report year.');
@@ -219,7 +265,7 @@ export class ReportCommandHandler {
         }
       }
       if ((changes.reportYear !== undefined && report.reportType !== 'betterClimate') || changes.betterPlants !== undefined) {
-        if (report.reportType !== 'betterPlants' && (report.reportType !== 'analysis' || changes.betterPlants !== undefined)) {
+        if (!['betterPlants', 'analysis', 'performance'].includes(report.reportType) || (changes.betterPlants !== undefined && report.reportType !== 'betterPlants')) {
           throw new WorkspaceWriteError('validation-failed', 'These settings do not belong to this report type.');
         }
         if (changes.reportYear !== undefined) {
@@ -243,6 +289,56 @@ export class ReportCommandHandler {
           }
           updated = { ...updated, betterPlantsReportSetup: options };
         }
+      }
+      if (changes.performance !== undefined) {
+        if (report.reportType !== 'performance') throw new WorkspaceWriteError('validation-failed', 'These settings belong to a Performance report.');
+        const options = { ...updated.performanceReportSetup };
+        const inheritedSavingsCharts = options.includeSavings ?? true;
+        const inheritedContributionCharts = options.includeContribution ?? true;
+        const inheritedFacilityGraphs = (options.includeFacilitySavingsChart ?? inheritedSavingsCharts)
+          || (options.includeFacilityContributionChart ?? inheritedContributionCharts);
+        const inheritedGroupGraphs = (options.includeGroupSavingsChart ?? inheritedSavingsCharts)
+          || (options.includeGroupContributionChart ?? inheritedContributionCharts);
+        const booleans = ['includeOverview', 'includeFacilityPerformanceDetails', 'includeUtilityPerformanceDetails', 'includeGroupPerformanceDetails',
+          'includeOverviewMetrics', 'includeOverviewContributions', 'includeOverviewWaterfall', 'includeOverviewRankedChart',
+          'includeUtilityTable', 'includeUtilitySavingsChart', 'includeUtilityContributionChart',
+          'includeFacilityTable', 'includeFacilitySavingsChart', 'includeFacilityContributionChart', 'includeFacilityRankings',
+          'includeGroupTable', 'includeGroupSavingsChart', 'includeGroupContributionChart', 'includeGroupRankings',
+          'includeFacilityHeatmap', 'includeFacilityFocusedTrend', 'includeGroupBreakdown', 'includeGroupRankedChart',
+          'includeUtilityActualTable', 'includeUtilityAdjustedTable', 'includeUtilitySavingsTable', 'includeUtilityContributionTable',
+          'includeFacilityActualTable', 'includeFacilityAdjustedTable', 'includeFacilitySavingsHeatmap', 'includeFacilityContributionHeatmap',
+          'includeGroupActualTable', 'includeGroupAdjustedTable', 'includeGroupSavingsTable', 'includeGroupContributionTable',
+          'groupPerformanceByYear', 'includeActual', 'includeAdjusted', 'includeContribution', 'includeSavings', 'includeTopPerformersTable'];
+        for (const [key, value] of Object.entries(changes.performance)) {
+          if (value === undefined) continue;
+          const valid = key === 'numberOfTopPerformers' ? Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 10
+            : booleans.includes(key) && typeof value === 'boolean';
+          if (!valid) throw new WorkspaceWriteError('validation-failed', 'A Performance setting is invalid.');
+          options[key] = value;
+        }
+        // Keep the formerly coupled views unchanged when a legacy trend/metric choice is edited.
+        for (const [scope, keys, inherited] of [
+          ['Facility', ['includeFacilityHeatmap', 'includeFacilityFocusedTrend'], inheritedFacilityGraphs],
+          ['Group', ['includeGroupBreakdown', 'includeGroupRankedChart'], inheritedGroupGraphs]
+        ] as const) {
+          if (['includeSavings', 'includeContribution', `include${scope}SavingsChart`, `include${scope}ContributionChart`]
+            .some(key => changes.performance[key] !== undefined)) {
+            for (const key of keys) if (options[key] === undefined) options[key] = inherited;
+          }
+        }
+        // Older reports used metric switches for charts too. Once those table-column switches
+        // are edited, retain the previous chart choices unless the command edits them explicitly.
+        if (changes.performance.includeSavings !== undefined) {
+          for (const key of ['includeUtilitySavingsChart', 'includeFacilitySavingsChart', 'includeGroupSavingsChart']) {
+            if (options[key] === undefined) options[key] = inheritedSavingsCharts;
+          }
+        }
+        if (changes.performance.includeContribution !== undefined) {
+          for (const key of ['includeUtilityContributionChart', 'includeFacilityContributionChart', 'includeGroupContributionChart']) {
+            if (options[key] === undefined) options[key] = inheritedContributionCharts;
+          }
+        }
+        updated = { ...updated, performanceReportSetup: options };
       }
       if (changes.modeling !== undefined) {
         if (report.reportType !== 'analysis') throw new WorkspaceWriteError('validation-failed', 'These settings belong to a Modeling report.');
