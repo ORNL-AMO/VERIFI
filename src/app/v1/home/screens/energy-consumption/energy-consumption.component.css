@@ -1,9 +1,6 @@
 :host { display: block; min-width: 0; container: energy-screen / inline-size; }
 .energy-section { display: grid; gap: 12px; min-width: 0; }
-.energy-section-heading { display: flex; gap: .45rem 1rem; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
-.energy-section-heading h2, .energy-state h2 { margin: 0; font-size: 1.08rem; font-weight: 700; }
-.energy-section-heading span { color: var(--v1-muted); font-size: .85rem; }
-.energy-summary, .energy-trends, .energy-analysis-grid { display: grid; gap: 12px; min-width: 0; }
+.energy-summary, .energy-trends { display: grid; gap: 12px; min-width: 0; }
 .energy-card {
   min-width: 0;
   border: 1px solid var(--v1-border);
@@ -11,7 +8,7 @@
   background: var(--v1-surface);
   padding: clamp(.8rem, 2cqi, 1.15rem);
 }
-.energy-card h3 { margin: 0; color: var(--v1-text); font-size: .98rem; font-weight: 650; overflow-wrap: anywhere; }
+.energy-card h2 { margin: 0; color: var(--v1-text); font-size: .98rem; font-weight: 650; overflow-wrap: anywhere; }
 .energy-card--lead {
   background: color-mix(in srgb, var(--v1-success) 9%, var(--v1-surface));
   border-color: color-mix(in srgb, var(--v1-success) 34%, var(--v1-border));
@@ -52,10 +49,6 @@
 .energy-table td { font-variant-numeric: tabular-nums; }
 .energy-table small { display: block; color: var(--v1-muted); }
 .energy-table th[scope=row] { min-width: 7rem; overflow-wrap: anywhere; }
-.energy-analysis { margin-top: 1.4rem; }
-.energy-analysis-grid { align-items: start; }
-.energy-facility-progress { padding-top: .85rem; }
-.energy-facility-progress h3 { margin-bottom: .4rem; }
 .energy-state p { margin: .6rem 0; }
 .energy-card .energy-empty-facilities { margin-top: 1rem; }
 @container energy-screen (min-width: 40rem) {
@@ -63,10 +56,9 @@
 }
 @container energy-screen (min-width: 52rem) {
   .energy-trends { grid-template-columns: minmax(24rem, 1.35fr) minmax(24rem, 1fr); }
-  .energy-analysis-grid:not(.energy-analysis-grid--single) { grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.8fr); }
 }
 @media print {
-  .energy-summary, .energy-trends, .energy-analysis-grid { display: block; }
+  .energy-summary, .energy-trends { display: block; }
   .energy-card { margin-bottom: .45rem; }
   .energy-table { overflow: visible; }
   .energy-table th, .energy-table td { padding: .25rem; overflow-wrap: anywhere; }

@@ -1,19 +1,15 @@
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import type { HomeWidget } from '@domain/home/home-dashboard';
 import type { UtilityVisualizationSource } from '@domain/visualizations/visualization-definition';
 import { homeEnergyConsumption, homeEnergyMeters } from '@domain/home/home-energy-consumption';
 import { homeFiscalYears, homeObservedUtilityMonths } from '@domain/home/home-measured-period';
 import { homeUtilityScope } from '@domain/home/home-utilities';
-import { resolveReportingAnalysis } from '@domain/visualizations/analysis/reporting-analysis';
 import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
 import { civilDate } from '@domain/visualizations/utility/utility-periods';
 import { accountPortfolioRoute, facilityMeterRoute, homeScreenRoute } from '@app/v1/routing/workspace-route';
 import { PreviewRegistry } from '@app/v1/visualizations/preview/preview-registry';
 import { HomeContext } from '../../context/home-context.service';
 import { HomeBrowseSession, type EnergyNavigationInfo } from '../../display/home-browse-session.service';
-import { HomePrintState } from '../../display/home-print-state.service';
-import { homeWidgetView } from '../../widgets/home-widget-view';
 
 type Measures = { readonly energy: VisualizationSourceResolution; readonly cost?: VisualizationSourceResolution };
 
@@ -29,7 +25,6 @@ export class EnergyConsumptionComponent {
   private readonly registry = inject(PreviewRegistry);
   private readonly router = inject(Router);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
-  readonly printing = inject(HomePrintState);
   readonly isAccount = computed(() => this.home.owner()?.kind === 'account');
   private readonly calendarDate = civilDate(new Date());
   private readonly display = this.browse.effective;
@@ -48,7 +43,6 @@ export class EnergyConsumptionComponent {
     const basis = this.display().displaySettings?.energyTreatment;
     return basis?.kind === 'pinned' ? basis.value : this.inputs()?.record.energyIsSource ? 'source' : 'site';
   });
-  readonly basisLabel = computed(() => this.energyBasis() === 'source' ? 'Source energy' : 'Site energy');
   private readonly request = computed(() => {
     const inputs = this.inputs(), unit = this.energyUnit(), basis = this.energyBasis();
     return inputs && { inputs, unit, basis, revision: this.home.workspace.revision() };
@@ -72,19 +66,14 @@ export class EnergyConsumptionComponent {
       response.values.energy, response.values.cost, this.calendarDate, this.display().period);
   });
   readonly measured = computed(() => { const state = this.state(); return state.state === 'ready' ? state : undefined; });
-  private readonly reportingOwner = computed(() => {
-    const owner = this.home.owner();
-    return owner && JSON.stringify([this.home.workspace.sessionRevision(), owner.kind, owner.guid]);
-  });
-  private readonly startedReportingFor = signal<string | undefined>(undefined);
-  readonly reportingActive = computed(() => {
-    const owner = this.reportingOwner();
-    return !!owner && this.startedReportingFor() === owner;
-  });
   readonly costUnavailable = computed(() => this.response()?.values?.cost?.state === 'error' || this.response()?.values?.cost?.state === 'unsupported');
   readonly sourcePoints = computed(() => {
     const result = this.measured();
     return result ? [{ key: result.range.start, range: result.range, values: result.sourceTotals }] : [];
+  });
+  readonly annualPoints = computed(() => {
+    const years = this.measured()?.annual ?? [];
+    return this.isAccount() ? years.filter(year => !year.inProgress && year.range.end < this.calendarDate) : years;
   });
   readonly detailRows = computed(() => {
     const inputs = this.inputs(), result = this.measured();
@@ -112,21 +101,6 @@ export class EnergyConsumptionComponent {
       id: facility.guid, name: facility.name, route: homeScreenRoute({ kind: 'facility', guid: facility.guid }, 'energy-consumption')
     }));
   });
-  readonly analysis = computed(() => {
-    const inputs = this.inputs();
-    if (!inputs) return;
-    const { owner, snapshot } = inputs;
-    const binding = { kind: 'reporting' as const, owner, category: 'energy' as const };
-    const goal: HomeWidget = { id: 'energy-consumption-goal', kind: 'goal', visibility: 'always', size: 'half', binding };
-    const facilities: HomeWidget = { id: 'energy-consumption-facility-progress', kind: 'table', visibility: 'always', size: 'full',
-      settings: { view: 'facility-progress', measure: 'energy', period: 'latest-result' } };
-    const selected = resolveReportingAnalysis(binding, snapshot);
-    const chart: HomeWidget = { id: 'energy-consumption-reporting-use', kind: 'built-in-chart', visibility: 'always', size: 'full', inherit: [], overrides: {},
-      reference: { kind: 'built-in', recipe: 'reporting-energy-actual-calculated', version: 1, owner } };
-    return { goal, facilities: owner.kind === 'account' && snapshot.facilities.length ? facilities : undefined,
-      selected: selected.state === 'ready' ? selected.analysis : undefined,
-      use: selected.state === 'ready' ? homeWidgetView({ accountId: snapshot.account.guid }, chart, snapshot) : undefined };
-  });
 
   constructor() {
     effect(cleanup => {
@@ -140,13 +114,6 @@ export class EnergyConsumptionComponent {
       }).catch(error => {
         if (!controller.signal.aborted) this.response.set({ request, error: error instanceof Error ? error.message : undefined });
       });
-    });
-    afterRenderEffect(cleanup => {
-      const owner = this.reportingOwner();
-      if (!owner || this.reportingActive() || this.state().state === 'loading') return;
-      // Yield after rendering measured energy before starting preparation for the reporting workers.
-      const start = setTimeout(() => this.startedReportingFor.set(owner), 0);
-      cleanup(() => clearTimeout(start));
     });
     let lastReturn = -1;
     afterRenderEffect(() => {

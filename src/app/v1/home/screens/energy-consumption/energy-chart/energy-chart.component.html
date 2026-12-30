@@ -2,11 +2,11 @@
   <div class="energy-chart" [style.height.px]="chartHeight()" [appV1ECharts]="option()" [deferUntilVisible]="true" aria-hidden="true"></div>
   @if (openYear(); as year) { <p class="energy-chart-note">{{ year.label }} in progress · Through {{ year.range.end | date:'MMMM yyyy':'UTC' }}</p> }
 } @else {
-  <p class="energy-chart-empty">No measured values for these dates.</p>
+  <p class="energy-chart-empty">{{ facilityHeatmap() ? 'No measured values for closed fiscal years.' : 'No measured values for these dates.' }}</p>
 }
 <ng-template #displayValue let-value>
   @if (value === undefined) { <span aria-hidden="true">—</span><span class="visually-hidden">Unavailable</span> }
-  @else { {{ value | number:'1.0-2' }} }
+  @else { {{ value | number:'1.0-0' }} }
 </ng-template>
 @let data = rows();
 @if (data.length) {
