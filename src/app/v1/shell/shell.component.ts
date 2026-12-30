@@ -6,6 +6,7 @@ import { filter } from 'rxjs';
 import { AppearanceService } from '@app/v1/appearance/appearance.service';
 import { ModalPortalService } from './modal-portal.service';
 import { WorkspaceLayoutService } from './workspace-layout.service';
+import { AccountDeletionQueue } from '@app/application-lifecycle/account-deletion-queue.service';
 
 @Component({
   selector: 'app-shell',
@@ -66,6 +67,7 @@ import { WorkspaceLayoutService } from './workspace-layout.service';
   ]
 })
 export class ShellComponent {
+  private readonly deletionQueue = inject(AccountDeletionQueue);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
   readonly appearance = inject(AppearanceService);

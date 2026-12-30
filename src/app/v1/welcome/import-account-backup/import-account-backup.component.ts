@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Output, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, EventEmitter, Output, inject } from '@angular/core';
 import { BackupImportCoordinator } from '@data/backup/backup-import-coordinator.service';
 import { FutureBackupVersionError, PreparedBackupFile, skippedPredictorReadingsNotice } from '@data/backup/backup-preparation.service';
 import { IdbAccount } from '@data/models/idbModels/account';
@@ -13,6 +13,8 @@ import { IconComponent } from '@app/v1/shared/icons/icon.component';
   standalone: true
 })
 export class ImportAccountBackupComponent {
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
   @Output() closed = new EventEmitter<void>();
   @Output() completed = new EventEmitter<IdbAccount>();
 
@@ -74,6 +76,8 @@ export class ImportAccountBackupComponent {
       this.backupFileError = error instanceof FutureBackupVersionError
         ? error.message
         : error instanceof Error ? error.message : 'Selected file is not a valid VERIFI backup.';
+    } finally {
+      if (!this.destroyRef.destroyed) this.changeDetector.markForCheck();
     }
   }
 
@@ -92,6 +96,7 @@ export class ImportAccountBackupComponent {
       this.backupFileError = 'There was an error importing this account backup file.';
     } finally {
       this.isImporting = false;
+      if (!this.destroyRef.destroyed) this.changeDetector.markForCheck();
     }
   }
 }

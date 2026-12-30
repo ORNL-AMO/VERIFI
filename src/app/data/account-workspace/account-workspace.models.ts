@@ -105,6 +105,8 @@ export interface WorkspaceError {
 
 export interface AccountWorkspaceState {
   readonly status: WorkspaceStatus;
+  /** Transient presentation only; catalog opening must allow routed departure. */
+  readonly nonblockingLoad?: boolean;
   readonly snapshot?: AccountWorkspaceSnapshot;
   readonly selections: WorkspaceSelections;
   readonly revision: number;

@@ -96,7 +96,11 @@
       <div>
         <p id="v1-accounts-title" class="v1-eyebrow">Account portfolio</p>
       </div>
-      <span>{{ accountCountLabel() }}</span>
+      <div class="v1-welcome__portfolio-actions">
+        <span>{{ accountCountLabel() }}</span>
+        <button type="button" class="v1-btn v1-btn--secondary" [disabled]="!!loadingAccountGuid()"
+          (click)="navigation.showManageAccounts()">Manage accounts</button>
+      </div>
     </div>
 
     @if (accountList.length === 0) {

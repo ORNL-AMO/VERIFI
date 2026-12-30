@@ -1,0 +1,124 @@
+@let accountCount = accounts().length;
+<main class="manage-accounts" aria-labelledby="manage-accounts-title">
+  <button type="button" class="v1-btn v1-btn--quiet manage-accounts__back" [disabled]="backDisabled()" (click)="navigation.showWelcome()">
+    <app-ui-icon name="arrowLeft"/>Back to welcome
+  </button>
+  <header class="manage-accounts__heading">
+    <div class="manage-accounts__heading-main">
+      <div class="manage-accounts__intro">
+        <span class="manage-accounts__heading-icon" aria-hidden="true"><app-ui-icon name="account" [size]="32"/></span>
+        <div class="manage-accounts__heading-copy">
+          <h1 id="manage-accounts-title" tabindex="-1">Manage accounts</h1>
+          <p class="manage-accounts__count" aria-live="polite"><strong>{{ accountCount }}</strong> {{ accountCount === 1 ? 'account' : 'accounts' }}</p>
+        </div>
+      </div>
+      <div class="manage-accounts__actions" role="group" aria-label="Account actions">
+        <button type="button" class="v1-btn v1-btn--quiet" [disabled]="busy()" (click)="openPanel('import')"><app-ui-icon name="fileImport"/>Import backup</button>
+        <button type="button" class="v1-btn v1-btn--primary" [disabled]="busy()" (click)="openPanel('create')"><app-ui-icon name="add"/>Add new account</button>
+      </div>
+    </div>
+    <p class="manage-accounts__guidance">
+      Manage the accounts saved on this device. If you arrived here after selecting an account,
+      it may not have loaded successfully. If you need help opening an account or resolving data errors,
+      back up or export your data, then contact the VERIFI help desk at
+      <a href="mailto:verifi-help@ornl.gov">verifi-help&#64;ornl.gov</a>.
+    </p>
+  </header>
+  @if (error()) {
+    <div class="manage-accounts__notice manage-accounts__notice--danger" role="alert"><app-ui-icon name="warning"/><p>{{ error() }}</p></div>
+  }
+  @if (feedback()) {
+    <div class="manage-accounts__notice manage-accounts__notice--success" role="status"><app-ui-icon name="checkmarkBadge"/><p>{{ feedback() }}</p></div>
+  }
+  @if (deletionError(); as failure) {
+    <div class="manage-accounts__notice manage-accounts__notice--danger" role="alert">
+      <app-ui-icon name="warning"/><p>{{ failure.message }}</p>
+      <button type="button" class="v1-btn v1-btn--quiet" (click)="deletions.retryDelete()"><app-ui-icon name="refresh"/>{{ failure.persistenceCommitted ? 'Retry refresh' : 'Retry deletion' }}</button>
+    </div>
+  } @else if (deleting()) {
+    <div class="manage-accounts__progress" role="status" aria-live="polite">
+      <app-ui-icon name="loading" spin/><span>{{ deletionProgress()?.message || 'Preparing account deletion…' }}</span>
+      <progress max="100" [value]="deletionProgress()?.percent || 0" aria-label="Account deletion progress"></progress>
+    </div>
+  }
+  @if (commands.removalRefreshRequired()) {
+    <button type="button" class="v1-btn v1-btn--quiet" [disabled]="loading()" (click)="refresh()"><app-ui-icon name="refresh"/>Refresh saved deletion request</button>
+  }
+  <section aria-label="Saved accounts">
+    @if (loading()) {
+      <div class="manage-accounts__empty" role="status" aria-busy="true"><app-ui-icon name="loading" [size]="28" spin/><p>Loading accounts…</p></div>
+    } @else if (!accounts().length && !error()) {
+      <section class="manage-accounts__empty" aria-label="No accounts">
+        <span class="manage-accounts__empty-icon"><app-ui-icon name="account" [size]="28"/></span>
+        <h2>No accounts yet</h2><p>Create your first workspace or import an account backup to get started.</p>
+      </section>
+    } @else {
+      <div class="manage-accounts__list">
+        @for (row of accounts(); track row.account.guid) {
+          <article class="manage-accounts__account" [attr.aria-label]="row.account.name">
+            <div class="manage-accounts__card-body">
+              <div class="manage-accounts__identity">
+                <span class="manage-accounts__account-icon"><app-ui-icon [name]="row.account.isSingleFacilityCompany ? 'facility' : 'portfolio'" [size]="24"/></span>
+                <div class="manage-accounts__name-group">
+                  <p class="manage-accounts__type">
+                    {{ row.type }}
+                    @if (row.active && !row.account.deleteAccount) {
+                      <span class="manage-accounts__active"><app-ui-icon name="checkmarkBadge" [size]="14"/>Active account</span>
+                    }
+                  </p>
+                  <h2>
+                    @if (row.account.deleteAccount) {
+                      <span class="manage-accounts__name">{{ row.account.name }}</span>
+                    } @else {
+                      <button type="button" class="manage-accounts__name" [attr.aria-label]="'Open ' + row.account.name"
+                        [disabled]="busy() || !!commands.removalRefreshRequired()" (click)="open(row.account)">
+                        <span>{{ row.account.name }}</span>
+                        <app-ui-icon [name]="openingGuid() === row.account.guid ? 'loading' : 'arrowRight'" [spin]="openingGuid() === row.account.guid"/>
+                      </button>
+                    }
+                  </h2>
+                </div>
+              </div>
+              <div class="manage-accounts__card-actions">
+                @if (row.account.deleteAccount) {
+                  <p class="manage-accounts__pending" role="status"><app-ui-icon name="clock"/>Marked for deletion</p>
+                } @else {
+                  @let preparing = backupGuid() === row.account.guid;
+                  <button type="button" class="v1-btn v1-btn--quiet" [attr.aria-busy]="preparing"
+                    [disabled]="busy() || !!commands.removalRefreshRequired()" (click)="download(row.account)">
+                    <app-ui-icon [name]="preparing ? 'loading' : 'download'" [spin]="preparing"/>{{ preparing ? 'Preparing backup…' : 'Back up account' }}
+                  </button>
+                  <button type="button" class="v1-btn v1-btn--quiet manage-accounts__delete"
+                    [disabled]="busy() || !!commands.removalRefreshRequired()" (click)="requestDelete(row.account)"><app-ui-icon name="delete"/>Delete account</button>
+                }
+              </div>
+            </div>
+            <footer class="manage-accounts__card-footer">
+              <dl class="manage-accounts__metadata">
+                <div><dt><app-ui-icon name="fileDownload" [size]="15"/>Last backup:</dt><dd [title]="row.backup.detail">{{ row.backupLabel }}</dd></div>
+              </dl>
+            </footer>
+          </article>
+        }
+      </div>
+    }
+  </section>
+  <div class="manage-accounts__notifications"><app-notification-toast-host/></div>
+</main>
+<ng-template #confirmation>
+  @if (reviewedAccount(); as account) {
+    <app-confirmation-dialog [title]="'Delete ' + account.name" titleId="manage-delete-title"
+      cancelAriaLabel="Cancel account deletion" confirmLabel="Delete account" confirmIcon="delete"
+      focusFallback="#manage-accounts-title" [confirmDisabled]="busy()" (confirmed)="confirmDelete()" (cancelled)="closePanel()">
+      <p>Permanently delete <strong>{{ account.name }}</strong> and all associated facilities, meters, readings, predictors, energy uses, analyses, reports, visualizations, dashboards, and settings?</p>
+      <p>This cannot be undone. Download a backup first if you may need this data later. Other accounts will be preserved.</p>
+    </app-confirmation-dialog>
+  }
+</ng-template>
+<ng-template #accountPanel>
+  @if (panel() === 'create') {
+    <app-create-account-panel (closed)="closePanel()" (completed)="created($event)"/>
+  } @else if (panel() === 'import') {
+    <app-import-account-backup-panel (closed)="closePanel()" (completed)="imported($event)"/>
+  }
+</ng-template>

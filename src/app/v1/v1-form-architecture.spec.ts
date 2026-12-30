@@ -4,8 +4,8 @@
  * Form values belong to typed Angular controls or explicit typed component
  * commands. Browser Event objects must not become application payloads.
  */
-import { readFileSync, readdirSync, statSync } from 'fs';
-import { join, relative } from 'path';
+import { readFileSync, readdirSync } from 'fs';
+import { join, relative, sep } from 'path';
 
 const V1_ROOT = __dirname;
 const ANALYSIS_ROOT = join(V1_ROOT, 'analysis', 'facility');
@@ -25,66 +25,79 @@ const TEMPLATE_DRIVEN_ALLOWLIST = new Set([
   'account/imports/import-wizard/steps/predictors/import-predictors-step.component.html'
 ]);
 
-function collectFiles(directory: string, extensions: readonly string[], files: string[] = []): string[] {
-  for (const entry of readdirSync(directory)) {
-    const path = join(directory, entry);
-    const stat = statSync(path);
-    if (stat.isDirectory()) collectFiles(path, extensions, files);
-    else if (extensions.some(extension => entry.endsWith(extension)) && !entry.endsWith('.spec.ts')) files.push(path);
+interface SourceFile {
+  path: string;
+  content: string;
+}
+
+function collectFiles(directory: string, files: SourceFile[] = []): SourceFile[] {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) collectFiles(path, files);
+    else if ((entry.name.endsWith('.ts') || entry.name.endsWith('.html')) && !entry.name.endsWith('.spec.ts')) {
+      files.push({ path, content: readFileSync(path, 'utf8') });
+    }
   }
   return files;
 }
 
-function source(path: string): string { return readFileSync(path, 'utf8'); }
 function v1Path(path: string): string { return relative(V1_ROOT, path).replace(/\\/g, '/'); }
-function violationMessage(paths: readonly string[], rule: string): string {
-  return paths.length ? `${rule}:\n  ${paths.map(v1Path).join('\n  ')}` : '';
+function violationMessage(files: readonly SourceFile[], rule: string): string {
+  return files.length ? `${rule}:\n  ${files.map(file => v1Path(file.path)).join('\n  ')}` : '';
 }
 
 describe('production v1 form architecture', () => {
-  const productionFiles = collectFiles(V1_ROOT, ['.ts', '.html']);
-  const productionTypeScript = productionFiles.filter(path => path.endsWith('.ts'));
+  let productionFiles: SourceFile[];
+  let productionTypeScript: SourceFile[];
+  let templates: SourceFile[];
+
+  beforeAll(() => {
+    // Snapshot source once so individual rules do no filesystem I/O.
+    productionFiles = collectFiles(V1_ROOT);
+    productionTypeScript = productionFiles.filter(file => file.path.endsWith('.ts'));
+    templates = productionFiles.filter(file => file.path.endsWith('.html'));
+  });
 
   it('does not read form values through DOM event targets', () => {
     const forbiddenTargetRead = /(?:\$any\s*\(\s*\$event\.target\s*\)|\$event\.target|\bevent\.target\b)/;
-    const violators = productionFiles.filter(path => forbiddenTargetRead.test(source(path)));
+    const violators = productionFiles.filter(file => forbiddenTargetRead.test(file.content));
     expect(violators, violationMessage(violators, 'DOM target reads are not typed form boundaries')).toHaveLength(0);
   });
 
   it('does not expose raw DOM Events from component outputs', () => {
     const rawEventOutput = /@Output(?:\([^)]*\))?\s+[\w$]+\s*=\s*new\s+EventEmitter\s*<\s*Event\s*>/;
-    const violators = productionTypeScript.filter(path => rawEventOutput.test(source(path)));
+    const violators = productionTypeScript.filter(file => rawEventOutput.test(file.content));
     expect(violators, violationMessage(violators, 'Component outputs must expose typed application values')).toHaveLength(0);
   });
 
   it('does not accept DOM Events in facades or services', () => {
     const eventParameter = /\([^)]*\b\w+\s*:\s*Event\b[^)]*\)/;
     const violators = productionTypeScript
-      .filter(path => /\.(?:facade|service)\.ts$/.test(path))
-      .filter(path => eventParameter.test(source(path)));
+      .filter(file => /\.(?:facade|service)\.ts$/.test(file.path))
+      .filter(file => eventParameter.test(file.content));
     expect(violators, violationMessage(violators, 'Facades and services must receive typed domain values')).toHaveLength(0);
   });
 
   it('keeps facility-analysis controls on reactive form bindings', () => {
-    const analysisTemplates = collectFiles(ANALYSIS_ROOT, ['.html']);
+    const analysisTemplates = templates.filter(file => file.path.startsWith(ANALYSIS_ROOT + sep));
     const manuallySynchronizedControl = /<(?:input|select|textarea)\b(?=[^>]*\[(?:value|checked|selected)\])(?=[^>]*\((?:input|change)\))[^>]*>/s;
-    const violators = analysisTemplates.filter(path => manuallySynchronizedControl.test(source(path)));
+    const violators = analysisTemplates.filter(file => manuallySynchronizedControl.test(file.content));
     expect(violators, violationMessage(violators, 'Facility analysis controls must use reactive forms')).toHaveLength(0);
   });
 
   it('keeps migrated Data editor controls on reactive form bindings', () => {
-    const dataTemplates = DATA_FORM_ROOTS.flatMap(directory => collectFiles(directory, ['.html']));
+    const dataTemplates = DATA_FORM_ROOTS.flatMap(directory =>
+      templates.filter(file => file.path.startsWith(directory + sep)));
     const manuallySynchronizedControl = /<(?:input|select|textarea)\b(?=[^>]*\[(?:value|checked|selected)\])(?=[^>]*\((?:input|change)\))[^>]*>/s;
-    const violators = dataTemplates.filter(path => manuallySynchronizedControl.test(source(path)));
+    const violators = dataTemplates.filter(file => manuallySynchronizedControl.test(file.content));
     expect(violators, violationMessage(violators, 'Data editor controls must use reactive forms')).toHaveLength(0);
   });
 
   it('does not add template-driven forms outside the recorded debt allowlist', () => {
-    const templates = productionFiles.filter(path => path.endsWith('.html'));
-    const templateDriven = templates.filter(path => /\b(?:ngModel|ngModelChange)\b/.test(source(path)));
-    const unexpected = templateDriven.filter(path => !TEMPLATE_DRIVEN_ALLOWLIST.has(v1Path(path)));
+    const templateDriven = templates.filter(file => /\b(?:ngModel|ngModelChange)\b/.test(file.content));
+    const unexpected = templateDriven.filter(file => !TEMPLATE_DRIVEN_ALLOWLIST.has(v1Path(file.path)));
     const missingRecordedDebt = [...TEMPLATE_DRIVEN_ALLOWLIST]
-      .filter(path => !templateDriven.some(template => v1Path(template) === path));
+      .filter(path => !templateDriven.some(template => v1Path(template.path) === path));
     expect(unexpected, violationMessage(unexpected, 'New template-driven forms are not allowed in production v1')).toHaveLength(0);
     expect(missingRecordedDebt, `Remove resolved files from TEMPLATE_DRIVEN_ALLOWLIST:\n  ${missingRecordedDebt.join('\n  ')}`).toHaveLength(0);
   });

@@ -51,6 +51,140 @@ describe('AccountWorkspaceLoaderService', () => {
 });
 
 describe('AccountWorkspaceService', () => {
+  it('ignores an already obsolete request without starting a load or changing hints', async () => {
+    const store = new AccountWorkspaceStore();
+    const loader = { load: vi.fn() };
+    const storage = createSelectionStorage();
+    const service = new AccountWorkspaceService(loader as any, store, storage as any);
+    const previous = store.state();
+    await expect(service.selectAccount('account-b', () => false)).resolves.toBe('superseded');
+    expect(loader.load).not.toHaveBeenCalled();
+    expect(store.state()).toBe(previous);
+    expect(storage.storeAccount).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ready: true, fails: false }, { ready: true, fails: true },
+    { ready: false, fails: false }, { ready: false, fails: true }
+  ])('cancels an owned load without publication or errors (ready=$ready, fails=$fails)', async ({ ready, fails }) => {
+    const pending = deferred<AccountWorkspaceSnapshot>();
+    const loader = { load: vi.fn().mockResolvedValue(createSnapshot('account-a', 1)) };
+    const store = new AccountWorkspaceStore();
+    const storage = createSelectionStorage();
+    const service = new AccountWorkspaceService(loader as any, store, storage as any);
+    if (ready) await service.selectAccount('account-a');
+    const previous = store.state();
+    const session = store.sessionRevision();
+    const hintWrites = storage.storeAccount.mock.calls.length;
+    loader.load.mockReturnValueOnce(pending.promise);
+    let current = true;
+    const opening = service.selectAccount('account-b', () => current);
+    current = false;
+    if (fails) pending.reject(new Error('Obsolete load failed'));
+    else pending.resolve(createSnapshot('account-b', 2));
+    await expect(opening).resolves.toBe('superseded');
+    expect(store.state()).toEqual(previous);
+    expect(store.status()).toBe(ready ? 'ready' : 'idle');
+    expect(store.error()).toBeUndefined();
+    expect(store.sessionRevision()).toBe(session);
+    expect(storage.storeAccount).toHaveBeenCalledTimes(hintWrites);
+  });
+
+  it.each([false, true])('preserves a newer same-account facility selection when a canceled load settles (fails=%s)', async fails => {
+    const pending = deferred<AccountWorkspaceSnapshot>();
+    const accountA = createSnapshot('account-a', 1);
+    const secondFacility = { ...accountA.facilities[0], id: 12, guid: 'account-a-second-facility' };
+    const loader = { load: vi.fn().mockResolvedValue({ ...accountA, facilities: [...accountA.facilities, secondFacility] }) };
+    const store = new AccountWorkspaceStore();
+    const storage = createSelectionStorage();
+    const service = new AccountWorkspaceService(loader as any, store, storage as any);
+    await service.selectAccount('account-a');
+    service.selectFacility(accountA.facilities[0].guid);
+    loader.load.mockReturnValueOnce(pending.promise);
+    let current = true;
+    const opening = service.selectAccount('account-b', () => current);
+    current = false;
+    // A same-owner facility route can select the retained facility without a new account load.
+    service.selectFacility(secondFacility.guid);
+    const latestSelections = store.selections();
+    const session = store.sessionRevision();
+    if (fails) pending.reject(new Error('Obsolete workspace failed'));
+    else pending.resolve(createSnapshot('account-b', 2));
+    await expect(opening).resolves.toBe('superseded');
+    expect(store.status()).toBe('ready');
+    expect(store.account()?.guid).toBe('account-a');
+    expect(store.selectedFacility()?.guid).toBe(secondFacility.guid);
+    expect(store.selections()).toBe(latestSelections);
+    expect(store.sessionRevision()).toBe(session);
+    expect(storage.storeFacility).toHaveBeenLastCalledWith(secondFacility.id);
+    expect(storage.storeFacility).toHaveBeenCalledTimes(2);
+    expect(store.error()).toBeUndefined();
+  });
+
+  it.each(['selection', 'reload', 'clear'] as const)('never rolls back a newer %s when an obsolete load settles', async action => {
+    const pending = deferred<AccountWorkspaceSnapshot>();
+    const loader = { load: vi.fn().mockResolvedValue(createSnapshot('account-a', 1)) };
+    const store = new AccountWorkspaceStore();
+    const service = new AccountWorkspaceService(loader as any, store, createSelectionStorage() as any);
+    await service.selectAccount('account-a');
+    loader.load.mockReturnValueOnce(pending.promise);
+    let current = true;
+    const opening = service.selectAccount('account-b', () => current);
+    current = false;
+    if (action === 'selection') {
+      loader.load.mockResolvedValueOnce(createSnapshot('account-c', 3));
+      await service.selectAccount('account-c');
+    } else if (action === 'reload') {
+      await service.reloadActiveWorkspace(true);
+    } else {
+      service.clear();
+    }
+    const latest = store.state();
+    pending.resolve(createSnapshot('account-b', 2));
+    await expect(opening).resolves.toBe('superseded');
+    expect(store.state()).toBe(latest);
+  });
+
+  it('returns overlapping canceled loads to the retained ready workspace', async () => {
+    const first = deferred<AccountWorkspaceSnapshot>();
+    const second = deferred<AccountWorkspaceSnapshot>();
+    const loader = { load: vi.fn().mockResolvedValueOnce(createSnapshot('account-a', 1))
+      .mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise) };
+    const store = new AccountWorkspaceStore();
+    const service = new AccountWorkspaceService(loader as any, store, createSelectionStorage() as any);
+    await service.selectAccount('account-a');
+    const openingB = service.selectAccount('account-b');
+    let current = true;
+    const openingC = service.selectAccount('account-c', () => current);
+    current = false;
+    second.resolve(createSnapshot('account-c', 3));
+    await expect(openingC).resolves.toBe('superseded');
+    first.resolve(createSnapshot('account-b', 2));
+    await expect(openingB).resolves.toBe('superseded');
+    expect(store.account()?.guid).toBe('account-a');
+    expect(store.status()).toBe('ready');
+  });
+
+  it('keeps a newer ordinary switch blocking when it supersedes a nonblocking catalog load', async () => {
+    const backgroundRead = deferred<AccountWorkspaceSnapshot>();
+    const foregroundRead = deferred<AccountWorkspaceSnapshot>();
+    const loader = { load: vi.fn().mockResolvedValueOnce(createSnapshot('account-a', 1))
+      .mockReturnValueOnce(backgroundRead.promise).mockReturnValueOnce(foregroundRead.promise) };
+    const store = new AccountWorkspaceStore();
+    const service = new AccountWorkspaceService(loader as any, store, createSelectionStorage() as any);
+    await service.selectAccount('account-a');
+    const background = service.selectAccount('account-b', () => true);
+    expect(store.isBlockingSwitch()).toBe(false);
+    const foreground = service.selectAccount('account-c');
+    expect(store.isBlockingSwitch()).toBe(true);
+    foregroundRead.resolve(createSnapshot('account-c', 3));
+    await expect(foreground).resolves.toBe('published');
+    backgroundRead.resolve(createSnapshot('account-b', 2));
+    await expect(background).resolves.toBe('superseded');
+    expect(store.account()?.guid).toBe('account-c');
+    expect(store.isBlockingSwitch()).toBe(false);
+  });
+
   it('allows only the newest overlapping account request to publish', async () => {
     const accountA = deferred<AccountWorkspaceSnapshot>();
     const accountB = deferred<AccountWorkspaceSnapshot>();
