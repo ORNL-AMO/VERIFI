@@ -1,7 +1,8 @@
 import { formatDate, formatNumber } from '@angular/common';
 import { TemplatePortal } from '@angular/cdk/portal';
-import { Component, ElementRef, Injector, TemplateRef, ViewContainerRef, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, TemplateRef, ViewContainerRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
+import type { MeterSource } from '@data/models/constantsAndTypes';
 import type { EnergyPoint } from '@domain/home/home-energy-consumption';
 import type { HomeMonthRange } from '@domain/home/home-measured-period';
 import { fiscalYear, type UtilityCalendar } from '@domain/visualizations/utility/utility-periods';
@@ -9,13 +10,14 @@ import { MONTHLY_PATTERN_MONTHS } from '@domain/visualizations/visualization-mon
 import { civilMonthIndex } from '@domain/visualizations/visualization-periods';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import type { V1EChartsOption } from '@app/v1/shared/charts/echarts';
-import type { V1EChartsAxisLabelClickEvent } from '@app/v1/shared/charts/echarts-chart.directive';
+import type { V1EChartsAxisLabelClickEvent, V1EChartsPointClickEvent } from '@app/v1/shared/charts/echarts-chart.directive';
 import { buildInventoryChartStyles } from '@app/v1/shared/charts/inventory-chart-styles';
 import { heatmapOption, type HeatmapCell } from '@app/v1/visualizations/exploration/exploration-options';
 import type { EnergyNavigationInfo } from '../../../display/home-browse-session.service';
 import { HomePrintState } from '../../../display/home-print-state.service';
 
 const formatEnergyValue = (value: number) => formatNumber(value, 'en-US', '1.0-0');
+const sourceColor = (index: number) => `var(--v1-chart-series-${index % 4 + 1})`;
 const heatmapRowHeight = 16;
 
 type ChartTotal = { readonly value?: number; readonly closed?: boolean; readonly includesAnnualAllocation?: boolean };
@@ -41,6 +43,9 @@ export class EnergyChartComponent {
   readonly points = input.required<readonly EnergyPoint[]>();
   readonly groups = input.required<readonly { id: string; label: string; link?: { route: readonly string[]; info: EnergyNavigationInfo } }[]>();
   readonly unit = input.required<string>();
+  readonly availableSources = input<readonly MeterSource[]>([]);
+  readonly selectedSource = input<MeterSource | null>(null);
+  readonly sourceSelected = output<MeterSource | null>();
   readonly facilityHeatmap = input(false);
   readonly fiscalCalendar = input<UtilityCalendar>();
   readonly selectedFiscalYear = input<number>();
@@ -82,6 +87,17 @@ export class EnergyChartComponent {
     if (!this.facilityHeatmap() || event.axis !== 'y' || event.axisIndex !== 0) return;
     const link = this.groups()[event.dataIndex]?.link;
     if (link) void this.router.navigate(link.route, { info: link.info });
+  }
+  selectSource(id: string | undefined): void {
+    const source = this.availableSources().find(item => item === id);
+    if (source) this.sourceSelected.emit(this.selectedSource() === source ? null : source);
+  }
+  selectSourceFromChart(event: V1EChartsPointClickEvent): void {
+    if (this.kind() === 'monthly') {
+      this.selectSource(event.seriesId);
+    } else if (this.kind() === 'source' && event.dataIndex !== undefined) {
+      this.selectSource(this.sourceSlices()[event.dataIndex]?.id);
+    }
   }
   async copyDataTable(): Promise<void> {
     const portal = this.dataPortal;
@@ -164,7 +180,17 @@ export class EnergyChartComponent {
   });
   readonly hasValues = computed(() => this.kind() === 'monthly-by-year' ? this.yearTraces().length > 0
     : this.points().some(point => point.values.some(value => value.value !== undefined)));
-  readonly sourceColors = computed(() => this.groups().map((_, index) => `var(--v1-chart-series-${index % 4 + 1})`));
+  readonly sourceChoices = computed(() => this.availableSources().map((id, index) => ({ id, color: sourceColor(index) })));
+  readonly sourceTableRows = computed(() => {
+    const point = this.points()[0];
+    if (!point) return [];
+    const amounts = new Map(this.groups().map((group, index) => [group.id, point.values[index]]));
+    return this.sourceChoices().map(source => ({ ...source, amount: amounts.get(source.id) }));
+  });
+  readonly sourceColors = computed(() => {
+    const palette = new Map<string, string>(this.sourceChoices().map(source => [source.id, source.color]));
+    return this.groups().map((group, index) => palette.get(group.id) ?? sourceColor(index));
+  });
   private readonly sourceSlices = computed(() => {
     const values = this.points()[0]?.values, colors = this.sourceColors();
     return this.groups().flatMap((group, index) => {
@@ -196,14 +222,15 @@ export class EnergyChartComponent {
     if (this.kind() === 'monthly-by-year') return this.yearComparisonOption(unit);
     const rows = this.rows(), groups = this.groups();
     if (this.facilityHeatmap()) return this.annualFacilityOption(rows, groups, unit);
-    const categories = rows.map(row => row.label), selected = this.selectedMonths();
+    const monthly = this.kind() === 'monthly';
+    const categories = rows.map(row => row.label), selected = this.selectedMonths(), colors = this.sourceColors();
     const valueAxis = { type: 'value' as const, name: unit, nameGap: 12, minInterval: 1, axisLabel: { formatter: formatEnergyValue } };
     const categoryAxis = { type: 'category' as const, data: categories,
       ...(selected ? { axisTick: { interval: 0, show: false } } : {}),
       axisLabel: { width: 56, overflow: 'truncate' as const, showMinLabel: true, showMaxLabel: true } };
     const zoom = categories.length > 24;
     const series: V1EChartsOption['series'] = groups.map((group, index) => ({ id: group.id, name: group.label,
-      type: 'bar', stack: 'energy', stackStrategy: 'samesign', barMaxWidth: 38,
+      type: 'bar', stack: 'energy', stackStrategy: 'samesign', barMaxWidth: 38, itemStyle: { color: colors[index] },
       data: rows.map(row => ({ value: row.values[index].value ?? null })) }));
     if (selected) {
       // Separate the band from the source series so legend toggles leave it visible.
@@ -213,8 +240,8 @@ export class EnergyChartComponent {
     }
     return {
       tooltip: { trigger: 'axis', confine: true, valueFormatter: value => typeof value === 'number' ? formatEnergyValue(value) : '—' },
-      legend: { type: 'scroll', top: 0, data: groups.map(group => group.label) },
-      grid: { left: 57, right: 36, top: 52, bottom: zoom ? 60 : 40 },
+      legend: monthly ? { show: false } : { type: 'scroll', top: 0, data: groups.map(group => group.label) },
+      grid: { left: 57, right: 36, top: monthly ? 27 : 52, bottom: zoom ? 60 : 40 },
       xAxis: categoryAxis,
       yAxis: valueAxis,
       ...(zoom ? { dataZoom: [{ type: 'slider' as const, startValue: this.kind() === 'monthly' ? 0 : categories.length - 24,

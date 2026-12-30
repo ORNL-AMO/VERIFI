@@ -37,7 +37,7 @@ Use the six measured `EN.*` widgets in the [Energy Consumption composition](v1-h
 - [ ] Supply immutable utility configurations for the exact accepted source groupings and periods. Account annual history groups by facility; facility annual history groups by utility source. Bind account membership to live All facilities and facility membership to the exact owner.
 - [ ] Reuse measured summary/detail/comparison widgets. Keep recorded energy cost independently missing or partial; preserve D2 comparison periods and signs.
 - [ ] Verify common U anchoring, lagging sources, partial costs and unit/calendar incompatibility. Reconcile Phase 1 H/E content-map dispositions; do not require editor-only views. Complete shared gates, publish and stop for page review.
-- [ ] Review the visual hierarchy, coverage labels, drill-down and Home Settings.
+- [ ] Review the visual hierarchy, coverage labels, drill-down and **Settings**.
 
 ## Page 3 Water Consumption
 
@@ -95,7 +95,7 @@ Use the declared Node/npm toolchain and [testing policy](testing.md). Run focuse
 - [ ] Run `npm run validate:agent -- --mode plan -- <this-slice-files>` and the focused fast/Chromium specs selected by the changed behavior.
 - [ ] At each runtime PR checkpoint run `npm run test:all:ci`, `npx tsc -p tsconfig.app.json --noEmit`, `npm run build-prod`, `npm run docs:check` and whitespace checks against the reviewed comparison. Run `npm run build-prod-electron` and focused Electron checks only when the slice changes Electron behavior or its runtime boundary; web-only Home composition work does not require them.
 - [ ] Exercise actual browser navigation/rendering, native Workers where affected, owner/reporting changes, eligibility changes, source deletion and stale async rejection. Verify session filters reset on reload and that authoring is not reachable through Phase 1 Home routes or controls.
-- [ ] Inspect keyboard/focus, reading/DOM order, long labels, themes and narrow layouts. Use separated cards and the current appearance corner setting. Where Home Settings provides browsing controls, expose only those controls. Half widgets pair only when both retain at least 24rem content width.
+- [ ] Inspect keyboard/focus, reading/DOM order, long labels, themes and narrow layouts. Use separated cards and the current appearance corner setting. Where **Settings** provides browsing controls, expose only those controls. Half widgets pair only when both retain at least 24rem content width.
 - [ ] Inspect applicable browser print output; inspect practical Electron windows only when Electron work is included. Printing uses shipped order/defaults and includes complete readable tables/alternatives, units, periods and coverage without controls. Inspect multipage actions/tables for clipping and missing rows.
 - [ ] Record actual results and evidence in the PR. Classify failures from evidence and disclose unperformed browser/manual/desktop checks; do not claim human acceptance from test or screenshot generation alone.
 

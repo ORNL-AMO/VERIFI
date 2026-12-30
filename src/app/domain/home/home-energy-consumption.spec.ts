@@ -67,6 +67,30 @@ describe('Energy Consumption measured results', () => {
     expect(result.monthly.at(-1)).toMatchObject({ key: '2025-10-01', values: [{ value: 15, partial: true }] });
   });
 
+  it('filters amounts and coverage while keeping the owner’s rolling and fiscal date windows', () => {
+    const mixed = [meters[0], { ...meters[1], source: 'Natural Gas' as const }];
+    const mixedSnapshot = { ...snapshot, meters: mixed };
+    const energy = evidence(usage), cost = evidence({ '2025-07': [10, 25], '2025-10': [1, undefined] }, 'cost');
+    const fiscalPeriod = { kind: 'fiscal-year', year: 2026 } as const;
+    const all = homeEnergyConsumption(mixedSnapshot, scopeOwner, mixed, energy, cost, calendarDate, fiscalPeriod);
+    const gas = homeEnergyConsumption(mixedSnapshot, scopeOwner, mixed, energy, cost, calendarDate, fiscalPeriod, 'Natural Gas');
+    expect(all.state).toBe('ready');
+    expect(gas.state).toBe('ready');
+    if (all.state !== 'ready' || gas.state !== 'ready') return;
+    expect(gas.range).toEqual(all.range);
+    expect(gas.latestRange).toEqual(all.latestRange);
+    expect(gas.monthly.map(point => point.key)).toEqual(all.monthly.map(point => point.key));
+    expect(gas).toMatchObject({ total: { value: 95, observed: 3, expected: 4 }, cost: { value: 25 },
+      latest: { value: undefined, expected: 1 }, previousMonth: { previous: { value: 30 }, relative: undefined },
+      ytd: { measured: { value: 95 }, prior: { value: 60 } }, facilitiesReporting: 0, facilitiesExpected: 1 });
+    expect(gas.sources.map(group => group.id)).toEqual(['Natural Gas']);
+    expect(gas.annualGroups.map(group => group.id)).toEqual(['other']);
+    expect(gas.monthly.at(-1)?.values[0].value).toBeUndefined();
+
+    const rolling = homeEnergyConsumption(mixedSnapshot, scopeOwner, mixed, energy, cost, calendarDate, undefined, 'Natural Gas');
+    expect(rolling).toMatchObject({ state: 'ready', range: { start: '2024-11-01', end: '2025-10-31' }, latest: { value: undefined } });
+  });
+
   it('preserves zero as an observed baseline and leaves its percentage change unavailable', () => {
     const zero = { '2024-07': [0, 0], '2025-07': [0, 0], '2025-08': [3, 4] };
     const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence(zero), undefined, calendarDate);

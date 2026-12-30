@@ -1,4 +1,5 @@
 import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
+import type { MeterSource } from '@data/models/constantsAndTypes';
 import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { facilityClosureMonthIndex } from '@shared/facility-closure';
 import type { VisualizationPeriod } from '../visualizations/visualization-definition';
@@ -198,22 +199,25 @@ function matchedYtd(calendar: UtilityCalendar, through: string, meters: readonly
   }
 }
 
-export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner, meters: readonly Meter[],
-  energyResult: VisualizationSourceResolution, costResult: VisualizationSourceResolution | undefined, calendarDate: string, period?: VisualizationPeriod) {
+export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner, scopeMeters: readonly Meter[],
+  energyResult: VisualizationSourceResolution, costResult: VisualizationSourceResolution | undefined, calendarDate: string,
+  period?: VisualizationPeriod, source?: MeterSource | null) {
   const record = owner.kind === 'account' ? snapshot.account : snapshot.facilities.find(facility => facility.guid === owner.guid);
   if (!record) return { state: 'error' as const, message: 'The owner’s energy settings are unavailable.' };
   const closureMonths = facilityClosureMonths(snapshot);
   const energy = monthlyEvidence(energyResult, closureMonths), cost = monthlyEvidence(costResult, closureMonths);
-  if (energy.units.size > 1) return { state: 'error' as const, message: 'The selected meters use incompatible units. Choose a common energy unit in Home Settings.' };
+  if (energy.units.size > 1) return { state: 'error' as const, message: 'The selected meters use incompatible units. Choose a common energy unit in the page’s Settings.' };
 
-  const { reporting, recorded } = energy.availableMonths(meters);
+  // Keep date windows and the chart timeline anchored to the owner's full energy history.
+  const { reporting, recorded } = energy.availableMonths(scopeMeters);
+  const meters = source ? scopeMeters.filter(meter => meter.source === source) : scopeMeters;
   const periodMonths = period?.kind === 'all-history' || period?.kind === 'fiscal-year' ? recorded : reporting;
   const { range, inProgress, periodIssue } = homeMeasuredRange(record, periodMonths, calendarDate, period);
   if (periodIssue) return { state: 'error' as const, message: periodIssue };
   if (!range) return { state: 'empty' as const, message: 'No usable measured energy readings are available for this view.' };
   const count = civilMonthIndex(range.end) - civilMonthIndex(range.start) + 1;
   if (count > 12000 || count * meters.length > 250000)
-    return { state: 'error' as const, message: 'This date range is too large. Choose a shorter range in Home Settings.' };
+    return { state: 'error' as const, message: 'This date range is too large. Choose a shorter range in the page’s Settings.' };
 
   const sources = sourcesFor(meters);
   const groups: EnergyGroup[] = owner.kind === 'account'

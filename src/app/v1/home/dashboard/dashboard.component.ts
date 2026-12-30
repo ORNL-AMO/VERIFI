@@ -7,6 +7,9 @@ import { Router } from '@angular/router';
 import { InteractivityChecker } from '@angular/cdk/a11y';
 import { TemplatePortal } from '@angular/cdk/portal';
 import { Component, DestroyRef, ElementRef, TemplateRef, ViewChild, ViewContainerRef, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl } from '@angular/forms';
+import type { MeterSource } from '@data/models/constantsAndTypes';
 import { inventoryScopeBreadcrumbs, type PageBreadcrumb } from '@app/v1/shared/page-identity/page-identity.component';
 import { homeScreenRoute } from '@app/v1/routing/workspace-route';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
@@ -72,6 +75,12 @@ export class HomeDashboardComponent {
   });
   readonly settingsOpen = signal(false);
   private readonly energyScreen = viewChild(EnergyConsumptionComponent);
+  readonly energySourceControl = new FormControl<MeterSource | null>(null);
+  readonly energySourceOptions = computed(() => {
+    const sources = this.energyScreen()?.availableSources() ?? [];
+    const selected = this.browse.energySource();
+    return selected && !sources.includes(selected) ? [...sources, selected] : sources;
+  });
   readonly fiscalYears = computed<HomeFiscalYearOptions>(() => this.energyConsumption()
     ? this.energyScreen()?.fiscalYears() ?? { state: 'loading' } : this.utilityHistory.fiscalYears());
   readonly browseDefaults = computed<HomeBrowseDisplayDefaults | undefined>(() => {
@@ -105,6 +114,8 @@ export class HomeDashboardComponent {
   constructor() {
     const release = this.editor.attach();
     inject(DestroyRef).onDestroy(() => { release(); this.closeSettings(false); this.hide(); });
+    effect(() => this.energySourceControl.setValue(this.browse.energySource(), { emitEvent: false }));
+    this.energySourceControl.valueChanges.pipe(takeUntilDestroyed()).subscribe(source => this.browse.setEnergySource(source));
     effect(() => this.utilityHistory.active.set(!this.energyConsumption() && (!!this.standardOverview() || this.settingsOpen())));
     effect(() => {
       const active = this.modal.activePortal(), context = this.settingsIdentity();

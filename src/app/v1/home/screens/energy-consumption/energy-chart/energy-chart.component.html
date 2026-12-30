@@ -1,11 +1,22 @@
 @let isSource = kind() === 'source';
 @let isYearComparison = kind() === 'monthly-by-year';
+@let selected = selectedSource();
+@if (kind() === 'monthly' && sourceChoices().length) {
+  <div class="energy-source-legend" role="group" aria-label="Monthly chart energy sources">
+    @for (source of sourceChoices(); track source.id) {
+      <button type="button" class="v1-btn v1-btn--quiet v1-btn--sm energy-source-choice" [attr.aria-pressed]="selected === source.id"
+        [class.energy-source-choice--inactive]="selected && selected !== source.id"
+        (click)="selectSource(source.id)"><span class="energy-source-swatch" [style.background-color]="source.color" aria-hidden="true"></span>{{ source.id }}</button>
+    }
+  </div>
+}
 @if (isSource && hasValues() && !hasSourceSlices()) {
   <p class="energy-chart-empty">No positive source totals for these dates.</p>
 } @else if (hasValues()) {
   <div class="energy-chart" [class.energy-chart--source]="isSource" [style.height.px]="isSource ? null : chartHeight()"
     [appV1ECharts]="option()" [deferUntilVisible]="true" [entranceAnimation]="facilityHeatmap() ? 'fade' : 'series'"
-    (chartAxisLabelClicked)="openFacilityFromChart($event)" aria-hidden="true"></div>
+    [resetTooltipOnOptionChange]="true" (chartAxisLabelClicked)="openFacilityFromChart($event)"
+    (chartPointClicked)="selectSourceFromChart($event)" aria-hidden="true"></div>
   @if (hasNegativeSourceTotals()) { <p class="energy-chart-note">Negative source totals are listed below.</p> }
   @if (openYear(); as year) { <p class="energy-chart-note">{{ year.label }} in progress · Through {{ year.range.end | date:'MMMM yyyy':'UTC' }}</p> }
   @if (includesAnnualAllocation()) { <p class="energy-chart-note">Includes annual allocations after closure.</p> }
@@ -25,23 +36,28 @@
   }
 </ng-template>
 @let data = rows();
-@if (isSource && data[0]; as period) {
-  @let colors = sourceColors();
+@if (isSource && sourceTableRows().length) {
   <div class="energy-chart-table" role="region" aria-label="Chart data table" tabindex="0">
     <table class="energy-source-table">
       <caption class="visually-hidden">Total use by source ({{ unit() }})</caption>
       <thead><tr><th scope="col">Source</th><th scope="col">Energy use ({{ unit() }})</th></tr></thead>
       <tbody>
-        @for (group of groups(); track group.id; let index = $index) {
+        @for (source of sourceTableRows(); track source.id) {
+          @let inactive = selected && selected !== source.id;
           <tr>
-            <th scope="row"><span class="energy-source-swatch" [style.background-color]="colors[index]" aria-hidden="true"></span>{{ group.label }}</th>
-            <td><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: period.values[index] }"/></td>
+            <th scope="row"><button type="button" class="v1-btn v1-btn--quiet v1-btn--sm energy-source-choice energy-source-table-choice"
+              [attr.aria-pressed]="selected === source.id" [class.energy-source-choice--inactive]="inactive"
+              (click)="selectSource(source.id)"><span class="energy-source-swatch" [style.background-color]="source.color" aria-hidden="true"></span>{{ source.id }}</button></th>
+            <td>
+              @if (inactive) { <span class="energy-source-filtered-value" aria-hidden="true">—</span><span class="visually-hidden">Filtered out</span> }
+              @else { <ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: source.amount }"/> }
+            </td>
           </tr>
         }
       </tbody>
     </table>
   </div>
-} @else if (data.length && (!isYearComparison || hasValues())) {
+} @else if (!isSource && data.length && (!isYearComparison || hasValues())) {
   @let tableTitle = (isYearComparison ? 'Monthly consumption by fiscal year' : kind() === 'annual' ? 'Energy use by fiscal year' : 'Monthly energy use') + ' (' + unit() + ')';
   @let isHeatmap = facilityHeatmap();
   @let usesDataSheet = kind() === 'monthly' || isYearComparison || isHeatmap;

@@ -1,4 +1,5 @@
 :host { display: block; min-width: 0; container: energy-screen / inline-size; }
+.energy-print-source { display: none; }
 .energy-section, .energy-overview, .energy-summary { display: grid; gap: 12px; min-width: 0; }
 .energy-summary { align-content: start; }
 .energy-card {
@@ -78,6 +79,7 @@
   .energy-summary { grid-column: span 2; }
 }
 @media print {
+  .energy-print-source { display: block; }
   .energy-overview, .energy-summary { display: block; }
   .energy-card { margin-bottom: .45rem; }
   .energy-table { overflow: visible; }

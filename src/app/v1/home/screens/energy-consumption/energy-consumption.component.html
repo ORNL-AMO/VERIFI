@@ -20,6 +20,9 @@
 </ng-template>
 
 @let current = state();
+@let selectedSource = energySource();
+@let sources = availableSources();
+@if (selectedSource) { <p class="energy-print-source">Energy source · {{ selectedSource }}</p> }
 @if (current.state === 'ready') {
   <div class="energy-section">
     <div class="energy-overview">
@@ -109,7 +112,8 @@
         <section class="energy-card energy-monthly-chart" aria-labelledby="energy-monthly-heading">
           <h2 id="energy-monthly-heading">Monthly use by source</h2>
           <p class="energy-period">Selected period · {{ current.range.start | date:'MMM yyyy':'UTC' }} – {{ current.range.end | date:'MMM yyyy':'UTC' }}</p>
-          <app-energy-chart kind="monthly" [groups]="current.sources" [points]="current.monthly" [unit]="current.unit" [selectedPeriod]="current.range"/>
+          <app-energy-chart kind="monthly" [groups]="current.sources" [points]="current.monthly" [unit]="current.unit" [selectedPeriod]="current.range"
+            [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
         </section>
       </div>
 
@@ -119,7 +123,8 @@
         <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.total, unit: current.unit, showCoverage: true }"/></p>
         <section class="energy-source-breakdown" aria-labelledby="energy-source-heading">
           <h3 id="energy-source-heading">Total use by source</h3>
-          <app-energy-chart kind="source" [groups]="current.sources" [points]="sourcePoints()" [unit]="current.unit"/>
+          <app-energy-chart kind="source" [groups]="current.sources" [points]="sourcePoints()" [unit]="current.unit"
+            [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
         </section>
       </section>
     </div>
@@ -130,7 +135,7 @@
       @else if (current.annual.length) {
         @let annual = annualChart();
         @if (!isAccount()) { <p class="energy-period">By fiscal year · {{ current.unit }}</p> }
-        <app-energy-chart kind="annual" [facilityHeatmap]="isAccount()" [groups]="annual.groups" [points]="annual.points" [unit]="current.unit"/>
+        <app-energy-chart kind="annual" [facilityHeatmap]="isAccount()" [groups]="annual.groups" [points]="annual.points" [unit]="current.unit" [availableSources]="sources"/>
       } @else { <p class="energy-note">No annual energy data available.</p> }
     </section>
 

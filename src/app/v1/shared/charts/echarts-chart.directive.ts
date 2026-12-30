@@ -10,6 +10,7 @@ export interface V1EChartsDataZoomRange {
 
 export interface V1EChartsPointClickEvent {
   readonly componentType?: string;
+  readonly seriesId?: string;
   readonly seriesIndex?: number;
   readonly dataIndex?: number;
   readonly name?: string;
@@ -46,6 +47,7 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
   @Input('appV1ECharts') option: V1EChartsOption | undefined;
   @Input() deferUntilVisible = false;
   @Input() entranceAnimation?: 'series' | 'fade';
+  @Input() resetTooltipOnOptionChange = false;
   @Output() dataZoomChanged = new EventEmitter<V1EChartsDataZoomRange>();
   @Output() chartPointClicked = new EventEmitter<V1EChartsPointClickEvent>();
   @Output() chartAxisLabelClicked = new EventEmitter<V1EChartsAxisLabelClickEvent>();
@@ -209,6 +211,10 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
     } : this.option;
     const option = this.withThemeDefaults(configured, isInitialRender);
     const usesLegendArray = Array.isArray(option.legend);
+    if (!isInitialRender && this.resetTooltipOnOptionChange) {
+      // An open axis tooltip can still reference series indices removed by replaceMerge.
+      this.chart.dispatchAction({ type: 'hideTip' });
+    }
     this.chart.setOption(option, {
       lazyUpdate: false,
       replaceMerge: isInitialRender ? undefined : ['series', 'xAxis', 'yAxis', 'grid', 'dataZoom',
@@ -321,6 +327,7 @@ export class EChartsChartDirective implements AfterViewInit, OnChanges, OnDestro
       if (event.componentType !== 'series') return;
       this.zone.run(() => this.chartPointClicked.emit({
         componentType: event.componentType,
+        seriesId: event.seriesId,
         seriesIndex: event.seriesIndex,
         dataIndex: event.dataIndex,
         name: event.name,

@@ -53,7 +53,7 @@ export function homeMeasuredRange(calendar: UtilityCalendar | undefined, months:
   }
   if (period?.kind === 'fixed') {
     return validCivil(period.start) && validCivil(period.end) && period.start <= period.end ? { range: period }
-      : { periodIssue: 'Choose a valid start and end month in Home Settings.' };
+      : { periodIssue: 'Choose a valid start and end month in the page’s Settings.' };
   }
   const latest = period?.kind === 'rolling' && period.anchor === 'calendar'
     ? civilMonthIndex(calendarDate) - 1 : months.at(-1);

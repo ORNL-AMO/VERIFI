@@ -15,12 +15,18 @@ td { font-variant-numeric: tabular-nums; }
 .energy-chart-total { font-weight: 650; }
 .energy-chart-table--sheet tfoot { background: var(--v1-panel); }
 .energy-source-table :is(th, td):last-child { text-align: end; }
+.energy-source-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem .35rem; margin-block: .2rem; }
+.energy-source-choice[aria-pressed="true"] { border-color: var(--v1-link); }
+.energy-source-choice--inactive, .energy-source-filtered-value { color: var(--v1-muted); }
+.energy-source-choice--inactive .energy-source-swatch { opacity: .5; }
+.energy-source-table-choice { margin-block: -.25rem; padding-block: .15rem; }
 .energy-source-swatch { display: inline-block; width: .65rem; height: .65rem; margin-inline-end: .4rem; border-radius: 50%; }
 small { display: block; color: var(--v1-muted); font-weight: 400; }
 .energy-chart-empty { padding-block: 1rem; color: var(--v1-muted); }
 .energy-chart-note { margin: 0; font-size: .8rem; color: var(--v1-muted); }
 @media print {
-  .energy-chart, .energy-chart-data-trigger, summary { display: none; }
+  .energy-chart, .energy-chart-data-trigger, .energy-source-legend, summary { display: none; }
+  .energy-source-table-choice { margin: 0; padding: 0; border: 0; }
   .energy-chart-table { overflow: visible; }
   .energy-chart-table--sheet thead th { position: static; }
   td, th { overflow-wrap: anywhere; }

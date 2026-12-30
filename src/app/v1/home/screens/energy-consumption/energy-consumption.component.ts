@@ -1,5 +1,6 @@
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import type { MeterSource } from '@data/models/constantsAndTypes';
 import type { UtilityVisualizationSource } from '@domain/visualizations/visualization-definition';
 import { homeEnergyConsumption, homeEnergyFiscalYears, homeEnergyMeters } from '@domain/home/home-energy-consumption';
 import type { HomeDisplayDefaults } from '@domain/home/home-dashboard';
@@ -30,6 +31,7 @@ export class EnergyConsumptionComponent {
   readonly isAccount = computed(() => this.home.owner()?.kind === 'account');
   private readonly calendarDate = civilDate(new Date());
   private readonly display = this.browse.effective;
+  readonly energySource = this.browse.energySource;
   readonly periodLabel = computed(() => homeBrowsePeriodLabel(this.display().period));
   private readonly inputs = computed(() => {
     const snapshot = this.home.workspace.snapshot(), owner = this.home.owner();
@@ -38,6 +40,7 @@ export class EnergyConsumptionComponent {
     if (!record) return;
     return { snapshot, owner, record, meters: homeEnergyMeters(snapshot, owner), scope: homeUtilityScope(owner, snapshot) };
   });
+  readonly availableSources = computed(() => [...new Set(this.inputs()?.meters.map(meter => meter.source))].sort());
   readonly fiscalCalendar = computed(() => {
     const record = this.inputs()?.record;
     return validHomeFiscalCalendar(record) ? record : undefined;
@@ -74,7 +77,7 @@ export class EnergyConsumptionComponent {
     if (!request || response?.request !== request) return { state: 'loading' as const, message: 'Preparing measured energy use…' };
     if (!response.values) return { state: 'error' as const, message: response.error ?? 'Measured energy use could not be prepared.' };
     return homeEnergyConsumption(request.inputs.snapshot, request.inputs.owner, request.inputs.meters,
-      response.values.energy, response.values.cost, this.calendarDate, this.display().period);
+      response.values.energy, response.values.cost, this.calendarDate, this.display().period, this.energySource());
   });
   readonly measured = computed(() => { const state = this.state(); return state.state === 'ready' ? state : undefined; });
   readonly sourcePoints = computed(() => {
@@ -95,10 +98,11 @@ export class EnergyConsumptionComponent {
       period: { kind: 'fixed', basis: 'calendar', ...result.range },
       displaySettings: { units: { energy: { kind: 'pinned', value: result.unit } }, energyTreatment: { kind: 'pinned', value: this.energyBasis() } }
     };
+    const energySource = this.energySource();
     return {
       groups: order.map(({ index }) => {
         const group = groups[index];
-        const info: EnergyNavigationInfo = { kind: 'energy-facility', facilityGuid: group.id, accountGuid: owner.guid, display };
+        const info: EnergyNavigationInfo = { kind: 'energy-facility', facilityGuid: group.id, accountGuid: owner.guid, display, energySource };
         return { ...group, link: { route: homeScreenRoute({ kind: 'facility', guid: group.id }, 'energy-consumption'), info } };
       }),
       points: points.map(point => ({ ...point, values: order.map(({ index }) => point.values[index]) }))
@@ -156,6 +160,8 @@ export class EnergyConsumptionComponent {
   }
 
   retryData(): void { this.retry.update(value => value + 1); }
+
+  selectSource(source: MeterSource | null): void { this.browse.setEnergySource(source); }
 
   private async acquire(model: NonNullable<ReturnType<typeof this.request>>, retry: number, signal: AbortSignal): Promise<Measures> {
     const { inputs: { snapshot, scope, meters, owner }, unit, basis, revision } = model;

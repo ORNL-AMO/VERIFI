@@ -170,7 +170,7 @@ O06's legacy Create Overview Report dialog is deferred until the new overview ex
 
 ## Annotated layouts
 
-These schematics describe widget spans and order, not a new visual system. Use the existing portfolio page identity, semantic theme tokens and sidebar patterns. Separate widget cards with 12px gaps and follow the appearance corner setting. In Phase 1 Home Settings exposes only supported session browsing filters. Dashboard actions and order controls belong to Phase 2.
+These schematics describe widget spans and order, not a new visual system. Use the existing portfolio page identity, semantic theme tokens and sidebar patterns. Separate widget cards with 12px gaps and follow the appearance corner setting. In Phase 1 **Settings** exposes only supported session browsing filters. Dashboard actions and order controls belong to Phase 2.
 
 ```text
 Home sidebar (eligible screens only)     Built-in Home content

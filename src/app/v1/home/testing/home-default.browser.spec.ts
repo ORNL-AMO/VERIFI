@@ -115,8 +115,8 @@ describe('complete production Home first entry', () => {
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
     expect(router.url).toBe('/v1/workspace/account/account-a/home');
     expect(ids()).toEqual(['HOME.energy-goal', 'HOME.actions']);
-    await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
-    const emptySettings = page.getByRole('dialog', { name: 'Home Settings' });
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(); await settle();
+    const emptySettings = page.getByRole('dialog', { name: 'Settings', exact: true });
     await emptySettings.getByRole('radio', { name: 'By Fiscal Year', exact: true }).click();
     await expect.element(emptySettings.getByText('No fiscal years have usable monthly utility data.')).toBeVisible();
     expect(emptySettings.getByRole('combobox', { name: 'Fiscal year', exact: true }).elements()).toHaveLength(0);
@@ -516,9 +516,9 @@ describe('complete production Home first entry', () => {
     await expect.element(annualSheet).not.toBeInTheDocument();
     await expect.element(heatmapDataButton).toHaveFocus();
 
-    const opener = page.getByRole('button', { name: 'Home Settings', exact: true });
+    const opener = page.getByRole('button', { name: 'Settings', exact: true });
     await opener.click(); await settle();
-    const settings = page.getByRole('dialog', { name: 'Home Settings' });
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
     expect(settings.getByText('Volume / water units').elements()).toHaveLength(0);
     const boundary = settings.getByRole('group', { name: 'Energy boundary' });
     await expect.element(boundary.getByRole('radio', { name: 'Site energy' })).toBeChecked();
@@ -567,6 +567,127 @@ describe('complete production Home first entry', () => {
     await expect.element(heatmap.getByRole('table', { name: 'Energy use by fiscal year (MWh)' })).toBeVisible();
     await expect.element(fiscalTrend.getByRole('table', { name: 'Monthly consumption by fiscal year (MWh)' })).toBeVisible();
     expect(acquireAnalysis).not.toHaveBeenCalled();
+    expect(await database()).toEqual(before);
+  });
+
+  it('shares source isolation across Settings, the monthly chart and the doughnut without changing dates', async () => {
+    vi.setSystemTime(new Date(2026, 3, 25, 12));
+    await emulateMedia('', [{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await page.viewport(1250, 900);
+    const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
+    const mixed = { ...facility, energyUnit: 'kWh', energyIsSource: false };
+    const other = { ...mixed, id: 2, guid: 'facility-b', name: 'Facility B' };
+    const makeMeter = (guid: string, facilityId: string, source: 'Electricity' | 'Natural Gas') => ({
+      ...getNewIdbUtilityMeter(facilityId, account.guid, true, 'kWh'), guid, name: guid, source,
+      meterReadingDataApplication: 'fullMonth' as const
+    });
+    const electricity = makeMeter('Electricity meter', mixed.guid, 'Electricity');
+    const gas = makeMeter('Gas meter', mixed.guid, 'Natural Gas');
+    const otherElectricity = makeMeter('Facility B electricity meter', other.guid, 'Electricity');
+    const meterData = [2024, 2025].flatMap(year => Array.from({ length: 12 }, (_, index) => {
+      const month = index + 1;
+      const reading = (meter: typeof gas, totalEnergyUse: number) => ({ ...getNewIdbUtilityMeterData(meter, []),
+        guid: `${meter.guid}-${year}-${month}`, year, month, day: 1, totalEnergyUse, totalCost: totalEnergyUse / 2 });
+      return [reading(electricity, 80), reading(otherElectricity, 10),
+        ...(year === 2025 && month === 12 ? [] : [reading(gas, year === 2024 ? 30 : 40)])];
+    }).flat());
+    await start({ accounts: [selected], facilities: [mixed, other], utilityMeter: [electricity, gas, otherElectricity], utilityMeterData: meterData });
+    const before = await database();
+    const accountPath = '/v1/workspace/account/account-a/home/energy-consumption';
+    await router.navigateByUrl(accountPath); await settle();
+    const opener = page.getByRole('button', { name: 'Settings', exact: true });
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+    const sources = settings.getByRole('combobox', { name: 'Energy source', exact: true });
+    const years = settings.getByRole('combobox', { name: 'Fiscal year', exact: true });
+    const optionValue = (select: typeof sources, label: string) => (select.getByRole('option', { name: label, exact: true }).element() as HTMLOptionElement).value;
+    await opener.click();
+    await settings.getByRole('radio', { name: 'By Fiscal Year', exact: true }).click();
+    await expect.element(years.getByRole('option', { name: 'FY 2025', exact: true })).toBeInTheDocument();
+    await years.selectOptions(optionValue(years, 'FY 2025'));
+    await sources.selectOptions(optionValue(sources, 'Natural Gas'));
+    await settings.getByRole('button', { name: 'Done', exact: true }).click(); await settle();
+
+    const period = page.getByRole('region', { name: 'FY 2025 (Jan 2025 - Dec 2025)', exact: true });
+    const monthly = page.getByRole('region', { name: 'Monthly use by source', exact: true });
+    const legend = monthly.getByRole('group', { name: 'Monthly chart energy sources', exact: true });
+    const breakdown = period.getByRole('region', { name: 'Total use by source', exact: true });
+    const reset = page.getByRole('button', { name: 'All sources', exact: true });
+    await expect.element(period).toHaveTextContent(/Dec 2025\)\s*440\s*kWh/);
+    await expect.element(page.getByRole('region', { name: 'December 2025 use', exact: true })).toHaveTextContent('No usable energy data for this month.');
+    await expect.element(legend.getByRole('button', { name: 'Natural Gas', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const electricityRow = breakdown.getByRole('row', { name: /Electricity/ });
+    const gasButton = breakdown.getByRole('button', { name: 'Natural Gas', exact: true });
+    await expect.element(electricityRow.getByRole('button', { name: 'Electricity', exact: true })).toHaveClass('energy-source-choice--inactive');
+    await expect.element(electricityRow.getByRole('cell')).toHaveTextContent('Filtered out');
+    await gasButton.click();
+    await expect.element(period).toHaveTextContent(/Dec 2025\)\s*1,520\s*kWh/);
+    await expect.element(electricityRow.getByRole('cell')).toHaveTextContent('1,080');
+    await gasButton.click();
+    await expect.element(period).toHaveTextContent(/Dec 2025\)\s*440\s*kWh/);
+
+    const monthlyPlot = monthly.element().querySelector<HTMLElement>('.energy-chart')!;
+    monthlyPlot.scrollIntoView({ block: 'center' });
+    await vi.waitFor(() => {
+      const option = echarts.getInstanceByDom(monthlyPlot)?.getOption();
+      const series = option?.['series'] as ({ name: string; data: { value: number | null }[]; itemStyle: { color: string } } | null)[] | undefined;
+      const gasTrace = series?.find(trace => trace?.name === 'Natural Gas');
+      expect(gasTrace).toMatchObject({ itemStyle: {
+        color: getComputedStyle(monthlyPlot).getPropertyValue('--v1-chart-series-2').trim()
+      } });
+      expect(gasTrace?.data.at(-1)?.value).toBeNull();
+      expect(series?.some(trace => trace?.name === 'Electricity')).toBe(false);
+    });
+
+    const chart = echarts.getInstanceByDom(monthlyPlot)!;
+    const [gasX, gasY] = chart.convertToPixel({ gridIndex: 0 }, ['Jun 25', 20]) as number[];
+    await page.elementLocator(monthlyPlot).click({ position: { x: gasX, y: gasY } });
+    await expect.element(period).toHaveTextContent(/Dec 2025\)\s*1,520\s*kWh/);
+    monthlyPlot.scrollIntoView({ block: 'center' });
+    const [x, y] = await vi.waitFor(() => {
+      const chart = echarts.getInstanceByDom(monthlyPlot);
+      const point = chart?.convertToPixel({ gridIndex: 0 }, ['Jun 25', 110]) as number[] | undefined;
+      expect(point?.every(Number.isFinite)).toBe(true);
+      return point!;
+    });
+    await page.elementLocator(monthlyPlot).click({ position: { x, y } });
+    await expect.element(period).toHaveTextContent(/Dec 2025\)\s*440\s*kWh/);
+
+    await reset.click();
+    await expect.element(period).toHaveTextContent(/Dec 2025\)\s*1,520\s*kWh/);
+    const doughnut = breakdown.element().querySelector<HTMLElement>('.energy-chart')!;
+    doughnut.scrollIntoView({ block: 'center' });
+    await vi.waitFor(() => {
+      const option = echarts.getInstanceByDom(doughnut)?.getOption();
+      expect((option?.['series'] as PieSeriesOption[] | undefined)?.[0]?.data).toHaveLength(2);
+    });
+    const radius = Math.min(doughnut.clientWidth, doughnut.clientHeight) * .69;
+    const angle = Math.PI / 8;
+    await page.elementLocator(doughnut).click({ position: {
+      x: doughnut.clientWidth * .5 + radius * Math.cos(angle), y: doughnut.clientHeight * .92 - radius * Math.sin(angle)
+    } });
+    await expect.element(period).toHaveTextContent(/Dec 2025\)\s*440\s*kWh/);
+
+    await legend.getByRole('button', { name: 'Electricity', exact: true }).click();
+    await expect.element(period).toHaveTextContent(/Dec 2025\)\s*1,080\s*kWh/);
+    await opener.click();
+    await expect.element(sources).toHaveValue(optionValue(sources, 'Electricity'));
+    await expect.element(years).toHaveValue(optionValue(years, 'FY 2025'));
+    await settings.getByRole('button', { name: 'Done', exact: true }).click();
+    await legend.getByRole('button', { name: 'Natural Gas', exact: true }).click();
+
+    const annual = page.getByRole('region', { name: 'Annual use by facility' });
+    await annual.getByRole('button', { name: 'View chart data', exact: true }).click();
+    const annualData = page.getByRole('dialog', { name: 'Energy use by fiscal year (kWh)', exact: true });
+    await expect.element(annualData.getByRole('rowheader', { name: other.name, exact: true })).not.toBeInTheDocument();
+    await annualData.getByRole('link', { name: mixed.name, exact: true }).click(); await settle();
+    const meterTable = page.getByRole('region', { name: 'Meter breakdown table', exact: true });
+    await expect.element(meterTable.getByRole('link', { name: gas.name, exact: true })).toBeVisible();
+    await expect.element(meterTable.getByRole('link', { name: electricity.name, exact: true })).not.toBeInTheDocument();
+    await opener.click();
+    await settings.getByRole('button', { name: 'Use Defaults', exact: true }).click();
+    await expect.element(sources).toHaveValue(optionValue(sources, 'All sources'));
+    await settings.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect.element(meterTable.getByRole('link', { name: electricity.name, exact: true })).toBeVisible();
     expect(await database()).toEqual(before);
   });
 
@@ -730,8 +851,8 @@ describe('complete production Home first entry', () => {
       }
     }
 
-    await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
-    const settings = page.getByRole('dialog', { name: 'Home Settings' });
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(); await settle();
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
     await settings.getByRole('radio', { name: 'Selected months' }).click();
     await settings.getByLabelText('Start month').fill('2025-12');
     await settings.getByLabelText('End month').fill('2025-12');
@@ -767,7 +888,7 @@ describe('complete production Home first entry', () => {
       })]) })]);
     });
 
-    await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(); await settle();
     await settings.getByRole('radio', { name: 'All history' }).click();
     await vi.waitFor(() => {
       fixture.detectChanges();
@@ -820,7 +941,7 @@ describe('complete production Home first entry', () => {
       fixture.detectChanges();
       expect(marker(first.name).getAttribute('aria-label')).toContain('$925');
     });
-    await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(); await settle();
     await settings.getByRole('radio', { name: 'All history', exact: true }).click();
     await settings.getByRole('button', { name: 'Done' }).click(); await settle();
     await vi.waitFor(() => {
@@ -861,10 +982,10 @@ describe('complete production Home first entry', () => {
     await expect.element(overview.getByText('Apr 2025 – Mar 2026')).toBeVisible();
     await expect.element(overview.getByRole('button', { name: /Energy consumption/ })).not.toHaveTextContent('Partial');
 
-    const settings = page.getByRole('dialog', { name: 'Home Settings' });
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
     const years = settings.getByRole('combobox', { name: 'Fiscal year' });
     const openFiscalYears = async () => {
-      await page.getByRole('button', { name: 'Home Settings', exact: true }).click();
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await settings.getByRole('radio', { name: 'By Fiscal Year', exact: true }).click();
       await expect.element(years).toBeVisible();
       expect(years.getByRole('option').elements().map(option => option.textContent)).toEqual(['Choose a fiscal year', 'FY 2026', 'FY 2025']);
@@ -1064,12 +1185,12 @@ describe('complete production Home first entry', () => {
     const root = fixture.nativeElement as HTMLElement;
     const headerPeriods = () => ['#home-facility-totals-period', '#home-facility-map-period', '#home-utility-treemap-period']
       .map(selector => root.querySelector(`header ${selector}`)?.textContent);
-    const settings = page.getByRole('dialog', { name: 'Home Settings' });
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
     const fiscalMode = settings.getByRole('radio', { name: 'By Fiscal Year', exact: true });
     const yearSelect = settings.getByRole('combobox', { name: 'Fiscal year', exact: true });
     const years = () => yearSelect.getByRole('option').elements().map(option => option.textContent);
     const choose = (year: number) => yearSelect.selectOptions((yearSelect.getByRole('option', { name: `FY ${year}`, exact: true }).element() as HTMLOptionElement).value);
-    const open = async () => { await page.getByRole('button', { name: 'Home Settings', exact: true }).click(); await settle(); };
+    const open = async () => { await page.getByRole('button', { name: 'Settings', exact: true }).click(); await settle(); };
     const close = async () => { await settings.getByRole('button', { name: 'Done', exact: true }).click(); await settle(); };
     await router.navigate(homeOwnerRoute(accountOwner)); await settle();
     await open(); await fiscalMode.click();
