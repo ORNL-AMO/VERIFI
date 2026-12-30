@@ -57,20 +57,49 @@ function monthlyEvidence(result: VisualizationSourceResolution | undefined, clos
   const series = new Map(resolved?.series.map(item => [item.resourceGuid, item.id]));
   const rows = new Map(resolved?.data.kind === 'time-series'
     ? resolved.data.rows.map(row => [civilMonthIndex(row.start), row.values]) : []);
+  const annualShares = new Map<string, number | undefined>();
+
+  function recordedValue(meter: Meter, month: number): VisualizationObservation {
+    const id = series.get(meter.guid);
+    return (id ? rows.get(month)?.[id] : undefined) ?? MISSING;
+  }
+
+  function closingYearShare(meter: Meter, closingMonth: number): number | undefined {
+    if (meter.meterReadingDataApplication !== 'fullYear') return undefined;
+    if (!annualShares.has(meter.guid)) {
+      let share: number | undefined;
+      // Annual calendarization uses the same measured share in every month of the calendar year.
+      for (let month = closingMonth - closingMonth % 12; month <= closingMonth && !retiredBefore(meter, month); month++) {
+        const value = recordedValue(meter, month);
+        if (value.state !== 'observed') continue;
+        share = value.value;
+        break;
+      }
+      annualShares.set(meter.guid, share);
+    }
+    return annualShares.get(meter.guid);
+  }
+
   function observation(meter: Meter, month: number): EnergyObservation {
     const closed = closureMonths.get(meter.facilityId);
     const afterClosure = closed !== undefined && month > closed;
-    if (retiredBefore(meter, month)) return afterClosure ? CLOSED : RETIRED;
-    const id = series.get(meter.guid);
-    const value = (id ? rows.get(month)?.[id] : undefined) ?? MISSING;
-    if (!afterClosure) return value;
-    if (meter.meterReadingDataApplication === 'fullYear' && Math.floor(month / 12) === Math.floor(closed / 12)
-      && value.state === 'observed') return { ...CLOSED, annualAllocation: value.value };
-    return CLOSED;
+    if (!afterClosure && !retiredBefore(meter, month)) return recordedValue(meter, month);
+    const excluded = afterClosure ? CLOSED : RETIRED;
+    if (closed === undefined || Math.floor(month / 12) !== Math.floor(closed / 12)) return excluded;
+    const share = closingYearShare(meter, closed);
+    return share === undefined ? excluded : { ...excluded, annualAllocation: share };
   }
   function availableMonths(meters: readonly Meter[]) {
+    const candidates = new Set(rows.keys());
+    for (const meter of meters) {
+      const closed = closureMonths.get(meter.facilityId);
+      if (closed === undefined || closingYearShare(meter, closed) === undefined) continue;
+      // The provider can omit months after retirement. Keep their recorded shares selectable in Home.
+      const first = closed - closed % 12;
+      for (let month = first; month < first + 12; month++) candidates.add(month);
+    }
     const reporting: number[] = [], recorded: number[] = [];
-    for (const month of [...rows.keys()].sort((a, b) => a - b)) {
+    for (const month of [...candidates].sort((a, b) => a - b)) {
       let hasReporting = false, hasAllocation = false;
       for (const meter of meters) {
         const value = observation(meter, month);
@@ -145,7 +174,9 @@ function comparisonMeters(meters: readonly Meter[], closureMonths: ReturnType<ty
     const closed = closureMonths.get(meter.facilityId);
     return closed === undefined || through <= closed;
   });
-  return openFacilities.length === meters.length ? meters : openFacilities.filter(meter => !retiredBefore(meter, through));
+  const facilityClosed = openFacilities.length < meters.length;
+  return openFacilities.filter(meter => !retiredBefore(meter, through)
+    || (!facilityClosed && closureMonths.get(meter.facilityId) === undefined));
 }
 
 /** Compare a contiguous fiscal YTD from the first month using one cohort across both ranges. */
@@ -192,7 +223,9 @@ export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner:
   const measured = (members: readonly Meter[], window: HomeMonthRange, read = energy.observation) =>
     amount(monthSpan(window).flatMap(month => members.map(meter => read(meter, month))));
   const periodEnd = civilMonthIndex(range.end);
-  const latestMonth = period?.kind === 'all-history' ? reporting.at(-1) ?? periodEnd : periodEnd;
+  const allocationEndsFiscalYear = period?.kind === 'fiscal-year' && recorded.includes(periodEnd) && !reporting.includes(periodEnd);
+  const latestMonth = period?.kind === 'all-history' || allocationEndsFiscalYear
+    ? reporting.filter(month => month >= civilMonthIndex(range.start) && month <= periodEnd).at(-1) ?? periodEnd : periodEnd;
   const latestRange = civilMonthRange(latestMonth);
   const latest = measured(meters, latestRange);
   const validCalendar = validHomeFiscalCalendar(record);

@@ -2,7 +2,7 @@
   @if (amount?.value !== undefined) {
     {{ currency ? (amount.value | currency:'USD':'symbol':'1.0-0') : (amount.value | number:'1.0-0') }}
     @if (unit) { <span class="energy-unit">{{ unit }}</span> }
-    @if (amount.includesAnnualAllocation) { <small class="energy-allocation-note">Annual allocation after closure</small> }
+    @if (amount.includesAnnualAllocation) { <small class="energy-allocation-note">Annual allocation outside the reporting period</small> }
     @if (showCoverage && amount.partial) { <span class="energy-badge">Incomplete data</span> }
   } @else if (amount?.closed) {
     <span class="energy-muted">No reporting expected</span>
