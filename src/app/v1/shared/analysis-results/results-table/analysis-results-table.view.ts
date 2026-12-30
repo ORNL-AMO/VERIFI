@@ -2,18 +2,26 @@ import { formatDate } from '@angular/common';
 import { AnalysisGroupPredictorVariable, AnalysisTableColumns, AnnualAnalysisSummary, MonthlyAnalysisSummaryData } from '@data/models/analysis';
 import { AnalysisResultMarker } from '../result-markers/analysis-result-markers';
 import { analysisResultCell, analysisResultColumnsForPeriod, finiteAnalysisResultValue } from '../columns/analysis-result-columns';
-import { AnalysisResultsTableColumn, AnalysisResultsTableView } from './analysis-results-table.models';
+import { AnalysisResultsTableColumn, AnalysisResultsTableRow, AnalysisResultsTableView } from './analysis-results-table.models';
 
 interface ResultRow {
   readonly row: AnnualAnalysisSummary | MonthlyAnalysisSummaryData;
   readonly markers: readonly AnalysisResultMarker[];
-  readonly isFiscalYearEnd?: boolean;
+}
+
+export interface AnalysisWorkbenchTableRow extends AnalysisResultsTableRow {
+  readonly periodValue: number;
+  readonly fiscalYear?: number;
+}
+
+export interface AnalysisWorkbenchTableView extends AnalysisResultsTableView {
+  readonly rows: readonly AnalysisWorkbenchTableRow[];
 }
 
 /** The Analysis workbench's existing display projection, independent of its route and preferences service. */
 export function analysisResultsTableView(rows: readonly ResultRow[], columns: AnalysisTableColumns,
   predictors: readonly AnalysisGroupPredictorVariable[], period: 'annual' | 'monthly', banking: boolean,
-  options: { readonly showModeled?: boolean; readonly showFiscalYear?: boolean } = {}): AnalysisResultsTableView {
+  options: { readonly showModeled?: boolean; readonly showFiscalYear?: boolean } = {}): AnalysisWorkbenchTableView {
   const showFiscalYear = period === 'monthly' && options.showFiscalYear;
   const selected = analysisResultColumnsForPeriod(period, banking).filter(column => columns[column.id]);
   const use = selected.filter(column => column.section === 'use' && (column.id !== 'modeledEnergy' || options.showModeled));
@@ -28,12 +36,13 @@ export function analysisResultsTableView(rows: readonly ResultRow[], columns: An
   return { headers, rows: rows.map(view => {
     const annual = view.row as AnnualAnalysisSummary, monthly = view.row as MonthlyAnalysisSummaryData;
     const transition = view.row.isIntermediateBanked || view.markers.includes('transition');
-    return { key: period === 'annual' ? String(annual.year) : new Date(monthly.date).toISOString(),
+    const periodValue = period === 'annual' ? annual.year : new Date(monthly.date).getTime();
+    return { key: period === 'annual' ? String(annual.year) : new Date(periodValue).toISOString(),
       label: period === 'annual' ? String(annual.year) : formatDate(monthly.date, 'MMM y', 'en-US'),
       markers: view.markers, missing: period === 'annual' ? annual.missingPredictorValue : monthly.missingValueWarning,
-      fiscalYearEnd: view.isFiscalYearEnd,
+      periodValue, fiscalYear: period === 'monthly' ? monthly.fiscalYear : undefined,
       cells: [
-        ...(showFiscalYear ? [{ value: null, text: String(monthly.fiscalYear) }] : []),
+        ...(showFiscalYear ? [{ value: finiteAnalysisResultValue(monthly.fiscalYear), text: String(monthly.fiscalYear) }] : []),
         ...use.map(column => analysisResultCell(view.row, column, transition)),
         ...variables.map(variable => ({ value: finiteAnalysisResultValue(view.row.predictorUsage?.find(item => item.predictorId === variable.id)?.usage) })),
         ...improvement.map(column => analysisResultCell(view.row, column, transition))

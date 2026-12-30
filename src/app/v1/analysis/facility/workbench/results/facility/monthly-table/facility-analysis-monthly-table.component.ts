@@ -3,6 +3,7 @@ import { Component, ViewChild, computed, inject, signal } from '@angular/core';
 import { AnalysisResultsTableComponent } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.component';
 import { AnalysisResultsTableModule } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.module';
 import { analysisResultsTableView } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.view';
+import { analysisResultTableProfile } from '@app/v1/shared/analysis-results/display/analysis-result-table-profile';
 import { ReactiveFormsModule } from '@angular/forms';
 import { PaginationComponent } from '@app/v1/shared/pagination/pagination.component';
 import { CopyTableService } from '@shared/helper-services/copy-table.service';
@@ -18,8 +19,8 @@ import {
   monthlyResultMarkers,
   orderedUniqueResultMarkers
 } from '@app/v1/shared/analysis-results/result-markers/analysis-result-markers';
-import { FacilityAnalysisMonthlyTablePage, showMonthlyFiscalYear } from '../../presentation/facility-analysis-monthly-table-page';
-import { facilityAnalysisTableProfile, facilityPredictorOptions, monthlyModelPredictors, visibleTablePredictors } from '../../presentation/facility-analysis-table-columns';
+import { AnalysisResultsMonthlyTablePage, showMonthlyFiscalYear } from '@app/v1/shared/analysis-results/results-table/analysis-results-monthly-table-page';
+import { facilityPredictorOptions, monthlyModelPredictors, visibleTablePredictors } from '../../presentation/facility-analysis-table-columns';
 
 @Component({
   selector: 'app-facility-analysis-monthly-table',
@@ -44,21 +45,21 @@ export class FacilityAnalysisMonthlyTableComponent {
     markers: this.facilityMonthlyMarkers(row.date)
   })));
   readonly legendMarkers = computed(() => orderedUniqueResultMarkers(this.rowViews().flatMap(view => view.markers)));
-  readonly paging = new FacilityAnalysisMonthlyTablePage(this.rowViews);
   readonly showFiscalYear = computed(() => showMonthlyFiscalYear(this.context.facility()));
   readonly copyingTable = signal(false);
   readonly profile = computed(() => {
     const state = this.results.state();
     const groups = state.state === 'ready' ? state.groups ?? [] : [];
     const selected = new Set(groups.flatMap(result => monthlyModelPredictors(result.group)));
-    return facilityAnalysisTableProfile('facility', 'monthly', `facility:${this.context.analysisGuid()}`,
+    return analysisResultTableProfile('facility', 'monthly', `facility:${this.context.analysisGuid()}`,
       facilityPredictorOptions(this.context.workspace.facilityPredictors()), selected);
   });
   readonly tableView = computed(() => {
     const columns = this.displaySettings.tableColumns(this.profile());
-    return analysisResultsTableView(this.paging.displayedRows(), columns, visibleTablePredictors(columns), 'monthly',
+    return analysisResultsTableView(this.rowViews(), columns, visibleTablePredictors(columns), 'monthly',
       this.hasBanking(), { showFiscalYear: this.showFiscalYear() });
   });
+  readonly paging = new AnalysisResultsMonthlyTablePage(this.tableView);
   readonly unit = computed(() => this.context.analysis()?.analysisCategory === 'water'
     ? this.context.analysis()?.waterUnit
     : this.context.analysis()?.energyUnit);

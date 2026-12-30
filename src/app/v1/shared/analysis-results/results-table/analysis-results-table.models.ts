@@ -2,6 +2,11 @@ import { AnalysisResultMarker } from '../result-markers/analysis-result-markers'
 
 export type AnalysisResultsTableSection = 'period' | 'use' | 'predictors' | 'improvement';
 
+export interface AnalysisResultsTableSort {
+  readonly id: string;
+  readonly direction: 'ascending' | 'descending';
+}
+
 export interface AnalysisResultsTableColumn {
   readonly id: string;
   readonly label: string;

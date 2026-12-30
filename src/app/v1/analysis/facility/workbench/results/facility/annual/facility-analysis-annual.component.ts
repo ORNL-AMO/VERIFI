@@ -2,6 +2,8 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { AnalysisResultsTableModule } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.module';
 import { analysisResultsTableView } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.view';
+import { analysisResultTableProfile } from '@app/v1/shared/analysis-results/display/analysis-result-table-profile';
+import { AnalysisResultsTableOrder } from '@app/v1/shared/analysis-results/results-table/analysis-results-table-order';
 import { AnalysisChartsModule } from '@app/v1/shared/analysis-results/chart/analysis-charts.module';
 import { FacilityAnalysisWorkbenchContext } from '../../../facility-analysis-workbench-context.service';
 import { FacilityAnalysisResultsService } from '../../calculation/facility-analysis-results.service';
@@ -15,7 +17,7 @@ import {
   annualResultMarkers,
   orderedUniqueResultMarkers
 } from '@app/v1/shared/analysis-results/result-markers/analysis-result-markers';
-import { facilityAnalysisTableProfile, facilityPredictorOptions, visibleTablePredictors } from '../../presentation/facility-analysis-table-columns';
+import { facilityPredictorOptions, visibleTablePredictors } from '../../presentation/facility-analysis-table-columns';
 
 @Component({ selector: 'app-facility-analysis-annual', standalone: true, imports: [AnalysisResultsTableModule, CommonModule, AnalysisChartsModule, AnalysisResultStatusComponent, AnalysisResultColumnChooserComponent, AnalysisResultMarkerLegendComponent], templateUrl: './facility-analysis-annual.component.html', styleUrls: ['./facility-analysis-annual.component.css'] })
 export class FacilityAnalysisAnnualComponent {
@@ -36,12 +38,13 @@ export class FacilityAnalysisAnnualComponent {
     return facilityAnnualChartRows(this.rows(), state.state === 'ready' ? state.groups ?? [] : []);
   });
   readonly legendMarkers = computed(() => orderedUniqueResultMarkers(this.rowViews().flatMap(view => view.markers)));
-  readonly profile = computed(() => facilityAnalysisTableProfile('facility', 'annual', `facility:${this.context.analysisGuid()}`,
+  readonly profile = computed(() => analysisResultTableProfile('facility', 'annual', `facility:${this.context.analysisGuid()}`,
     facilityPredictorOptions(this.context.workspace.facilityPredictors()), new Set()));
   readonly tableView = computed(() => {
     const columns = this.displaySettings.tableColumns(this.profile());
     return analysisResultsTableView(this.rowViews(), columns, visibleTablePredictors(columns), 'annual', this.hasBanking());
   });
+  readonly ordering = new AnalysisResultsTableOrder(this.tableView);
   readonly unit = computed(() => this.context.analysis()?.analysisCategory === 'water' ? this.context.analysis()?.waterUnit : this.context.analysis()?.energyUnit);
   readonly charts = computed(() => annualResultChartsView(this.chartRows(), this.context.analysis()?.analysisCategory, this.unit()));
 

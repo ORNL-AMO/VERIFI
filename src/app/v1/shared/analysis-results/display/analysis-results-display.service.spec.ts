@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { LocalStorageService } from 'ngx-webstorage';
 import { analysisResultColumnsForPeriod } from '../columns/analysis-result-columns';
+import { analysisResultTableProfile } from './analysis-result-table-profile';
 import {
   ANALYSIS_TABLE_COLUMNS_STORAGE_KEY,
   AnalysisResultsDisplayService,
@@ -63,8 +64,13 @@ describe('AnalysisResultsDisplayService', () => {
     account.setColumn('monthly', 'savings', false);
     const display = new AnalysisResultsDisplayService(localStorage);
     expect(display.monthlyColumns()).toMatchObject({ actualEnergy: false, savings: false });
+    const accountMonthly = analysisResultTableProfile('account', 'monthly');
+    expect(display.tableColumns(accountMonthly)).toMatchObject({ actualEnergy: false, savings: true, adjusted: true });
+    display.applyTableColumns(accountMonthly, { actualEnergy: true, rollingSavings: true }, {});
+    expect(new AnalysisResultsDisplayService(localStorage).tableColumns(accountMonthly))
+      .toMatchObject({ actualEnergy: true, rollingSavings: true });
     expect(display.tableColumns({ id: 'facility:monthly', period: 'monthly', defaultMetrics: ['actualEnergy'],
-      predictors: [], defaultPredictors: new Set(), predictorScopeId: '' })).toMatchObject({ actualEnergy: true, savings: true });
+      predictors: [], defaultPredictors: new Set(), predictorScopeId: '' })).toMatchObject({ actualEnergy: true, savings: true, rollingSavings: false });
   });
 
   it.each([false, true])('preserves legacy bulk column selections set to %s', visible => {

@@ -1,5 +1,5 @@
 import { Component, ElementRef, ViewChild, computed, input, output, signal } from '@angular/core';
-import { AnalysisResultsTableColumn, AnalysisResultsTableView } from './analysis-results-table.models';
+import { AnalysisResultsTableColumn, AnalysisResultsTableSort, AnalysisResultsTableView } from './analysis-results-table.models';
 
 @Component({
   selector: 'app-analysis-results-table', standalone: false,
@@ -15,8 +15,7 @@ export class AnalysisResultsTableComponent {
   readonly copying = input(false);
   readonly emphasizeNegative = input(false);
   readonly improvementLabel = input('Incremental Improvement');
-  readonly sort = input<{ readonly id: string; readonly direction: 'ascending' | 'descending' }>();
-  readonly sortPeriodOnly = input(false);
+  readonly sort = input<AnalysisResultsTableSort>();
   readonly sortRequested = output<string>();
   readonly hoveredColumn = signal<AnalysisResultsTableColumn | undefined>(undefined);
   readonly periodColumn = computed<AnalysisResultsTableColumn>(() => ({ id: 'period', label: this.period() === 'annual' ? 'Year' : 'Month', section: 'period' }));

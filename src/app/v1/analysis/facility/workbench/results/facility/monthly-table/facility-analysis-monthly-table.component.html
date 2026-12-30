@@ -36,8 +36,8 @@
         <span>Some months contain incomplete predictor data. Review the affected group results before using these totals.</span>
       </div>
     }
-    <app-analysis-results-table [view]="tableView()" period="monthly"
-      improvementLabel="Improvement" [sort]="paging.sort()" [sortPeriodOnly]="true" (sortRequested)="paging.toggleSort()"
+    <app-analysis-results-table [view]="paging.view()" period="monthly"
+      improvementLabel="Improvement" [sort]="paging.ordering.sort()" (sortRequested)="paging.ordering.sortBy($event)"
       caption="Facility monthly analysis results" [unit]="unit()" [category]="context.analysis()?.analysisCategory ?? 'energy'" [copying]="copyingTable()"/>
     <app-analysis-result-marker-legend [markers]="legendMarkers()"></app-analysis-result-marker-legend>
     <footer class="v1-analysis-results-table__footer">
@@ -47,7 +47,7 @@
       </button>
       @if (paging.showPagination()) {
         <app-pagination ariaLabel="Facility analysis monthly pages"
-          [collectionSize]="rowViews().length"
+          [collectionSize]="paging.rowCount()"
           [pageSize]="paging.effectivePageSize()"
           [page]="paging.currentPage()"
           (pageChange)="paging.currentPage.set($event)">

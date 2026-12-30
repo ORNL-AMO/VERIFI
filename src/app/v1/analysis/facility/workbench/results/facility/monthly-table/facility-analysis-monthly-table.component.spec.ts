@@ -62,7 +62,7 @@ describe('FacilityAnalysisMonthlyTableComponent', () => {
     fixture.detectChanges();
 
     expect(headers().slice(0, 3)).toEqual(['Month', 'Fiscal Year', 'Actual']);
-    expect(root.querySelectorAll('thead button')).toHaveLength(1);
+    expect(Array.from(root.querySelectorAll('thead button'), button => button.textContent?.trim())).toEqual(headers());
     root.querySelector<HTMLButtonElement>('th[aria-sort] button')!.click();
     selectPageSize(root, 'All');
     fixture.detectChanges();

@@ -11,6 +11,7 @@ export interface AnalysisResultTableProfile {
   readonly id: string;
   readonly period: AnalysisResultTablePeriod;
   readonly defaultMetrics: readonly AnalysisResultColumnId[];
+  readonly legacySource?: 'account';
   readonly predictors: readonly AnalysisGroupPredictorVariable[];
   readonly defaultPredictors: ReadonlySet<string>;
   readonly predictorScopeId: string;
@@ -78,7 +79,7 @@ export class AnalysisResultsDisplayService {
   tableColumns(profile: AnalysisResultTableProfile): AnalysisTableColumns {
     const stored = this.tablePreferences();
     const saved = stored.tables[profile.id];
-    const legacy = this.legacySelections(stored.legacy[profile.period] ?? {}, profile);
+    const legacy = this.legacySelections(this.legacyColumnsForProfile(stored, profile), profile);
     const metrics = saved?.metrics ?? legacy.metrics;
     const predictorOverrides = saved?.predictors[profile.predictorScopeId] ?? legacy.predictors;
     return {
@@ -97,7 +98,7 @@ export class AnalysisResultsDisplayService {
     predictorChanges: Readonly<Record<string, boolean | null>>): void {
     const stored = this.readTablePreferences() ?? this.tablePreferences();
     const current = stored.tables[profile.id];
-    const legacy = this.legacySelections(stored.legacy[profile.period] ?? {}, profile);
+    const legacy = this.legacySelections(this.legacyColumnsForProfile(stored, profile), profile);
     const metrics = { ...(current?.metrics ?? legacy.metrics) };
     for (const { id } of ANALYSIS_RESULT_COLUMNS) {
       const visible = selectedMetrics[id];
@@ -121,6 +122,10 @@ export class AnalysisResultsDisplayService {
 
   private readTablePreferences(): StoredResultTablePreferences | undefined {
     return this.localStorage.retrieve(RESULT_TABLE_PREFERENCES_STORAGE_KEY) ?? undefined;
+  }
+
+  private legacyColumnsForProfile(stored: StoredResultTablePreferences, profile: AnalysisResultTableProfile): Partial<AnalysisTableColumns> {
+    return profile.legacySource === 'account' ? this.columns(profile.period) : stored.legacy[profile.period] ?? {};
   }
 
   // Older versions saved a full copy of the old defaults, even on opening the chooser.

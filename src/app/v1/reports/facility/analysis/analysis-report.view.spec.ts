@@ -4,6 +4,7 @@ import { getCalanderizedMeterData } from '@domain/calculations/calanderization/c
 import { calculateFacilityAnalysisResults } from '@domain/calculations/analysis-calculations/facility-analysis-results-calculation';
 import { analysisReportSections, monthlyReportPeriods, analysisReportTable } from './analysis-report.view';
 import { AnalysisDataChecks } from '@domain/reports/analysis-data-checks';
+import { AnalysisResultsTableView } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.models';
 import { analysisResultsTableView } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.view';
 
 export function facilityReportResults(year = 2023) {
@@ -98,7 +99,7 @@ describe('facility report presentation', () => {
       savingsBanked: 2.34567891, annualSavingsPercentImprovement: 3.45678912 };
     const report = analysisReportTable([row], [], columns, 'annual', 'MMBtu', facility, true);
     const analysis = analysisResultsTableView([{ row, markers: [] }], columns, [], 'annual', true);
-    const cells = (table: typeof analysis) => Object.fromEntries(table.headers.map((header, index) =>
+    const cells = (table: AnalysisResultsTableView) => Object.fromEntries(table.headers.map((header, index) =>
       [header.id, { value: table.rows[0].cells[index].value, percent: !!table.rows[0].cells[index].percent }]));
     expect(cells(report)).toEqual(cells(analysis));
     expect(cells(report)['baselineAdjustmentForOther'].value).toBe(1.23456789);
@@ -113,7 +114,7 @@ describe('facility report presentation', () => {
       adjusted: 123, newSavings: 9, annualSavingsPercentImprovement: 3 };
     const direct = analysisReportTable([row], [], columns, 'annual', 'MMBtu', facility, true, source.group);
     const analysis = analysisResultsTableView([{ row, markers: ['transition'] }], columns, [], 'annual', true);
-    const value = (table: typeof analysis, id: string) => table.rows[0].cells[table.headers.findIndex(header => header.id === id)].value;
+    const value = (table: AnalysisResultsTableView, id: string) => table.rows[0].cells[table.headers.findIndex(header => header.id === id)].value;
     expect(value(direct, 'adjusted')).toBeNull();
     expect(value(direct, 'newSavings')).toBeNull();
     expect(value(direct, 'annualSavingsPercentImprovement')).toBeNull();
