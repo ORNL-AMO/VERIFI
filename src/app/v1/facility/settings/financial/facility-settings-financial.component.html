@@ -56,6 +56,24 @@
         </label>
       </div>
     }
+
+    <fieldset>
+      <legend>Facility closure</legend>
+      @let closingMonth = closureMonth();
+      @if (closingMonth) {
+        <p class="mb-0">Closing month <strong>{{ closingMonth + '-01' | date:'MMMM yyyy':'UTC' }}</strong></p>
+      }
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" id="facility-closing-month-action" class="v1-btn v1-btn--quiet" [disabled]="!canWrite()" (click)="openClosureDialog()">
+          {{ closingMonth ? 'Change closing month' : 'Close this facility' }}
+        </button>
+        @if (closingMonth) {
+          <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!canWrite()" (click)="openClosureDialog(true)">
+            Clear closing month
+          </button>
+        }
+      </div>
+    </fieldset>
   </form>
 }
 
@@ -65,4 +83,37 @@
     [confirmDisabled]="!canWrite()" (cancelled)="cancelAccountUpdateConfirm()" (confirmed)="confirmAccountSettingsUpdate()">
     <p>Replace this facility’s reporting settings with the current values from {{ account()?.name }} in a one-time update.</p>
   </app-confirmation-dialog>
+</ng-template>
+
+<ng-template #closureModal>
+  @if (closureDialog(); as dialog) {
+    @let clearing = dialog.mode === 'clear';
+    @let refreshing = closureRefreshReason();
+    <app-confirmation-dialog
+      [title]="clearing ? 'Clear closing month?' : dialog.mode === 'change' ? 'Change closing month?' : 'Close this facility?'"
+      titleId="v1-facility-closure-title" cancelAriaLabel="Cancel facility closure change"
+      [confirmLabel]="refreshing ? 'Refresh settings' : clearing ? 'Clear closing month' : 'Save closing month'"
+      confirmClass="v1-btn--primary" confirmIcon="check" [busy]="closureSaving()" [disabled]="closureSaving()"
+      [confirmDisabled]="!refreshing && (!canWrite() || (!clearing && closureMonthControl.invalid))"
+      focusFallback="#facility-closing-month-action" (cancelled)="cancelClosureDialog()" (confirmed)="confirmClosure()">
+      @if (clearing) {
+        <p>Energy Consumption and Todos will expect this facility to report again.</p>
+      } @else {
+        <p>Energy Consumption and Todos will expect data through the closing month. You can still enter or import final bills and historical corrections.</p>
+        @let invalidMonth = closureMonthControl.invalid && (closureMonthControl.touched || closureMonthControl.dirty);
+        <label class="d-grid gap-1">
+          <span>Closing month</span>
+          <input class="v1-input" type="month" min="0001-01" max="9999-12" required [formControl]="closureMonthControl"
+            [attr.cdkFocusInitial]="canWrite() && !closureSaving() && !refreshing ? '' : null"
+            [attr.aria-invalid]="invalidMonth || null" [attr.aria-describedby]="invalidMonth ? 'facility-closing-month-error' : null">
+        </label>
+        @if (invalidMonth) {
+          <p id="facility-closing-month-error" class="v1-settings-panel__status--error">Enter a valid month and year.</p>
+        }
+      }
+      @if (closureSaveError(); as message) {
+        <p role="alert" class="v1-settings-panel__status--error">{{ message }}</p>
+      }
+    </app-confirmation-dialog>
+  }
 </ng-template>

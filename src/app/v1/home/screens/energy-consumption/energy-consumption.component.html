@@ -2,7 +2,10 @@
   @if (amount?.value !== undefined) {
     {{ currency ? (amount.value | currency:'USD':'symbol':'1.0-0') : (amount.value | number:'1.0-0') }}
     @if (unit) { <span class="energy-unit">{{ unit }}</span> }
+    @if (amount.includesAnnualAllocation) { <small class="energy-allocation-note">Annual allocation after closure</small> }
     @if (showCoverage && amount.partial) { <span class="energy-badge">Incomplete data</span> }
+  } @else if (amount?.closed) {
+    <span class="energy-muted">No reporting expected</span>
   } @else {
     <span class="energy-muted">—<span class="visually-hidden"> Unavailable</span></span>
   }
@@ -15,8 +18,14 @@
       <section class="energy-card energy-card--lead" aria-labelledby="energy-ytd-heading">
         <h2 id="energy-ytd-heading">Fiscal year to date</h2>
         @if (current.ytd; as ytd) {
-          <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: ytd.measured, unit: current.unit }"/></p>
-          <p class="energy-period">{{ ytd.current.start | date:'MMM yyyy':'UTC' }} – {{ ytd.current.end | date:'MMM yyyy':'UTC' }}</p>
+          @if (ytd.limitedByClosure && current.recordedYtd; as recorded) {
+            <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: recorded.measured, unit: current.unit, showCoverage: true }"/></p>
+            <p class="energy-period">Recorded · {{ recorded.range.start | date:'MMM yyyy':'UTC' }} – {{ recorded.range.end | date:'MMM yyyy':'UTC' }}</p>
+            <p class="energy-note">Shared meters · {{ ytd.current.start | date:'MMM yyyy':'UTC' }} – {{ ytd.current.end | date:'MMM yyyy':'UTC' }} · {{ ytd.measured.value | number:'1.0-0' }} {{ current.unit }}</p>
+          } @else {
+            <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: ytd.measured, unit: current.unit }"/></p>
+            <p class="energy-period">{{ ytd.current.start | date:'MMM yyyy':'UTC' }} – {{ ytd.current.end | date:'MMM yyyy':'UTC' }}</p>
+          }
           <div class="energy-comparison">
             <span>
               @if (current.ytdRelative !== undefined) { <strong>{{ current.ytdRelative > 0 ? '+' : '' }}{{ current.ytdRelative | percent:'1.0-1' }}</strong> }
@@ -40,7 +49,8 @@
       <section class="energy-card" aria-labelledby="energy-month-heading">
         <h2 id="energy-month-heading">{{ current.latestRange.start | date:'MMMM yyyy':'UTC' }} use</h2>
         <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.latest, unit: current.unit, showCoverage: true }"/></p>
-        @if (current.latest.value === undefined) { <p class="energy-note">No usable energy data for this month.</p> }
+        @if (current.latest.closed) { <p class="energy-note">No energy reporting expected after closure.</p> }
+        @else if (current.latest.value === undefined) { <p class="energy-note">No usable energy data for this month.</p> }
         @else if (current.latest.partial) {
           <p class="energy-note">
             @if (isAccount()) { {{ current.facilitiesReporting }} of {{ current.facilitiesExpected }} facilities reported · }
@@ -57,6 +67,9 @@
                 <strong>{{ comparison.difference > 0 ? '+' : '' }}{{ comparison.difference | number:'1.0-0' }} {{ current.unit }}</strong>
               } @else { <span class="energy-muted">Unavailable</span> }
             </div>
+            @if (comparison.limitedByClosure && comparison.difference !== undefined) {
+              <p class="energy-note">Shared meters · {{ comparison.current.value | number:'1.0-0' }} vs {{ comparison.previous.value | number:'1.0-0' }} {{ current.unit }}</p>
+            }
           }
         </ng-template>
         <ng-container [ngTemplateOutlet]="monthlyChange" [ngTemplateOutletContext]="{ $implicit: current.previousMonth }"/>
@@ -72,7 +85,7 @@
           <strong><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.cost, currency: true, showCoverage: true }"/></strong>
         </div>
         @if (costUnavailable()) { <p class="energy-note">Energy costs could not be calculated.</p> }
-        @else if (current.cost.value === undefined) { <p class="energy-note">No energy costs available for these dates.</p> }
+        @else if (current.cost.value === undefined && !current.cost.closed) { <p class="energy-note">No energy costs available for these dates.</p> }
       </section>
     </div>
 

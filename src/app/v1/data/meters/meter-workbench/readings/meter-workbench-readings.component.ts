@@ -15,6 +15,7 @@ import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-comm
 import { IdbUtilityMeterData, getNewIdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { missingMeterMonths } from '@app/v1/status/status.evaluator';
+import { readingsThroughClosure } from '@app/v1/status/status-closure';
 import { StatusItem } from '@app/v1/status/status.models';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { getDateFromMeterData, setMeterDataDateFromDate } from '@shared/dateHelperFunctions';
@@ -87,7 +88,9 @@ export class MeterWorkbenchReadingsComponent implements OnDestroy, HasUnsavedCha
   }));
   readonly missingDataMonths = computed(() => {
     const meter = this.meter();
-    return meter ? missingMeterMonths(meter, this.selectedMeterData()) : [];
+    if (!meter) return [];
+    const readings = readingsThroughClosure(this.selectedMeterData(), meter, this.facility()?.closureMonth);
+    return missingMeterMonths(meter, readings);
   });
   readonly isDataOutdated = computed(() => this.selectedMeterFindings().some(finding => finding.code === 'meter.currency.stale'));
   readonly hasBlockingConfiguration = computed(() => this.selectedMeterFindings().some(finding => finding.code === 'meter.configuration.invalid'));

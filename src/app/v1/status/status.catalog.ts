@@ -39,21 +39,21 @@ const RULES: Record<StatusRuleCode, StatusRulePresentation> = {
     title: 'Complete meter setup', description: finding => `Review these meter settings: ${evidenceList(finding, 'fields')}.`, todo: true,
     destination: meterTab('settings')
   },
-  'meter.data.missing': { title: 'Add meter readings', description: () => 'No readings have been entered for this meter.', todo: true, destination: meterTab('readings') },
+  'meter.data.missing': { title: 'Add meter readings', description: finding => missingReadingsDescription(finding, 'No readings have been entered for this meter.'), todo: true, destination: meterTab('readings') },
   'meter.data.duplicate-date': { title: 'Resolve duplicate readings', description: finding => `Duplicate reading dates: ${evidenceValues(finding, 'dates').map(formatDateKey).join(', ')}.`, todo: true, destination: meterTab('readings') },
   'meter.data.negative': { title: 'Review negative readings', description: finding => `${finding.evidence.count} reading(s) contain negative values that are not allowed.`, todo: true, destination: meterTab('readings') },
-  'meter.data.gap': { title: 'Fill missing meter data', description: finding => `${finding.evidence.count} period(s) are missing between the first and last entry.`, todo: true, destination: meterTab('readings') },
+  'meter.data.gap': { title: 'Fill missing meter data', description: finding => `${finding.evidence.count} period(s) are missing between the first and last ${finding.evidence.periodType === 'service-month' ? 'service month' : 'entry'}.`, todo: true, destination: meterTab('readings') },
   'meter.calendarization.missing': { title: 'Select a calendarization method', description: () => 'A calendarization method is required to assign usage to reporting months.', todo: true, destination: meterTab('settings') },
   'meter.currency.stale': { title: 'Update stale meter data', description: staleDescription, todo: true, destination: meterTab('readings') },
-  'meter.currency.behind-facility': { title: 'Bring meter data current', description: finding => `Meter data ends ${formatPeriod(finding.evidence.latestPeriod)}, while facility data runs through ${formatPeriod(finding.evidence.facilityLatestPeriod)}.`, todo: true, destination: meterTab('readings') },
+  'meter.currency.behind-facility': { title: 'Bring meter data current', description: finding => behindDescription(finding, 'Meter data'), todo: true, destination: meterTab('readings') },
   'meter.quality.consumption-outlier': { title: 'Review consumption outliers', description: finding => `${finding.evidence.count} consumption value(s) fall outside the expected range.`, todo: false, destination: meterTab('quality') },
   'meter.quality.cost-outlier': { title: 'Review cost outliers', description: finding => `${finding.evidence.count} cost value(s) fall outside the expected range.`, todo: false, destination: meterTab('quality') },
-  'predictor.data.missing': { title: 'Add predictor data', description: () => 'No data has been entered for this predictor.', todo: true, destination: predictorTab('readings') },
+  'predictor.data.missing': { title: 'Add predictor data', description: finding => missingReadingsDescription(finding, 'No data has been entered for this predictor.'), todo: true, destination: predictorTab('readings') },
   'predictor.data.duplicate-month': { title: 'Resolve duplicate predictor data', description: finding => `${finding.evidence.count} month(s) contain duplicate entries.`, todo: true, destination: predictorTab('readings') },
   'predictor.data.gap': { title: 'Fill missing predictor data', description: finding => `${finding.evidence.count} month(s) are missing between the first and last entry.`, todo: true, destination: predictorTab('readings') },
   'predictor.data.negative': { title: 'Review negative predictor data', description: finding => `${finding.evidence.count} negative value(s) require review.`, todo: true, destination: predictorTab('readings') },
   'predictor.currency.stale': { title: 'Update stale predictor data', description: staleDescription, todo: true, destination: predictorTab('readings') },
-  'predictor.currency.behind-facility': { title: 'Bring predictor data current', description: finding => `Predictor data ends ${formatPeriod(finding.evidence.latestPeriod)}, while facility data runs through ${formatPeriod(finding.evidence.facilityLatestPeriod)}.`, todo: true, destination: predictorTab('readings') },
+  'predictor.currency.behind-facility': { title: 'Bring predictor data current', description: finding => behindDescription(finding, 'Predictor data'), todo: true, destination: predictorTab('readings') },
   'predictor.weather.warning': { title: 'Review weather data', description: () => 'Some weather entries have source data gaps, missing source data, or revised source data.', todo: true, destination: predictorTab('readings') },
   'predictor.quality.outlier': { title: 'Review predictor outliers', description: finding => `${finding.evidence.count} predictor value(s) fall outside the expected range.`, todo: false, destination: predictorTab('quality') },
   'analysis.configuration.invalid': { title: 'Complete analysis setup', description: finding => `Review: ${evidenceList(finding, 'reasons')}.`, todo: true, destination: facilityAnalysis },
@@ -207,6 +207,19 @@ function formatDateKey(value: string): string {
   const match = /^(\d{4})-(\d{1,2})-(\d{1,2}|missing)$/.exec(value);
   if (!match || match[3] === 'missing') return value;
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString('en-US');
+}
+
+function missingReadingsDescription(finding: StatusFinding, emptyDescription: string): string {
+  const through = finding.evidence.reportingThrough;
+  return through ? `No data covers the reporting period through ${formatPeriod(through)}.` : emptyDescription;
+}
+
+function behindDescription(finding: StatusFinding, subject: string): string {
+  const latest = formatPeriod(finding.evidence.latestPeriod);
+  const through = finding.evidence.reportingThrough;
+  return through
+    ? `${subject} ends ${latest}. Reporting is expected through ${formatPeriod(through)}.`
+    : `${subject} ends ${latest}, while facility data runs through ${formatPeriod(finding.evidence.facilityLatestPeriod)}.`;
 }
 
 function staleDescription(finding: StatusFinding): string {

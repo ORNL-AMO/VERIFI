@@ -21,6 +21,8 @@ export interface IdbFacility extends IdbEntry, AccountAndFacility {
     selected?: boolean,
     facilityOrder?: number,
     isNewFacility?: boolean,
+    /** Final expected reporting month in YYYY-MM. When omitted, the facility continues reporting. */
+    closureMonth?: string,
     classification?: FacilityClassification,
     sidebarOpen?: boolean,
     sidebarMetersOpen?: boolean,

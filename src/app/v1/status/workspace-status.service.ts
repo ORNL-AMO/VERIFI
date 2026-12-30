@@ -15,7 +15,8 @@ import { IDLE_WORKSPACE_CALENDARIZATION } from '@app/v1/shared/calendarization/w
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { FacilityStatusSnapshot, evaluateWorkspaceFacilityStatus, evaluateWorkspaceStatus } from './status.evaluator';
 import { presentFindings } from './status.catalog';
-import { StatusDestination, StatusEvaluationState, StatusFinding, StatusItem, summarizeFindings } from './status.models';
+import { StatusDestination, StatusEvaluationState, StatusFinding, StatusItem, StatusRuleCode, summarizeFindings } from './status.models';
+import { closedReportingMonth } from './status-closure';
 import { createStatusWarningDismissal, partitionStatusFindings, statusFindingEvidenceSignature } from './status.dismissals';
 import { isReportStatusItem, reportStatusNavigationState, resolveReportStatusItem } from './report-status-destination';
 import { statusDestinationRoute } from './status-destination-route';
@@ -29,6 +30,11 @@ interface WarningActionErrorState {
   readonly accountGuid: string;
   readonly message: string;
 }
+
+const FACILITY_SETUP_TODOS: ReadonlySet<StatusRuleCode> = new Set([
+  'facility.meters.missing', 'facility.meter-groups.missing', 'facility.predictors.missing',
+  'goal.energy.setup', 'goal.water.setup', 'facility.analysis.energy.create'
+]);
 
 @Injectable({ providedIn: 'root' })
 export class WorkspaceStatusService {
@@ -101,7 +107,14 @@ export class WorkspaceStatusService {
   readonly items = computed<readonly StatusItem[]>(() => this.present(this.findings()));
   readonly discardedItems = computed<readonly StatusItem[]>(() => this.present(this.discardedFindings()));
   readonly accountSummary = computed(() => summarizeFindings(this.findings()));
-  readonly accountTodos = computed(() => this.items().filter(item => item.todo && (item.severity === 'error' || item.severity === 'warning')));
+  readonly accountTodos = computed(() => {
+    const asOf = this.evaluationDate();
+    const closedFacilities = new Set(this.workspace.snapshot()?.facilities
+      .filter(facility => closedReportingMonth(facility.closureMonth, asOf) !== undefined)
+      .map(facility => facility.guid));
+    return this.items().filter(item => item.todo && (item.severity === 'error' || item.severity === 'warning')
+      && !(item.entity.kind === 'facility' && closedFacilities.has(item.entity.guid) && FACILITY_SETUP_TODOS.has(item.code)));
+  });
   readonly selectedFacilityFindings = computed(() => {
     const facilityGuid = this.workspace.selectedFacility()?.guid;
     return facilityGuid ? this.findings().filter(finding => finding.entity.facilityGuid === facilityGuid) : [];
