@@ -2,7 +2,7 @@ import { getNewIdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { visualizationSnapshot } from '@app/v1/visualizations/testing/visualization-test-fixtures';
 import { civilMonthIndex, civilMonthRange } from '../visualizations/visualization-periods';
 import type { VisualizationSourceResolution, VisualizationObservation } from '../visualizations/visualization-source-provider';
-import { homeEnergyConsumption, homeEnergyFiscalYears, homeEnergyMeters } from './home-energy-consumption';
+import { homeEnergyConsumption, homeEnergyFiscalYears, homeEnergyHistoryOnLimit, homeEnergyMeters } from './home-energy-consumption';
 import { homeUtilityScope } from './home-utilities';
 
 const initial = visualizationSnapshot();
@@ -251,6 +251,18 @@ describe('Energy Consumption measured results', () => {
       latestRange: { start: '2025-05-01' }, total: { value: 120, observed: 5, expected: 5, includesAnnualAllocation: true },
       cost: { value: 240, observed: 5, expected: 5, includesAnnualAllocation: true } });
     expect(homeEnergyFiscalYears(retiredSnapshot, closed, [retiredAnnualMeter], retiredEnergy)).toEqual({ state: 'ready', years: [2026, 2025] });
+    const boundedMonths = Array.from({ length: 5 }, (_, month) => 2025 * 12 + month);
+    const history = homeEnergyHistoryOnLimit(retiredSnapshot, [retiredAnnualMeter], new Map([
+      [retiredAnnualMeter.guid, { months: boundedMonths, annualShares: new Map([[2025, 10]]) }]
+    ]));
+    expect(history.reporting).toEqual(boundedMonths);
+    expect(history.recorded).toHaveLength(12);
+    const range = { start: '2025-07-01', end: '2026-06-30' };
+    expect(homeEnergyConsumption(retiredSnapshot, owner, [retiredAnnualMeter], evidence({}), undefined, date,
+      { kind: 'fiscal-year', year: 2026 }, null, { range, history })).toMatchObject({
+      state: 'ready', historyLimited: true, range, total: { value: 60, expected: 0, includesAnnualAllocation: true },
+      annual: [{ key: '2026', values: [{ value: 60 }] }]
+    });
     expect(homeEnergyConsumption(closedSnapshot, owner, [annualMeter], energy, cost, date,
       { kind: 'fixed', basis: 'calendar', start: '2026-01-01', end: '2026-01-31' })).toMatchObject({
       state: 'ready', total: { value: undefined, expected: 0, closed: true }, cost: { value: undefined, expected: 0, closed: true }

@@ -25,6 +25,9 @@
 @if (selectedSource) { <p class="energy-print-source">Energy source · {{ selectedSource }}</p> }
 @if (current.state === 'ready') {
   <div class="energy-section">
+    @if (current.historyLimited) {
+      <p class="energy-card energy-note" role="status">Full energy history exceeds the display limit. Charts and comparisons use the selected dates.</p>
+    }
     <div class="energy-overview">
       <div class="energy-summary">
         <section class="energy-card energy-card--ytd" aria-labelledby="energy-ytd-heading">
@@ -69,6 +72,8 @@
             }
           } @else if (recorded) {
             <p class="energy-note">A year-to-date comparison needs matching, complete data from the start of both fiscal years.</p>
+          } @else if (current.historyLimited && current.validCalendar) {
+            <p class="energy-note">Select dates that include the fiscal year start to see year-to-date use.</p>
           } @else { <p class="energy-note">Check the reporting year in Settings to see fiscal year-to-date use.</p> }
         </section>
 
@@ -131,6 +136,9 @@
 
     <section class="energy-card" aria-labelledby="energy-annual-heading">
       <h2 id="energy-annual-heading">Annual use by {{ isAccount() ? 'facility' : 'source' }}</h2>
+      @if (current.historyLimited && current.validCalendar) {
+        <p class="energy-note">Only fiscal years covered by the selected dates are shown.</p>
+      }
       @if (!current.validCalendar) { <p class="energy-note">Check the reporting year in Settings to see annual use.</p> }
       @else if (current.annual.length) {
         @let annual = annualChart();

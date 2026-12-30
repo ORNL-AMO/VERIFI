@@ -130,20 +130,24 @@ export function backwardBillDaysInMonth(previous: Date, reading: Date, year: num
     return Math.max(0, daysBetweenDates(start, end));
 }
 
-/** Visit every interior month once. The first and last bill months bound the calculation. */
+/** The first bill establishes the starting boundary. A last-day bill can complete the final month. */
 export function backwardCalendarMonths(readings: readonly IdbUtilityMeterData[]): { year: number; month: number }[] {
     let first = Infinity;
-    let last = -Infinity;
+    let latest: Date | undefined;
     for (const reading of readings) {
         const date = getDateFromMeterData(reading);
         const month = date.getFullYear() * 12 + date.getMonth();
         if (!Number.isFinite(month)) continue;
         first = Math.min(first, month);
-        last = Math.max(last, month);
+        if (!latest || date > latest) latest = date;
     }
 
     const months: { year: number; month: number }[] = [];
-    for (let index = first + 1; index < last; index++) {
+    if (!latest) return months;
+    const year = latest.getFullYear(), month = latest.getMonth();
+    const last = year * 12 + month;
+    const end = latest.getDate() === new Date(year, month + 1, 0).getDate() ? last : last - 1;
+    for (let index = first + 1; index <= end; index++) {
         const year = Math.floor(index / 12);
         months.push({ year, month: index - year * 12 });
     }

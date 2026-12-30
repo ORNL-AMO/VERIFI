@@ -304,7 +304,7 @@ function getCalanderizationSummaryItem(
 
     const nextMonthsDate = getDateFromMeterData(nextReading);
     const daysFromNext = daysBetweenDates(currentDate, nextMonthsDate);
-    const energyUsePerDayNext = nextReading.totalEnergyUse / daysFromNext;
+    const energyUsePerDayNext = daysFromNext > 0 ? nextReading.totalEnergyUse / daysFromNext : 0;
     const daysTillNext = backwardBillDaysInMonth(currentDate, nextMonthsDate, year, month);
     const energyUseForMonthNext = daysTillNext ? energyUsePerDayNext * daysTillNext : 0;
 
@@ -319,14 +319,14 @@ function getCalanderizationSummaryItem(
                 daysApplied: daysFromCurrent,
                 totalEnergyFromBill: energyUseForCurrent
             },
-            {
+            ...(nextReading === currentReading ? [] : [{
                 readDate: getDateFromMeterData(nextReading),
                 readingIndex: readingIndexForReading(nextReading, orderedMeterData),
                 daysInBill: daysFromNext,
                 energyUsePerDay: energyUsePerDayNext,
                 daysApplied: daysTillNext,
                 totalEnergyFromBill: energyUseForMonthNext
-            }
+            }])
         ],
         totalEnergyUse: energyUseForCurrent + energyUseForMonthNext
     };

@@ -357,13 +357,11 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
     const nextMonthsDate = getDateFromMeterData(nextReading);
     let daysFromNext: number = daysBetweenDates(currentDate, nextMonthsDate);
     //find days per energy use
-    let energyUsePerDayNext: number = nextReading.totalEnergyUse / daysFromNext;
-    let volumePerDayNext: number = nextReading.totalVolume / daysFromNext;
     //apply number of days of current bill (days left of month or untill next reading)
     const daysTillNext = backwardBillDaysInMonth(currentDate, nextMonthsDate, currentDate.getFullYear(), currentDate.getMonth());
-    const energyUseForNext = daysTillNext ? energyUsePerDayNext * daysTillNext : 0;
+    const energyUseForNext = daysTillNext ? (nextReading.totalEnergyUse / daysFromNext) * daysTillNext : 0;
     const costForNext = daysTillNext ? (nextReading.totalCost / daysFromNext) * daysTillNext : 0;
-    let volumeForNext: number = daysTillNext ? volumePerDayNext * daysTillNext : 0;
+    let volumeForNext: number = daysTillNext ? (nextReading.totalVolume / daysFromNext) * daysTillNext : 0;
     let hhvOrFuelEfficiencyNext: number = nextReading.heatCapacity;
     if (meter.scope == 2) {
         //vehicle
@@ -401,8 +399,8 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
         totalCost: totalCost,
         totalEnergyUse: totalEnergyUse,
         totalEmissions: combineEmissionsResults([emissionsForCurrent, emissionsForNext]),
-        hasMeterData: daysFromPrevious > 0 && daysFromNext > 0 && Number.isFinite(allocatedAmount)
-            && validReadings.has(currentReading.guid)
+        hasMeterData: daysFromPrevious > 0 && (daysFromNext > 0 || nextReading === currentReading)
+            && Number.isFinite(allocatedAmount) && validReadings.has(currentReading.guid)
             && (daysTillNext === 0 || validReadings.has(nextReading.guid)),
         readingSummaries: [
             {
@@ -412,13 +410,13 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
                 cost: costForCurrent,
                 emissionsResults: emissionsForCurrent
             },
-            {
+            ...(nextReading === currentReading ? [] : [{
                 readDate: getDateFromMeterData(nextReading),
                 consumption: volumeForNext,
                 energyUse: energyUseForNext,
                 cost: costForNext,
                 emissionsResults: emissionsForNext
-            }
+            }])
         ]
     }
 }

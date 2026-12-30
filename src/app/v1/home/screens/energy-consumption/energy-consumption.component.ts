@@ -2,9 +2,9 @@ import { Component, ElementRef, afterRenderEffect, computed, effect, inject, sig
 import { Router } from '@angular/router';
 import type { MeterSource } from '@data/models/constantsAndTypes';
 import type { UtilityVisualizationSource } from '@domain/visualizations/visualization-definition';
-import { homeEnergyConsumption, homeEnergyFiscalYears, homeEnergyMeters } from '@domain/home/home-energy-consumption';
+import { homeEnergyConsumption, homeEnergyFiscalYears, homeEnergyHistoryOnLimit, homeEnergyMeters } from '@domain/home/home-energy-consumption';
 import type { HomeDisplayDefaults } from '@domain/home/home-dashboard';
-import { homeFiscalYears, validHomeFiscalCalendar } from '@domain/home/home-measured-period';
+import { homeFiscalYears, homeMeasuredRange, validHomeFiscalCalendar, type HomeMonthRange } from '@domain/home/home-measured-period';
 import { homeUtilityScope } from '@domain/home/home-utilities';
 import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
 import { civilDate } from '@domain/visualizations/utility/utility-periods';
@@ -60,12 +60,28 @@ export class EnergyConsumptionComponent {
     return inputs && { inputs, unit, basis, revision: this.home.workspace.revision() };
   });
   private readonly retry = signal(0);
-  private readonly response = signal<{ request: NonNullable<ReturnType<typeof this.request>>; energy?: VisualizationSourceResolution; error?: string } | undefined>(undefined);
+  private readonly response = signal<{ request: NonNullable<ReturnType<typeof this.request>>;
+    energy?: VisualizationSourceResolution; history?: ReturnType<typeof homeEnergyHistoryOnLimit>; error?: string } | undefined>(undefined);
+  private readonly boundedPeriod = computed(() => {
+    const request = this.request(), response = this.response();
+    if (!request || request !== response?.request || !response.history) return;
+    const period = this.display().period;
+    const months = period?.kind === 'all-history' || period?.kind === 'fiscal-year' ? response.history.recorded : response.history.reporting;
+    return { request, history: response.history, ...homeMeasuredRange(request.inputs.record, months, this.calendarDate, period) };
+  });
+  private readonly boundedRequest = computed(() => {
+    const period = this.boundedPeriod();
+    if (!period?.range) return;
+    return { request: period.request, range: period.range, source: this.energySource() };
+  });
+  private readonly boundedResponse = signal<{ request: NonNullable<ReturnType<typeof this.boundedRequest>>;
+    energy?: VisualizationSourceResolution; error?: string } | undefined>(undefined);
   readonly fiscalYears = computed(() => {
     const inputs = this.inputs(), response = this.response();
     if (!inputs) return { state: 'loading' as const };
     if (!inputs.meters.length) return homeFiscalYears(inputs.record, []);
     if (!response || response.request !== this.request()) return { state: 'loading' as const };
+    if (response.history) return homeFiscalYears(inputs.record, response.history.recorded);
     return response.energy ? homeEnergyFiscalYears(inputs.snapshot, inputs.record, inputs.meters, response.energy)
       : { state: 'error' as const, message: 'Calendarized fiscal years could not be calculated.' };
   });
@@ -73,6 +89,15 @@ export class EnergyConsumptionComponent {
     const inputs = this.inputs(), request = this.request(), response = this.response();
     if (inputs && !inputs.meters.length) return { state: 'empty' as const, message: 'Add or upload an energy meter to see measured consumption here.' };
     if (!request || response?.request !== request) return { state: 'loading' as const, message: 'Preparing measured energy use…' };
+    if (response.history) {
+      const period = this.boundedPeriod(), bounded = this.boundedRequest(), result = this.boundedResponse();
+      if (period?.periodIssue) return { state: 'error' as const, message: period.periodIssue };
+      if (!bounded) return { state: 'empty' as const, message: 'No usable measured energy readings are available for this view.' };
+      if (result?.request !== bounded) return { state: 'loading' as const, message: 'Preparing measured energy use for the selected dates…' };
+      if (!result.energy) return { state: 'error' as const, message: result.error ?? 'Measured energy use could not be prepared.' };
+      return homeEnergyConsumption(request.inputs.snapshot, request.inputs.owner, request.inputs.meters, result.energy, undefined,
+        this.calendarDate, this.display().period, bounded.source, { range: bounded.range, history: response.history });
+    }
     if (!response.energy) return { state: 'error' as const, message: response.error ?? 'Measured energy use could not be prepared.' };
     return homeEnergyConsumption(request.inputs.snapshot, request.inputs.owner, request.inputs.meters,
       response.energy, undefined, this.calendarDate, this.display().period, this.energySource());
@@ -129,9 +154,29 @@ export class EnergyConsumptionComponent {
       const controller = new AbortController();
       cleanup(() => controller.abort());
       void this.acquire(request, retry, controller.signal).then(energy => {
-        if (!controller.signal.aborted) this.response.set({ request, energy });
+        if (controller.signal.aborted) return;
+        if (energy.state === 'unsupported' && energy.projectionLimit?.observedHistoryByMeter) {
+          const history = homeEnergyHistoryOnLimit(request.inputs.snapshot, request.inputs.meters, energy.projectionLimit.observedHistoryByMeter);
+          this.response.set({ request, history });
+        } else if (energy.state === 'ready' || energy.state === 'empty') this.response.set({ request, energy });
+        else this.response.set({ request, error: energy.message });
       }).catch(error => {
         if (!controller.signal.aborted) this.response.set({ request, error: error instanceof Error ? error.message : undefined });
+      });
+    });
+    effect(cleanup => {
+      const request = this.boundedRequest(), retry = this.retry();
+      this.boundedResponse.set(undefined);
+      if (!request) return;
+      const controller = new AbortController();
+      cleanup(() => controller.abort());
+      void this.acquire(request.request, retry, controller.signal, request).then(energy => {
+        if (controller.signal.aborted) return;
+        if (energy.state === 'ready' || energy.state === 'empty') this.boundedResponse.set({ request, energy });
+        else this.boundedResponse.set({ request, error: energy.state === 'unsupported' && energy.projectionLimit
+          ? 'This date range is too large. Choose a shorter range or select one energy source in Settings.' : energy.message });
+      }).catch(error => {
+        if (!controller.signal.aborted) this.boundedResponse.set({ request, error: error instanceof Error ? error.message : undefined });
       });
     });
     let lastReturn = -1;
@@ -156,20 +201,22 @@ export class EnergyConsumptionComponent {
 
   selectSource(source: MeterSource | null): void { this.browse.setEnergySource(source); }
 
-  private async acquire(model: NonNullable<ReturnType<typeof this.request>>, retry: number, signal: AbortSignal): Promise<VisualizationSourceResolution> {
+  private async acquire(model: NonNullable<ReturnType<typeof this.request>>, retry: number, signal: AbortSignal,
+    bounded?: { readonly range: HomeMonthRange; readonly source: MeterSource | null }): Promise<VisualizationSourceResolution> {
     const { inputs: { snapshot, scope, meters, owner }, unit, basis, revision } = model;
     const provider = this.registry.provider('utility');
     if (!provider) throw new Error('Measured energy calculations are unavailable.');
-    const definitionGuid = JSON.stringify(['energy-consumption', owner, unit, basis, retry]);
+    const definitionGuid = JSON.stringify(['energy-consumption', owner, unit, basis, retry, bounded?.range, bounded?.source]);
+    const selected = bounded?.source ? meters.filter(meter => meter.source === bounded.source) : meters;
     const source: UtilityVisualizationSource = { id: 'energy', kind: 'utility', measure: 'energy', dataMode: 'calendarized', groupBy: 'meter',
-      aggregation: 'none', selectionMode: 'meter', selection: { kind: 'fixed', resource: 'meter', guids: meters.map(meter => meter.guid) },
+      aggregation: 'none', selectionMode: 'meter', selection: { kind: 'fixed', resource: 'meter', guids: selected.map(meter => meter.guid) },
       settings: { ...(unit ? { unit: { kind: 'pinned', value: unit } } : {}), energyTreatment: { kind: 'pinned', value: basis } } };
     const request: VisualizationSourceRequest = { source, identity: { accountGuid: snapshot.account.guid, workspaceRevision: revision,
       definitionGuid, definitionRevision: 1, requestId: definitionGuid, scope, sourceId: source.id },
       chart: { kind: 'time-series', interval: 'monthly', defaultTraceType: 'bar', stack: 'none' },
-      period: { kind: 'all-history' }, comparison: { kind: 'none' }, series: [], dateContext: { calendarDate: this.calendarDate } };
-    const energy = await provider.resolve(request, signal);
-    if (energy.state !== 'ready' && energy.state !== 'empty') throw new Error(energy.message);
-    return energy;
+      period: bounded ? { kind: 'fixed', basis: 'calendar', start: bounded.range.start, end: bounded.range.end } : { kind: 'all-history' },
+      comparison: { kind: 'none' }, series: [], dateContext: { calendarDate: this.calendarDate, includeObservedMonthsOnLimit: !bounded } };
+    if (!selected.length) return { state: 'empty', identity: request.identity, periods: [], message: 'No meters use this energy source.' };
+    return provider.resolve(request, signal);
   }
 }

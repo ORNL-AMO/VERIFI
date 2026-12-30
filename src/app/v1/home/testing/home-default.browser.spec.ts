@@ -568,6 +568,43 @@ describe('complete production Home first entry', () => {
     expect(await database()).toEqual(before);
   });
 
+  it('uses the selected dates for large energy histories and keeps older fiscal years selectable', async () => {
+    vi.setSystemTime(new Date(2026, 3, 25, 12));
+    const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
+    const meters = Array.from({ length: 1050 }, (_, index) => ({
+      ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), guid: `large-meter-${index}`,
+      meterReadingDataApplication: 'fullMonth' as const, source: index === 1 ? 'Natural Gas' as const : 'Electricity' as const
+    }));
+    const read = (meter: typeof meters[number], year: number, month: number, totalEnergyUse: number) => ({
+      ...getNewIdbUtilityMeterData(meter, []), guid: `${meter.guid}-${year}-${month}`, year, month, day: 1, totalEnergyUse
+    });
+    await start({ accounts: [selected], facilities: [facility], utilityMeter: meters,
+      utilityMeterData: [read(meters[0], 2006, 1, 100), read(meters[0], 2025, 12, 200), read(meters[1], 2006, 2, 30)] });
+    await router.navigateByUrl('/v1/workspace/account/account-a/home/energy-consumption'); await settle();
+    await expect.element(page.getByRole('status').filter({ hasText: 'Full energy history exceeds the display limit.' })).toBeVisible();
+    await expect.element(page.getByRole('heading', { name: 'Last 12 months (Jan 2025 - Dec 2025)' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+    await settings.getByRole('radio', { name: 'By Fiscal Year', exact: true }).click();
+    const years = settings.getByRole('combobox', { name: 'Fiscal year', exact: true });
+    await expect.element(years.getByRole('option', { name: 'FY 2006', exact: true })).toBeInTheDocument();
+    await years.selectOptions((years.getByRole('option', { name: 'FY 2006', exact: true }).element() as HTMLOptionElement).value);
+    await settings.getByRole('button', { name: 'Done', exact: true }).click(); await settle();
+    const period = page.getByRole('region', { name: 'FY 2006 (Jan 2006 - Dec 2006)', exact: true });
+    await expect.element(period).toHaveTextContent(/Dec 2006\)\s*130\s*kWh/);
+    const monthly = page.getByRole('region', { name: 'Monthly use by source', exact: true });
+    const gas = monthly.getByRole('button', { name: 'Natural Gas', exact: true });
+    await gas.click();
+    await expect.element(period).toHaveTextContent(/Dec 2006\)\s*30\s*kWh/);
+    await gas.click();
+    await expect.element(period).toHaveTextContent(/Dec 2006\)\s*130\s*kWh/);
+    await monthly.getByRole('button', { name: 'View chart data', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Monthly energy use (kWh)' });
+    await expect.element(sheet.getByRole('row', { name: /Jan 2006/ })).toBeVisible();
+    await expect.element(sheet.getByRole('row', { name: /Dec 2025/ })).not.toBeInTheDocument();
+  }, 15000);
+
   it('shares source isolation across Settings, the monthly chart and the doughnut without changing dates', async () => {
     vi.setSystemTime(new Date(2026, 3, 25, 12));
     await emulateMedia('', [{ name: 'prefers-reduced-motion', value: 'reduce' }]);

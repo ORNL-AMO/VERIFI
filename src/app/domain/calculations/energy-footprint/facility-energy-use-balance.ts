@@ -108,7 +108,7 @@ function hasSavedCoverage(row: CalanderizedMeter, readings: readonly IdbUtilityM
     return monthly.length > 0 && monthly.every(valid);
   }
   if (!readings.length) return false;
-  const next = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+  const monthEnd = new Date(date.getFullYear(), date.getMonth() + 1, 0);
   const dated = readings.map(reading => new Date(reading.year, reading.month - 1, reading.day));
   // Match canonical backward allocation's actual bills; a later valid bill must
   // never stand in for an invalid boundary bill whose NaN was normalized to zero.
@@ -118,6 +118,6 @@ function hasSavedCoverage(row: CalanderizedMeter, readings: readonly IdbUtilityM
   if (!closingBill || backwardBillDaysInMonth(getDateFromMeterData(closingBill), getDateFromMeterData(nextBill), year, month) > 0) {
     contributing.push(nextBill);
   }
-  return dated.some(value => value <= date) && dated.some(value => value >= next)
+  return dated.some(value => value <= date) && dated.some(value => value >= monthEnd)
     && contributing.every(valid);
 }

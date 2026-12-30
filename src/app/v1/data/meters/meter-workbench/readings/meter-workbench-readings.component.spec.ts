@@ -145,7 +145,7 @@ describe('MeterWorkbenchReadingsComponent', () => {
 
     const commandOptions = commandBoundary.execute.mock.calls[0][0];
     expect(commandOptions.publication).toEqual({ mode: 'reload' });
-    expect(meterHandler.updateMeterWithFacility).toHaveBeenCalledWith(
+    expect(meterHandler.updateReadingColumns).toHaveBeenCalledWith(
       expect.objectContaining({
         guid: 'meter-a',
         charges: [expect.objectContaining({ displayUsageInTable: true, displayChargeInTable: true })]
@@ -553,7 +553,7 @@ function setupHarness(options: SetupOptions = {}) {
     addMeterData: vi.fn(async item => ({ ...item, id: 7 })),
     updateMeterData: vi.fn(async item => item),
     deleteMeterData: vi.fn(async id => id),
-    updateMeterWithFacility: vi.fn(async item => item)
+    updateReadingColumns: vi.fn(async item => item)
   };
   const modalPortal = {
     show: vi.fn(),

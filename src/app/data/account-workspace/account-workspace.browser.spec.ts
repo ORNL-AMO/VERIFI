@@ -8,9 +8,11 @@ import { FacilitydbService } from '@data/indexedDB/facility-db.service';
 import { IndexedDbAccessService } from '@data/indexedDB/indexed-db-access.service';
 import { IndexedDbTransactionService } from '@data/indexedDB/indexed-db-transaction.service';
 import { IdbFacility } from '@data/models/idbModels/facility';
+import { type IdbUtilityMeter, type MeterCharge } from '@data/models/idbModels/utilityMeter';
 import { SavedVisualizationsDbService } from '@data/indexedDB/saved-visualizations-db.service';
 import { AccountWorkspaceLoaderService } from './account-workspace-loader.service';
 import { FacilityClosureCommandHandler } from './handlers/facility-closure-command-handler.service';
+import { MeterCommandHandler } from './handlers/meter-command-handler.service';
 
 describe('Account workspace loading in Chromium', () => {
   let harness: IndexedDbTestHarness;
@@ -71,6 +73,28 @@ describe('Account workspace loading in Chromium', () => {
     expect(stored).not.toHaveProperty('closureMonth');
     expect(facilities.find(item => item.guid === accountBFixture.facility.guid)).toEqual(accountBFixture.facility);
     expect((await harness.getAll('accounts')).find(item => item.guid === account.guid)).toEqual(account);
+  });
+
+  it('preserves the latest closing month and charge details when saving stale meter columns', async () => {
+    const facility = accountAFixture.facility as unknown as IdbFacility;
+    const meter = accountAFixture.meter as unknown as IdbUtilityMeter;
+    const closure = TestBed.inject(FacilityClosureCommandHandler);
+    const commands = TestBed.inject(MeterCommandHandler);
+    const charge: MeterCharge = { guid: 'usage', name: 'Updated charge', chargeType: 'usage',
+      displayUsageInTable: false, displayChargeInTable: false };
+    await firstValueFrom(harness.dbService.update('utilityMeter', { ...meter, name: 'Renamed meter', charges: [charge] }));
+    const staleMeter = { ...meter, charges: [{ ...charge, name: 'Old name', displayChargeInTable: true }] };
+    const closed = await closure.update(facility, '2025-06', facility.accountId);
+    await commands.updateReadingColumns(staleMeter, facility, facility.accountId);
+    expect((await harness.getAll('facilities')).find(item => item.guid === facility.guid)).toMatchObject({ closureMonth: '2025-06' });
+
+    await closure.update(closed, undefined, facility.accountId);
+    await commands.updateReadingColumns(staleMeter, closed, facility.accountId);
+    await harness.reopen();
+    expect((await harness.getAll('facilities')).find(item => item.guid === facility.guid)).not.toHaveProperty('closureMonth');
+    expect((await harness.getAll('utilityMeter')).find(item => item.guid === meter.guid)).toMatchObject({
+      name: 'Renamed meter', charges: [{ ...charge, displayChargeInTable: true }]
+    });
   });
 
   it('loads a complete account snapshot without cross-account records', async () => {

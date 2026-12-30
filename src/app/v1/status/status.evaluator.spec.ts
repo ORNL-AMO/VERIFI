@@ -369,6 +369,9 @@ describe('v1 workspace status evaluator', () => {
     const after = evaluate({ ...value, meterData: [...value.meterData, reading({ guid: 'july', month: 7, day: 10 })] },
       [calendarizedMeter(backwardMeter, [may, june])], asOf);
     expect(entityCodes(after, backwardMeter.guid).filter(code => code.startsWith('meter.currency'))).toEqual([]);
+    const finalBill = evaluate({ ...value, meterData: [...value.meterData, reading({ guid: 'june-end', month: 6, day: 30 })] },
+      [calendarizedMeter(backwardMeter, [may, june])], asOf);
+    expect(entityCodes(finalBill, backwardMeter.guid).filter(code => code.startsWith('meter.currency'))).toEqual([]);
   });
 
   it('keeps the current reporting rules before a scheduled closure', () => {

@@ -96,7 +96,14 @@ export function resolveCalendarizedUtility(snapshot: AccountWorkspaceSnapshot, r
       }
       const first = parseCivil(start), last = parseCivil(end);
       const count = (last.getFullYear() - first.getFullYear()) * 12 + last.getMonth() - first.getMonth() + 1;
-      if (count > 12000 || months.length + count > 12000 || (months.length + count) * eligible.length > 250000) return unsupported('This utility projection is too large. Narrow the date interval or meter selection.');
+      if (count > 12000 || months.length + count > 12000 || (months.length + count) * eligible.length > 250000) {
+        const observedHistoryByMeter = request.dateContext.includeObservedMonthsOnLimit
+          ? new Map(eligible.map(meter => [meter.guid, observedHistoryForMeter(snapshot, source, meter,
+            canonicalByMeter.get(meter.guid), readingsByMeter.get(meter.guid) ?? [])]))
+          : undefined;
+        return { identity, state: 'unsupported', message: 'This utility projection is too large. Narrow the date interval or meter selection.',
+          projectionLimit: { observedHistoryByMeter } };
+      }
       for (let index = 0; index < count; index++) {
         const date = new Date(first.getFullYear(), first.getMonth() + index, 1, 12), bounds = monthRange(date.getFullYear(), date.getMonth());
         const window = ytd ? utilityYearToDateRange(fiscalYear(bounds.start, owner), owner, ytd) : undefined;
@@ -183,17 +190,28 @@ export function observedCalendarizedUtilityMonths(snapshot: AccountWorkspaceSnap
   for (const source of sources) {
     const selection = resolveUtilitySelection(snapshot, scope, source);
     for (const meter of selection.meters.filter(meter => utilityMeterEligible(meter, source))) {
-      const projected = canonical.get(meter.guid);
-      if (!projected) continue;
-      const keys = new Set(projected.monthlyData.map(month => `${month.year}-${String(month.monthNumValue + 1).padStart(2, '0')}`));
       // Availability follows canonical inputs and stays stable when changing display units or energy basis.
-      const values = projectMeter(snapshot, { ...source, settings: undefined }, meter, projected, readings.get(meter.guid) ?? [], () => {}, keys);
-      for (const [key, value] of values) {
-        if (value.state === 'observed') observed.add(civilMonthIndex(`${key}-01`));
-      }
+      const { months } = observedHistoryForMeter(snapshot, { ...source, settings: undefined }, meter, canonical.get(meter.guid), readings.get(meter.guid) ?? []);
+      for (const month of months) observed.add(month);
     }
   }
   return [...observed].sort((a, b) => a - b);
+}
+
+function observedHistoryForMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisualizationSource, meter: IdbUtilityMeter,
+  projected: CalanderizedMeter | undefined, readings: readonly IdbUtilityMeterData[]) {
+  const months: number[] = [];
+  if (!projected) return { months };
+  const keys = new Set(projected.monthlyData.map(month => `${month.year}-${String(month.monthNumValue + 1).padStart(2, '0')}`));
+  const values = projectMeter(snapshot, source, meter, projected, readings, () => {}, keys);
+  const annualShares = meter.meterReadingDataApplication === 'fullYear' ? new Map<number, number>() : undefined;
+  for (const [key, value] of values) {
+    if (value.state !== 'observed') continue;
+    const month = civilMonthIndex(`${key}-01`), year = Math.floor(month / 12);
+    months.push(month);
+    if (annualShares && !annualShares.has(year)) annualShares.set(year, value.value);
+  }
+  return { months, annualShares };
 }
 
 function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisualizationSource, meter: IdbUtilityMeter, projected: CalanderizedMeter | undefined,

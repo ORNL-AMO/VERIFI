@@ -28,6 +28,8 @@ The monthly chart shows the full available energy history with a light gray band
 
 Energy Consumption reuses the shared account calendarization result. Bill contributions are indexed once per meter within each utility projection. Charts animate on their first visible render when reduced motion is off. The monthly source chart, monthly fiscal-year comparison, account heatmap, and facility annual chart open their data in bottom sheets with a **Copy table** action for tab-separated data. The monthly source chart table includes a total across sources, the fiscal-year comparison uses one column per year, and the heatmap includes a total across facilities. The facility annual table lists the fiscal year and its date range alongside the visible sources. These tables render inline when printed.
 
+If full history exceeds the chart limit, the page shows a notice and loads the selected dates. The fiscal-year choices still come from the owner's full observed history. Annual charts show fiscal years covered by the loaded dates, and comparisons use the data within those dates. If the selected range also exceeds the limit, choose a shorter range or select a single energy source in **Settings**.
+
 ## Dashboard editing and recovery
 
 The following infrastructure is retained for customizable Home, not exposed by the standard Home sidebar or **Settings**. The recipe catalog offers Blank and only complete provider blueprints for create/restore. Saved customizations preserve their exact recipe/version and baseline with stable template keys. Initialized-empty/imported sets and deliberate deletions do not refill; unknown versions do not silently substitute the current version.

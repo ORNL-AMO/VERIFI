@@ -26,9 +26,9 @@ describe('calendarized utility projections', () => {
     const { snapshot, request } = setup({}, { meters: [meter({ meterReadingDataApplication: 'backward' })], meterData });
     const projection = canonicalProjection(snapshot, false);
     const months = projection.meters[0].monthlyData;
-    const expectedEnergy = [310, 280, 310, 300, 620, 600, 620];
+    const expectedEnergy = [310, 280, 310, 300, 620, 600, 620, 620];
 
-    expect(months.map(month => month.monthNumValue)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(months.map(month => month.monthNumValue)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     for (const [index, amount] of expectedEnergy.entries()) {
       expect(months[index].energyUse).toBeCloseTo(amount);
       expect(months[index].energyCost).toBeCloseTo(amount * 2);
@@ -37,9 +37,24 @@ describe('calendarized utility projections', () => {
     expect(months.slice(1, 4).reduce((sum, month) => sum + month.energyUse, 0)).toBeCloseTo(890);
     expect(months.slice(4, 7).reduce((sum, month) => sum + month.energyUse, 0)).toBeCloseTo(1840);
     const monthly = ready(resolveCalendarizedUtility(snapshot, request, projection.meters));
-    expect(monthly.rows).toHaveLength(7);
+    expect(monthly.rows).toHaveLength(8);
     expect(monthly.rows.map(row => Object.values(row.values)[0])).toEqual(
       expectedEnergy.map(value => expect.objectContaining({ state: 'observed', value: expect.closeTo(value), partial: false })));
+  });
+
+  it('projects a closing month with multiple backward bills when its last bill reaches month end', () => {
+    const bills = [[3, 31, 31], [4, 30, 30], [5, 31, 31], [6, 14, 14], [6, 30, 16]];
+    const meterData = bills.map(([month, day, totalEnergyUse], index) =>
+      reading({ guid: `closing-bill-${index}`, year: 2026, month, day, totalEnergyUse, totalCost: 2 * totalEnergyUse }));
+    const { snapshot, source, request } = setup({}, { meters: [meter({ meterReadingDataApplication: 'backward' })], meterData });
+    const projection = canonicalProjection(snapshot, false);
+    expect(projection.meters[0].monthlyData.at(-1)).toMatchObject({ monthNumValue: 5, hasMeterData: true, energyUse: 30, energyCost: 60 });
+    expect(prepareCalendarizedObservations(snapshot.meters[0], meterData, source)(2026, 5, 30).appliedDays).toBe(30);
+    const monthly = ready(resolveCalendarizedUtility(snapshot, request, projection.meters));
+    expect(monthly.rows.at(-1)?.periodKey).toBe('2026-06');
+    expect(Object.values(monthly.rows.at(-1)!.values)[0]).toMatchObject({ state: 'observed', value: 30, partial: false });
+    const partial = { ...snapshot, meterData: [...meterData.slice(0, -1), { ...meterData.at(-1)!, day: 29 }] };
+    expect(canonicalProjection(partial, false).meters[0].monthlyData.at(-1)?.monthNumValue).toBe(4);
   });
 
   it.each([

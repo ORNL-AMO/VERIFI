@@ -227,13 +227,18 @@ export class MeterWorkbenchReadingsComponent implements OnDestroy, HasUnsavedCha
       return;
     }
     const updatedFacility = {
-      ...structuredClone(facility),
+      id: facility.id,
+      guid: facility.guid,
+      accountId: facility.accountId,
       tableElectricityFilters: draft.electricityFilters,
       tableGeneralUtilityFilters: draft.generalFilters,
       tableVehicleDataFilters: draft.vehicleFilters
     };
     const updatedMeter = {
-      ...structuredClone(meter),
+      id: meter.id,
+      guid: meter.guid,
+      accountId: meter.accountId,
+      facilityId: meter.facilityId,
       charges: draft.charges ?? []
     };
     await this.runAction('Column choices could not be saved.', async () => {
@@ -245,7 +250,7 @@ export class MeterWorkbenchReadingsComponent implements OnDestroy, HasUnsavedCha
           label: 'Saving reading columns',
           publication: { mode: 'reload' }
         },
-        () => this.meterHandler.updateMeterWithFacility(updatedMeter, updatedFacility, account.guid)
+        () => this.meterHandler.updateReadingColumns(updatedMeter, updatedFacility, account.guid)
       );
       this.columnsOpen.set(false);
       this.toastNotifications.showToast('Columns Updated', undefined, undefined, false, 'alert-success');
