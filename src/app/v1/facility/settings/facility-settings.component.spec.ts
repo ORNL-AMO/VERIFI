@@ -326,6 +326,28 @@ describe('Facility settings routed components', () => {
     expect(facilityHandler.update).toHaveBeenLastCalledWith(expect.objectContaining({ size: 1200 }), 'account-a');
   });
 
+  it('preserves the saved area when the browser reports a malformed number as empty', async () => {
+    selectedFacility.set({ ...selectedFacility()!, size: 1200 });
+    const fixture = createDetail(FacilitySettingsProfileComponent);
+    const size: HTMLInputElement = fixture.nativeElement.querySelector('[formControlName="size"]');
+    const unit: HTMLSelectElement = fixture.nativeElement.querySelector('[formControlName="floorAreaUnit"]');
+    const validity = vi.spyOn(size, 'validity', 'get').mockReturnValue({ ...size.validity, badInput: true });
+
+    size.value = '';
+    size.dispatchEvent(new Event('input'));
+    await fixture.componentInstance.saveProfile();
+    unit.value = 'm2';
+    unit.dispatchEvent(new Event('change'));
+
+    expect(fixture.componentInstance.form.controls.size.value).toBeNull();
+    expect(unit.value).toBe('ft2');
+    expect(facilityHandler.update).not.toHaveBeenCalled();
+
+    validity.mockRestore();
+    await fixture.componentInstance.saveProfile();
+    expect(facilityHandler.update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ size: undefined }), 'account-a');
+  });
+
   it.each([
     { action: 'Use company units', component: FacilitySettingsUnitsComponent, changes: { energyUnit: 'MMBtu' } },
     { action: 'Use company goals', component: FacilitySettingsGoalsComponent,

@@ -1,4 +1,4 @@
-import { Component, effect, inject, untracked } from '@angular/core';
+import { Component, ElementRef, ViewChild, effect, inject, untracked } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { FacilityProfileForm } from '@shared/settings-forms/settings-form.models';
 import { FacilityClassifications } from '@data/models/constantsAndTypes';
@@ -26,6 +26,7 @@ function readStoredFloorArea(value: unknown): number | undefined {
 export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase {
   private readonly settingsForms = inject(SettingsFormService);
   private areaDisplay: { unit: FacilityFloorAreaUnit; value: number | null; squareFeet: number | undefined };
+  @ViewChild('areaInput') private readonly areaInput?: ElementRef<HTMLInputElement>;
 
   readonly countries = Countries;
   readonly firstNaicsList = FirstNaicsList;
@@ -62,9 +63,14 @@ export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase
     this.flushSave(() => this.saveProfile());
   }
 
+  get floorAreaInvalid(): boolean {
+    // Browsers expose a malformed number as an empty value with badInput set.
+    return !!this.form?.controls.size.invalid || !!this.areaInput?.nativeElement.validity.badInput;
+  }
+
   changeFloorAreaUnit(): void {
     const { size, floorAreaUnit } = this.form.controls;
-    if (size.invalid) {
+    if (this.floorAreaInvalid) {
       floorAreaUnit.setValue(this.areaDisplay.unit);
       size.markAsTouched();
       return;
@@ -75,7 +81,7 @@ export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase
 
   async saveProfile(): Promise<void> {
     this.normalizeRequiredProfileText();
-    if (!this.form || this.form.invalid) {
+    if (!this.form || this.form.invalid || this.floorAreaInvalid) {
       this.form?.markAllAsTouched();
       return;
     }
