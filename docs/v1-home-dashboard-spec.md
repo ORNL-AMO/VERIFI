@@ -6,7 +6,7 @@ Built-in Home and Overview defaults render from shipped configurations without f
 
 ## Standard screens and ownership
 
-Phase 1 offers these standard screens in sidebar and delivery order: **Home, Energy Consumption, Water Consumption, Energy Footprint, Cost Overview, Emissions Overview**. Home is the fixed entry. Eligible screens can appear as clearly labeled placeholders until their compositions are complete. See [Home workspace](v1-home-workspace.md#navigation-and-available-templates) for the routes. Home retains its high-level goal bars; detailed goal results belong to the corresponding consumption screen, not to a standalone Goal Progress screen.
+Phase 1 offers these standard screens in sidebar and delivery order: **Home, Energy Consumption, Water Consumption, Energy Footprint, Cost Overview, Emissions Overview**. Home is the fixed entry. Eligible screens can appear as clearly labeled placeholders until their compositions are complete. See [Home workspace](v1-home-workspace.md#navigation-and-available-templates) for the routes. Home retains its high-level goal bars. The water goal details are planned for Water Consumption.
 
 An account's screens use account ownership and explicit live All facilities inclusion. A facility's screens use its exact owner GUID and that facility's current eligible resources. A one-facility portfolio remains a portfolio. A ready account marked single-facility with exactly one owned facility exposes the facility set once; it does not create hidden account analysis pairs or change existing account-backed report relationships. Invalid zero/multiple-facility single-facility setups show recovery instead of guessing an owner.
 
@@ -76,9 +76,9 @@ The built-in Home also displays Recent Activity with links to the latest five da
 
 A row of icon links between the header and cards leads to common workspace destinations and follows the current account or facility scope.
 
-### Goal & Analysis on the consumption screens
+### Goal & Analysis on Water Consumption
 
-On Energy Consumption and Water Consumption, place this labeled section after the measured consumption widgets. Each screen shows only its own category. Keep modeled and measured results visibly distinct, with their own periods, coverage and basis. Missing analysis or goals do not hide measured consumption.
+Place this section after the measured water consumption widgets. Keep modeled and measured results visibly distinct, with their own periods, coverage and basis. Missing analysis or goals do not hide measured consumption.
 
 Account progress includes owned facilities with the corresponding goal enabled, even when their reporting selection or result is unavailable. Rows show facility link, category, target/baseline, reporting analysis/baseline, latest improvement, through-date and readiness. Do not average percentages or sum heterogeneous baselines. Use each facility's own reporting selection. The account charts use the account reporting analysis and its selected-child roster independently.
 
@@ -90,20 +90,21 @@ Account progress includes owned facilities with the corresponding goal enabled, 
 | 5 GP.{category}-savings | Savings/loss percentage bars, Half | Reporting category, existing monthly savings/loss measures / R | Keep losses negative and banking exclusions authoritative; no dollar-savings conversion. | H09 |
 | 6 GP.{category}-annual | Annual and total improvement lines, Half | Reporting category / A | Preserve distinct authoritative percentage measures; no averaging into a new score. | H07; added detailed improvement view |
 
-`{category}` is `energy` or `water`. Facility and single-facility presentation omit only the facility table. Annual actual-versus-calculated consumption remains in Analysis and is a later optional Home widget (H10), not a synonym for annual improvement.
+`{category}` is `water` for this screen. Facility and single-facility presentation omit the facility table. Annual actual-versus-calculated consumption remains in Analysis and is a later optional Home widget (H10).
 
 ### Energy Consumption
 
-Audience: energy managers and analysts inspecting measured utility use and reporting performance. Follow the measured sequence below with the energy [Goal & Analysis section](#goal--analysis-on-the-consumption-screens). Equipment estimates belong to Energy Footprint.
+This screen is for energy managers and analysts inspecting measured utility use. Equipment estimates belong to Energy Footprint.
+
+The summary highlights fiscal YTD compared with the same elapsed months last year. End the comparison at the latest month with matching, complete calendarized coverage, starting from fiscal year start in both periods. Show the end month versus the previous month and previous year's same month using current minus comparison where the observations are comparable. Annual history keeps full intervals for closed fiscal years. Facility annual bars label the current fiscal year in progress with its through-month. Measured charts and tables display available amounts across the shown periods. Unavailable amounts appear as gaps or dashes. Facility names on the account heatmap and in its data table link to the facility Energy Consumption screen, carrying the selected dates and compatible display settings for that visit. The [Home workspace](v1-home-workspace.md#energy-consumption) describes its Settings behavior.
 
 | Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
-| 1 EN.total | Measured energy and recorded energy cost summary, Full | Utility energy / U | Canonical energy observations; cost has independent missing/partial state. Only sum compatible, nonoverlapping contributions. | E02–E04 |
+| 1 EN.total | Energy use summary, Full | Utility energy / U | Sum compatible, nonoverlapping measured energy observations. Preserve unavailable values and partial coverage. | E02–E04 |
 | 2 EN.monthly | Monthly energy lines by utility source, Half | Utility energy / U | Energy data; no eligible meters gives setup guidance, missing months remain gaps. | E03, E06 |
 | 3 EN.sources | Source contribution bars, Half | Utility energy / U | Period sum by source; signed bars preserve negative corrections; do not substitute shares when denominator/coverage is invalid. | E02–E03 |
-| 4 EN.annual | Annual energy bars, Full | Utility energy / Y | Account groups by facility; facility groups by utility source. Fiscal-year intervals remain labeled. | E07; new annual history at account scope |
-| 5 EN.detail | Facility/meter usage-cost comparison table, Full | Utility energy / U | Names/owner links, source/group where applicable, usage, units, recorded cost, coverage and totals. | E02–E03, O08 |
-| 6 EN.summary | Utility-source summary and comparisons, Full | Utility energy / U plus D2 comparison periods | Source, meter count, period usage/cost, latest month, same month previous year, monthly average and authoritative signed deltas. Missing comparisons remain missing. | E02, E04 |
+| 4 EN.annual | Annual energy heatmap at account scope and grouped bars at facility scope, Full | Utility energy / Y | Account heatmap rows represent facilities and columns represent closed fiscal years. Facility bars show sources side by side for each fiscal year. The facility legend shares the screen’s energy source filter. Fiscal-year intervals remain labeled. | E07, O08 |
+| 5 EN.patterns | Monthly consumption by fiscal year, Full | Utility energy / full history | Total measured use by month, with one line per fiscal year. Month order and year names follow the owner's fiscal calendar. The selected fiscal year is highlighted. Months without measurements appear as gaps. | E06 |
 
 ### Energy Footprint
 
@@ -132,7 +133,7 @@ EM.summary retains Scope 1 stationary/mobile/fugitive/process and Scope 2 electr
 
 ### Water Consumption
 
-Audience: water/facility managers inspecting recorded intake/discharge and spending. Follow the measured sequence below with the water [Goal & Analysis section](#goal--analysis-on-the-consumption-screens).
+Audience: water/facility managers inspecting recorded intake/discharge and spending. Follow the measured sequence below with the [Goal & Analysis section](#goal--analysis-on-water-consumption).
 
 | Order / ID | Widget and width | Binding / period | Required data and unavailable behavior | Content map |
 | --- | --- | --- | --- | --- |
@@ -168,7 +169,7 @@ O06's legacy Create Overview Report dialog is deferred until the new overview ex
 
 ## Annotated layouts
 
-These schematics describe widget spans and order, not a new visual system. Use the existing portfolio page identity, semantic theme tokens and sidebar patterns. Separate widget cards with 12px gaps and follow the appearance corner setting. In Phase 1 Home Settings exposes only supported session browsing filters. Dashboard actions and order controls belong to Phase 2.
+These schematics describe widget spans and order, not a new visual system. Use the existing portfolio page identity, semantic theme tokens and sidebar patterns. Separate widget cards with 12px gaps and follow the appearance corner setting. In Phase 1 **Settings** exposes only supported session browsing filters. Dashboard actions and order controls belong to Phase 2.
 
 ```text
 Home sidebar (eligible screens only)     Built-in Home content
@@ -183,7 +184,7 @@ Energy or Water Consumption              Energy Footprint
 [Measured summary                       ] [Annual estimate summary              ]
 [Monthly trend and source/annual charts ] [Type estimates    ][Annual history   ]
 [Detail and source comparisons          ]
- Goal & Analysis
+ Goal & Analysis (Water Consumption only)
 [Facility progress table (account only) ] Cost / Emissions Overview
 [Goal                  ][Rolling trend  ] [Summary                             ]
 [Monthly actual / calculated            ] [Monthly           ][Source bars      ]

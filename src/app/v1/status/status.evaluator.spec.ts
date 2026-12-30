@@ -302,6 +302,83 @@ describe('v1 workspace status evaluator', () => {
       .toEqual(evaluate(original).findings.map(finding => finding.code));
   });
 
+  it('keeps historical gaps and final expected periods without treating post-closure readings as coverage', () => {
+    const installedPredictor = predictor({ noLongerInUse: true, noLongerInUseYear: 2026, noLongerInUseMonth: 4,
+      ignoreDateStatusChecks: true });
+    const result = evaluate(snapshot({
+      facilities: [facility({ closureMonth: '2026-06' })],
+      meters: [meter({ meterReadingDataApplication: 'fullMonth', ignoreDateStatusChecks: true })],
+      meterData: [
+        reading({ guid: 'invalid', year: -1_000_000_000 }),
+        reading({ guid: 'february', month: 2, totalEnergyUse: -5 }),
+        reading({ guid: 'april', month: 4 }),
+        reading({ guid: 'october', month: 10 })
+      ],
+      predictors: [installedPredictor],
+      predictorData: [
+        predictorData({ guid: 'february', month: 2 }),
+        predictorData({ guid: 'april', month: 4 }),
+        predictorData({ guid: 'october', month: 10 })
+      ]
+    }), [], new Date(2027, 0, 1));
+
+    expect(result.findings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'meter.data.gap', evidence: expect.objectContaining({ periods: ['2026-03', '2026-05', '2026-06'] }) }),
+      expect.objectContaining({ code: 'meter.data.negative' }),
+      expect.objectContaining({ code: 'predictor.data.gap', evidence: expect.objectContaining({ periods: ['2026-03', '2026-05'] }) })
+    ]));
+    expect(codes(result).filter(code => code.includes('.currency.'))).toEqual([]);
+  });
+
+  it('accepts the annual reading for the closing calendar year even if saved in a later month', () => {
+    const annualMeter = meter({ meterReadingDataApplication: 'fullYear' });
+    const value = snapshot({
+      facilities: [facility({ closureMonth: '2026-06' })],
+      meters: [annualMeter],
+      meterData: [reading({ guid: 'prior', year: 2025 }), reading({ guid: 'later', year: 2027 })]
+    });
+    const before = evaluate(value, [], new Date(2028, 0, 1));
+    expect(before.findings).toContainEqual(expect.objectContaining({
+      code: 'meter.data.gap', evidence: expect.objectContaining({ periods: ['2026'], reportingThrough: '2026' })
+    }));
+    const after = evaluate({ ...value, meterData: [...value.meterData, reading({ guid: 'final', year: 2026, month: 12 })] },
+      [], new Date(2028, 0, 1));
+    expect(entityCodes(after, annualMeter.guid).filter(code => code.startsWith('meter.currency') || code === 'meter.data.gap')).toEqual([]);
+  });
+
+  it('accepts a late backward bill only when calendarized coverage completes the closing month', () => {
+    const backwardMeter = meter({ meterReadingDataApplication: 'backward' });
+    const value = snapshot({
+      facilities: [facility({ closureMonth: '2026-06' })],
+      meters: [backwardMeter],
+      meterData: [
+        reading({ guid: 'march', month: 3, day: 10 }),
+        reading({ guid: 'april', month: 4, day: 10 }),
+        reading({ guid: 'may', month: 5, day: 10 }),
+        reading({ guid: 'june', month: 6, day: 10 })
+      ]
+    });
+    const may = monthlyData({ monthNumValue: 4, hasMeterData: true });
+    const june = monthlyData({ monthNumValue: 5, hasMeterData: true });
+    const asOf = new Date(2026, 7, 1);
+    const before = evaluate(value, [calendarizedMeter(backwardMeter, [may, june])], asOf);
+    expect(before.findings).toContainEqual(expect.objectContaining({
+      code: 'meter.currency.behind-facility', evidence: { latestPeriod: '2026-05', reportingThrough: '2026-06' }
+    }));
+
+    const after = evaluate({ ...value, meterData: [...value.meterData, reading({ guid: 'july', month: 7, day: 10 })] },
+      [calendarizedMeter(backwardMeter, [may, june])], asOf);
+    expect(entityCodes(after, backwardMeter.guid).filter(code => code.startsWith('meter.currency'))).toEqual([]);
+    const finalBill = evaluate({ ...value, meterData: [...value.meterData, reading({ guid: 'june-end', month: 6, day: 30 })] },
+      [calendarizedMeter(backwardMeter, [may, june])], asOf);
+    expect(entityCodes(finalBill, backwardMeter.guid).filter(code => code.startsWith('meter.currency'))).toEqual([]);
+  });
+
+  it('keeps the current reporting rules before a scheduled closure', () => {
+    const value = snapshot({ facilities: [facility({ closureMonth: '2026-10' })], meterData: [reading({ year: 2025 })] });
+    expect(entityCodes(evaluate(value, [], new Date(2026, 7, 1)), 'meter-a')).toContain('meter.currency.stale');
+  });
+
   it('combines wall-clock staleness and facility lag into one primary currency finding', () => {
     const result = evaluate(
       snapshot({ meterData: [reading({ month: 1, year: 2025 })] }),

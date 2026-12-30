@@ -58,7 +58,8 @@ export interface VisualizationSourceRequest {
   readonly comparison: VisualizationComparison;
   readonly series: readonly VisualizationSeries[];
   /** Consumer resolves this once across the selected sources; providers must not substitute local clocks/last dates. */
-  readonly dateContext: { readonly calendarDate: string; readonly latestDataDate?: string; readonly emptyReasons?: readonly string[]; readonly monthlyRange?: { readonly start: string; readonly end: string } };
+  readonly dateContext: { readonly calendarDate: string; readonly latestDataDate?: string; readonly emptyReasons?: readonly string[];
+    readonly monthlyRange?: { readonly start: string; readonly end: string }; readonly includeObservedMonthsOnLimit?: boolean };
 }
 
 export type VisualizationProvenance = 'measured' | 'predictor' | 'weather' | 'estimated' | 'carried-forward' | 'modeled' | 'savings';
@@ -151,12 +152,21 @@ export interface VisualizationResolvedData {
   readonly accountAnalysisFacilityGuids?: readonly string[];
 }
 
+export interface VisualizationObservedMeterHistory {
+  readonly months: readonly number[];
+  readonly annualShares?: ReadonlyMap<number, number>;
+}
+
 export type VisualizationSourceResolution = { readonly identity: VisualizationRequestIdentity } & (
   | { readonly state: 'ready'; readonly resolved: VisualizationResolvedData }
   | { readonly state: 'empty'; readonly periods: readonly ResolvedVisualizationPeriod[]; readonly message: string; readonly reasons?: readonly string[]; readonly resolved?: VisualizationResolvedData }
   | { readonly state: 'loading' | 'waiting'; readonly message: string }
   | { readonly state: 'missing-source'; readonly references: readonly { readonly kind: VisualizationResolvedReference['kind']; readonly id: string }[]; readonly message: string }
-  | { readonly state: 'invalid-analysis' | 'error' | 'unsupported'; readonly message: string }
+  | { readonly state: 'invalid-analysis' | 'error'; readonly message: string }
+  | { readonly state: 'unsupported'; readonly message: string; readonly projectionLimit?: {
+    /** Sparse observed civil month indices, keyed by resource GUID, for choosing a smaller window. */
+    readonly observedHistoryByMeter?: ReadonlyMap<string, VisualizationObservedMeterHistory>;
+  } }
 );
 
 /** Feature-owned; no renderer, persistence, calculation coordinator, or remote retrieval is implied. */

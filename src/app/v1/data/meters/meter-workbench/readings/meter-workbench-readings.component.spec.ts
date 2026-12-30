@@ -145,7 +145,7 @@ describe('MeterWorkbenchReadingsComponent', () => {
 
     const commandOptions = commandBoundary.execute.mock.calls[0][0];
     expect(commandOptions.publication).toEqual({ mode: 'reload' });
-    expect(meterHandler.updateMeterWithFacility).toHaveBeenCalledWith(
+    expect(meterHandler.updateReadingColumns).toHaveBeenCalledWith(
       expect.objectContaining({
         guid: 'meter-a',
         charges: [expect.objectContaining({ displayUsageInTable: true, displayChargeInTable: true })]
@@ -390,6 +390,23 @@ describe('MeterWorkbenchReadingsComponent', () => {
     expect(component.confirmation()).toBeUndefined();
   });
 
+  it('limits automatic gap fills at a closed facility to its internal reporting gaps', async () => {
+    const { fixture, meterHandler } = setupHarness({
+      readings: [
+        reading({ guid: 'february', month: 2 }), reading({ guid: 'april', month: 4 }), reading({ guid: 'october', month: 10 })
+      ],
+      facilityValue: facility({ closureMonth: '2026-06' }),
+      meterValue: meter({ meterReadingDataApplication: 'fullMonth' })
+    });
+    const component = fixture.componentInstance;
+
+    component.requestFillMissing();
+    await component.confirmFillMissing();
+
+    expect(meterHandler.addMeterData.mock.calls).toEqual([3, 5, 6].map(month =>
+      [expect.objectContaining({ year: 2026, month }), 'account-a']));
+  });
+
   it('previews gaps chronologically across years without including existing months', () => {
     const fixture = setup({
       readings: [
@@ -536,7 +553,7 @@ function setupHarness(options: SetupOptions = {}) {
     addMeterData: vi.fn(async item => ({ ...item, id: 7 })),
     updateMeterData: vi.fn(async item => item),
     deleteMeterData: vi.fn(async id => id),
-    updateMeterWithFacility: vi.fn(async item => item)
+    updateReadingColumns: vi.fn(async item => item)
   };
   const modalPortal = {
     show: vi.fn(),

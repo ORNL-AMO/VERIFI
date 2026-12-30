@@ -59,7 +59,8 @@ export function homeGoalResult(value: AnalysisVisualizationResults, target?: num
     const month = monthIndex(new Date(row.date));
     const complete = preferCompleteWindow
       ? row.meterDataComplete === true && row.predictorDataComplete === true
-      : !row.missingValueWarning && !row.missingPredictors?.length;
+      : row.meterDataComplete !== false && row.predictorDataComplete !== false
+        && !row.missingValueWarning && !row.missingPredictors?.length;
     monthQuality.set(month, monthQuality.get(month) !== false && complete);
   }
   const coverage = (through: Date) => {

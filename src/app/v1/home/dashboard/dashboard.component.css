@@ -2,6 +2,8 @@
 .home-dashboard { min-width: 0; padding: clamp(1rem, 3vw, 1.5rem); }
 .home-header { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; margin-bottom: 1rem; }
 .home-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.home-energy-scope { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; font-size: .85rem; }
+.home-energy-source-setting { display: grid; gap: .3rem; margin-block-end: 1rem; }
 .home-settings-button { min-height: 2.75rem; color: var(--v1-inverse-text); border-color: var(--v1-primary-strong); background: var(--v1-primary-strong); }
 .home-overview-widgets { margin-block-start: 12px; }
 @media screen { .home-overview--editing { display: none; } }

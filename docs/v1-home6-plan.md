@@ -2,7 +2,7 @@
 
 Deliver [Home6 #2917](https://github.com/ORNL-AMO/VERIFI/issues/2917) as **Phase 1: standard Home screens**, in navigation and delivery order: **Home, Energy Consumption, Water Consumption, Energy Footprint, Cost Overview, Emissions Overview**. Keep the existing Home content and expose eligible sidebar placeholders up front. Publish each new screen's content when complete and reviewed; do not hold them for a bundle. Finish implementation, validation, documentation and publication for one page, then review it with the maintainer before starting the next. Review does not require merging the page's PR.
 
-**Phase 2: customizable Home** preserves the original authoring scope as a later feature. Phase 1 is browse-only for Home layouts and configuration: users can explore supported temporary filters and chart interactions, but cannot create or edit Home dashboards or save changes from Home. There is no Blank or standalone Goal Progress screen in the standard catalog. Home keeps high-level goal progress; Energy Consumption and Water Consumption each include their own detailed Goal & Analysis section.
+**Phase 2: customizable Home** preserves the original authoring scope as a later feature. Phase 1 is browse-only for Home layouts and configuration: users can explore supported temporary filters and chart interactions, but cannot create or edit Home dashboards or save changes from Home. There is no Blank or standalone Goal Progress screen in the standard catalog. Home keeps high-level goal progress. Water Consumption includes the detailed water Goal & Analysis section.
 
 This is an execution checklist, not a new behavior specification. The [Home specification](v1-home-dashboard-spec.md) owns exact compositions, identities, order, widths, bindings, periods and states; the [content map](v1-home-content-map.md) owns retained capabilities and deliberate differences. Current contracts belong to [Home persistence](v1-home-persistence.md), [Home workspace](v1-home-workspace.md) and their linked feature references. The [phase tracker](v1-home-dashboard-plan.md) and [parent plan](v1-visualizations-and-home-plan.md) retain cross-phase status. If these conflict, reconcile the owning contract before dependent implementation.
 
@@ -32,11 +32,12 @@ Open an account or facility and select Home. It opens the owner's `/home` direct
 
 ## Page 2 Energy Consumption
 
-Lead with the six measured `EN.*` widgets in the [Energy Consumption composition](v1-home-dashboard-spec.md#energy-consumption), then the energy [Goal & Analysis section](v1-home-dashboard-spec.md#goal--analysis-on-the-consumption-screens). Do not include equipment estimates here.
+Use the measured `EN.*` widgets in the [Energy Consumption composition](v1-home-dashboard-spec.md#energy-consumption). Equipment estimates belong to Energy Footprint.
 
 - [ ] Supply immutable utility configurations for the exact accepted source groupings and periods. Account annual history groups by facility; facility annual history groups by utility source. Bind account membership to live All facilities and facility membership to the exact owner.
 - [ ] Reuse measured summary/detail/comparison widgets. Keep recorded energy cost independently missing or partial; preserve D2 comparison periods and signs.
-- [ ] Verify shared Goal & Analysis gates, common U anchoring, lagging sources, partial costs and unit/calendar incompatibility. Reconcile Phase 1 H/E content-map dispositions; do not require editor-only views. Complete shared gates, publish and stop for page review.
+- [ ] Verify common U anchoring, lagging sources, partial costs and unit/calendar incompatibility. Reconcile Phase 1 H/E content-map dispositions; do not require editor-only views. Complete shared gates, publish and stop for page review.
+- [ ] Review the visual hierarchy, coverage labels, drill-down and **Settings**.
 
 ## Page 3 Water Consumption
 
@@ -81,7 +82,7 @@ Apply these to every page, selecting meaningful page-specific cases rather than 
 - [ ] Resolve one shared latest-eligible U window across participating widgets, independent of legend visibility, with no current-date fallback when empty. Y/R/A/L/E/N keep their accepted independent meaning; label outside-U comparisons and actual periods. Keep full precision until presentation and D2 comparison-minus-latest signs.
 - [ ] Reject incompatible units, calendars and overlapping contributions rather than manufacturing totals. Scope demand to active widgets, share canonical/result work, keep queues/caches bounded, cancel obsolete jobs and reject stale account/owner/dashboard/definition/reporting/source evidence.
 
-### Goal & Analysis gates for both consumption screens
+### Goal & Analysis gates for Water Consumption
 
 - [ ] Verify the goal, rolling improvement, monthly actual/calculated, monthly savings/loss and annual/total improvement against the owner's Active for reporting analysis. Preserve distinct R/A/L periods, banking/exclusions and separate goal/analysis baselines. Do not add modeled dollar savings or mistake annual improvement for annual actual/calculated use.
 - [ ] Include all owned facilities in the account's category-specific progress rows, including unavailable rows with their own through-dates and reporting selections. Account charts use the account reporting analysis's own child roster. Facility and valid single-facility scope omit the facility table only.
@@ -94,7 +95,7 @@ Use the declared Node/npm toolchain and [testing policy](testing.md). Run focuse
 - [ ] Run `npm run validate:agent -- --mode plan -- <this-slice-files>` and the focused fast/Chromium specs selected by the changed behavior.
 - [ ] At each runtime PR checkpoint run `npm run test:all:ci`, `npx tsc -p tsconfig.app.json --noEmit`, `npm run build-prod`, `npm run docs:check` and whitespace checks against the reviewed comparison. Run `npm run build-prod-electron` and focused Electron checks only when the slice changes Electron behavior or its runtime boundary; web-only Home composition work does not require them.
 - [ ] Exercise actual browser navigation/rendering, native Workers where affected, owner/reporting changes, eligibility changes, source deletion and stale async rejection. Verify session filters reset on reload and that authoring is not reachable through Phase 1 Home routes or controls.
-- [ ] Inspect keyboard/focus, reading/DOM order, long labels, themes and narrow layouts. Use separated cards and the current appearance corner setting. Where Home Settings provides browsing controls, expose only those controls. Half widgets pair only when both retain at least 24rem content width.
+- [ ] Inspect keyboard/focus, reading/DOM order, long labels, themes and narrow layouts. Use separated cards and the current appearance corner setting. Where **Settings** provides browsing controls, expose only those controls. Half widgets pair only when both retain at least 24rem content width.
 - [ ] Inspect applicable browser print output; inspect practical Electron windows only when Electron work is included. Printing uses shipped order/defaults and includes complete readable tables/alternatives, units, periods and coverage without controls. Inspect multipage actions/tables for clipping and missing rows.
 - [ ] Record actual results and evidence in the PR. Classify failures from evidence and disclose unperformed browser/manual/desktop checks; do not claim human acceptance from test or screenshot generation alone.
 
@@ -119,7 +120,7 @@ Use the declared Node/npm toolchain and [testing policy](testing.md). Run focuse
 
 Keep the implemented Home2–Home4 authoring and persistence groundwork. Phase 1 is greenfield for Home dashboard authoring: no migration, recovery UI, or access journey for previously authored dashboards is a launch requirement. Do not delete stored records or change existing transfer contracts to disable authoring.
 
-- [ ] Release user-owned dashboards from Blank or a complete starter, with rename/duplicate/delete/restore, order/visibility and default selection. Add, remove, reorder and resize widgets; support notes, shortcuts, optional charts/tables/maps and same-account saved-visualization links. Goal detail stays on the consumption screens; no standalone Goal Progress template is planned.
+- [ ] Release user-owned dashboards from Blank or a complete starter, with rename/duplicate/delete/restore, order/visibility and default selection. Add, remove, reorder and resize widgets; support notes, shortcuts, optional charts/tables/maps and same-account saved-visualization links.
 - [ ] Release saved dashboard defaults, compatible widget/chart overrides and protected open/return. Preserve independent layout/overrides, saved-link identity and source data when removing a layout or widget. Home chart saving follows the [app-wide capture rollout](v1-visualizations-and-home-plan.md#delivery-dependencies).
 - [ ] Verify protected drafts, version/restore behavior, unavailable references, stable retry, revision conflicts and publication-only recovery. Exercise backup/copy/remapping, source deletion and unknown versions using the existing persistence contracts before authoring is exposed.
 - [ ] Verify deferred content-map destinations and integrated authoring/Vis10 journeys separately from standard-screen acceptance.

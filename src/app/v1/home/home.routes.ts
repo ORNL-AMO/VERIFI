@@ -13,7 +13,8 @@ const navigation: Pick<Route, 'canActivate' | 'canDeactivate' | 'runGuardsAndRes
 };
 
 const screenComponents: Readonly<Partial<Record<HomeScreenPath, Type<unknown>>>> = {
-  '': HomeDashboardComponent
+  '': HomeDashboardComponent,
+  'energy-consumption': HomeDashboardComponent
 };
 
 export const HOME_ROUTE: Route = {

@@ -78,10 +78,10 @@ Prioritize the actions/goals needed by the complete first Home, then the summari
 
 Follow the [Home6 page delivery plan](v1-home6-plan.md) one page at a time, beginning with the populated default Home. Each page includes implementation, validation, documentation and a focused PR, followed by maintainer page review before starting the next. The specification and content map remain the behavior and disposition owners.
 
-Home version 1 is registered for direct read-only first entry, including conditional water progress and truthful setup states. The rollout must gate the currently implemented Blank/authoring entry points. Energy Consumption, Water Consumption, Energy Footprint, Cost Overview and Emissions Overview remain pending.
+Home version 1 is registered for direct read-only first entry, including conditional water progress and truthful setup states. Energy Consumption adds measured comparisons, facility drill-down, and Settings. Its acceptance is tracked in the [page delivery plan](v1-home6-plan.md#page-2-energy-consumption). Water Consumption, Energy Footprint, Cost Overview, and Emissions Overview remain pending.
 
 - [ ] Ship complete, versioned standard screens in the [delivery order](v1-home6-plan.md), without persisting Home state or populating the visualization library. Verify fixed navigation and temporary browsing.
-- [ ] Apply owner-scoped water eligibility, account emissions settings and live membership. Verify category-specific Goal & Analysis on each consumption screen and estimates only on Energy Footprint.
+- [ ] Apply owner-scoped water eligibility, account emissions settings and live membership. Verify Goal & Analysis on Water Consumption and equipment estimates on Energy Footprint.
 - [ ] Complete Phase 1 content acceptance against the content map and distinguish deferred authoring content from launch parity.
 - [ ] Exercise dense portfolios, single-facility presentation, reporting-selection changes, incompatible settings/calendars, source deletion, themes, keyboard access, responsive layouts and printing. Check Electron where its runtime boundary changes.
 

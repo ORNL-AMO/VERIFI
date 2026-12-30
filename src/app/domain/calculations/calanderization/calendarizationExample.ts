@@ -3,10 +3,10 @@ import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { getDateFromMeterData } from '@shared/dateHelperFunctions';
 import { getIsEnergyMeter, getIsEnergyUnit } from '@shared/sharedHelperFunctions';
 import {
+    backwardBillDaysInMonth,
+    backwardCalendarMonths,
     daysBetweenDates,
-    getCurrentMonthsReadings,
-    getNextMonthsBill,
-    getPreviousMonthsBill
+    getCurrentMonthsReadings
 } from './calanderizationHelpers';
 
 export interface CalendarizationExample {
@@ -80,18 +80,27 @@ export function buildCalendarizationExample(
     };
 }
 
+interface CalendarizationSummaryOptions {
+    readonly maxMonths?: number;
+    readonly includesMonth?: (year: number, month: number) => boolean;
+}
+
 export function buildCalendarizationSummaries(
     meter: IdbUtilityMeter,
     meterData: readonly IdbUtilityMeterData[],
-    method: MeterReadingDataApplication = meter.meterReadingDataApplication ?? 'fullMonth'
+    method: MeterReadingDataApplication = meter.meterReadingDataApplication ?? 'fullMonth',
+    options: CalendarizationSummaryOptions = {}
 ): CalendarizationExampleSummaryItem[] {
     if (method === 'fullYear') {
         return [];
     }
     if (method === 'backward') {
-        return buildBackwardsSummaries(meterData);
+        return buildBackwardsSummaries(meterData, options);
     }
-    return buildFullMonthSummaries(meter, meterData);
+    const summaries = buildFullMonthSummaries(meter, meterData);
+    const selected = options.includesMonth ? summaries.filter(({ calanderizedMonth: date }) =>
+        options.includesMonth!(date.getFullYear(), date.getMonth())) : summaries;
+    return options.maxMonths === undefined ? selected : selected.slice(0, options.maxMonths);
 }
 
 export function buildCalendarizationReferenceExample(): CalendarizationReferenceExample {
@@ -196,7 +205,7 @@ function canBuildLiveExample(readingCount: number, method?: MeterReadingDataAppl
     return readingCount >= 3;
 }
 
-function buildBackwardsSummaries(meterData: readonly IdbUtilityMeterData[]): CalendarizationExampleSummaryItem[] {
+function buildBackwardsSummaries(meterData: readonly IdbUtilityMeterData[], { maxMonths = Infinity, includesMonth }: CalendarizationSummaryOptions): CalendarizationExampleSummaryItem[] {
     const calanderizationSummary: CalendarizationExampleSummaryItem[] = [];
     const orderedMeterData = [...meterData]
         .sort((first, second) => getDateFromMeterData(first).getTime() - getDateFromMeterData(second).getTime());
@@ -204,16 +213,10 @@ function buildBackwardsSummaries(meterData: readonly IdbUtilityMeterData[]): Cal
         return calanderizationSummary;
     }
 
-    const firstReadingDate = getDateFromMeterData(orderedMeterData[0]);
-    const finalReadingDate = getDateFromMeterData(orderedMeterData[orderedMeterData.length - 1]);
-    let startDate = firstOfMonth(firstReadingDate.getFullYear(), firstReadingDate.getMonth() + 1);
-    const endDate = firstOfMonth(finalReadingDate.getFullYear(), finalReadingDate.getMonth());
-    while (startDate < endDate) {
-        const month = startDate.getMonth();
-        const year = startDate.getFullYear();
-        let previousMonthReading = getPreviousMonthsBill(month, year, orderedMeterData);
-        const currentMonthsReadings = getCurrentMonthsReadings(month, year, orderedMeterData);
-        const nextMonthsReading = getNextMonthsBill(month, year, orderedMeterData);
+    for (const { year, month, previous, current: currentMonthsReadings, next: nextMonthsReading } of backwardCalendarMonths(orderedMeterData)) {
+        if (calanderizationSummary.length >= maxMonths) break;
+        if (includesMonth && !includesMonth(year, month)) continue;
+        let previousMonthReading = previous;
         if (nextMonthsReading) {
             if (currentMonthsReadings.length === 1) {
                 calanderizationSummary.push(getCalanderizationSummaryItem(
@@ -287,7 +290,6 @@ function buildBackwardsSummaries(meterData: readonly IdbUtilityMeterData[]): Cal
                 });
             }
         }
-        startDate = firstOfMonth(startDate.getFullYear(), startDate.getMonth() + 1);
     }
     return calanderizationSummary;
 }
@@ -304,22 +306,14 @@ function getCalanderizationSummaryItem(
     const previousReadingDate = getDateFromMeterData(previousReading);
     const daysFromPrevious = daysBetweenDates(previousReadingDate, currentDate);
     const energyUsePerDayCurrent = currentReading.totalEnergyUse / daysFromPrevious;
-    let daysFromCurrent = currentDate.getDate();
-    if (currentDate.getMonth() === previousReadingDate.getMonth()) {
-        daysFromCurrent = currentDate.getDate() - previousReadingDate.getDate();
-    }
+    const daysFromCurrent = backwardBillDaysInMonth(previousReadingDate, currentDate, year, month);
     const energyUseForCurrent = energyUsePerDayCurrent * daysFromCurrent;
 
     const nextMonthsDate = getDateFromMeterData(nextReading);
     const daysFromNext = daysBetweenDates(currentDate, nextMonthsDate);
-    const energyUsePerDayNext = nextReading.totalEnergyUse / daysFromNext;
-    if (nextMonthsDate.getMonth() !== currentDate.getMonth()) {
-        nextMonthsDate.setMonth(currentDate.getMonth() + 1);
-        nextMonthsDate.setDate(0);
-        nextMonthsDate.setFullYear(currentDate.getFullYear());
-    }
-    const daysTillNext = daysBetweenDates(currentDate, nextMonthsDate);
-    const energyUseForMonthNext = energyUsePerDayNext * daysTillNext;
+    const energyUsePerDayNext = daysFromNext > 0 ? nextReading.totalEnergyUse / daysFromNext : 0;
+    const daysTillNext = backwardBillDaysInMonth(currentDate, nextMonthsDate, year, month);
+    const energyUseForMonthNext = daysTillNext ? energyUsePerDayNext * daysTillNext : 0;
 
     return {
         calanderizedMonth: new Date(year, month),
@@ -332,14 +326,14 @@ function getCalanderizationSummaryItem(
                 daysApplied: daysFromCurrent,
                 totalEnergyFromBill: energyUseForCurrent
             },
-            {
+            ...(nextReading === currentReading ? [] : [{
                 readDate: getDateFromMeterData(nextReading),
                 readingIndex: readingIndexForReading(nextReading, orderedMeterData),
                 daysInBill: daysFromNext,
                 energyUsePerDay: energyUsePerDayNext,
                 daysApplied: daysTillNext,
                 totalEnergyFromBill: energyUseForMonthNext
-            }
+            }])
         ],
         totalEnergyUse: energyUseForCurrent + energyUseForMonthNext
     };

@@ -1,9 +1,10 @@
 import { NgxIndexedDBService } from 'ngx-indexed-db';
 import { Injectable } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, defer, map } from 'rxjs';
 import { normalizeFacilityFloorArea } from '@data/models/facility-floor-area';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { IndexedDbAccessService } from './indexed-db-access.service';
+import { IndexedDbTransactionService } from './indexed-db-transaction.service';
 
 @Injectable({
     providedIn: 'root'
@@ -11,7 +12,8 @@ import { IndexedDbAccessService } from './indexed-db-access.service';
 export class FacilitydbService {
 
     constructor(private dbService: NgxIndexedDBService,
-        private indexedDbAccess: IndexedDbAccessService) { }
+        private indexedDbAccess: IndexedDbAccessService,
+        private transactions: IndexedDbTransactionService) { }
 
     getAll(): Observable<Array<IdbFacility>> {
         return this.dbService.getAll<IdbFacility>('facilities').pipe(map(records => records.map(normalizeFacilityFloorArea)));
@@ -51,6 +53,20 @@ export class FacilitydbService {
 
     updateWithObservable(values: IdbFacility): Observable<IdbFacility> {
         values.modifiedDate = new Date();
-        return this.dbService.update('facilities', normalizeFacilityFloorArea(values));
+        const updated = normalizeFacilityFloorArea(values);
+        const id = updated.id;
+        if (id === undefined) return this.dbService.update('facilities', updated);
+
+        return defer(() => this.transactions.runTransaction(['facilities'], 'readwrite', async transaction => {
+            const current = await transaction.get<IdbFacility>('facilities', id);
+            const facility = { ...updated };
+            if (current?.guid === facility.guid && current.accountId === facility.accountId) {
+                // Ordinary settings edits do not own closure. Keep concurrent closure changes and clears.
+                if (current.closureMonth === undefined) delete facility.closureMonth;
+                else facility.closureMonth = current.closureMonth;
+            }
+            const savedKey = await transaction.put('facilities', facility);
+            return (await transaction.get<IdbFacility>('facilities', savedKey))!;
+        }));
     }
 }

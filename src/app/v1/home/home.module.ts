@@ -10,6 +10,8 @@ import { HomeUtilitiesComponent } from './widgets/utilities/utilities.component'
 import { HomeActionsComponent } from './widgets/actions/actions.component';
 import { HomeGoalsComponent } from './widgets/goals/goals.component';
 import { HomeOverviewComponent } from './screens/overview/overview.component';
+import { EnergyConsumptionComponent } from './screens/energy-consumption/energy-consumption.component';
+import { EnergyChartComponent } from './screens/energy-consumption/energy-chart/energy-chart.component';
 import { HomeRecentActivityComponent } from './screens/overview/recent-activity/recent-activity.component';
 import { HomeFacilityTotalsComponent } from './screens/overview/facility-totals/facility-totals.component';
 import { HomeFacilityMapComponent } from './screens/overview/facility-map/facility-map.component';
@@ -40,12 +42,13 @@ import { HomeScreenPlaceholderComponent } from './screens/screen-placeholder/scr
 import { PageIdentityComponent } from '@app/v1/shared/page-identity/page-identity.component';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/workspace-slideout.component';
+import { WorkspaceBottomSheetComponent } from '@app/v1/shared/workspace-bottom-sheet/workspace-bottom-sheet.component';
 
 @NgModule({
   providers: [HomeDateContext, HomeEmissionsProjection, HomeEquipmentData, HomeMapAssets],
   declarations: [
     HomeDashboardComponent, HomeNavComponent, HomeScreenPlaceholderComponent,
-    HomeOverviewComponent, HomeQuickLinksComponent, HomeFacilityTotalsComponent, HomeFacilityMapComponent,
+    HomeOverviewComponent, EnergyConsumptionComponent, EnergyChartComponent, HomeQuickLinksComponent, HomeFacilityTotalsComponent, HomeFacilityMapComponent,
     HomeUtilityTreemapComponent, HomeRecentActivityComponent,
     HomeTransferActionsComponent, HomeDisplayControlsComponent,
     HomeWidgetBoardComponent, HomeWidgetCardComponent, HomeWidgetAdderComponent,
@@ -53,7 +56,7 @@ import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/wo
     HomeUtilitiesComponent, HomeActionsComponent, HomeGoalsComponent, HomeChartComponent
   ],
   imports: [
-    PageIdentityComponent, IconComponent, WorkspaceSlideoutComponent, ImportFacilityBackupComponent, EChartsChartDirective,
+    PageIdentityComponent, IconComponent, WorkspaceSlideoutComponent, WorkspaceBottomSheetComponent, ImportFacilityBackupComponent, EChartsChartDirective,
     PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule,
     CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent
   ],

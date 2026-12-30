@@ -19,10 +19,11 @@ Data inventories and their support panel show data findings only: account/facili
 
 ## Todo behavior
 
-- Every error is included in Todos.
+- Todos include errors subject to the facility closure exception below.
 - Warnings that require user remediation are included, even when their v1 fix workflow is not available yet.
 - Informational findings and statistical-outlier warnings are not global Todos.
 - To-do rows open the narrowest useful v1 screen. Rows without a destination expand to show the finding and why the fix is unavailable. Sidebar and Home labels use record names. In a single-facility workspace, the facility name is implicit. Analysis-group labels include the analysis and meter group, with a numbered fallback for an unnamed or missing group.
+- Closed facilities omit prompts to add meters, meter groups, or predictors, set facility goals, or create an energy analysis from Todos. Account prompts and setup requirements for existing historical work still apply. Historical data gaps and quality findings remain available.
 - Errors and informational findings cannot be discarded. Any warning can be discarded for its current evidence occurrence; it is removed from active status summaries, Todos, cards, inline findings, and workbench indicators until its evidence changes or the user restores it from the Todos panel.
 - Warning dismissal is an account-owned presentation preference. It does not change validation inputs, rule evaluation, stored source data, or domain exceptions. Full account backups preserve it; facility-only backups do not transfer it.
 - Sidebar discard takes effect when the preference saves. Undo restores the most recent sidebar discard while that warning is still in scope. Earlier discarded warnings are available under **Discarded warnings**. Discard and restore recheck the active account, warning state, and matching evidence before writing.
@@ -90,6 +91,7 @@ Independent predictor problems are all reported; one warning cannot hide an erro
 - Status evaluates dates, completeness, and scale-invariant quality evidence from the current account's canonical calendarization result. Display units and Site/Source preferences do not change validation findings; workbenches convert only the selected display slice on demand.
 - **Ignore date status checks** suppresses both stale and behind-facility findings.
 - Records marked **no longer in use** are compared with their configured stop month/year and are not wall-clock stale.
+- In the closing month, wall-clock staleness stops. A scheduled closure leaves the current Todo rules in effect until that month begins. Data is expected through the closing month or an earlier record stop month, subject to the record's date exceptions. For calendar-year meters, the final expected period is the corresponding year. A late bill can satisfy coverage for the service months it covers. Later saved readings can reveal historical gaps, and automatic repair offers only gaps through the reporting cutoff.
 - **Allow negative values** suppresses negative-value findings.
 - **Ignore weather warnings** suppresses only the weather finding.
 - Validation never mutates, rounds, repairs, or otherwise rewrites stored data.

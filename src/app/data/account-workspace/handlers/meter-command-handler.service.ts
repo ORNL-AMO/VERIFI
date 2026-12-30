@@ -8,7 +8,7 @@ import { UtilityMeterDatadbService } from '@data/indexedDB/utilityMeterData-db.s
 import { UtilityMeterGroupdbService } from '@data/indexedDB/utilityMeterGroup-db.service';
 import { IndexedDbTransactionService } from '@data/indexedDB/indexed-db-transaction.service';
 import { IdbFacility } from '@data/models/idbModels/facility';
-import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
+import { IdbUtilityMeter, MeterCharge } from '@data/models/idbModels/utilityMeter';
 import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { IdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
 import { WorkspaceWriteError } from '../workspace-commands.models';
@@ -17,6 +17,10 @@ export interface MeterDeletionChanges {
   readonly meter: IdbUtilityMeter;
   readonly meterData: readonly IdbUtilityMeterData[];
 }
+
+type ColumnVisibility = Pick<MeterCharge, 'guid' | 'displayChargeInTable' | 'displayUsageInTable'>;
+export type FacilityMeterColumns = Pick<IdbFacility, 'id' | 'guid' | 'accountId'> & Partial<Pick<IdbFacility,
+  'tableElectricityFilters' | 'tableGeneralUtilityFilters' | 'tableVehicleDataFilters'>>;
 
 @Injectable({ providedIn: 'root' })
 export class MeterCommandHandler {
@@ -73,9 +77,9 @@ export class MeterCommandHandler {
     });
   }
 
-  async updateMeterWithFacility(
-    meter: IdbUtilityMeter,
-    facility: IdbFacility,
+  async updateReadingColumns(
+    meter: Pick<IdbUtilityMeter, 'id' | 'guid' | 'accountId' | 'facilityId'> & { readonly charges?: readonly ColumnVisibility[] },
+    facility: FacilityMeterColumns,
     activeAccountGuid: string
   ): Promise<IdbUtilityMeter> {
     this.assertOwnership(meter.accountId, activeAccountGuid, 'meter');
@@ -93,10 +97,30 @@ export class MeterCommandHandler {
       throw new WorkspaceWriteError('validation-failed', 'Facility is missing its IndexedDB id.');
     }
 
+    const { id: meterId } = meter;
+    const { id: facilityId, guid: facilityGuid } = facility;
+    const visibility = new Map(meter.charges?.map(charge => [charge.guid, charge]));
     return this.transactions.runTransaction(['utilityMeter', 'facilities'], 'readwrite', async transaction => {
-      await transaction.put('utilityMeter', { ...meter });
-      await transaction.put('facilities', { ...facility });
-      return meter;
+      const [currentMeter, currentFacility] = await Promise.all([
+        transaction.get<IdbUtilityMeter>('utilityMeter', meterId),
+        transaction.get<IdbFacility>('facilities', facilityId)
+      ]);
+      if (currentMeter?.guid !== meter.guid || currentMeter.accountId !== activeAccountGuid || currentMeter.facilityId !== facilityGuid
+        || currentFacility?.guid !== facilityGuid || currentFacility.accountId !== activeAccountGuid) {
+        throw new WorkspaceWriteError('stale-workspace', 'The meter or facility changed before its reading columns could be saved.');
+      }
+      const charges = currentMeter.charges?.map(charge => {
+        const columns = visibility.get(charge.guid);
+        return columns ? { ...charge, displayChargeInTable: columns.displayChargeInTable, displayUsageInTable: columns.displayUsageInTable } : charge;
+      });
+      const updatedMeter = { ...currentMeter, charges };
+      const updatedFacility = { ...currentFacility };
+      if (facility.tableElectricityFilters !== undefined) updatedFacility.tableElectricityFilters = facility.tableElectricityFilters;
+      if (facility.tableGeneralUtilityFilters !== undefined) updatedFacility.tableGeneralUtilityFilters = facility.tableGeneralUtilityFilters;
+      if (facility.tableVehicleDataFilters !== undefined) updatedFacility.tableVehicleDataFilters = facility.tableVehicleDataFilters;
+      await transaction.put('utilityMeter', updatedMeter);
+      await transaction.put('facilities', updatedFacility);
+      return updatedMeter;
     });
   }
 

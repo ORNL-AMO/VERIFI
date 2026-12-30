@@ -37,7 +37,19 @@ export function pairOption(model: ExplorationModel, pair: ExplorationPair, zoom:
 }
 
 export interface HeatmapCell { readonly column: number; readonly row: number; readonly value: number | null; readonly text: string; readonly marker: string; readonly seriesId?: string; readonly slotKey?: string; readonly pairId?: string; }
-export interface HeatmapPanel { readonly id: string; readonly title: string; readonly columns: readonly string[]; readonly rows: readonly string[]; readonly cells: readonly HeatmapCell[]; readonly unit: string; readonly legend: boolean; readonly diverging: boolean; readonly bounds?: readonly [number, number]; }
+export interface HeatmapPanel {
+  readonly id: string;
+  readonly title: string;
+  readonly columns: readonly string[];
+  readonly rows: readonly string[];
+  readonly cells: readonly HeatmapCell[];
+  readonly unit: string;
+  readonly legend: boolean;
+  readonly diverging: boolean;
+  readonly bounds?: readonly [number, number];
+  readonly formatScaleValue?: (value: number) => string;
+  readonly sequentialColors?: readonly string[];
+}
 export function heatmapPanels(model: ExplorationModel): HeatmapPanel[] {
   const chart = model.chart;
   if (chart.kind === 'correlation') {
@@ -81,7 +93,7 @@ export function heatmapOption(panel: HeatmapPanel): V1EChartsOption {
   if (panel.diverging) { max = Math.max(Math.abs(min), Math.abs(max), 1e-12); min = -max; }
   if (min === max) max = min + 1;
   if (panel.bounds) [min, max] = panel.bounds;
-  const scaleLabel = (value: number) => `${Number(value.toPrecision(4))}${panel.unit ? ' ' + panel.unit : ''}`;
+  const scaleLabel = (value: number) => `${panel.formatScaleValue?.(value) ?? Number(value.toPrecision(4))}${panel.unit ? ' ' + panel.unit : ''}`;
   const data = (cell: HeatmapCell) => ({ value: [cell.column, cell.row, cell.value!], cell,
     itemStyle: { borderWidth: 1, borderColor: 'var(--v1-border)' },
     label: { show: !!cell.marker, formatter: cell.marker, color: 'var(--v1-text)', textBorderColor: 'var(--v1-surface)', textBorderWidth: 2 } });
@@ -100,8 +112,8 @@ export function heatmapOption(panel: HeatmapPanel): V1EChartsOption {
     xAxis: { type: 'category', data: [...panel.columns], axisLabel: { hideOverlap: true, width: 100, overflow: 'truncate' } },
     yAxis: { type: 'category', data: [...panel.rows], axisLabel: { width: 150, overflow: 'truncate' } },
     visualMap: [{ type: 'continuous', show: panel.legend && (values.length > 0 || !!panel.bounds), seriesIndex: 1, min, max, text: [scaleLabel(max), scaleLabel(min)], orient: 'horizontal', left: 'center', bottom: 6, calculable: false,
-      textStyle: { color: 'var(--v1-text)' }, formatter: (value: number) => `${Number(value.toPrecision(4))}${panel.unit ? ' ' + panel.unit : ''}`,
-      inRange: { color: panel.diverging ? ['#2166ac', '#f7f7f7', '#b2182b'] : ['#eff3ff', '#6baed6', '#08519c'] } }],
+      textStyle: { color: 'var(--v1-text)' }, formatter: scaleLabel,
+      inRange: { color: panel.diverging ? ['#2166ac', '#f7f7f7', '#b2182b'] : [...(panel.sequentialColors ?? ['#eff3ff', '#6baed6', '#08519c'])] } }],
     tooltip: { renderMode: 'richText', confine: true, formatter: (value: unknown) => (value as { data?: { cell?: HeatmapCell } }).data?.cell?.text ?? '' },
     series: [{ type: 'custom', id: 'missing', coordinateSystem: 'cartesian2d', dimensions: ['column', 'row'], encode: { x: 0, y: 1 },
       data: gaps.map(cell => ({ value: [cell.column, cell.row], cell })), renderItem: renderGap,

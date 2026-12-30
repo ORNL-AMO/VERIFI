@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import * as echarts from 'echarts/core';
+import { cdp } from 'vitest/browser';
 import {
   EChartsChartDirective,
   V1EChartsDataZoomRange,
@@ -10,12 +11,14 @@ import {
 } from './echarts-chart.directive';
 
 @Component({
-  template: `<div class="chart-host" [appV1ECharts]="option()" [deferUntilVisible]="deferUntilVisible()"></div>`,
+  template: `<div class="chart-host" [appV1ECharts]="option()" [deferUntilVisible]="deferUntilVisible()"
+    [entranceAnimation]="entranceAnimation()"></div>`,
   standalone: true,
   imports: [EChartsChartDirective]
 })
 class EChartsDirectiveHostComponent {
   readonly deferUntilVisible = signal(false);
+  readonly entranceAnimation = signal<'series' | undefined>(undefined);
   readonly zoom = signal<{ readonly start: number; readonly end: number } | undefined>(undefined);
   readonly pointClick = signal<V1EChartsPointClickEvent | undefined>(undefined);
   readonly option = signal<V1EChartsOption>({
@@ -106,6 +109,32 @@ describe('EChartsChartDirective in Chromium', () => {
     expect(v1ChartPngFileName('meter-chart.png')).toBe('meter-chart.png');
     expect(v1ChartPngFileName('meter chart.png')).toBe('meter-chart.png');
     expect(v1ChartPngFileName('')).toBe('chart.png');
+  });
+
+  it('plays an opted-in series entrance only when the chart first renders', async () => {
+    const client = cdp() as { send(method: string, params: unknown): Promise<void> };
+    await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+    TestBed.configureTestingModule({ imports: [EChartsDirectiveHostComponent] });
+    const fixture = TestBed.createComponent(EChartsDirectiveHostComponent);
+    const host = fixture.nativeElement.querySelector('.chart-host') as HTMLElement;
+    host.style.width = '360px';
+    host.style.height = '240px';
+    try {
+      fixture.componentInstance.entranceAnimation.set('series');
+      fixture.detectChanges();
+      const chart = await vi.waitFor(() => {
+        const instance = echarts.getInstanceByDom(host);
+        expect(instance?.getOption()).toMatchObject({ animation: true, animationDurationUpdate: 0 });
+        return instance!;
+      });
+      fixture.componentInstance.option.update(option => ({ ...option, series: [{ type: 'bar', data: [4, 3, 2, 1] }] }));
+      fixture.detectChanges();
+      expect(echarts.getInstanceByDom(host)).toBe(chart);
+      expect(chart.getOption()).toMatchObject({ animation: false, series: [{ data: [4, 3, 2, 1] }] });
+    } finally {
+      fixture.destroy();
+      await client.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+    }
   });
 
   it('initializes and updates an ECharts canvas', async () => {

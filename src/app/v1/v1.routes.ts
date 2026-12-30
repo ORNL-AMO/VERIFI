@@ -53,7 +53,7 @@ import { WeatherPredictorQualityComponent } from '@app/v1/data/predictors/weathe
 import { FacilitySettingsComponent } from '@app/v1/facility/settings/facility-settings.component';
 import { FacilitySettingsBackupComponent } from '@app/v1/facility/settings/backup/facility-settings-backup.component';
 import { FacilitySettingsDeleteComponent } from '@app/v1/facility/settings/delete/facility-settings-delete.component';
-import { FacilitySettingsFinancialComponent } from '@app/v1/facility/settings/financial/facility-settings-financial.component';
+import { FacilitySettingsFinancialComponent, facilityReportingLeaveGuard } from '@app/v1/facility/settings/financial/facility-settings-financial.component';
 import { FacilitySettingsGoalsComponent } from '@app/v1/facility/settings/goals/facility-settings-goals.component';
 import { PortfolioTransitionSettingsComponent } from '@app/v1/facility/settings/portfolio-transition/portfolio-transition-settings.component';
 import { FacilitySettingsProfileComponent } from '@app/v1/facility/settings/profile/facility-settings-profile.component';
@@ -373,7 +373,7 @@ export const V1Routes: Routes = [
               { path: 'profile', component: FacilitySettingsProfileComponent },
               { path: 'units', component: FacilitySettingsUnitsComponent },
               { path: 'goals', component: FacilitySettingsGoalsComponent },
-              { path: 'financial', component: FacilitySettingsFinancialComponent },
+              { path: 'financial', component: FacilitySettingsFinancialComponent, canDeactivate: [facilityReportingLeaveGuard] },
               { path: 'data-validation', component: FacilitySettingsDataValidationComponent, canDeactivate: [unsavedChangesGuard] },
               { path: 'staleness', redirectTo: 'data-validation', pathMatch: 'full' },
               { path: 'backup', component: FacilitySettingsBackupComponent, canActivate: [singleFacilityBackupCanonicalGuard] },

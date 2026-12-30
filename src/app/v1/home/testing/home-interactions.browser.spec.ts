@@ -96,7 +96,7 @@ describe('production Home preferences, saved chart links and return in Chromium'
     await page.viewport(390, 900);
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('app-home-display-controls')).toBeNull();
-    await click('Home Settings');
+    await click('Settings');
     const dialog = root.querySelector<HTMLElement>('[role=dialog]')!;
     expect(dialog.textContent).not.toMatch(/current session|opted-in widgets|Base settings|Follow owner/i);
     expect(dialog.textContent).not.toMatch(/Dashboard actions|Dashboard order|Create dashboard|Edit dashboard|Duplicate dashboard|Delete dashboard|Restore from template|Set as default|Enable editing|Save as dashboard defaults/);
@@ -104,7 +104,7 @@ describe('production Home preferences, saved chart links and return in Chromium'
     expect(getComputedStyle(dialog.querySelector('app-home-display-controls > fieldset')!).borderTopWidth).toBe('0px');
     expect([...dialog.querySelectorAll('footer button')].map(button => button.textContent?.trim())).toEqual(['Use Defaults', 'Done']);
     const browse = TestBed.inject(HomeBrowseSession);
-    const latest = page.getByRole('radio', { name: /latest eligible data/ });
+    const latest = page.getByRole('radio', { name: 'Last 12 months', exact: true });
     const source = page.getByRole('radio', { name: 'Source', exact: true });
     const market = page.getByRole('radio', { name: 'Market', exact: true });
     const location = page.getByRole('radio', { name: 'Location', exact: true });
@@ -137,12 +137,12 @@ describe('production Home preferences, saved chart links and return in Chromium'
     expect(browse.current()?.draft?.valid).toBe(false);
     await click('Done');
     expect(document.activeElement).toBe(root.querySelector('.home-settings-button'));
-    await click('Home Settings');
+    await click('Settings');
     expect((root.querySelector('[formControlName=start]') as HTMLInputElement).value).toBe('2024-01');
     await userEvent.keyboard('{Escape}'); await settle();
     expect(root.querySelector('[role=dialog]')).toBeNull();
     expect(document.activeElement).toBe(root.querySelector('.home-settings-button'));
-    await click('Home Settings');
+    await click('Settings');
     await click('Use Defaults');
     expect(browse.current()).toBeUndefined();
     expect(root.querySelector('[formControlName=start]')).toBeNull();
@@ -157,7 +157,7 @@ describe('production Home preferences, saved chart links and return in Chromium'
     await router.navigate(homeOwnerRoute({ kind: 'facility', guid: facility.guid })); await settle();
     expect(root.querySelector('[role=dialog]')).toBeNull();
     expect(browse.current()?.draft).toBeUndefined();
-    await click('Home Settings');
+    await click('Settings');
     expect([...root.querySelectorAll('[role=dialog] select')].map(select => (select as HTMLSelectElement).value)).toEqual([facility.energyUnit, facility.volumeLiquidUnit]);
     await expect.element(page.getByRole('radio', { name: 'Site', exact: true })).toBeChecked();
     await expect.element(market).toBeChecked();

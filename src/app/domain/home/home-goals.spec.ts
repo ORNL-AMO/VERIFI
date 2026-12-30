@@ -77,6 +77,7 @@ describe('Home goals', () => {
       .toMatchObject({ energyUse: 0, missingValueWarning: false, meterDataComplete: false });
     expect(homeGoalResult(value, 25, true)).toMatchObject({ state: 'ready', through: new Date(2022, 0, 1), horizon: new Date(2022, 2, 1),
       improvement: 20, towardTarget: 80, partial: false });
+    expect(homeGoalResult(value, 25)).toMatchObject({ state: 'ready', through: new Date(2022, 2, 1), towardTarget: undefined, partial: true });
   });
 
   it('requires complete meter inputs from each selected facility for account reporting coverage', () => {
@@ -107,11 +108,15 @@ describe('Home goals', () => {
     expect(result.towardTarget).toBeLessThan(100);
   });
 
-  it('keeps the previous complete account window when a meter has duplicate monthly bills', () => {
+  it.each([
+    { reason: 'a duplicate date', day: 'same' },
+    { reason: 'an impossible date', day: 32 },
+    { reason: 'a missing day', day: undefined }
+  ] as const)('keeps the previous complete account window when a second bill has $reason', ({ day }) => {
     const { request, analysis } = accountAnalysisFixture();
     const original = request.meterData.find(reading => reading.meterId === 'meter-0' && reading.year === 2022 && reading.month === 3);
-    const duplicate = { ...original, guid: 'duplicate-meter-reading', id: 999, totalEnergyUse: 80 };
-    const meterData = [...request.meterData, duplicate];
+    const additionalBill = { ...original, guid: 'second-meter-reading', id: 999, day: day === 'same' ? original.day : day, totalEnergyUse: 80 };
+    const meterData = [...request.meterData, additionalBill];
     const monthly = calculateAccountAnalysisResults({ ...request, meterData }).monthlyAnalysisSummaryData;
     expect(monthly.at(-1)).toMatchObject({ date: new Date(2022, 2, 1), meterDataComplete: false });
     const result = homeGoalResult({ scope: 'account', analysis, account: request.account, selectedFacilityGuids: ['facility-a', 'facility-b'],

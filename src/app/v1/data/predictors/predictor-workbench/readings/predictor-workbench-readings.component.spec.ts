@@ -15,6 +15,17 @@ import { PredictorReadingEditorComponent } from './predictor-reading-editor/pred
 import { PredictorWorkbenchReadingsComponent } from './predictor-workbench-readings.component';
 
 describe('PredictorWorkbenchReadingsComponent', () => {
+  it('limits automatic predictor gap fills to historical gaps through closure', async () => {
+    const fill = vi.fn(async () => []);
+    const fixture = createFixture({}, { fillMissingPredictorMonths: fill }, {}, '2026-06');
+    fixture.selectedReadings.set([2, 4, 10].map(month => ({ year: 2026, month, amount: 1 })));
+
+    fixture.componentInstance.requestFillMissing();
+    await fixture.componentInstance.confirmPendingAction();
+
+    expect(fill).toHaveBeenCalledExactlyOnceWith('predictor-a', [3, 5, 6].map(month => expect.objectContaining({ year: 2026, month })));
+  });
+
   it('does not move focus into the readings region during initialization', async () => {
     const focusTarget = document.createElement('button');
     document.body.appendChild(focusTarget);
@@ -171,7 +182,8 @@ describe('PredictorWorkbenchReadingsComponent', () => {
 function createFixture(
   predictorOverrides: Record<string, unknown> = {},
   actionOverrides: Record<string, unknown> = {},
-  statusOverrides: Record<string, unknown> = {}
+  statusOverrides: Record<string, unknown> = {},
+  closureMonth?: string
 ) {
   const predictor = {
     id: 1, guid: 'predictor-a', accountId: 'account-a', facilityId: 'facility-a', name: 'Production',
@@ -183,7 +195,7 @@ function createFixture(
     imports: [PredictorWorkbenchReadingsComponent],
     providers: [
       { provide: FacilityPredictorsWorkspaceService, useValue: {
-        account: signal({ guid: 'account-a' }), facility: signal({ guid: 'facility-a' }),
+        account: signal({ guid: 'account-a' }), facility: signal({ guid: 'facility-a', closureMonth }),
         canWrite: signal(true), hasPending: signal(false),
         isLoading: signal(false), defaultWeatherRange: signal(undefined)
       } },

@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { homeFacilityTotalPlan, homeFacilityTotals, type FacilityTotalKind, type ObservedUtilityTotal } from '@domain/home/home-facility-totals';
+import { homeFacilityTotalColumns, homeFacilityTotals, homeTotalsOwner, type FacilityTotalKind, type ObservedUtilityTotal } from '@domain/home/home-facility-totals';
+import { homeMeasuredRange, homeObservedUtilityMonths, type HomeMonthRange } from '@domain/home/home-measured-period';
 import { homeUtilityScope } from '@domain/home/home-utilities';
 import { civilDate } from '@domain/visualizations/utility/utility-periods';
 import type { UtilityVisualizationSource, VisualizationPeriod, VisualizationScope } from '@domain/visualizations/visualization-definition';
@@ -11,12 +12,12 @@ import { PreviewRegistry } from '@app/v1/visualizations/preview/preview-registry
 import { HomeContext } from '../../../context/home-context.service';
 import { HomeBrowseSession } from '../../../display/home-browse-session.service';
 import { HomePrintState } from '../../../display/home-print-state.service';
+import { HomeUtilityHistory } from '../../../display/home-utility-history.service';
 
 const METRIC_ICONS = { energy: 'energy', water: 'droplet', cost: 'invoice' } satisfies Record<FacilityTotalKind, IconName>;
 type UtilityRollup = NonNullable<ReturnType<typeof homeFacilityTotals>>;
-type MonthRange = Pick<UtilityRollup['periods'][number], 'start' | 'end'>;
 
-function spanMonths(ranges: readonly MonthRange[]): MonthRange | undefined {
+function spanMonths(ranges: readonly HomeMonthRange[]): HomeMonthRange | undefined {
   let start: string | undefined, end: string | undefined;
   for (const range of ranges) {
     if (!start || range.start < start) start = range.start;
@@ -36,9 +37,13 @@ export class HomeFacilityTotalsComponent {
   private readonly home = inject(HomeContext);
   private readonly browse = inject(HomeBrowseSession);
   private readonly registry = inject(PreviewRegistry);
+  private readonly utilityHistory = inject(HomeUtilityHistory);
   private readonly calendarDate = civilDate(new Date());
   private readonly retrySequence = signal(0);
   private readonly metricSelection = signal<FacilityTotalKind>('energy');
+  private readonly displaySettings = computed(() => this.browse.effective().displaySettings, {
+    equal: (previous, next) => JSON.stringify(previous) === JSON.stringify(next)
+  });
 
   readonly model = computed(() => {
     const snapshot = this.home.workspace.snapshot();
@@ -47,12 +52,12 @@ export class HomeFacilityTotalsComponent {
     const scope = homeUtilityScope(owner, snapshot);
     const facilityGuids = new Set(scope.facilityGuids);
     const portfolio = orderFacilities(snapshot.facilities.filter(facility => facility.accountId === snapshot.account.guid), snapshot.account.portfolioFacilityOrder);
-    const plan = homeFacilityTotalPlan(snapshot, owner, this.calendarDate, this.browse.effective());
     return {
       accountGuid: snapshot.account.guid,
       accountCountry: snapshot.account.country,
+      calendar: homeTotalsOwner(snapshot, owner),
       scope,
-      ...plan,
+      columns: homeFacilityTotalColumns(snapshot, owner, { displaySettings: this.displaySettings() }),
       facilities: portfolio.filter(facility => facilityGuids.has(facility.guid)),
       portfolio,
       showMap: !snapshot.account.isSingleFacilityCompany,
@@ -70,10 +75,13 @@ export class HomeFacilityTotalsComponent {
   private readonly peerPlan = computed(() => {
     const model = this.model(), snapshot = this.home.workspace.snapshot();
     const selected = model?.selectedFacility;
-    if (!snapshot || !model?.showMap || !selected || !model.period || model.portfolio.length < 2) return undefined;
+    const range = this.window().range;
+    const period: VisualizationPeriod | undefined = this.allHistory() ? { kind: 'all-history' }
+      : range ? { kind: 'fixed', basis: 'calendar', ...range } : undefined;
+    if (!snapshot || !model?.showMap || !selected || !period || model.portfolio.length < 2) return undefined;
     const peers = { ...snapshot, facilities: model.portfolio.filter(facility => facility.guid !== selected.guid) };
     const accountOwner = { kind: 'account' as const, guid: snapshot.account.guid };
-    return { model, scope: homeUtilityScope(accountOwner, peers), columns: homeFacilityTotalPlan(peers, accountOwner, this.calendarDate).columns };
+    return { model, period, scope: homeUtilityScope(accountOwner, peers), columns: homeFacilityTotalColumns(peers, accountOwner) };
   });
 
   private readonly result = signal<{
@@ -81,13 +89,14 @@ export class HomeFacilityTotalsComponent {
     readonly revision: number;
     readonly columns: ReadonlyMap<string, UtilityRollup>;
     readonly failures: ReadonlySet<string>;
+    readonly period: VisualizationPeriod | undefined;
   } | undefined>(undefined);
   private readonly peerResult = signal<{
     readonly plan: NonNullable<ReturnType<typeof this.peerPlan>>;
     readonly kind: FacilityTotalKind;
     readonly revision: number;
     readonly totals?: ReadonlyMap<string, ObservedUtilityTotal>;
-    readonly range?: MonthRange;
+    readonly range?: HomeMonthRange;
     readonly failed: boolean;
   } | undefined>(undefined);
   readonly currentPeers = computed(() => {
@@ -96,24 +105,29 @@ export class HomeFacilityTotalsComponent {
       && peers.kind === this.mapColumn()?.kind ? peers : undefined;
   });
 
+  readonly allHistory = computed(() => this.browse.effective().period?.kind === 'all-history');
+  readonly window = computed(() => homeMeasuredRange(this.model()?.calendar, this.utilityHistory.current()?.months ?? [], this.calendarDate, this.browse.effective().period));
+  private readonly period = computed<VisualizationPeriod | undefined>(() => {
+    const range = this.window().range;
+    return range ? { kind: 'fixed', basis: 'calendar', ...range } : undefined;
+  });
+
   readonly view = computed(() => {
-    const model = this.model();
     const result = this.result();
-    if (!model?.facilities.length || result?.model !== model || result.revision !== this.home.workspace.revision()) return undefined;
+    if (!result || result.model !== this.model() || result.revision !== this.home.workspace.revision() || result.period !== this.period()) return undefined;
+    const { model, columns, failures } = result;
     const metric = this.mapColumn()?.kind;
     const cards = model.columns.map(column => ({
-      ...column, icon: METRIC_ICONS[column.kind], active: column.kind === metric, total: result.columns.get(column.kind)?.total
+      ...column, icon: METRIC_ICONS[column.kind], active: column.kind === metric, total: columns.get(column.kind)?.total
     }));
-    const selected = metric && result.columns.get(metric);
-    const historyRange = model.period?.kind === 'all-history'
-      ? spanMonths([...result.columns.values()].flatMap(column => column.periods.filter(period => period.role === 'primary'))) : undefined;
-    return { failed: result.failures.size > 0, metricFailed: !!metric && result.failures.has(metric), cards,
-      mapTotals: selected?.facilities, groupTotals: selected?.groupTotals, hasReadings: cards.some(card => card.total), historyRange };
+    const selected = metric && columns.get(metric);
+    return { failed: failures.size > 0, metricFailed: !!metric && failures.has(metric), cards,
+      mapTotals: selected?.facilities, groupTotals: selected?.groupTotals, hasReadings: cards.some(card => card.total) };
   });
 
   readonly mapHistoryRange = computed(() => {
     const peers = this.currentPeers()?.range;
-    const own = this.view()?.historyRange;
+    const own = this.allHistory() ? this.window().range : undefined;
     return peers && own ? spanMonths([peers, own]) : peers;
   });
 
@@ -126,24 +140,25 @@ export class HomeFacilityTotalsComponent {
   constructor() {
     effect(cleanup => {
       const model = this.model();
-      const snapshot = this.home.workspace.snapshot();
+      const snapshot = this.home.workspace.snapshot(), coverage = this.utilityHistory.current();
       const revision = this.home.workspace.revision();
       const retry = this.retrySequence();
       this.result.set(undefined);
-      if (!snapshot || !model?.facilities.length || model.periodIssue) return;
-      const period = model.period;
+      if (!snapshot || !model?.facilities.length || !coverage || this.window().periodIssue) return;
       const sources = model.columns.flatMap(column => column.source ? [column.source] : []);
       const columns = new Map<string, UtilityRollup>(), failures = new Set<string>();
-      if (!period) {
+      const period = this.period();
+      if (!period || !coverage.months) {
         for (const source of sources) {
-          const totals = homeFacilityTotals(snapshot, source, model.scope);
-          if (totals) columns.set(source.id, totals);
-          else failures.add(source.id);
+          if (!coverage.months) failures.add(source.id);
+          else {
+            const totals = homeFacilityTotals(snapshot, source, model.scope);
+            if (totals) columns.set(source.id, totals);
+          }
         }
-        this.result.set({ model, revision, columns, failures });
+        this.result.set({ model, revision, period, columns, failures });
         return;
       }
-
       const controller = new AbortController();
       cleanup(() => controller.abort());
       const request = { accountGuid: model.accountGuid, scope: model.scope, period, revision, retry };
@@ -155,7 +170,7 @@ export class HomeFacilityTotalsComponent {
           if (result.status === 'fulfilled' && result.value) columns.set(id, result.value);
           else failures.add(id);
         });
-        this.result.set({ model, revision, columns, failures });
+        this.result.set({ model, revision, period, columns, failures });
       });
     });
     effect(cleanup => {
@@ -164,7 +179,8 @@ export class HomeFacilityTotalsComponent {
       const revision = this.home.workspace.revision(), retry = this.retrySequence();
       this.peerResult.set(undefined);
       if (!snapshot || !plan || !metric || this.printing.active()) return;
-      const { accountGuid, period, selectedFacility } = plan.model;
+      const { accountGuid, selectedFacility } = plan.model;
+      const { period } = plan;
       const source = plan.columns.find(column => column.kind === metric.kind)?.source;
       if (!source || !period || !selectedFacility) return;
 
@@ -180,8 +196,8 @@ export class HomeFacilityTotalsComponent {
         .then(result => {
           if (controller.signal.aborted) return;
           const totals = homeFacilityTotals(snapshot, comparison, plan.scope, result);
-          const range = period.kind === 'all-history' && totals?.facilities.size
-            ? spanMonths(totals.periods.filter(period => period.role === 'primary')) : undefined;
+          const range = period.kind === 'all-history'
+            ? homeMeasuredRange(undefined, homeObservedUtilityMonths([result]), this.calendarDate, period).range : undefined;
           this.peerResult.set({ plan, kind: metric.kind, revision, totals: totals?.facilities, range, failed: !totals });
         }).catch(() => {
           if (!controller.signal.aborted) this.peerResult.set({ plan, kind: metric.kind, revision, failed: true });
@@ -213,5 +229,8 @@ export class HomeFacilityTotalsComponent {
     this.metricSelection.set(metric);
   }
 
-  retry(): void { this.retrySequence.update(value => value + 1); }
+  retry(): void {
+    this.utilityHistory.retry();
+    this.retrySequence.update(value => value + 1);
+  }
 }

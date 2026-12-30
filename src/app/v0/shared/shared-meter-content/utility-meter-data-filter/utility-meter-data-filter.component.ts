@@ -1,12 +1,11 @@
 import { AccountWorkspaceService } from '@data/account-workspace/account-workspace.service';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { WorkspaceCommandBoundary } from '@data/account-workspace/workspace-command-boundary.service';
-import { MeterCommandHandler } from '@data/account-workspace/handlers/meter-command-handler.service';
+import { MeterCommandHandler, type FacilityMeterColumns } from '@data/account-workspace/handlers/meter-command-handler.service';
 import { FacilityCommandHandler } from '@data/account-workspace/handlers/facility-command-handler.service';
 import { Component, Input, OnInit, inject } from '@angular/core';
 import { ElectricityDataFilters, EmissionsFilters, GeneralInformationFilters, GeneralUtilityDataFilters, VehicleDataFilters } from '@data/models/meterDataFilter';
 import { checkShowEmissionsOutputRate, checkShowHeatCapacity, getIsEnergyUnit } from '@shared/sharedHelperFunctions';
-import { IdbFacility } from '@data/models/idbModels/facility';
 import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { UtilityMeterDataService } from '@v0/shared/shared-meter-content/utility-meter-data.service';
 import { IdbAccount } from '@data/models/idbModels/account';
@@ -80,10 +79,12 @@ export class UtilityMeterDataFilterComponent implements OnInit {
   }
 
   async save() {
-    const selectedFacility = this.getUpdatedFacilityFilters();
-    if (!selectedFacility) {
+    const facility = this.accountWorkspaceStore.selectedFacility();
+    const columns = this.getUpdatedFacilityFilters();
+    if (!facility || !columns) {
       return;
     }
+    const selectedFacility = { ...facility, ...columns };
     const accountGuid = this.accountWorkspaceStore.account()?.guid;
     await this.commandBoundary.execute(
       { entityKind: 'facility', changeKind: 'update', entityGuid: selectedFacility.guid, label: 'Save Table Filters' ,
@@ -212,16 +213,17 @@ export class UtilityMeterDataFilterComponent implements OnInit {
         label: 'Update Meter Charges',
         publication: { mode: 'reload' }
       },
-      () => this.meterHandler.updateMeterWithFacility(this.meter, selectedFacility, accountGuid)
+      () => this.meterHandler.updateReadingColumns(this.meter, selectedFacility, accountGuid)
     );
     this.accountWorkspaceService.selectMeter(this.meter?.guid);
   }
 
-  private getUpdatedFacilityFilters(): IdbFacility | undefined {
+  private getUpdatedFacilityFilters(): FacilityMeterColumns | undefined {
     const selectedFacility = this.accountWorkspaceStore.selectedFacility();
     if (!selectedFacility) {
       return undefined;
     }
+    const { id, guid, accountId } = selectedFacility;
 
     if (this.meter.source == 'Electricity') {
       this.checkShowSection();
@@ -230,17 +232,17 @@ export class UtilityMeterDataFilterComponent implements OnInit {
         generalInformationFilters: { ...this.generalInformationFilters }
       };
       return {
-        ...selectedFacility,
+        id, guid, accountId,
         tableElectricityFilters: electricityDataFilters
       };
     } else if (this.meter.scope != 2) {
       return {
-        ...selectedFacility,
+        id, guid, accountId,
         tableGeneralUtilityFilters: { ...this.generalUtilityDataFilters }
       };
     } else if (this.meter.scope == 2) {
       return {
-        ...selectedFacility,
+        id, guid, accountId,
         tableVehicleDataFilters: { ...this.vehicleDataFilters }
       };
     }

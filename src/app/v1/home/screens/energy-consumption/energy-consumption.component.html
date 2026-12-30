@@ -1,0 +1,187 @@
+<ng-template #amount let-amount let-unit="unit" let-showCoverage="showCoverage">
+  @if (amount?.value !== undefined) {
+    {{ amount.value | number:'1.0-0' }}
+    @if (unit) { <span class="energy-unit">{{ unit }}</span> }
+    @if (amount.includesAnnualAllocation) { <small class="energy-allocation-note">Annual allocation outside the reporting period</small> }
+    @if (showCoverage && amount.partial) { <span class="energy-badge">Incomplete data</span> }
+  } @else if (amount?.closed) {
+    <span class="energy-muted">No reporting expected</span>
+  } @else {
+    <span class="energy-muted">—<span class="visually-hidden"> Unavailable</span></span>
+  }
+</ng-template>
+
+<ng-template #percentChange let-relative let-parenthesized="parenthesized">
+  @let percentage = relative | percent:'1.0-1';
+  @let hasDirection = percentage !== (0 | percent:'1.0-1');
+  <span class="energy-percent"
+    [class.energy-percent--decrease]="hasDirection && relative < 0"
+    [class.energy-percent--increase]="hasDirection && relative > 0">{{ parenthesized ? '(' : '' }}{{ hasDirection && relative > 0 ? '+' : '' }}{{ percentage }}{{ parenthesized ? ')' : '' }}</span>
+</ng-template>
+
+@let current = state();
+@let selectedSource = energySource();
+@let sources = availableSources();
+@if (selectedSource) { <p class="energy-print-source">Energy source · {{ selectedSource }}</p> }
+@if (current.state === 'ready') {
+  <div class="energy-section">
+    @if (current.historyLimited) {
+      <p class="energy-card energy-note" role="status">Full energy history exceeds the display limit. Charts and comparisons use the selected dates.</p>
+    }
+    <div class="energy-overview">
+      <div class="energy-summary">
+        <section class="energy-card energy-card--ytd" aria-labelledby="energy-ytd-heading">
+          @let ytd = current.ytd;
+          @let recorded = current.recordedYtd;
+          @let ytdRange = ytd?.current ?? recorded?.range;
+          <div class="energy-ytd" [class.energy-ytd--compared]="ytd">
+            <div>
+              <h2 id="energy-ytd-heading">
+                @if (ytdRange) {
+                  YTD {{ ytdRange.start | date:'MMM yyyy':'UTC' }} - {{ ytdRange.end | date:'MMM yyyy':'UTC' }}
+                } @else { Fiscal year to date }
+              </h2>
+              @if (ytd?.measured ?? recorded?.measured; as measured) {
+                <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: measured, unit: current.unit, showCoverage: !ytd }"/></p>
+              }
+            </div>
+            @if (ytd) {
+              <p class="energy-ytd-change">
+                @let relative = current.ytdRelative;
+                @if (relative !== undefined) {
+                  <ng-container [ngTemplateOutlet]="percentChange" [ngTemplateOutletContext]="{ $implicit: relative }"/> vs
+                } @else { Percent change unavailable }
+              </p>
+              <div class="energy-ytd-prior">
+                <p class="energy-period">{{ ytd.previous.start | date:'MMM yyyy':'UTC' }} - {{ ytd.previous.end | date:'MMM yyyy':'UTC' }}</p>
+                <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: ytd.prior, unit: current.unit }"/></p>
+              </div>
+            }
+          </div>
+          @if (ytd) {
+            @if (ytd.limitedByClosure) {
+              <p class="energy-note">Comparison uses shared meters only.</p>
+              @if (recorded) {
+                <p class="energy-note">Recorded · {{ recorded.range.start | date:'MMM yyyy':'UTC' }} – {{ recorded.range.end | date:'MMM yyyy':'UTC' }} ·
+                  <ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: recorded.measured, unit: current.unit, showCoverage: true }"/>
+                </p>
+              }
+            }
+            @if (ytd.current.end !== current.latestRange.end) {
+              <p class="energy-note">Comparison through {{ ytd.current.end | date:'MMMM yyyy':'UTC' }}. Later months have incomplete data or different meters reporting.</p>
+            }
+          } @else if (recorded) {
+            <p class="energy-note">A year-to-date comparison needs matching, complete data from the start of both fiscal years.</p>
+          } @else if (current.historyLimited && current.validCalendar) {
+            <p class="energy-note">Select dates that include the fiscal year start to see year-to-date use.</p>
+          } @else { <p class="energy-note">Check the reporting year in Settings to see fiscal year-to-date use.</p> }
+        </section>
+
+        <section class="energy-card" aria-labelledby="energy-month-heading">
+          <header class="energy-month-headline">
+            <h2 id="energy-month-heading">{{ current.latestRange.start | date:'MMMM yyyy':'UTC' }} use</h2>
+            <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.latest, unit: current.unit, showCoverage: true }"/></p>
+          </header>
+          @if (current.latest.closed) { <p class="energy-note">No energy reporting expected after closure.</p> }
+          @else if (current.latest.value === undefined) { <p class="energy-note">No usable energy data for this month.</p> }
+          @else if (current.latest.partial) {
+            <p class="energy-note">
+              @if (isAccount()) { {{ current.facilitiesReporting }} of {{ current.facilitiesExpected }} facilities reported · }
+              Complete data from {{ current.latest.complete }} of {{ current.latest.expected }} meters
+            </p>
+          }
+          <ng-template #monthlyChange let-comparison>
+            @if (comparison) {
+              <div class="energy-comparison energy-comparison--month">
+                <span>vs {{ comparison.range.start | date:'MMM yyyy':'UTC' }}</span>
+                @if (comparison.difference !== undefined) {
+                  <strong>
+                    {{ comparison.previous.value | number:'1.0-0' }}&nbsp;{{ current.unit }}&ngsp;
+                    @if (comparison.relative !== undefined) {
+                      <ng-container [ngTemplateOutlet]="percentChange" [ngTemplateOutletContext]="{ $implicit: comparison.relative, parenthesized: true }"/>
+                    } @else {
+                      ({{ comparison.difference > 0 ? '+' : '' }}{{ comparison.difference | number:'1.0-0' }} {{ current.unit }})
+                    }
+                  </strong>
+                } @else { <span class="energy-muted">Unavailable</span> }
+              </div>
+              @if (comparison.limitedByClosure && comparison.difference !== undefined) {
+                <p class="energy-note">Shared meters · {{ comparison.current.value | number:'1.0-0' }} vs {{ comparison.previous.value | number:'1.0-0' }} {{ current.unit }}</p>
+              }
+            }
+          </ng-template>
+          <ng-container [ngTemplateOutlet]="monthlyChange" [ngTemplateOutletContext]="{ $implicit: current.previousMonth }"/>
+          <ng-container [ngTemplateOutlet]="monthlyChange" [ngTemplateOutletContext]="{ $implicit: current.previousYear }"/>
+        </section>
+
+        <section class="energy-card energy-monthly-chart" aria-labelledby="energy-monthly-heading">
+          <h2 id="energy-monthly-heading">Monthly use by source</h2>
+          <p class="energy-period">Selected period · {{ current.range.start | date:'MMM yyyy':'UTC' }} – {{ current.range.end | date:'MMM yyyy':'UTC' }}</p>
+          <app-energy-chart kind="monthly" [groups]="current.sources" [points]="current.monthly" [unit]="current.unit" [selectedPeriod]="current.range"
+            [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
+        </section>
+      </div>
+
+      <section class="energy-card" aria-labelledby="energy-period-heading">
+        <h2 id="energy-period-heading">{{ periodLabel() }} ({{ current.range.start | date:'MMM yyyy':'UTC' }} - {{ current.range.end | date:'MMM yyyy':'UTC' }})</h2>
+        @if (current.inProgress) { <p class="energy-note">Fiscal year in progress</p> }
+        <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.total, unit: current.unit, showCoverage: true }"/></p>
+        <section class="energy-source-breakdown" aria-labelledby="energy-source-heading">
+          <h3 id="energy-source-heading">Total use by source</h3>
+          <app-energy-chart kind="source" [groups]="current.sources" [points]="sourcePoints()" [unit]="current.unit"
+            [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
+        </section>
+      </section>
+    </div>
+
+    <section class="energy-card" aria-labelledby="energy-annual-heading">
+      @let annual = annualChart();
+      <h2 id="energy-annual-heading">Annual use by {{ isAccount() ? 'facility' : 'source' }}</h2>
+      @if (current.historyLimited && current.validCalendar) {
+        <p class="energy-note">Only fiscal years covered by the selected dates are shown.</p>
+      }
+      @if (!current.validCalendar) { <p class="energy-note">Check the reporting year in Settings to see annual use.</p> }
+      @else if (annual.points.length) {
+        @if (!isAccount()) { <p class="energy-period">By fiscal year · {{ current.unit }}</p> }
+        <app-energy-chart kind="annual" [facilityHeatmap]="isAccount()" [groups]="annual.groups" [points]="annual.points" [unit]="current.unit"
+          [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
+      } @else {
+        <p class="energy-note">{{ isAccount() ? 'No measured values for closed fiscal years.' : 'No annual energy data available.' }}</p>
+      }
+      @if (annual.facilityLinks.length) {
+        <ul class="energy-facility-links">
+          @for (facility of annual.facilityLinks; track facility.id) {
+            <li><a [routerLink]="facility.link.route" [info]="facility.link.info" [attr.data-energy-facility]="facility.id">{{ facility.label }}</a></li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="energy-card" aria-labelledby="energy-monthly-by-year-heading">
+      <h2 id="energy-monthly-by-year-heading">Monthly consumption by fiscal year</h2>
+      @if (fiscalCalendar(); as calendar) {
+        <app-energy-chart kind="monthly-by-year" [groups]="current.sources" [points]="current.monthly" [unit]="current.unit"
+          [fiscalCalendar]="calendar" [selectedFiscalYear]="selectedFiscalYear()"/>
+      } @else {
+        <p class="energy-note">Check the reporting year in Settings to compare monthly use by fiscal year.</p>
+      }
+    </section>
+  </div>
+} @else {
+  <section class="energy-card energy-state" aria-label="Energy consumption status" [attr.aria-busy]="current.state === 'loading'">
+    <p [attr.role]="current.state === 'error' ? 'alert' : 'status'">{{ current.message }}</p>
+    @if (current.state === 'error') {
+      <button class="v1-btn v1-btn--secondary" type="button" (click)="retryData()">Try again</button>
+    } @else if (current.state === 'empty' && meterSetup(); as link) {
+      <a [routerLink]="link.route" [queryParams]="link.query">Open Meters</a>
+    }
+    @if (current.state === 'empty' && facilityLinks().length) {
+      <h2 class="energy-empty-facilities">Facilities</h2>
+      <ul>
+        @for (facility of facilityLinks(); track facility.id) {
+          <li><a [routerLink]="facility.route" [attr.data-energy-facility]="facility.id">{{ facility.name }}</a></li>
+        }
+      </ul>
+    }
+  </section>
+}

@@ -7,30 +7,9 @@ import { IdbAccount } from "@data/models/idbModels/account";
 import { IdbFacility } from "@data/models/idbModels/facility";
 import { IdbUtilityMeterData } from "@data/models/idbModels/utilityMeterData";
 import { IdbUtilityMeter } from "@data/models/idbModels/utilityMeter";
-import { getDateFromMeterData, getEarliestMeterData, getLatestMeterData, getLatestMeterDataDate } from "@shared/dateHelperFunctions";
+import { getDateFromMeterData, getLatestMeterData } from "@shared/dateHelperFunctions";
 import { CalanderizedMeter, MonthlyData } from "@data/models/calanderization";
 import { ConvertValue } from "../conversions/convertValue";
-
-export function getPreviousMonthsBill(month: number, year: number, meterReadings: Array<IdbUtilityMeterData>): IdbUtilityMeterData {
-    let earliestReading: IdbUtilityMeterData = getEarliestMeterData(meterReadings);
-    let earliestReadingDate: Date = getDateFromMeterData(earliestReading);
-    let prevMonth: number = month === 0 ? 11 : month - 1;
-    let prevYear: number = month === 0 ? year - 1 : year;
-    let prevMonthDate: Date = new Date(prevYear, prevMonth, 1);
-    if (earliestReadingDate && prevMonthDate > earliestReadingDate) {
-        let previousMonthReadings: Array<IdbUtilityMeterData> = getCurrentMonthsReadings(prevMonth, prevYear, meterReadings);
-        if (previousMonthReadings.length == 0) {
-            return getPreviousMonthsBill(prevMonth, prevYear, meterReadings);
-        } else if (previousMonthReadings.length == 1) {
-            return previousMonthReadings[0]
-        } else {
-            let latestReading: IdbUtilityMeterData = getLatestMeterData(previousMonthReadings);
-            return latestReading;
-        }
-    } else {
-        return earliestReading;
-    }
-}
 
 export function getCurrentMonthsReadings(month: number, year: number, meterReadings: Array<IdbUtilityMeterData>): Array<IdbUtilityMeterData> {
     let currentMonthReadings: Array<IdbUtilityMeterData> = _.filter(meterReadings, (reading: IdbUtilityMeterData) => {
@@ -40,24 +19,9 @@ export function getCurrentMonthsReadings(month: number, year: number, meterReadi
 }
 
 export function getNextMonthsBill(month: number, year: number, meterReadings: Array<IdbUtilityMeterData>): IdbUtilityMeterData {
-    let lastReading: IdbUtilityMeterData = getLatestMeterData(meterReadings);
-    let lastReadingDate: Date = getDateFromMeterData(lastReading);
-    let nextMonthNum: number = month === 11 ? 0 : month + 1;
-    let nextYear: number = month === 11 ? year + 1 : year;
-    let nextMonthDate: Date = new Date(nextYear, nextMonthNum, 1);
-    if (lastReadingDate && nextMonthDate < lastReadingDate) {
-        let nextMonthReadings: Array<IdbUtilityMeterData> = getCurrentMonthsReadings(nextMonthNum, nextYear, meterReadings);
-        if (nextMonthReadings.length == 0) {
-            return getNextMonthsBill(nextMonthNum, nextYear, meterReadings);
-        } else if (nextMonthReadings.length == 1) {
-            return nextMonthReadings[0]
-        } else {
-            let latestReading: IdbUtilityMeterData = getLatestMeterData(nextMonthReadings);
-            return latestReading;
-        }
-    } else {
-        return lastReading;
-    }
+    const afterMonth = new Date(year, month + 1, 1);
+    const next = _.minBy(meterReadings.filter(reading => getDateFromMeterData(reading) >= afterMonth), reading => getDateFromMeterData(reading).getTime());
+    return next ?? getLatestMeterData(meterReadings);
 }
 
 
@@ -123,6 +87,41 @@ export function daysBetweenDates(firstDate: Date, secondDate: Date) {
     const local1 = new Date(firstDate.getFullYear(), firstDate.getMonth(), firstDate.getDate());
     const local2 = new Date(secondDate.getFullYear(), secondDate.getMonth(), secondDate.getDate());
     return Math.round((local2.getTime() - local1.getTime()) / _MS_PER_DAY);
+}
+
+/** Backward bills cover the days after the prior reading through the bill's reading date. */
+export function backwardBillDaysInMonth(previous: Date, reading: Date, year: number, month: number): number {
+    const beforeMonth = new Date(year, month, 0);
+    const endOfMonth = new Date(year, month + 1, 0);
+    const start = previous > beforeMonth ? previous : beforeMonth;
+    const end = reading < endOfMonth ? reading : endOfMonth;
+    return Math.max(0, daysBetweenDates(start, end));
+}
+
+/** Walk sorted bill boundaries once. Only a last-day bill can complete the final month. */
+export function* backwardCalendarMonths(readings: readonly IdbUtilityMeterData[]) {
+    const bills = readings.map(reading => {
+        const date = getDateFromMeterData(reading);
+        return { reading, date, monthIndex: date.getFullYear() * 12 + date.getMonth() };
+    }).filter(bill => Number.isFinite(bill.monthIndex))
+        .sort((first, second) => first.date.getTime() - second.date.getTime());
+    const first = bills[0], latest = bills.at(-1);
+    if (!latest) return;
+    const lastDay = new Date(latest.date.getFullYear(), latest.date.getMonth() + 1, 0).getDate();
+    const end = latest.date.getDate() === lastDay ? latest.monthIndex : latest.monthIndex - 1;
+    let nextIndex = 0;
+    for (let index = first.monthIndex + 1; index <= end; index++) {
+        while (bills[nextIndex].monthIndex < index) nextIndex++;
+        const firstInMonth = nextIndex;
+        while (nextIndex < bills.length && bills[nextIndex].monthIndex === index) nextIndex++;
+        const year = Math.floor(index / 12), month = index - year * 12;
+        yield {
+            year, month,
+            previous: bills[firstInMonth - 1].reading,
+            current: bills.slice(firstInMonth, nextIndex).map(bill => bill.reading),
+            next: (bills[nextIndex] ?? latest).reading
+        };
+    }
 }
 
 export function getMonthsArray(meterData: Array<IdbUtilityMeterData>): Array<{ month: number, year: number }> {
