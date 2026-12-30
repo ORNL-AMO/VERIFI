@@ -826,6 +826,12 @@ describe('complete production Home first entry', () => {
     await saveClosingMonth.click();
     await expect.element(editor).not.toBeInTheDocument();
     await expect.element(closure.getByRole('button', { name: 'Change closing month' })).toHaveFocus();
+    const clearClosingMonth = closure.getByRole('button', { name: 'Clear closing month', exact: true });
+    await clearClosingMonth.click();
+    const cancelClear = closure.getByRole('form', { name: 'Clear the closing month?' }).getByRole('button', { name: 'Cancel' });
+    await expect.element(cancelClear).toHaveFocus();
+    await cancelClear.click();
+    await expect.element(clearClosingMonth).toHaveFocus();
     expect(await harness.getAll('facilities')).toContainEqual(expect.objectContaining({ guid: closing.guid, closureMonth: '2026-06' }));
 
     await page.viewport(1200, 900);

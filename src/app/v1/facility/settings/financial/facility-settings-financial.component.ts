@@ -10,6 +10,7 @@ import { Months } from '@shared/form-data/months';
 import { SettingsFormService } from '@shared/settings-forms/settings-form.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
+import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { FacilitySettingsDetailBase } from '../facility-settings-detail.base';
 
 interface ClosureEditor {
@@ -28,9 +29,11 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
   private readonly modalPortal = inject(ModalPortalService);
   private readonly viewContainerRef = inject(ViewContainerRef);
   private readonly closureHandler = inject(FacilityClosureCommandHandler);
+  private readonly asOfDate = inject(WorkspaceStatusService).asOfDate;
   private readonly injector = inject(Injector);
   private reportingFacilityGuid?: string;
   private readonly closureAction = viewChild<ElementRef<HTMLButtonElement>>('closureAction');
+  private readonly clearClosureAction = viewChild<ElementRef<HTMLButtonElement>>('clearClosureAction');
   private readonly closureMonthInput = viewChild<ElementRef<HTMLInputElement>>('closureMonthInput');
   private readonly cancelClosureAction = viewChild<ElementRef<HTMLButtonElement>>('cancelClosureAction');
   private readonly saveClosureAction = viewChild<ElementRef<HTMLButtonElement>>('saveClosureAction');
@@ -49,7 +52,7 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
   });
   readonly closureScheduled = computed(() => {
     const closure = facilityClosureMonthIndex(this.closureMonth());
-    const today = new Date();
+    const today = this.asOfDate();
     return closure !== undefined && closure > today.getFullYear() * 12 + today.getMonth();
   });
   readonly latestDataMonth = computed(() => {
@@ -161,8 +164,9 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
 
   cancelClosureEditor(): void {
     if (this.closureSaving()) return;
+    const restoringClear = this.closureEditor()?.mode === 'clear';
     this.dismissClosureEditor();
-    this.focusNext(this.closureAction);
+    this.focusNext(restoringClear ? () => this.clearClosureAction() ?? this.closureAction() : this.closureAction);
   }
 
   async saveClosure(): Promise<void> {

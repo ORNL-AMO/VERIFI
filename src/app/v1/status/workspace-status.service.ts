@@ -48,6 +48,7 @@ export class WorkspaceStatusService {
   private readonly singleFacilitySettings = inject(SingleFacilitySettingsCommandHandler);
   private readonly destroyRef = inject(DestroyRef);
   private readonly evaluationDate = signal(startOfToday());
+  readonly asOfDate = this.evaluationDate.asReadonly();
   private readonly coverage = toSignal(this.calendarization.calendarizeBase(), {
     initialValue: IDLE_WORKSPACE_CALENDARIZATION
   });

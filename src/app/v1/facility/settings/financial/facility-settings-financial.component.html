@@ -100,7 +100,7 @@
             {{ closingMonth ? 'Change closing month' : 'Close this facility' }}
           </button>
           @if (closingMonth) {
-            <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!canWrite() || saving"
+            <button #clearClosureAction type="button" class="v1-btn v1-btn--quiet" [disabled]="!canWrite() || saving"
               (click)="openClosureEditor('clear')">Clear closing month</button>
           }
         </div>

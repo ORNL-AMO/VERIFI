@@ -29,6 +29,7 @@ import { EGridService } from '@shared/helper-services/e-grid.service';
 import { SettingsFormService } from '@shared/settings-forms/settings-form.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
+import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { V1Routes } from '@app/v1/v1.routes';
 import { FacilitySettingsBackupComponent } from './backup/facility-settings-backup.component';
 import { ImportFacilityBackupComponent } from './backup/import-facility-backup.component';
@@ -48,6 +49,7 @@ describe('Facility settings routed components', () => {
   let facilities: ReturnType<typeof signal<IdbFacility[]>>;
   let facilityMeterData: ReturnType<typeof signal<{ year: number; month: number }[]>>;
   let canWrite: ReturnType<typeof signal<boolean>>;
+  let asOfDate: ReturnType<typeof signal<Date>>;
   let commandBoundary: { execute: ReturnType<typeof vi.fn>; recoverCommittedPublication: ReturnType<typeof vi.fn> };
   let publishedPatches: WorkspacePatch[];
   let singleFacilitySettings: { update: ReturnType<typeof vi.fn> };
@@ -87,6 +89,7 @@ describe('Facility settings routed components', () => {
     facilities = signal([selectedFacility()!, facilityFixture('facility-b')]);
     facilityMeterData = signal<{ year: number; month: number }[]>([]);
     canWrite = signal(true);
+    asOfDate = signal(new Date(2026, 1, 28));
     publishedPatches = [];
     commandBoundary = {
       execute: vi.fn(async (metadata, operation: () => Promise<unknown>) => {
@@ -180,6 +183,7 @@ describe('Facility settings routed components', () => {
         { provide: BackupExportCoordinator, useValue: backupExportCoordinator },
         { provide: BackupImportCoordinator, useValue: backupImportCoordinator },
         { provide: WorkspaceNavigationService, useValue: navigation },
+        { provide: WorkspaceStatusService, useValue: { asOfDate } },
         { provide: Router, useValue: router },
         {
           provide: LoadingService,
@@ -711,6 +715,18 @@ describe('Facility settings routed components', () => {
     fixture.detectChanges();
 
     expect(closure.querySelector('dl')?.textContent).toMatch(/Last reporting month\s*February 2026.*Latest data entered\s*March 2026/s);
+  });
+
+  it('updates a scheduled closure when the workspace date reaches its closing month', () => {
+    selectedFacility.set({ ...selectedFacility()!, closureMonth: '2026-03' });
+    const fixture = createDetail(FacilitySettingsFinancialComponent);
+    const status = fixture.nativeElement.querySelector('.facility-closure .v1-chip') as HTMLElement;
+    expect(status.textContent?.trim()).toBe('Closure scheduled');
+
+    asOfDate.set(new Date(2026, 2, 1));
+    fixture.detectChanges();
+
+    expect(status.textContent?.trim()).toBe('Closed');
   });
 
   it.each([false, true])('recovers a closing month refresh without repeating the write (already committed: %s)', async committed => {
