@@ -1,5 +1,6 @@
 import { IdbPredictor } from '@data/models/idbModels/predictor';
 import { getNewIdbPredictorData, IdbPredictorData } from '@data/models/idbModels/predictorData';
+import { missingPeriodsThrough } from '@shared/facility-closure';
 
 export type PredictorReadingEditorMode = 'add' | 'edit';
 export type PredictorReadingSortColumn = 'month' | 'value';
@@ -96,21 +97,16 @@ export function buildPredictorReadingTableView(
   return { rows, unit: predictor.unit, hasAttention: rows.some(row => row.attention.hasAttention) };
 }
 
-export function findMissingPredictorMonths(readings: readonly IdbPredictorData[]): PredictorMissingMonth[] {
+export function findMissingPredictorMonths(readings: readonly IdbPredictorData[], through?: number): PredictorMissingMonth[] {
   const monthValues = [...new Set(readings
     .filter(validPredictorReadingDate)
     .map(reading => reading.year * 12 + reading.month - 1))]
     .sort((first, second) => first - second);
-  if (monthValues.length < 2) return [];
-  const existing = new Set(monthValues);
-  const missing: PredictorMissingMonth[] = [];
-  for (let value = monthValues[0] + 1; value < monthValues[monthValues.length - 1]; value++) {
-    if (existing.has(value)) continue;
+  return missingPeriodsThrough(monthValues, through).map(value => {
     const year = Math.floor(value / 12);
     const month = value % 12 + 1;
-    missing.push({ year, month, key: predictorMonthKey(year, month), label: formatPredictorMonth(year, month) });
-  }
-  return missing;
+    return { year, month, key: predictorMonthKey(year, month), label: formatPredictorMonth(year, month) };
+  });
 }
 
 export function createPredictorReading(

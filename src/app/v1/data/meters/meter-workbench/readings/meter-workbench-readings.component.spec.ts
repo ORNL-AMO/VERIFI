@@ -403,7 +403,8 @@ describe('MeterWorkbenchReadingsComponent', () => {
     component.requestFillMissing();
     await component.confirmFillMissing();
 
-    expect(meterHandler.addMeterData).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ year: 2026, month: 3 }), 'account-a');
+    expect(meterHandler.addMeterData.mock.calls).toEqual([3, 5, 6].map(month =>
+      [expect.objectContaining({ year: 2026, month }), 'account-a']));
   });
 
   it('previews gaps chronologically across years without including existing months', () => {

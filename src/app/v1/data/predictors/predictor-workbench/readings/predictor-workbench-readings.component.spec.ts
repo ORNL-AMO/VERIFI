@@ -15,7 +15,7 @@ import { PredictorReadingEditorComponent } from './predictor-reading-editor/pred
 import { PredictorWorkbenchReadingsComponent } from './predictor-workbench-readings.component';
 
 describe('PredictorWorkbenchReadingsComponent', () => {
-  it('limits automatic predictor gap fills to months between reported readings before closure', async () => {
+  it('limits automatic predictor gap fills to historical gaps through closure', async () => {
     const fill = vi.fn(async () => []);
     const fixture = createFixture({}, { fillMissingPredictorMonths: fill }, {}, '2026-06');
     fixture.selectedReadings.set([2, 4, 10].map(month => ({ year: 2026, month, amount: 1 })));
@@ -23,7 +23,7 @@ describe('PredictorWorkbenchReadingsComponent', () => {
     fixture.componentInstance.requestFillMissing();
     await fixture.componentInstance.confirmPendingAction();
 
-    expect(fill).toHaveBeenCalledExactlyOnceWith('predictor-a', [expect.objectContaining({ year: 2026, month: 3 })]);
+    expect(fill).toHaveBeenCalledExactlyOnceWith('predictor-a', [3, 5, 6].map(month => expect.objectContaining({ year: 2026, month })));
   });
 
   it('does not move focus into the readings region during initialization', async () => {

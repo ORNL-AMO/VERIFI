@@ -46,7 +46,8 @@ import {
 import { StatusEntityRef, StatusEvaluation, StatusFinding, makeFinding } from './status.models';
 import { statusDisplayName } from './status-labels';
 import { DataStalenessMonths } from './status.settings';
-import { closedMeterReportingFindings, closedPredictorReportingFindings, closedReportingMonth } from './status-closure';
+import { closedMeterReportingFindings, closedPredictorReportingFindings, closedReportingMonth, readingMonthIndex } from './status-closure';
+import { missingPeriodsThrough } from '@shared/facility-closure';
 
 /** Executable implementation of docs/v1-data-validation-rules.md. */
 
@@ -722,15 +723,11 @@ function meterGaps(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterDat
   return missingMonths(readings.map(reading => ({ month: reading.month, year: reading.year })));
 }
 
-export function missingMeterMonths(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[]): Array<{ month: number; year: number }> {
+export function missingMeterMonths(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[],
+  through?: number): Array<{ month: number; year: number }> {
   if (meter.meterReadingDataApplication !== 'fullMonth' || readings.length < 2) return [];
-  const values = [...new Set(readings.map(reading => reading.year * 12 + reading.month - 1))].sort((a, b) => a - b);
-  const present = new Set(values);
-  const gaps: Array<{ month: number; year: number }> = [];
-  for (let value = values[0]; value <= values[values.length - 1]; value++) {
-    if (!present.has(value)) gaps.push({ month: value % 12 + 1, year: Math.floor(value / 12) });
-  }
-  return gaps;
+  const values = [...new Set(readings.map(readingMonthIndex).filter(Number.isInteger))].sort((a, b) => a - b);
+  return missingPeriodsThrough(values, through).map(value => ({ month: value % 12 + 1, year: Math.floor(value / 12) }));
 }
 
 function duplicateMeterDates(readings: readonly IdbUtilityMeterData[]): string[] {

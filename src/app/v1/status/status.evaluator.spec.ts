@@ -303,9 +303,11 @@ describe('v1 workspace status evaluator', () => {
   });
 
   it('keeps historical gaps and final expected periods without treating post-closure readings as coverage', () => {
-    const installedPredictor = predictor({ noLongerInUse: true, noLongerInUseYear: 2026, noLongerInUseMonth: 4 });
+    const installedPredictor = predictor({ noLongerInUse: true, noLongerInUseYear: 2026, noLongerInUseMonth: 4,
+      ignoreDateStatusChecks: true });
     const result = evaluate(snapshot({
       facilities: [facility({ closureMonth: '2026-06' })],
+      meters: [meter({ meterReadingDataApplication: 'fullMonth', ignoreDateStatusChecks: true })],
       meterData: [
         reading({ guid: 'invalid', year: -1_000_000_000 }),
         reading({ guid: 'february', month: 2, totalEnergyUse: -5 }),
@@ -321,14 +323,11 @@ describe('v1 workspace status evaluator', () => {
     }), [], new Date(2027, 0, 1));
 
     expect(result.findings).toEqual(expect.arrayContaining([
-      expect.objectContaining({ code: 'meter.data.gap', evidence: expect.objectContaining({ periods: ['2026-03'] }) }),
-      expect.objectContaining({ code: 'meter.currency.behind-facility', evidence: { latestPeriod: '2026-04', reportingThrough: '2026-06' } }),
+      expect.objectContaining({ code: 'meter.data.gap', evidence: expect.objectContaining({ periods: ['2026-03', '2026-05', '2026-06'] }) }),
       expect.objectContaining({ code: 'meter.data.negative' }),
-      expect.objectContaining({ code: 'predictor.data.gap', evidence: expect.objectContaining({ periods: ['2026-03'] }) }),
-      expect.objectContaining({ code: 'predictor.currency.behind-facility', evidence: { latestPeriod: '2026-04', reportingThrough: '2026-05' } })
+      expect.objectContaining({ code: 'predictor.data.gap', evidence: expect.objectContaining({ periods: ['2026-03', '2026-05'] }) })
     ]));
-    expect(codes(result)).not.toContain('meter.currency.stale');
-    expect(codes(result)).not.toContain('predictor.currency.stale');
+    expect(codes(result).filter(code => code.includes('.currency.'))).toEqual([]);
   });
 
   it('accepts the annual reading for the closing calendar year even if saved in a later month', () => {
@@ -340,7 +339,7 @@ describe('v1 workspace status evaluator', () => {
     });
     const before = evaluate(value, [], new Date(2028, 0, 1));
     expect(before.findings).toContainEqual(expect.objectContaining({
-      code: 'meter.currency.behind-facility', evidence: { latestPeriod: '2025', reportingThrough: '2026' }
+      code: 'meter.data.gap', evidence: expect.objectContaining({ periods: ['2026'], reportingThrough: '2026' })
     }));
     const after = evaluate({ ...value, meterData: [...value.meterData, reading({ guid: 'final', year: 2026, month: 12 })] },
       [], new Date(2028, 0, 1));

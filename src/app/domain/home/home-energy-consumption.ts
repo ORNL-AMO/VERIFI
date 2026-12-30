@@ -47,6 +47,11 @@ function facilityClosureMonths(snapshot: AccountWorkspaceSnapshot): ReadonlyMap<
   return new Map(snapshot.facilities.map(facility => [facility.guid, facilityClosureMonthIndex(facility.closureMonth)]));
 }
 
+function retiredBefore(meter: Meter, month: number): boolean {
+  return !!meter.noLongerInUse && Number.isInteger(meter.noLongerInUseYear) && Number.isInteger(meter.noLongerInUseMonth)
+    && month > meter.noLongerInUseYear * 12 + meter.noLongerInUseMonth;
+}
+
 function monthlyEvidence(result: VisualizationSourceResolution | undefined, closureMonths: ReturnType<typeof facilityClosureMonths>) {
   const resolved = homeUtilityResolved(result);
   const series = new Map(resolved?.series.map(item => [item.resourceGuid, item.id]));
@@ -55,8 +60,7 @@ function monthlyEvidence(result: VisualizationSourceResolution | undefined, clos
   function observation(meter: Meter, month: number): EnergyObservation {
     const closed = closureMonths.get(meter.facilityId);
     const afterClosure = closed !== undefined && month > closed;
-    if (meter.noLongerInUse && Number.isInteger(meter.noLongerInUseYear) && Number.isInteger(meter.noLongerInUseMonth)
-      && month > meter.noLongerInUseYear * 12 + meter.noLongerInUseMonth) return afterClosure ? CLOSED : RETIRED;
+    if (retiredBefore(meter, month)) return afterClosure ? CLOSED : RETIRED;
     const id = series.get(meter.guid);
     const value = (id ? rows.get(month)?.[id] : undefined) ?? MISSING;
     if (!afterClosure) return value;
@@ -137,10 +141,11 @@ function comparableMonth(meters: readonly Meter[], observed: ReturnType<typeof m
 }
 
 function comparisonMeters(meters: readonly Meter[], closureMonths: ReturnType<typeof facilityClosureMonths>, through: number) {
-  return meters.filter(meter => {
+  const openFacilities = meters.filter(meter => {
     const closed = closureMonths.get(meter.facilityId);
     return closed === undefined || through <= closed;
   });
+  return openFacilities.length === meters.length ? meters : openFacilities.filter(meter => !retiredBefore(meter, through));
 }
 
 /** Compare a contiguous fiscal YTD from the first month using one cohort across both ranges. */
@@ -150,17 +155,15 @@ function matchedYtd(calendar: UtilityCalendar, through: string, meters: readonly
   const fiscal = fiscalRange(fiscalYear(through, calendar), calendar);
   if (!validCivil(fiscal.start)) return;
   const start = civilMonthIndex(fiscal.start);
-  let last = civilMonthIndex(through);
-  while (last >= start) {
+  // A shorter fiscal window can restore meters that closed or retired during the selected period.
+  for (let last = civilMonthIndex(through); last >= start; last--) {
     const members = comparisonMeters(meters, closureMonths, last);
-    let cutoff = start - 1;
-    for (let month = start; month <= last && comparableMonth(members, observation, month, month - 12); month++) cutoff = month;
-    if (cutoff === last) {
-      return { current: { start: fiscal.start, end: civilMonthRange(cutoff).end },
-        previous: { start: civilMonthRange(start - 12).start, end: civilMonthRange(cutoff - 12).end }, members };
+    let month = start;
+    while (month <= last && comparableMonth(members, observation, month, month - 12)) month++;
+    if (month > last) {
+      return { current: { start: fiscal.start, end: civilMonthRange(last).end },
+        previous: { start: civilMonthRange(start - 12).start, end: civilMonthRange(last - 12).end }, members };
     }
-    // A shorter candidate can include facilities whose closure fell after its end.
-    last = cutoff;
   }
 }
 
@@ -173,7 +176,8 @@ export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner:
   if (energy.units.size > 1) return { state: 'error' as const, message: 'The selected meters use incompatible units. Choose a common energy unit in Home Settings.' };
 
   const { reporting, recorded } = energy.availableMonths(meters);
-  const { range, inProgress, periodIssue } = homeMeasuredRange(record, reporting, calendarDate, period);
+  const periodMonths = period?.kind === 'all-history' || period?.kind === 'fiscal-year' ? recorded : reporting;
+  const { range, inProgress, periodIssue } = homeMeasuredRange(record, periodMonths, calendarDate, period);
   if (periodIssue) return { state: 'error' as const, message: periodIssue };
   if (!range) return { state: 'empty' as const, message: 'No usable measured energy readings are available for this view.' };
   const count = civilMonthIndex(range.end) - civilMonthIndex(range.start) + 1;
@@ -187,13 +191,15 @@ export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner:
     : meters.map(meter => ({ id: meter.guid, label: meter.name, meters: [meter] }));
   const measured = (members: readonly Meter[], window: HomeMonthRange, read = energy.observation) =>
     amount(monthSpan(window).flatMap(month => members.map(meter => read(meter, month))));
-  const latestMonth = civilMonthIndex(range.end), latestRange = civilMonthRange(latestMonth);
+  const periodEnd = civilMonthIndex(range.end);
+  const latestMonth = period?.kind === 'all-history' ? reporting.at(-1) ?? periodEnd : periodEnd;
+  const latestRange = civilMonthRange(latestMonth);
   const latest = measured(meters, latestRange);
   const validCalendar = validHomeFiscalCalendar(record);
-  const fiscalStart = validCalendar ? fiscalRange(fiscalYear(range.end, record), record).start : undefined;
-  const recordedRange = fiscalStart && validCivil(fiscalStart) ? { start: fiscalStart, end: range.end } : undefined;
+  const fiscalStart = validCalendar ? fiscalRange(fiscalYear(latestRange.end, record), record).start : undefined;
+  const recordedRange = fiscalStart && validCivil(fiscalStart) ? { start: fiscalStart, end: latestRange.end } : undefined;
   const recordedYtd = recordedRange && { range: recordedRange, measured: measured(meters, recordedRange) };
-  const ytdRanges = matchedYtd(record, range.end, meters, energy.observation, closureMonths);
+  const ytdRanges = matchedYtd(record, latestRange.end, meters, energy.observation, closureMonths);
   const ytd = ytdRanges && { current: ytdRanges.current, previous: ytdRanges.previous,
     measured: measured(ytdRanges.members, ytdRanges.current), prior: measured(ytdRanges.members, ytdRanges.previous),
     limitedByClosure: ytdRanges.members.length < meters.length };
@@ -221,7 +227,7 @@ export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner:
     const first = fiscalYear(civilMonthRange(recorded[0]).start, record);
     const last = fiscalYear(civilMonthRange(recorded.at(-1)!).start, record);
     for (let year = first; year <= last; year++) {
-      const window = homeFiscalWindow(record, year, reporting, calendarDate);
+      const window = homeFiscalWindow(record, year, recorded, calendarDate);
       if (window?.range) annual.push({ key: String(year), range: window.range, inProgress: window.inProgress, values: rows(annualGroups, window.range) });
     }
   }

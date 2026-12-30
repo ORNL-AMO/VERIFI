@@ -11,3 +11,16 @@ export function facilityClosureMonthIndex(value: string | undefined): number | u
 export function isFacilityClosureMonth(value: string | undefined): boolean {
   return facilityClosureMonthIndex(value) !== undefined;
 }
+
+/** Retain the last saved period as the gap boundary, even when reporting ended earlier. */
+export function missingPeriodsThrough(orderedPeriods: readonly number[], through = Number.POSITIVE_INFINITY): number[] {
+  if (orderedPeriods.length < 2) return [];
+
+  const present = new Set(orderedPeriods);
+  const end = Math.min(through, orderedPeriods.at(-1)! - 1);
+  const gaps: number[] = [];
+  for (let period = orderedPeriods[0] + 1; period <= end; period++) {
+    if (!present.has(period)) gaps.push(period);
+  }
+  return gaps;
+}

@@ -5,7 +5,7 @@ import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { buildCalendarizationSummaries } from '@domain/calculations/calanderization/calendarizationExample';
 import { getDateFromMeterData } from '@shared/dateHelperFunctions';
-import { facilityClosureMonthIndex } from '@shared/facility-closure';
+import { facilityClosureMonthIndex, missingPeriodsThrough } from '@shared/facility-closure';
 import { makeFinding, StatusEntityRef, StatusFinding } from './status.models';
 
 /** A scheduled future closure does not alter current Todos. */
@@ -15,15 +15,12 @@ export function closedReportingMonth(closureMonth: string | undefined, asOf: Dat
 }
 
 /** Scope automatic gap repair without restricting manual readings or imports. */
-export function readingsThroughClosure<T extends { year: number; month: number }>(
-  readings: readonly T[],
+export function reportingEndThroughClosure(
   record: Pick<IdbUtilityMeter, 'noLongerInUse' | 'noLongerInUseMonth' | 'noLongerInUseYear'>,
   closureMonth: string | undefined
-): readonly T[] {
+): number | undefined {
   const month = facilityClosureMonthIndex(closureMonth);
-  if (month === undefined) return readings;
-  const finalMonth = finalExpectedMonth(record, month);
-  return readings.filter(reading => readingMonth(reading) <= finalMonth);
+  return month === undefined ? undefined : finalExpectedMonth(record, month);
 }
 
 export function closedMeterReportingFindings(
@@ -44,7 +41,7 @@ export function closedMeterReportingFindings(
       return closedReportingFindings(entity, 'meter', completeMonths, finalMonth, 'service-month', meter.ignoreDateStatusChecks);
     }
     case 'fullMonth':
-      return closedReportingFindings(entity, 'meter', readings.map(readingMonth), finalMonth, 'month', meter.ignoreDateStatusChecks);
+      return closedReportingFindings(entity, 'meter', readings.map(readingMonthIndex), finalMonth, 'month', meter.ignoreDateStatusChecks);
     default:
       // The existing calendarization setup finding covers an unknown service-date convention.
       return [];
@@ -57,7 +54,7 @@ export function closedPredictorReportingFindings(
   data: readonly IdbPredictorData[],
   closingMonth: number
 ): StatusFinding[] {
-  return closedReportingFindings(entity, 'predictor', data.map(readingMonth),
+  return closedReportingFindings(entity, 'predictor', data.map(readingMonthIndex),
     finalExpectedMonth(predictor, closingMonth), 'month', predictor.ignoreDateStatusChecks);
 }
 
@@ -73,10 +70,10 @@ function completeBackwardMonths(meter: IdbUtilityMeter, readings: readonly IdbUt
   calendarized: CalanderizedMeter | undefined): number[] {
   const observedMonths = new Set((calendarized?.monthlyData ?? [])
     .filter(month => month.hasMeterData === true)
-    .map(month => readingMonth({ year: month.year, month: month.monthNumValue + 1 })));
+    .map(month => readingMonthIndex({ year: month.year, month: month.monthNumValue + 1 })));
   if (!observedMonths.size) return [];
   const datedReadings = readings.filter(reading => {
-    if (!Number.isInteger(readingMonth(reading))) return false;
+    if (!Number.isInteger(readingMonthIndex(reading))) return false;
     const date = getDateFromMeterData(reading);
     return date.getFullYear() === reading.year && date.getMonth() + 1 === reading.month && date.getDate() === reading.day;
   });
@@ -92,7 +89,7 @@ function completeBackwardMonths(meter: IdbUtilityMeter, readings: readonly IdbUt
   return completeMonths;
 }
 
-function readingMonth(reading: { year: number; month: number }): number {
+export function readingMonthIndex(reading: { year: number; month: number }): number {
   const { year, month } = reading;
   return Number.isInteger(year) && year >= 1 && year <= 9999 && Number.isInteger(month) && month >= 1 && month <= 12
     ? year * 12 + month - 1
@@ -109,26 +106,21 @@ function closedReportingFindings(
 ): StatusFinding[] {
   const format = periodType === 'year' ? String : monthKey;
   const reportingThrough = format(finalPeriod);
-  const earliestPeriod = periodType === 'year' ? 1 : 12;
-  const observed = [...new Set(periods.filter(period => Number.isInteger(period) && period >= earliestPeriod && period <= finalPeriod))]
+  const [earliestPeriod, lastSupportedPeriod] = periodType === 'year' ? [1, 9999] : [12, 9999 * 12 + 11];
+  const saved = [...new Set(periods.filter(period => Number.isInteger(period) && period >= earliestPeriod && period <= lastSupportedPeriod))]
     .sort((a, b) => a - b);
-  const first = observed[0];
-  const latest = observed.at(-1);
+  const latest = saved.filter(period => period <= finalPeriod).at(-1);
   if (latest === undefined) {
     return [makeFinding(`${kind}.data.missing`, 'error', 'completeness', entity, { reportingThrough })];
   }
 
   const findings: StatusFinding[] = [];
-  const observedPeriods = new Set(observed);
-  const gaps: string[] = [];
-  for (let period = first + 1; period < latest; period++) {
-    if (!observedPeriods.has(period)) gaps.push(format(period));
-  }
+  const gaps = missingPeriodsThrough(saved, finalPeriod).map(format);
   if (gaps.length > 0) {
     findings.push(makeFinding(`${kind}.data.gap`, 'error', 'completeness', entity,
       { count: gaps.length, periods: gaps, periodType, reportingThrough }));
   }
-  if (latest < finalPeriod && !ignoreDateStatusChecks) {
+  if (latest < finalPeriod && saved.at(-1)! <= finalPeriod && !ignoreDateStatusChecks) {
     findings.push(makeFinding(`${kind}.currency.behind-facility`, 'warning', 'currency', entity,
       { latestPeriod: format(latest), reportingThrough }));
   }

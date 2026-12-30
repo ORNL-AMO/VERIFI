@@ -22,7 +22,7 @@ import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { StatusItem } from '@app/v1/status/status.models';
-import { readingsThroughClosure } from '@app/v1/status/status-closure';
+import { reportingEndThroughClosure } from '@app/v1/status/status-closure';
 import { WorkspaceStatusService } from '@app/v1/status/workspace-status.service';
 import { IdbPredictorData } from '@data/models/idbModels/predictorData';
 import { IdbPredictor, isStandardPredictor } from '@data/models/idbModels/predictor';
@@ -86,8 +86,8 @@ export class PredictorWorkbenchReadingsComponent implements HasUnsavedChanges, O
   readonly missingMonths = computed(() => {
     const predictor = this.context.predictor();
     if (!predictor) return [];
-    const readings = readingsThroughClosure(this.context.readings(), predictor, this.workspace.facility()?.closureMonth);
-    return findMissingPredictorMonths(readings);
+    const through = reportingEndThroughClosure(predictor, this.workspace.facility()?.closureMonth);
+    return findMissingPredictorMonths(this.context.readings(), through);
   });
   readonly findings = computed(() => this.context.findings().filter(finding =>
     finding.destination.kind === 'predictor-tab' && finding.destination.tab === 'readings'));
