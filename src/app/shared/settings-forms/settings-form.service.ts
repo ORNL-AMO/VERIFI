@@ -59,10 +59,10 @@ export class SettingsFormService {
     });
   }
 
-  changeFacilityFloorAreaUnit(form: FacilityProfileForm, hasBadInput: boolean): boolean {
+  changeFacilityFloorAreaUnit(form: FacilityProfileForm): boolean {
     const { size, floorAreaUnit, floorAreaDisplay } = form.controls;
     const previous = floorAreaDisplay.value;
-    if (hasBadInput || size.invalid) {
+    if (size.invalid) {
       floorAreaUnit.setValue(previous.unit, { emitEvent: false });
       size.markAsTouched();
       return false;

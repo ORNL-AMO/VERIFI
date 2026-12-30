@@ -45,10 +45,11 @@
         </select>
       </label>
       <div class="floor-area-fields">
-        @let invalidArea = floorAreaInvalid && (form.controls.size.dirty || form.controls.size.touched);
+        @let area = form.controls.size;
+        @let invalidArea = area.invalid && (area.dirty || area.touched);
         <label>
           <span>Facility floor area</span>
-          <input #areaInput type="number" min="0" step="any" formControlName="size"
+          <input type="number" min="0" step="any" formControlName="size" appNativeNumberValidator
             [attr.aria-invalid]="invalidArea ? 'true' : null" [attr.aria-describedby]="invalidArea ? 'facility-floor-area-error' : null"
             (input)="scheduleProfileSave()" (blur)="flushProfileSave()">
           @if (invalidArea) {

@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, effect, inject, untracked } from '@angular/core';
+import { Component, effect, inject, untracked } from '@angular/core';
 import { FacilityProfileForm } from '@shared/settings-forms/settings-form.models';
 import { FacilityClassifications } from '@data/models/constantsAndTypes';
 import { IdbFacility } from '@data/models/idbModels/facility';
@@ -17,7 +17,6 @@ import { formatUsPhoneNumber } from '@app/v1/shared/forms/phone-number';
 })
 export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase {
   private readonly settingsForms = inject(SettingsFormService);
-  @ViewChild('areaInput') private readonly areaInput?: ElementRef<HTMLInputElement>;
 
   readonly countries = Countries;
   readonly firstNaicsList = FirstNaicsList;
@@ -54,24 +53,15 @@ export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase
     this.flushSave(() => this.saveProfile());
   }
 
-  get floorAreaInvalid(): boolean {
-    return !!this.form?.controls.size.invalid || this.floorAreaHasBadInput;
-  }
-
-  private get floorAreaHasBadInput(): boolean {
-    // Browsers expose a malformed number as an empty value with badInput set.
-    return !!this.areaInput?.nativeElement.validity.badInput;
-  }
-
   changeFloorAreaUnit(): void {
-    if (this.settingsForms.changeFacilityFloorAreaUnit(this.form, this.floorAreaHasBadInput)) {
+    if (this.settingsForms.changeFacilityFloorAreaUnit(this.form)) {
       void this.saveProfile();
     }
   }
 
   async saveProfile(): Promise<void> {
     this.normalizeRequiredProfileText();
-    if (!this.form || this.form.invalid || this.floorAreaHasBadInput) {
+    if (!this.form || this.form.invalid) {
       this.form?.markAllAsTouched();
       return;
     }

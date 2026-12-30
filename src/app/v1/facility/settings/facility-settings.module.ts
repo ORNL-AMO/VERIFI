@@ -6,6 +6,7 @@ import { NgModule } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { IconsModule } from '@app/v1/shared/icons/icons.module';
+import { NativeNumberValidatorDirective } from '@app/v1/shared/forms/native-number-validator.directive';
 import { FacilityBackupToolsModule } from './backup/facility-backup-tools.module';
 import { FacilitySettingsComponent } from './facility-settings.component';
 import { FacilitySettingsDeleteComponent } from './delete/facility-settings-delete.component';
@@ -33,6 +34,7 @@ import { FacilitySettingsUnitsComponent } from './units/facility-settings-units.
     ConfirmationDialogComponent,
     DataValidationSettingsPanelComponent,
     IconsModule,
+    NativeNumberValidatorDirective,
     ReactiveFormsModule,
     RouterModule,
     FacilityBackupToolsModule

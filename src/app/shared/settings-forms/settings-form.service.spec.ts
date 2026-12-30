@@ -146,7 +146,7 @@ describe('SettingsFormService', () => {
 
     form.controls.size.setValue(100.5);
     form.controls.floorAreaUnit.setValue('ft2');
-    expect(service.changeFacilityFloorAreaUnit(form, false)).toBe(true);
+    expect(service.changeFacilityFloorAreaUnit(form)).toBe(true);
     const edited = service.updateFacilityFromGeneralInformationForm(form, { ...facility });
     expect(edited).toMatchObject({ size: 100.5 * 10.7639, floorAreaUnit: 'ft2' });
 

@@ -340,10 +340,12 @@ describe('Facility settings routed components', () => {
     unit.dispatchEvent(new Event('change'));
 
     expect(fixture.componentInstance.form.controls.size.value).toBeNull();
+    expect(fixture.componentInstance.form.controls.size.hasError('badInput')).toBe(true);
     expect(unit.value).toBe('ft2');
     expect(facilityHandler.update).not.toHaveBeenCalled();
 
     validity.mockRestore();
+    size.dispatchEvent(new Event('input'));
     await fixture.componentInstance.saveProfile();
     expect(facilityHandler.update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ size: undefined }), 'account-a');
   });
