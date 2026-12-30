@@ -1,5 +1,6 @@
 @let context = state();
 @let browsing = !!context?.browseDefaults;
+@let energyOnly = context?.browseDefaults?.energyOnly;
 <fieldset [formGroup]="form" [class.home-browsing]="browsing" [attr.aria-describedby]="browsing ? null : id + '-help'">
   <legend [class.visually-hidden]="browsing">{{ browsing ? 'Browsing filters' : 'Widget display settings' }}</legend>
   @if (!browsing) {
@@ -50,7 +51,7 @@
     <label><span>End month</span><input type="month" [class.v1-input]="browsing" [attr.aria-invalid]="!!feedback()" formControlName="end" [attr.aria-describedby]="id + '-error'"></label>
   }
   @for (option of visibleUnitOptions(); track option.quantity) {
-    <label><span>{{ option.quantity === 'energy' ? 'Energy units' : 'Volume / water units' }}</span>
+    <label><span>{{ energyOnly ? 'Energy unit for measured use' : option.quantity === 'energy' ? 'Energy units' : 'Volume / water units' }}</span>
       <select class="v1-select" [formControlName]="option.quantity">
         @if (!browsing) { <option value="">Base settings</option><option value="owner">Follow owner</option> }
         @else {
@@ -62,9 +63,9 @@
     </label>
   }
   @if (browsing) {
-    <fieldset class="home-radio-group"><legend>Utility energy basis</legend>
-      <label><input type="radio" [name]="id + '-energy'" [attr.name]="id + '-energy'" [formControl]="form.controls.energyTreatment" value="site"> Site</label>
-      <label><input type="radio" [name]="id + '-energy'" [attr.name]="id + '-energy'" [formControl]="form.controls.energyTreatment" value="source"> Source</label>
+    <fieldset class="home-radio-group"><legend>{{ energyOnly ? 'Energy boundary' : 'Utility energy basis' }}</legend>
+      <label><input type="radio" [name]="id + '-energy'" [attr.name]="id + '-energy'" [formControl]="form.controls.energyTreatment" value="site"> {{ energyOnly ? 'Site energy' : 'Site' }}</label>
+      <label><input type="radio" [name]="id + '-energy'" [attr.name]="id + '-energy'" [formControl]="form.controls.energyTreatment" value="source"> {{ energyOnly ? 'Source energy' : 'Source' }}</label>
     </fieldset>
     @if (context?.browseDefaults?.displayEmissions) {
       <fieldset class="home-radio-group"><legend>Emissions treatment</legend>

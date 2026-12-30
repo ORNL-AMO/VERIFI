@@ -328,8 +328,8 @@ describe('complete production Home first entry', () => {
     await router.navigateByUrl(accountPath); await settle();
     const headline = page.getByRole('region', { name: 'Fiscal year to date' });
     const month = page.getByRole('region', { name: 'April 2022 use' });
-    await expect.element(headline.getByText('Comparable through March 2022.', { exact: false })).toBeVisible();
-    await expect.element(month.getByText('Partial', { exact: true })).toBeVisible();
+    await expect.element(headline.getByText('Comparison through March 2022.', { exact: false })).toBeVisible();
+    await expect.element(month.getByText('Incomplete data', { exact: true })).toBeVisible();
     await expect.element(month.getByText('1 of 2 facilities reported', { exact: false })).toBeVisible();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('app-energy-chart table')).toBeNull();
@@ -340,11 +340,11 @@ describe('complete production Home first entry', () => {
     expect(main.scrollTop).toBe(0);
     expect(reportingHeading.getBoundingClientRect().top).toBeGreaterThan(main.getBoundingClientRect().bottom);
     releaseReporting();
-    const chart = reporting.getByRole('region', { name: 'Actual vs. calculated energy use' });
+    const chart = reporting.getByRole('region', { name: 'Actual use vs. adjusted baseline use' });
     await vi.waitFor(() => {
       fixture.detectChanges();
       const values = fixture.nativeElement.querySelector('.chart-values') as HTMLElement | undefined;
-      expect(values?.textContent).toMatch(/Actual use.*Calculated use/s);
+      expect(values?.textContent).toMatch(/Actual use.*Adjusted baseline use/s);
     }, { timeout: 15000 });
     await expect.element(chart.getByText('Analysis baseline 2020')).toBeInTheDocument();
     await expect.element(reporting.getByRole('link', { name: 'Portfolio baseline', exact: true })).toBeInTheDocument();
@@ -355,7 +355,7 @@ describe('complete production Home first entry', () => {
     expect(main.scrollTop).toBe(0);
     const monthlyChart = page.getByRole('region', { name: 'Monthly use by source' });
     await monthlyChart.getByText('View chart data').click();
-    await expect.element(monthlyChart.getByRole('table', { name: 'Monthly intervals (kWh)' })).toBeVisible();
+    await expect.element(monthlyChart.getByRole('table', { name: 'Monthly energy use (kWh)' })).toBeVisible();
     const heatmap = page.getByRole('region', { name: 'Annual use by facility' });
     heatmap.element().scrollIntoView();
     await vi.waitFor(() => {
@@ -375,7 +375,10 @@ describe('complete production Home first entry', () => {
     await opener.click(); await settle();
     const settings = page.getByRole('dialog', { name: 'Home Settings' });
     expect(settings.getByText('Volume / water units').elements()).toHaveLength(0);
-    await settings.getByRole('combobox', { name: 'Energy units' }).selectOptions('MWh');
+    const boundary = settings.getByRole('group', { name: 'Energy boundary' });
+    await expect.element(boundary.getByRole('radio', { name: 'Site energy' })).toBeChecked();
+    await expect.element(boundary.getByRole('radio', { name: 'Source energy' })).toBeVisible();
+    await settings.getByRole('combobox', { name: 'Energy unit for measured use' }).selectOptions('MWh');
     await settings.getByRole('button', { name: 'Done' }).click(); await settle();
     await expect.element(opener).toHaveFocus();
     await expect.element(page.getByText('MWh · Site energy')).toBeVisible();
@@ -400,7 +403,7 @@ describe('complete production Home first entry', () => {
     const cards = root.querySelectorAll('.energy-summary > section');
     expect(cards[1].getBoundingClientRect().top).toBeGreaterThan(cards[0].getBoundingClientRect().bottom);
     await emulateMedia('print'); await settle();
-    await expect.element(page.getByRole('table', { name: 'Monthly intervals (MWh)' })).toBeVisible();
+    await expect.element(page.getByRole('table', { name: 'Monthly energy use (MWh)' })).toBeVisible();
     expect(await database()).toEqual(before);
   });
 

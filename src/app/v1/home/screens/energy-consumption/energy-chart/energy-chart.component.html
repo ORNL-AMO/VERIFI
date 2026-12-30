@@ -1,10 +1,10 @@
 @if (hasValues()) {
   @if (facilityHeatmap()) {
     <div class="energy-chart" [style.height.px]="chartHeight()" [appV1ECharts]="option()" [deferUntilVisible]="true" aria-hidden="true"></div>
-    <p class="energy-chart-note"><span aria-hidden="true">—</span> No measured value · <span aria-hidden="true">*</span> Partial coverage</p>
+    <p class="energy-chart-note"><span aria-hidden="true">—</span> No measured value · <span aria-hidden="true">*</span> Incomplete data</p>
   } @else {
     <div class="energy-chart" [style.height.px]="chartHeight()" [appV1ECharts]="option()" [deferUntilVisible]="true" aria-hidden="true"></div>
-    @if (partialRows()) { <p class="energy-chart-note">Hatched bars indicate partial coverage.</p> }
+    @if (partialRows()) { <p class="energy-chart-note">Hatched bars show incomplete data.</p> }
   }
 } @else {
   <p class="energy-chart-empty">No measured values for these dates.</p>
@@ -15,14 +15,14 @@
     @if (dataOpen() || printing.active()) {
     <div class="energy-chart-table" role="region" aria-label="Chart data table" tabindex="0">
       <table>
-        <caption>{{ kind() === 'source' ? 'Selected period by source' : kind() === 'annual' ? 'Annual fiscal intervals' : 'Monthly intervals' }} ({{ unit() }})</caption>
+        <caption>{{ kind() === 'source' ? 'Total use by source' : kind() === 'annual' ? 'Energy use by fiscal year' : 'Monthly energy use' }} ({{ unit() }})</caption>
         @if (kind() === 'source') {
-          <thead><tr><th scope="col">Source</th><th scope="col">Energy</th><th scope="col">Coverage</th></tr></thead>
+          <thead><tr><th scope="col">Source</th><th scope="col">Energy use</th><th scope="col">Data coverage</th></tr></thead>
           <tbody>
             @for (group of groups(); track group.id; let index = $index) {
               @let amount = rows()[0].values[index];
               <tr><th scope="row">{{ group.label }}</th><td>{{ amount.value === undefined ? '—' : (amount.value | number:'1.0-2') }}</td>
-                <td>{{ amount.observed }} / {{ amount.expected }} meter-months</td></tr>
+                <td>{{ amount.observed }} of {{ amount.expected }} meter-months</td></tr>
             }
           </tbody>
         } @else {
@@ -33,12 +33,12 @@
             @for (row of rows(); track row.key) {
               <tr>
                 <th scope="row">{{ row.label }}<small>{{ row.range.start | date:'MMM yyyy':'UTC' }}@if (kind() === 'annual') { –{{ row.range.end | date:'MMM yyyy':'UTC' }} }</small>
-                  @if (row.partial) { <small>Partial period</small> }
+                  @if (row.partial) { <small>Incomplete data</small> }
                 </th>
                 @for (amount of row.values; track $index) {
                   <td>{{ amount.value === undefined ? '—' : (amount.value | number:'1.0-2') }}
-                    @if (amount.partial) { <small>Partial · {{ amount.observed }}/{{ amount.expected }}</small> }
-                    @else if (amount.value === undefined) { <small>{{ amount.expected ? 'Missing' : 'No readings expected' }}</small> }
+                    @if (amount.partial) { <small>Incomplete data · {{ amount.observed }} of {{ amount.expected }} meter-months</small> }
+                    @else if (amount.value === undefined) { <small>{{ amount.expected ? 'Missing readings' : 'No readings expected' }}</small> }
                   </td>
                 }
               </tr>

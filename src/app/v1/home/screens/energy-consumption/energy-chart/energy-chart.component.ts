@@ -75,7 +75,7 @@ export class EnergyChartComponent {
         return {
           column, row, value,
           marker: value === null ? '—' : amount.partial ? '*' : '',
-          text: `${groups[row].label} · ${period.label} (${start} – ${end})\n${usage}${amount.partial ? ' · Partial coverage' : ''}\n${amount.observed} / ${amount.expected} meter-months`
+          text: `${groups[row].label} · ${period.label} (${start} – ${end})\n${usage}${amount.partial ? ' · Incomplete data' : ''}\n${amount.observed} of ${amount.expected} meter-months`
         };
       });
     });
