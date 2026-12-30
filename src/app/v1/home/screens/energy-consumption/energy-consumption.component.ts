@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import type { HomeWidget } from '@domain/home/home-dashboard';
 import type { UtilityVisualizationSource } from '@domain/visualizations/visualization-definition';
 import { homeEnergyConsumption, homeEnergyMeters } from '@domain/home/home-energy-consumption';
+import { homeFiscalYears, homeObservedUtilityMonths } from '@domain/home/home-measured-period';
 import { homeUtilityScope } from '@domain/home/home-utilities';
 import { resolveReportingAnalysis } from '@domain/visualizations/analysis/reporting-analysis';
 import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
@@ -30,6 +31,7 @@ export class EnergyConsumptionComponent {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly printing = inject(HomePrintState);
   readonly isAccount = computed(() => this.home.owner()?.kind === 'account');
+  private readonly calendarDate = civilDate(new Date());
   private readonly display = this.browse.effective;
   private readonly inputs = computed(() => {
     const snapshot = this.home.workspace.snapshot(), owner = this.home.owner();
@@ -53,13 +55,21 @@ export class EnergyConsumptionComponent {
   });
   private readonly retry = signal(0);
   private readonly response = signal<{ request: NonNullable<ReturnType<typeof this.request>>; values?: Measures; error?: string } | undefined>(undefined);
+  readonly fiscalYears = computed(() => {
+    const inputs = this.inputs(), response = this.response();
+    if (!inputs) return { state: 'loading' as const };
+    if (!inputs.meters.length) return homeFiscalYears(inputs.record, []);
+    if (!response || response.request !== this.request()) return { state: 'loading' as const };
+    return response.values ? homeFiscalYears(inputs.record, homeObservedUtilityMonths([response.values.energy]))
+      : { state: 'error' as const, message: 'Calendarized fiscal years could not be calculated.' };
+  });
   readonly state = computed(() => {
     const inputs = this.inputs(), request = this.request(), response = this.response();
     if (inputs && !inputs.meters.length) return { state: 'empty' as const, message: 'Add or upload an energy meter to see measured consumption here.' };
     if (!request || response?.request !== request) return { state: 'loading' as const, message: 'Preparing measured energy use…' };
     if (!response.values) return { state: 'error' as const, message: response.error ?? 'Measured energy use could not be prepared.' };
     return homeEnergyConsumption(request.inputs.snapshot, request.inputs.owner, request.inputs.meters,
-      response.values.energy, response.values.cost, this.display().period);
+      response.values.energy, response.values.cost, this.calendarDate, this.display().period);
   });
   readonly measured = computed(() => { const state = this.state(); return state.state === 'ready' ? state : undefined; });
   private readonly reportingOwner = computed(() => {
@@ -168,7 +178,7 @@ export class EnergyConsumptionComponent {
       const request: VisualizationSourceRequest = { source, identity: { accountGuid: snapshot.account.guid, workspaceRevision: revision,
         definitionGuid, definitionRevision: 1, requestId: definitionGuid, scope, sourceId: source.id },
         chart: { kind: 'time-series', interval: 'monthly', defaultTraceType: 'bar', stack: 'none' },
-        period: { kind: 'all-history' }, comparison: { kind: 'none' }, series: [], dateContext: { calendarDate: civilDate(new Date()) } };
+        period: { kind: 'all-history' }, comparison: { kind: 'none' }, series: [], dateContext: { calendarDate: this.calendarDate } };
       return provider.resolve(request, signal);
     };
     const [energy, cost] = await Promise.all([resolve('energy'), resolve('cost')]);

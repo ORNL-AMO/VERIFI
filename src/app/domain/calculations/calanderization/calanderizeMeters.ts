@@ -3,7 +3,7 @@ import { getIsEnergyMeter, getIsEnergyUnit } from "@shared/sharedHelperFunctions
 import _ from 'lodash';
 import { getFiscalYear } from "../shared-calculations/calanderizationFunctions";
 import { Months } from "@shared/form-data/months";
-import { daysBetweenDates, getConsumptionUnit, getCurrentMonthsReadings, getMonthsArray, getNextMonthsBill, getPreviousMonthsBill, getUnitFromMeter } from "./calanderizationHelpers";
+import { backwardBillDaysInMonth, backwardCalendarMonths, daysBetweenDates, getConsumptionUnit, getCurrentMonthsReadings, getMonthsArray, getNextMonthsBill, getPreviousMonthsBill, getUnitFromMeter } from "./calanderizationHelpers";
 import { convertMeterData } from "../conversions/convertMeterData";
 import { EmissionsResults, SubregionEmissions } from "@data/models/eGridEmissions";
 import { combineEmissionsResults, getEmissions, getZeroEmissionsResults } from "../emissions-calculations/emissions";
@@ -138,17 +138,8 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
     customGWPs: Array<IdbCustomGWP>,
     validReadings: ReadonlySet<string>): Array<MonthlyData> {
     let calanderizeData: Array<MonthlyData> = new Array();
-    //unique year months
-    let uniqYearMonths: Array<{ year: number, month: number }> = getMonthsArray(meterData);
-    //remove first and last month for iteration since they will be used as previous and next month for calanderization
-    uniqYearMonths.shift();
-    uniqYearMonths.pop();
-
     if (meterData.length > 3) {
-        for (let uniqMonth of uniqYearMonths) {
-
-            let month: number = uniqMonth.month;
-            let year: number = uniqMonth.year;
+        for (const { year, month } of backwardCalendarMonths(meterData)) {
             let previousMonthReading: IdbUtilityMeterData = getPreviousMonthsBill(month, year, meterData);
             let currentMonthsReadings: Array<IdbUtilityMeterData> = getCurrentMonthsReadings(month, year, meterData);
             let nextMonthsReading: IdbUtilityMeterData = getNextMonthsBill(month, year, meterData);
@@ -307,13 +298,6 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
                 readingType: readingType,
                 ...totals.totalEmissions
             });
-            // Increment month/year for next iteration
-            if (month === 11) {
-                month = 0;
-                year++;
-            } else {
-                month++;
-            }
         }
     }
     return calanderizeData;
@@ -345,10 +329,7 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
     let energyUsePerDayCurrent: number = currentReading.totalEnergyUse / daysFromPrevious;
     let volumePerDayCurrent: number = currentReading.totalVolume / daysFromPrevious;
     //apply number of days of current bill
-    let daysFromCurrent: number = currentDate.getDate();
-    if (currentDate.getMonth() == previousReadingDate.getMonth()) {
-        daysFromCurrent = currentDate.getDate() - previousReadingDate.getDate();
-    }
+    const daysFromCurrent = backwardBillDaysInMonth(previousReadingDate, currentDate, currentDate.getFullYear(), currentDate.getMonth());
 
     let energyUseForCurrent: number = energyUsePerDayCurrent * daysFromCurrent;
 
@@ -373,23 +354,16 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
     let costForCurrent: number = (currentReading.totalCost / daysFromPrevious) * daysFromCurrent;
 
     //days from next bill to current bill reading
-    let nextMonthsDate: Date = getDateFromMeterData(nextReading);
+    const nextMonthsDate = getDateFromMeterData(nextReading);
     let daysFromNext: number = daysBetweenDates(currentDate, nextMonthsDate);
     //find days per energy use
     let energyUsePerDayNext: number = nextReading.totalEnergyUse / daysFromNext;
     let volumePerDayNext: number = nextReading.totalVolume / daysFromNext;
     //apply number of days of current bill (days left of month or untill next reading)
-    if (nextMonthsDate.getMonth() != currentDate.getMonth()) {
-        //if next months reading need to find until beginning of that month
-        //otherwise just will be untill that day
-        nextMonthsDate.setFullYear(currentDate.getFullYear());
-        nextMonthsDate.setMonth(currentDate.getMonth() + 1);
-        nextMonthsDate.setDate(0);
-    }
-    let daysTillNext: number = daysBetweenDates(currentDate, nextMonthsDate);
-    let energyUseForNext: number = energyUsePerDayNext * daysTillNext;
-    let costForNext: number = (nextReading.totalCost / daysFromNext) * daysTillNext;
-    let volumeForNext: number = volumePerDayNext * daysTillNext;
+    const daysTillNext = backwardBillDaysInMonth(currentDate, nextMonthsDate, currentDate.getFullYear(), currentDate.getMonth());
+    const energyUseForNext = daysTillNext ? energyUsePerDayNext * daysTillNext : 0;
+    const costForNext = daysTillNext ? (nextReading.totalCost / daysFromNext) * daysTillNext : 0;
+    let volumeForNext: number = daysTillNext ? volumePerDayNext * daysTillNext : 0;
     let hhvOrFuelEfficiencyNext: number = nextReading.heatCapacity;
     if (meter.scope == 2) {
         //vehicle

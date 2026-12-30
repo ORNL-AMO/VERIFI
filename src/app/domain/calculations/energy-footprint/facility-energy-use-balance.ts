@@ -3,7 +3,8 @@ import type { IdbFacility } from '@data/models/idbModels/facility';
 import type { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { ConvertValue } from '@domain/calculations/conversions/convertValue';
 import { getFiscalYear } from '@domain/calculations/shared-calculations/calanderizationFunctions';
-import { getCurrentMonthsReadings, getNextMonthsBill } from '@domain/calculations/calanderization/calanderizationHelpers';
+import { backwardBillDaysInMonth, getCurrentMonthsReadings, getNextMonthsBill } from '@domain/calculations/calanderization/calanderizationHelpers';
+import { getDateFromMeterData } from '@shared/dateHelperFunctions';
 import { getIsEnergyMeter, getIsEnergyUnit } from '@shared/sharedHelperFunctions';
 import { energyUseFiscalPeriod } from './energy-use-projection';
 export interface FacilityEquipmentBalanceInput {
@@ -111,9 +112,12 @@ function hasSavedCoverage(row: CalanderizedMeter, readings: readonly IdbUtilityM
   const dated = readings.map(reading => new Date(reading.year, reading.month - 1, reading.day));
   // Match canonical backward allocation's actual bills; a later valid bill must
   // never stand in for an invalid boundary bill whose NaN was normalized to zero.
-  const saved = [...readings];
-  const contributing = [...getCurrentMonthsReadings(date.getMonth(), date.getFullYear(), saved),
-    getNextMonthsBill(date.getMonth(), date.getFullYear(), saved)];
+  const saved = [...readings], year = date.getFullYear(), month = date.getMonth();
+  const contributing = getCurrentMonthsReadings(month, year, saved);
+  const closingBill = contributing.at(-1), nextBill = getNextMonthsBill(month, year, saved);
+  if (!closingBill || backwardBillDaysInMonth(getDateFromMeterData(closingBill), getDateFromMeterData(nextBill), year, month) > 0) {
+    contributing.push(nextBill);
+  }
   return dated.some(value => value <= date) && dated.some(value => value >= next)
     && contributing.every(valid);
 }

@@ -105,8 +105,11 @@ export function prepareCalendarizedObservations(meter: IdbUtilityMeter, readings
       return missing(`Invalid or missing ${field}; normalized calculation values are unavailable.`);
     if (method === 'fullMonth' && candidates.length > 1) return missing('Duplicate monthly bills; review saved data before aggregating.');
     if (!Number.isFinite(value)) return missing('Authoritative calculation is unavailable or invalid.');
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    if (allocation && (allocation.days <= 0 || allocation.days > daysInMonth)) return missing('Billing days do not fit within this calendar month.');
     return { candidates, appliedDays: allocation?.days,
-      observation: { state: 'observed', value: value!, provenance: candidates.some(reading => reading.isEstimated) ? 'estimated' : 'measured', partial: false } };
+      observation: { state: 'observed', value: value!, provenance: candidates.some(reading => reading.isEstimated) ? 'estimated' : 'measured',
+        partial: !!allocation && allocation.days < daysInMonth } };
   };
 }
 

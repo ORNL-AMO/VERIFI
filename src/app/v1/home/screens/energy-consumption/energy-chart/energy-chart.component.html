@@ -1,15 +1,15 @@
 @if (hasValues()) {
-  @if (facilityHeatmap()) {
-    <div class="energy-chart" [style.height.px]="chartHeight()" [appV1ECharts]="option()" [deferUntilVisible]="true" aria-hidden="true"></div>
-    <p class="energy-chart-note"><span aria-hidden="true">—</span> No measured value · <span aria-hidden="true">*</span> Incomplete data</p>
-  } @else {
-    <div class="energy-chart" [style.height.px]="chartHeight()" [appV1ECharts]="option()" [deferUntilVisible]="true" aria-hidden="true"></div>
-    @if (partialRows()) { <p class="energy-chart-note">Hatched bars show incomplete data.</p> }
-  }
+  <div class="energy-chart" [style.height.px]="chartHeight()" [appV1ECharts]="option()" [deferUntilVisible]="true" aria-hidden="true"></div>
+  @if (openYear(); as year) { <p class="energy-chart-note">{{ year.label }} in progress · Through {{ year.range.end | date:'MMMM yyyy':'UTC' }}</p> }
 } @else {
   <p class="energy-chart-empty">No measured values for these dates.</p>
 }
-@if (rows().length) {
+<ng-template #displayValue let-value>
+  @if (value === undefined) { <span aria-hidden="true">—</span><span class="visually-hidden">Unavailable</span> }
+  @else { {{ value | number:'1.0-2' }} }
+</ng-template>
+@let data = rows();
+@if (data.length) {
   <details #chartData [open]="printing.active() || dataOpen()" (toggle)="updateDataOpen(chartData.open)" class="energy-chart-details">
     <summary>View chart data</summary>
     @if (dataOpen() || printing.active()) {
@@ -17,12 +17,12 @@
       <table>
         <caption>{{ kind() === 'source' ? 'Total use by source' : kind() === 'annual' ? 'Energy use by fiscal year' : 'Monthly energy use' }} ({{ unit() }})</caption>
         @if (kind() === 'source') {
-          <thead><tr><th scope="col">Source</th><th scope="col">Energy use</th><th scope="col">Data coverage</th></tr></thead>
+          <thead><tr><th scope="col">Source</th><th scope="col">Energy use</th></tr></thead>
           <tbody>
             @for (group of groups(); track group.id; let index = $index) {
-              @let amount = rows()[0].values[index];
-              <tr><th scope="row">{{ group.label }}</th><td>{{ amount.value === undefined ? '—' : (amount.value | number:'1.0-2') }}</td>
-                <td>{{ amount.observed }} of {{ amount.expected }} meter-months</td></tr>
+              <tr><th scope="row">{{ group.label }}</th>
+                <td><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: data[0].values[index].value }"/></td>
+              </tr>
             }
           </tbody>
         } @else {
@@ -30,16 +30,13 @@
             @for (group of groups(); track group.id) { <th scope="col">{{ group.label }}</th> }
           </tr></thead>
           <tbody>
-            @for (row of rows(); track row.key) {
+            @for (row of data; track row.key) {
               <tr>
                 <th scope="row">{{ row.label }}<small>{{ row.range.start | date:'MMM yyyy':'UTC' }}@if (kind() === 'annual') { –{{ row.range.end | date:'MMM yyyy':'UTC' }} }</small>
-                  @if (row.partial) { <small>Incomplete data</small> }
+                  @if (row.inProgress) { <small>In progress</small> }
                 </th>
                 @for (amount of row.values; track $index) {
-                  <td>{{ amount.value === undefined ? '—' : (amount.value | number:'1.0-2') }}
-                    @if (amount.partial) { <small>Incomplete data · {{ amount.observed }} of {{ amount.expected }} meter-months</small> }
-                    @else if (amount.value === undefined) { <small>{{ amount.expected ? 'Missing readings' : 'No readings expected' }}</small> }
-                  </td>
+                  <td><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: amount.value }"/></td>
                 }
               </tr>
             }

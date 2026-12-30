@@ -77,6 +77,7 @@ describe('Home goals', () => {
       .toMatchObject({ energyUse: 0, missingValueWarning: false, meterDataComplete: false });
     expect(homeGoalResult(value, 25, true)).toMatchObject({ state: 'ready', through: new Date(2022, 0, 1), horizon: new Date(2022, 2, 1),
       improvement: 20, towardTarget: 80, partial: false });
+    expect(homeGoalResult(value, 25)).toMatchObject({ state: 'ready', through: new Date(2022, 2, 1), towardTarget: undefined, partial: true });
   });
 
   it('requires complete meter inputs from each selected facility for account reporting coverage', () => {

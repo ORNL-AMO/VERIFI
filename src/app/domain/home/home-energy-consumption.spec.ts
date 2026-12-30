@@ -12,7 +12,8 @@ const facilities = [initial.facilities[0], { ...initial.facilities[0], guid: 'ot
 const meters = facilities.slice(0, 2).map((facility, index) => ({ ...getNewIdbUtilityMeter(facility.guid, account.guid, false, 'kWh'),
   guid: String(index), name: 'Meter ' + index, source: 'Electricity' as const, includeInEnergy: true }));
 const snapshot = { ...initial, account, meters, facilities };
-type Values = Readonly<Record<string, readonly (number | undefined)[]>>;
+type Values = Readonly<Record<string, readonly (number | VisualizationObservation | undefined)[]>>;
+const calendarDate = '2025-11-01';
 
 function evidence(values: Values, measure: 'energy' | 'cost' = 'energy'): VisualizationSourceResolution {
   return { state: 'ready', identity: { accountGuid: account.guid, workspaceRevision: 1, definitionGuid: 'energy-test', definitionRevision: 1,
@@ -23,7 +24,8 @@ function evidence(values: Values, measure: 'energy' | 'cost' = 'energy'): Visual
       data: { kind: 'time-series', rows: Object.entries(values).map(([month, row]) => ({
         ...civilMonthRange(civilMonthIndex(month + '-01')), periodKey: month,
         values: Object.fromEntries(row.map((value, index): [string, VisualizationObservation] => [String(index), value === undefined
-          ? { state: 'missing', value: null, reason: 'Bill unavailable' } : { state: 'observed', value, provenance: 'measured', partial: false }]))
+          ? { state: 'missing', value: null, reason: 'Bill unavailable' }
+          : typeof value === 'number' ? { state: 'observed', value, provenance: 'measured', partial: false } : value]))
       })) } } };
 }
 
@@ -32,10 +34,10 @@ const usage = { '2024-07': [10, 20], '2024-08': [15, 20], '2024-09': [15, 20], '
 
 describe('Energy Consumption measured results', () => {
   it('uses the latest contiguous comparable fiscal month and keeps the partial newest month and facilities visible', () => {
-    const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence(usage), evidence({ '2025-10': [0, undefined] }, 'cost'));
+    const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence(usage), evidence({ '2025-10': [0, undefined] }, 'cost'), calendarDate);
     expect(result.state).toBe('ready');
     if (result.state !== 'ready') return;
-    expect(result.latest).toEqual({ value: 15, observed: 1, expected: 2, partial: true });
+    expect(result.latest).toEqual({ value: 15, observed: 1, complete: 1, expected: 2, partial: true });
     expect(result.ytd).toMatchObject({ current: { start: '2025-07-01', end: '2025-09-30' },
       previous: { start: '2024-07-01', end: '2024-09-30' }, measured: { value: 150 }, prior: { value: 100 } });
     expect(result.ytdRelative).toBe(.5);
@@ -47,7 +49,7 @@ describe('Energy Consumption measured results', () => {
   });
 
   it('does not skip a gap within fiscal YTD and keeps earlier fiscal years available', () => {
-    const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence({ ...usage, '2025-07': [undefined, 30] }), undefined,
+    const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence({ ...usage, '2025-07': [undefined, 30] }), undefined, calendarDate,
       { kind: 'fixed', basis: 'calendar', start: '2025-09-01', end: '2025-09-30' });
     expect(result).toMatchObject({ state: 'ready', ytd: undefined,
       recordedYtd: { range: { start: '2025-07-01', end: '2025-09-30' }, measured: { partial: true } },
@@ -56,7 +58,7 @@ describe('Energy Consumption measured results', () => {
 
   it('preserves zero as an observed baseline and leaves its percentage change unavailable', () => {
     const zero = { '2024-07': [0, 0], '2025-07': [0, 0], '2025-08': [3, 4] };
-    const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence(zero), undefined);
+    const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence(zero), undefined, calendarDate);
     expect(result).toMatchObject({ state: 'ready', ytdRelative: undefined,
       ytd: { prior: { value: 0 }, measured: { value: 0 } }, previousMonth: { difference: 7, relative: undefined } });
   });
@@ -64,5 +66,28 @@ describe('Energy Consumption measured results', () => {
   it('does not count meters excluded from measured energy', () => {
     const third = { ...meters[0], guid: 'excluded', includeInEnergy: false };
     expect(homeEnergyMeters({ ...snapshot, meters: [...meters, third] }, scopeOwner).map(meter => meter.guid)).toEqual(['0', '1']);
+  });
+
+  it('uses full dates for closed fiscal years and checks only elapsed months for an open fiscal year', () => {
+    const energy = evidence({ '2024-07': [10, 20], '2025-07': [10, 20], '2025-08': [12, 25] });
+    const open = { kind: 'fiscal-year', year: 2026 } as const;
+    const closed = { kind: 'fiscal-year', year: 2025 } as const;
+    const results = (period: typeof open | typeof closed, date = '2025-09-15') =>
+      homeEnergyConsumption(snapshot, scopeOwner, meters, energy, undefined, date, period);
+
+    expect(results(open)).toMatchObject({ state: 'ready', range: { start: '2025-07-01', end: '2025-08-31' }, inProgress: true,
+      total: { partial: false, complete: 4, expected: 4 }, annual: [
+        { key: '2025', inProgress: false, values: [{ partial: true, expected: 12 }, { partial: true, expected: 12 }] },
+        { key: '2026', inProgress: true, values: [{ partial: false, expected: 2 }, { partial: false, expected: 2 }] }
+      ] });
+    expect(results(open, '2025-10-15')).toMatchObject({ inProgress: true, range: { end: '2025-09-30' }, total: { partial: true, complete: 4, expected: 6 } });
+    expect(results(closed)).toMatchObject({ inProgress: false, range: { start: '2024-07-01', end: '2025-06-30' }, total: { partial: true, expected: 24 } });
+  });
+
+  it('retains an allocated subtotal and stops comparisons when a meter-month is incomplete', () => {
+    const partial = { state: 'observed', value: 15, provenance: 'measured', partial: true } as const;
+    const result = homeEnergyConsumption(snapshot, scopeOwner, meters, evidence({ ...usage, '2025-10': [partial, 30] }), undefined, calendarDate);
+    expect(result).toMatchObject({ latest: { value: 45, observed: 2, complete: 1, expected: 2, partial: true },
+      ytd: { current: { end: '2025-09-30' } }, previousMonth: { difference: undefined }, previousYear: { difference: undefined } });
   });
 });

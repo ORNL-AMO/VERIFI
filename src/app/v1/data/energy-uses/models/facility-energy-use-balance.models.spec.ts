@@ -90,13 +90,30 @@ describe('Facility energy balance', () => {
     expect(buildFacilityEnergyUseBalance(facility, 2025, canonicalMeters(facility, [backward], corrected), corrected).complete).toBe(true);
   });
 
-  it('validates the canonical next-month bill without rejecting unrelated invalid future bills', () => {
+  it.each([15, 31])('checks the next-month bill only when it covers days after the December %s reading', closingDay => {
+    const electric = bills();
+    const backward = { ...electric.projected.meter, meterReadingDataApplication: 'backward' as const };
+    const readings = [reading({ guid: 'previous-boundary', meterId: backward.guid, year: 2024, month: 12, day: 15 }),
+      ...electric.readings.map(row => ({ ...row, day: row.month === 12 ? closingDay : 15 })),
+      reading({ guid: 'first-january', meterId: backward.guid, year: 2026, month: 1, day: 5, totalEnergyUse: NaN }),
+      reading({ guid: 'later-january', meterId: backward.guid, year: 2026, month: 1, day: 20, totalEnergyUse: 10 }),
+      reading({ guid: 'february-boundary', meterId: backward.guid, year: 2026, month: 2, day: 15 })];
+    const projected = canonicalMeters(facility, [backward], readings);
+    const year = projected[0].monthlyData.filter(row => row.year === 2025);
+    const balance = buildFacilityEnergyUseBalance(facility, 2025, projected, readings);
+
+    expect(year.at(-1)?.hasMeterData).toBe(closingDay === 31);
+    expect(balance.complete).toBe(closingDay === 31);
+    expect(balance.consumption).toBeCloseTo(year.filter(row => row.hasMeterData).reduce((sum, row) => sum + row.energyUse, 0));
+  });
+
+  it('validates the first contributing next-month bill without rejecting unrelated invalid later bills', () => {
     const electric = bills();
     const backward = { ...electric.projected.meter, meterReadingDataApplication: 'backward' as const };
     const readings = [reading({ guid: 'previous', meterId: backward.guid, year: 2024, month: 12, day: 15 }),
       ...electric.readings.map(row => ({ ...row, day: 15 })),
-      reading({ guid: 'unused-january', meterId: backward.guid, year: 2026, month: 1, day: 5, totalEnergyUse: NaN }),
-      reading({ guid: 'used-january', meterId: backward.guid, year: 2026, month: 1, day: 20, totalEnergyUse: 10 }),
+      reading({ guid: 'used-january', meterId: backward.guid, year: 2026, month: 1, day: 5, totalEnergyUse: 10 }),
+      reading({ guid: 'unused-january', meterId: backward.guid, year: 2026, month: 1, day: 20, totalEnergyUse: NaN }),
       reading({ guid: 'unrelated-february', meterId: backward.guid, year: 2026, month: 2, day: 15, totalEnergyUse: NaN })];
     const projected = canonicalMeters(facility, [backward], readings);
     expect(buildFacilityEnergyUseBalance(facility, 2025, projected, readings).complete).toBe(true);

@@ -24,12 +24,10 @@ export class EnergyChartComponent {
   }
   readonly rows = computed(() => this.points().map(point => {
     const label = this.kind() === 'annual' ? 'FY ' + point.key : formatDate(point.range.start, 'MMM yy', 'en-US', 'UTC');
-    const hasData = point.values.some(value => value.value !== undefined);
-    const partial = hasData && point.values.some(value => value.partial || value.observed < value.expected);
-    return { ...point, label, partial };
+    return { ...point, label };
   }));
   readonly hasValues = computed(() => this.points().some(point => point.values.some(value => value.value !== undefined)));
-  readonly partialRows = computed(() => this.rows().some(row => row.partial));
+  readonly openYear = computed(() => this.rows().find(row => row.inProgress));
   readonly chartHeight = computed(() => {
     if (this.facilityHeatmap()) return Math.max(240, 135 + Math.min(12, this.groups().length) * 30);
     return this.kind() === 'source' ? Math.max(190, 42 + this.groups().length * 28) : 275;
@@ -37,17 +35,11 @@ export class EnergyChartComponent {
   readonly option = computed<V1EChartsOption>(() => {
     const kind = this.kind(), rows = this.rows(), groups = this.groups(), unit = this.unit();
     if (this.facilityHeatmap()) return this.annualFacilityOption(rows, groups, unit);
-    const categories = kind === 'source'
-      ? groups.map((group, index) => group.label + (rows[0]?.values[index].partial ? ' *' : ''))
-      : rows.map(row => row.label + (row.partial ? ' *' : ''));
+    const categories = kind === 'source' ? groups.map(group => group.label) : rows.map(row => row.label);
     const valueAxis = { type: 'value' as const, name: unit, nameGap: 12 };
     const categoryAxis = { type: 'category' as const, data: categories, axisLabel: {
       width: kind === 'source' ? 105 : 56, overflow: 'truncate' as const, showMinLabel: true, showMaxLabel: true
     } };
-    const bar = (value: EnergyPoint['values'][number] | undefined) => ({
-      value: value?.value ?? null,
-      ...(value?.partial ? { itemStyle: { decal: { symbol: 'rect', rotation: Math.PI / 4, dashArrayX: [1, 0], dashArrayY: [3, 3] } } } : {})
-    });
     const zoom = kind !== 'source' && categories.length > 24;
     return {
       animation: false,
@@ -57,10 +49,9 @@ export class EnergyChartComponent {
       xAxis: kind === 'source' ? valueAxis : categoryAxis,
       yAxis: kind === 'source' ? { ...categoryAxis, inverse: true } : valueAxis,
       ...(zoom ? { dataZoom: [{ type: 'slider' as const, startValue: categories.length - 24, endValue: categories.length - 1, bottom: 7, height: 17 }] } : {}),
-      series: kind === 'source' ? [{ type: 'bar', colorBy: 'data', barMaxWidth: 20, data: groups.map((_, index) => bar(rows[0]?.values[index])) }]
+      series: kind === 'source' ? [{ type: 'bar', colorBy: 'data', barMaxWidth: 20, data: groups.map((_, index) => ({ value: rows[0]?.values[index]?.value ?? null })) }]
         : groups.map((group, index) => ({ id: group.id, name: group.label, type: 'bar', stack: 'energy', stackStrategy: 'samesign',
-          barMaxWidth: 38, data: rows.map(row => bar(row.partial && row.values[index].value !== undefined
-            ? { ...row.values[index], partial: true } : row.values[index])) }))
+          barMaxWidth: 38, data: rows.map(row => ({ value: row.values[index].value ?? null })) }))
     };
   });
 
@@ -71,11 +62,11 @@ export class EnergyChartComponent {
       const end = formatDate(period.range.end, 'MMM yyyy', 'en-US', 'UTC');
       return period.values.map<HeatmapCell>((amount, row) => {
         const value = amount.value ?? null;
-        const usage = value === null ? amount.expected ? 'Missing readings' : 'No readings expected' : `${number.format(value)} ${unit}`;
+        const usage = value === null ? 'No measured value' : `${number.format(value)} ${unit}`;
         return {
           column, row, value,
-          marker: value === null ? '—' : amount.partial ? '*' : '',
-          text: `${groups[row].label} · ${period.label} (${start} – ${end})\n${usage}${amount.partial ? ' · Incomplete data' : ''}\n${amount.observed} of ${amount.expected} meter-months`
+          marker: value === null ? '—' : '',
+          text: `${groups[row].label} · ${period.label} (${start} – ${end})${period.inProgress ? ' · In progress' : ''}\n${usage}`
         };
       });
     });

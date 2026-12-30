@@ -1,8 +1,8 @@
-<ng-template #amount let-amount let-currency="currency" let-unit="unit">
+<ng-template #amount let-amount let-currency="currency" let-unit="unit" let-showCoverage="showCoverage">
   @if (amount?.value !== undefined) {
     {{ currency ? (amount.value | currency:'USD':'symbol':'1.0-2') : (amount.value | number:'1.0-2') }}
     @if (unit) { <span class="energy-unit">{{ unit }}</span> }
-    @if (amount.partial) { <span class="energy-badge">Incomplete data</span> }
+    @if (showCoverage && amount.partial) { <span class="energy-badge">Incomplete data</span> }
   } @else {
     <span class="energy-muted">—<span class="visually-hidden"> Unavailable</span></span>
   }
@@ -34,7 +34,7 @@
           }
         } @else {
           @if (current.recordedYtd; as ytd) {
-            <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: ytd.measured, unit: current.unit }"/></p>
+            <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: ytd.measured, unit: current.unit, showCoverage: true }"/></p>
             <p class="energy-period">Recorded · {{ ytd.range.start | date:'MMM yyyy':'UTC' }} – {{ ytd.range.end | date:'MMM yyyy':'UTC' }}</p>
             <p class="energy-note">A year-to-date comparison needs matching, complete data from the start of both fiscal years.</p>
           } @else { <p class="energy-note">Check the reporting year in Settings to see fiscal year-to-date use.</p> }
@@ -43,12 +43,12 @@
 
       <section class="energy-card" aria-labelledby="energy-month-heading">
         <h3 id="energy-month-heading">{{ current.latestRange.start | date:'MMMM yyyy':'UTC' }} use</h3>
-        <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.latest, unit: current.unit }"/></p>
-        @if (current.latest.value === undefined) { <p class="energy-note">No usable readings for this month.</p> }
+        <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.latest, unit: current.unit, showCoverage: true }"/></p>
+        @if (current.latest.value === undefined) { <p class="energy-note">No usable energy data for this month.</p> }
         @else if (current.latest.partial) {
           <p class="energy-note">
             @if (isAccount()) { {{ current.facilitiesReporting }} of {{ current.facilitiesExpected }} facilities reported · }
-            Data from {{ current.latest.observed }} of {{ current.latest.expected }} meters
+            Complete data from {{ current.latest.complete }} of {{ current.latest.expected }} meters
           </p>
         }
         <ng-template #monthlyChange let-comparison>
@@ -69,11 +69,11 @@
 
       <section class="energy-card" aria-labelledby="energy-period-heading">
         <h3 id="energy-period-heading">Selected period use</h3>
-        <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.total, unit: current.unit }"/></p>
-        <p class="energy-period">{{ current.range.start | date:'MMM yyyy':'UTC' }} – {{ current.range.end | date:'MMM yyyy':'UTC' }}</p>
+        <p class="energy-metric"><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.total, unit: current.unit, showCoverage: true }"/></p>
+        <p class="energy-period">{{ current.range.start | date:'MMM yyyy':'UTC' }} – {{ current.range.end | date:'MMM yyyy':'UTC' }}@if (current.inProgress) { · Fiscal year in progress }</p>
         <div class="energy-comparison">
           <span>Recorded energy cost</span>
-          <strong><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.cost, currency: true }"/></strong>
+          <strong><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: current.cost, currency: true, showCoverage: true }"/></strong>
         </div>
         @if (costUnavailable()) { <p class="energy-note">Recorded costs could not be calculated.</p> }
         @else if (current.cost.value === undefined) { <p class="energy-note">No recorded energy costs for these dates.</p> }
@@ -114,7 +114,6 @@
             @if (current.ytd; as ytd) { <th scope="col">YTD through {{ ytd.current.end | date:'MMM yyyy':'UTC' }} ({{ current.unit }})</th> }
             <th scope="col">Selected period ({{ current.unit }})</th>
             <th scope="col">Recorded cost</th>
-            <th scope="col">Data coverage</th>
           </tr></thead>
           <tbody>
             @for (row of detailRows(); track row.id) {
@@ -125,7 +124,6 @@
                 @if (current.ytd) { <td><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: row.ytd }"/></td> }
                 <td><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: row.total }"/></td>
                 <td><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: row.cost, currency: true }"/></td>
-                <td>{{ row.total.expected ? row.total.observed + ' of ' + row.total.expected + ' meter-months' : '—' }}</td>
               </tr>
             }
           </tbody>
@@ -141,7 +139,7 @@
           <thead><tr><th scope="col">Source</th><th scope="col">Meters</th><th scope="col">Selected period</th>
             <th scope="col">{{ current.latestRange.start | date:'MMM yyyy':'UTC' }}</th>
             <th scope="col">{{ current.previousYear ? (current.previousYear.range.start | date:'MMM yyyy':'UTC') : 'Same month last year' }}</th>
-            <th scope="col">Monthly average</th><th scope="col">Recorded cost</th><th scope="col">Data coverage</th></tr></thead>
+            <th scope="col">Monthly average</th><th scope="col">Recorded cost</th></tr></thead>
           <tbody>
             @for (source of current.sourceDetails; track source.id) {
               <tr><th scope="row">{{ source.label }}</th><td>{{ source.meterCount }}</td>
@@ -150,7 +148,6 @@
                 <td><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: source.lastYear }"/></td>
                 <td><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: source.average }"/></td>
                 <td><ng-container [ngTemplateOutlet]="amount" [ngTemplateOutletContext]="{ $implicit: source.cost, currency: true }"/></td>
-                <td>{{ source.total.observed }} of {{ source.total.expected }} meter-months</td>
               </tr>
             }
           </tbody>

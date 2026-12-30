@@ -6,8 +6,7 @@ import { DOCUMENT } from '@angular/common';
 import { Router } from '@angular/router';
 import { InteractivityChecker } from '@angular/cdk/a11y';
 import { TemplatePortal } from '@angular/cdk/portal';
-import { Component, DestroyRef, ElementRef, TemplateRef, ViewChild, ViewContainerRef, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
-import { homeFiscalYears } from '@domain/home/home-facility-totals';
+import { Component, DestroyRef, ElementRef, TemplateRef, ViewChild, ViewContainerRef, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { inventoryScopeBreadcrumbs, type PageBreadcrumb } from '@app/v1/shared/page-identity/page-identity.component';
 import { homeScreenRoute } from '@app/v1/routing/workspace-route';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
@@ -15,10 +14,13 @@ import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.s
 import { HomeContext } from '../context/home-context.service';
 import { homeRouteOwner } from '../context/home-route-owner';
 import { HomePrintState } from '../display/home-print-state.service';
+import { HomeUtilityHistory } from '../display/home-utility-history.service';
+import { EnergyConsumptionComponent } from '../screens/energy-consumption/energy-consumption.component';
 import { HomeEditor } from './editing/home-editor.service';
 import type { HomeBrowseDisplayDefaults, HomeFiscalYearOptions } from '../display/display-controls/display-controls.component';
 
-@Component({ selector: 'app-home-dashboard', standalone: false, templateUrl: './dashboard.component.html', styleUrls: ['./dashboard.component.css'] })
+@Component({ selector: 'app-home-dashboard', standalone: false, templateUrl: './dashboard.component.html', styleUrls: ['./dashboard.component.css'],
+  providers: [HomeUtilityHistory] })
 export class HomeDashboardComponent {
   readonly home = inject(HomeContext);
   readonly navigation = inject(WorkspaceNavigationService);
@@ -26,6 +28,7 @@ export class HomeDashboardComponent {
   readonly returns = inject(HomeReturnService);
   readonly editor = inject(HomeEditor);
   readonly printing = inject(HomePrintState);
+  private readonly utilityHistory = inject(HomeUtilityHistory);
   private readonly router = inject(Router);
   readonly energyConsumption = computed(() => this.home.context.routeState().homeScreen === 'energy-consumption');
   readonly editingLayout = computed(() => !this.printing.active() && this.editor.session()?.mode === 'edit');
@@ -68,10 +71,9 @@ export class HomeDashboardComponent {
     );
   });
   readonly settingsOpen = signal(false);
-  readonly fiscalYears = computed<HomeFiscalYearOptions>(() => {
-    const snapshot = this.home.workspace.snapshot(), owner = this.home.owner();
-    return snapshot && owner ? homeFiscalYears(snapshot, owner, this.energyConsumption() ? 'energy' : undefined) : { state: 'loading' };
-  });
+  private readonly energyScreen = viewChild(EnergyConsumptionComponent);
+  readonly fiscalYears = computed<HomeFiscalYearOptions>(() => this.energyConsumption()
+    ? this.energyScreen()?.fiscalYears() ?? { state: 'loading' } : this.utilityHistory.fiscalYears());
   readonly browseDefaults = computed<HomeBrowseDisplayDefaults | undefined>(() => {
     const owner = this.home.owner(), account = this.home.workspace.account();
     const record = owner?.kind === 'facility' ? this.home.workspace.facilities().find(facility => facility.guid === owner.guid) : owner ? account : undefined;
@@ -103,6 +105,7 @@ export class HomeDashboardComponent {
   constructor() {
     const release = this.editor.attach();
     inject(DestroyRef).onDestroy(() => { release(); this.closeSettings(false); this.hide(); });
+    effect(() => this.utilityHistory.active.set(!this.energyConsumption() && (!!this.standardOverview() || this.settingsOpen())));
     effect(() => {
       const active = this.modal.activePortal(), context = this.settingsIdentity();
       untracked(() => {

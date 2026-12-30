@@ -7,13 +7,14 @@ import { fiscalRange, fiscalYear, validCivil, type UtilityCalendar } from '../vi
 import { unavailableObservation } from '../visualizations/utility/utility-quality';
 import type { HomeOwner } from './home-dashboard';
 import { homeUtilityMeters, homeUtilityResolved, homeUtilitySum } from './home-utilities';
+import { homeFiscalWindow, homeMeasuredRange, homeObservedUtilityMonths, validHomeFiscalCalendar, type HomeMonthRange } from './home-measured-period';
 
-export interface EnergyRange { readonly start: string; readonly end: string }
 type Meter = Readonly<IdbUtilityMeter>;
 export interface EnergyAmount {
   readonly value?: number;
   readonly partial: boolean;
   readonly observed: number;
+  readonly complete: number;
   readonly expected: number;
 }
 export interface EnergyGroup {
@@ -23,7 +24,8 @@ export interface EnergyGroup {
 }
 export interface EnergyPoint {
   readonly key: string;
-  readonly range: EnergyRange;
+  readonly range: HomeMonthRange;
+  readonly inProgress?: boolean;
   readonly values: readonly EnergyAmount[];
 }
 const MISSING = unavailableObservation('No usable reading for this meter and month.');
@@ -31,12 +33,6 @@ const RETIRED = unavailableObservation('The meter was retired before this month.
 
 export function homeEnergyMeters(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner) {
   return homeUtilityMeters(snapshot, owner, 'energy').filter(meter => meter.includeInEnergy !== false);
-}
-
-export function homeEnergyCalendar(record: UtilityCalendar): boolean {
-  return record.fiscalYear === 'calendarYear' || record.fiscalYear === 'nonCalendarYear'
-    && Number.isInteger(record.fiscalYearMonth) && record.fiscalYearMonth >= 0 && record.fiscalYearMonth < 12
-    && typeof record.fiscalYearCalendarEnd === 'boolean';
 }
 
 function monthlyEvidence(result: VisualizationSourceResolution | undefined) {
@@ -50,16 +46,18 @@ function monthlyEvidence(result: VisualizationSourceResolution | undefined) {
     const id = series.get(meter.guid);
     return (id ? rows.get(month)?.[id] : undefined) ?? MISSING;
   }
-  return { rows, observation, units: new Set(resolved?.series.map(item => item.unit)) };
+  return { observation, units: new Set(resolved?.series.map(item => item.unit)) };
 }
 
 function amount(values: readonly VisualizationObservation[]): EnergyAmount {
   const sum = homeUtilitySum(values);
   return { value: sum.state === 'observed' ? sum.value : undefined, partial: sum.state === 'observed' && sum.partial,
-    observed: values.filter(value => value.state === 'observed').length, expected: values.filter(value => value.state !== 'excluded').length };
+    observed: values.filter(value => value.state === 'observed').length,
+    complete: values.filter(value => value.state === 'observed' && !value.partial).length,
+    expected: values.filter(value => value.state !== 'excluded').length };
 }
 
-function monthSpan(range: EnergyRange) {
+function monthSpan(range: HomeMonthRange) {
   const first = civilMonthIndex(range.start), last = civilMonthIndex(range.end);
   return Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
 }
@@ -85,7 +83,7 @@ function comparableMonth(meters: readonly Meter[], observed: ReturnType<typeof m
 /** Compare a contiguous fiscal YTD from the first month. Missing rows never shorten just one side. */
 function matchedYtd(calendar: UtilityCalendar, through: string, meters: readonly Meter[],
   observation: ReturnType<typeof monthlyEvidence>['observation']) {
-  if (!homeEnergyCalendar(calendar)) return;
+  if (!validHomeFiscalCalendar(calendar)) return;
   const fiscal = fiscalRange(fiscalYear(through, calendar), calendar);
   if (!validCivil(fiscal.start)) return;
   const start = civilMonthIndex(fiscal.start), last = civilMonthIndex(through);
@@ -98,33 +96,17 @@ function matchedYtd(calendar: UtilityCalendar, through: string, meters: readonly
     previous: { start: civilMonthRange(start - 12).start, end: civilMonthRange(cutoff - 12).end } };
 }
 
-function selectedRange(history: readonly number[], calendar: UtilityCalendar, period?: VisualizationPeriod): EnergyRange | undefined {
-  const latest = history.at(-1);
-  if (period?.kind === 'fixed') return validCivil(period.start) && validCivil(period.end) && period.start <= period.end ? period : undefined;
-  if (period?.kind === 'fiscal-year') {
-    if (!homeEnergyCalendar(calendar)) return;
-    const fiscal = fiscalRange(period.year, calendar);
-    if (!validCivil(fiscal.start) || !validCivil(fiscal.end)) return;
-    const through = history.filter(month => month >= civilMonthIndex(fiscal.start) && month <= civilMonthIndex(fiscal.end)).at(-1);
-    return through === undefined ? fiscal : { start: fiscal.start, end: civilMonthRange(through).end };
-  }
-  if (latest === undefined) return;
-  const first = period?.kind === 'all-history' ? history[0] : Math.max(12, latest - 11);
-  return { start: civilMonthRange(first).start, end: civilMonthRange(latest).end };
-}
-
 export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner, meters: readonly Meter[],
-  energyResult: VisualizationSourceResolution, costResult: VisualizationSourceResolution | undefined, period?: VisualizationPeriod) {
+  energyResult: VisualizationSourceResolution, costResult: VisualizationSourceResolution | undefined, calendarDate: string, period?: VisualizationPeriod) {
   const record = owner.kind === 'account' ? snapshot.account : snapshot.facilities.find(facility => facility.guid === owner.guid);
   if (!record) return { state: 'error' as const, message: 'The owner’s energy settings are unavailable.' };
   const energy = monthlyEvidence(energyResult), cost = monthlyEvidence(costResult);
   if (energy.units.size > 1) return { state: 'error' as const, message: 'The selected meters use incompatible units. Choose a common energy unit in Home Settings.' };
 
-  const observedMonths = [...energy.rows.keys()].filter(month => meters.some(meter => energy.observation(meter, month).state === 'observed')).sort((a, b) => a - b);
-  const range = selectedRange(observedMonths, record, period);
-  if (!range) return period?.kind === 'fiscal-year'
-    ? { state: 'error' as const, message: 'Check the owner’s fiscal calendar and selected fiscal year.' }
-    : { state: 'empty' as const, message: 'No usable measured energy readings are available for this view.' };
+  const observedMonths = homeObservedUtilityMonths([energyResult]);
+  const { range, inProgress, periodIssue } = homeMeasuredRange(record, observedMonths, calendarDate, period);
+  if (periodIssue) return { state: 'error' as const, message: periodIssue };
+  if (!range) return { state: 'empty' as const, message: 'No usable measured energy readings are available for this view.' };
   const count = civilMonthIndex(range.end) - civilMonthIndex(range.start) + 1;
   if (count > 12000 || count * meters.length > 250000)
     return { state: 'error' as const, message: 'This date range is too large. Choose a shorter range in Home Settings.' };
@@ -134,11 +116,12 @@ export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner:
     ? snapshot.facilities.filter(facility => facility.accountId === snapshot.account.guid).map(facility =>
       ({ id: facility.guid, label: facility.name, meters: meters.filter(meter => meter.facilityId === facility.guid) }))
     : meters.map(meter => ({ id: meter.guid, label: meter.name, meters: [meter] }));
-  const measured = (members: readonly Meter[], window: EnergyRange, read = energy.observation) =>
+  const measured = (members: readonly Meter[], window: HomeMonthRange, read = energy.observation) =>
     amount(monthSpan(window).flatMap(month => members.map(meter => read(meter, month))));
   const latestMonth = civilMonthIndex(range.end), latestRange = civilMonthRange(latestMonth);
   const latest = measured(meters, latestRange);
-  const fiscalStart = homeEnergyCalendar(record) ? fiscalRange(fiscalYear(range.end, record), record).start : undefined;
+  const validCalendar = validHomeFiscalCalendar(record);
+  const fiscalStart = validCalendar ? fiscalRange(fiscalYear(range.end, record), record).start : undefined;
   const recordedRange = fiscalStart && validCivil(fiscalStart) ? { start: fiscalStart, end: range.end } : undefined;
   const recordedYtd = recordedRange && { range: recordedRange, measured: measured(meters, recordedRange) };
   const ytdRanges = matchedYtd(record, range.end, meters, energy.observation);
@@ -153,27 +136,27 @@ export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner:
     return { range: bounds, previous, difference: Number.isFinite(difference) ? difference : undefined, relative: Number.isFinite(relative) ? relative : undefined };
   };
   const unit = energy.units.values().next().value ?? record.energyUnit;
-  const rows = (dimensions: readonly EnergyGroup[], window: EnergyRange) => dimensions.map(group => measured(group.meters, window));
+  const rows = (dimensions: readonly EnergyGroup[], window: HomeMonthRange) => dimensions.map(group => measured(group.meters, window));
   const monthly = monthSpan(range).map(month => {
     const bounds = civilMonthRange(month);
     return { key: bounds.start, range: bounds, values: rows(sources, bounds) };
   });
   const annualGroups = owner.kind === 'account' ? groups.filter(group => group.meters.length > 0) : sources;
   const annual: EnergyPoint[] = [];
-  if (observedMonths.length && homeEnergyCalendar(record)) {
+  if (observedMonths.length && validCalendar) {
     const first = fiscalYear(civilMonthRange(observedMonths[0]).start, record), last = fiscalYear(civilMonthRange(observedMonths.at(-1)!).start, record);
     for (let year = first; year <= last; year++) {
-      const bounds = fiscalRange(year, record);
-      if (validCivil(bounds.start) && validCivil(bounds.end)) annual.push({ key: String(year), range: bounds, values: rows(annualGroups, bounds) });
+      const window = homeFiscalWindow(record, year, observedMonths, calendarDate);
+      if (window?.range) annual.push({ key: String(year), range: window.range, inProgress: window.inProgress, values: rows(annualGroups, window.range) });
     }
   }
   const previousYear = compare(12), previousMonth = compare(1);
   const ytdRelative = ytd && ytd.measured.value !== undefined && ytd.prior.value !== undefined && ytd.prior.value > 0
     ? (ytd.measured.value - ytd.prior.value) / ytd.prior.value : undefined;
 
-  return { state: 'ready' as const, unit, range, latestRange, latest, previousMonth, previousYear, ytd, recordedYtd,
+  return { state: 'ready' as const, unit, range, inProgress, latestRange, latest, previousMonth, previousYear, ytd, recordedYtd,
     ytdRelative: Number.isFinite(ytdRelative) ? ytdRelative : undefined,
-    validCalendar: homeEnergyCalendar(record), total: measured(meters, range), cost: measured(meters, range, cost.observation),
+    validCalendar, total: measured(meters, range), cost: measured(meters, range, cost.observation),
     sources, sourceTotals: rows(sources, range), monthly, annualGroups, annual,
     facilitiesReporting: owner.kind === 'account' ? groups.filter(group => measured(group.meters, latestRange).observed > 0).length : undefined,
     facilitiesExpected: owner.kind === 'account' ? groups.filter(group => measured(group.meters, latestRange).expected > 0).length : undefined,

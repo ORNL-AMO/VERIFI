@@ -3,6 +3,7 @@ import { monthlyPatternsCalendar } from '../visualization-monthly-patterns';
 import { isCompositionChart } from '../visualization-composition';
 import { resolveUtilityComposition } from './utility-composition';
 import { visualizationInterval } from '../visualization-interval';
+import { civilMonthIndex } from '../visualization-periods';
 import { emptyMonthlySource } from '../visualization-monthly-combination';
 import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
 import type { CalanderizedMeter, MonthlyData } from '@data/models/calanderization';
@@ -105,7 +106,7 @@ export function resolveCalendarizedUtility(snapshot: AccountWorkspaceSnapshot, r
     if (!months.length) return { identity, state: 'empty', periods: [], message: 'No utility periods can be resolved from this saved history.' };
     const selectedKeys = new Set(months.map(month => month.key));
     const projectionByMeter = new Map(eligible.map(meter => [meter.guid, projectMeter(snapshot, source, meter,
-      canonicalByMeter.get(meter.guid), readingsByMeter.get(meter.guid) ?? [], record, selectedKeys, projectionEvidence, isYtd)]));
+      canonicalByMeter.get(meter.guid), readingsByMeter.get(meter.guid) ?? [], record, selectedKeys, projectionEvidence)]));
     const monthlyRows: (TimeSeriesRow & { basis: 'calendar' | 'fiscal' })[] = months.map(month => {
       const values: Record<string, VisualizationObservation> = {};
       for (const bucket of buckets) {
@@ -173,9 +174,31 @@ function indexReadings(readings: readonly IdbUtilityMeterData[]) {
   return byMeter;
 }
 
+/** Find available months without expanding every selected meter over the portfolio's entire history. */
+export function observedCalendarizedUtilityMonths(snapshot: AccountWorkspaceSnapshot, scope: VisualizationSourceRequest['identity']['scope'],
+  sources: readonly UtilityVisualizationSource[], meters: readonly CalanderizedMeter[]): readonly number[] {
+  const canonical = new Map(meters.map(item => [item.meter.guid, item]));
+  if (canonical.size !== meters.length) throw new Error('Duplicate canonical meter results prevent a safe utility projection.');
+  const readings = indexReadings(snapshot.meterData), observed = new Set<number>();
+  for (const source of sources) {
+    const selection = resolveUtilitySelection(snapshot, scope, source);
+    for (const meter of selection.meters.filter(meter => utilityMeterEligible(meter, source))) {
+      const projected = canonical.get(meter.guid);
+      if (!projected) continue;
+      const keys = new Set(projected.monthlyData.map(month => `${month.year}-${String(month.monthNumValue + 1).padStart(2, '0')}`));
+      // Availability follows canonical inputs and stays stable when changing display units or energy basis.
+      const values = projectMeter(snapshot, { ...source, settings: undefined }, meter, projected, readings.get(meter.guid) ?? [], () => {}, keys);
+      for (const [key, value] of values) {
+        if (value.state === 'observed') observed.add(civilMonthIndex(`${key}-01`));
+      }
+    }
+  }
+  return [...observed].sort((a, b) => a - b);
+}
+
 function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisualizationSource, meter: IdbUtilityMeter, projected: CalanderizedMeter | undefined,
   readings: readonly IdbUtilityMeterData[], record: (meter: IdbUtilityMeter, key: string, reason: string) => void,
-  selectedKeys: ReadonlySet<string>, projectionEvidence?: UtilityProjectionEvidence, markPartialMonths = false) {
+  selectedKeys: ReadonlySet<string>, projectionEvidence?: UtilityProjectionEvidence) {
   const observations = new Map<string, VisualizationObservation>();
   const ownershipInvalid = readings.some(reading => reading.accountId !== snapshot.account.guid || reading.facilityId !== meter.facilityId);
   const actualKeys = [...new Set((projected?.monthlyData.length ? projected.monthlyData.map(month => `${month.year}-${String(month.monthNumValue + 1).padStart(2, '0')}`)
@@ -216,8 +239,6 @@ function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisuali
     let observation = ownershipInvalid ? unavailableObservation('Saved readings contradict their meter ownership.')
       : duplicateKeys.has(key) ? unavailableObservation('Duplicate canonical monthly results cannot be safely aggregated.')
       : evidence.observation;
-    if (markPartialMonths && observation.state === 'observed' && evidence.appliedDays !== undefined
-      && evidence.appliedDays < new Date(year, month + 1, 0).getDate()) observation = { ...observation, partial: true };
     if (savedUnitError && observation.state !== 'excluded') observation = unavailableObservation(savedUnitError);
     const candidates = evidence.candidates;
     if (observation.state === 'observed' && !meter.canBeNegative && source.measure !== 'cost'
