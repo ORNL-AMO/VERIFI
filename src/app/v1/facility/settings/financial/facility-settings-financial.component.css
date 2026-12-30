@@ -1,0 +1,95 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.facility-reporting-form,
+.facility-closure {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.facility-closure {
+  margin-inline: -1rem;
+  padding: 1rem 1rem 0;
+  border-top: 1px solid var(--v1-border);
+}
+
+.facility-closure__summary {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: .5rem .7rem;
+}
+
+.facility-closure__icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--v1-radius-sm);
+  background: color-mix(in srgb, var(--v1-facility) 12%, var(--v1-surface));
+  color: var(--v1-facility);
+}
+
+.facility-closure__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .65rem;
+}
+
+.facility-closure h3,
+.facility-closure p,
+.facility-closure dd {
+  margin: 0;
+}
+
+.facility-closure h3 { font-size: 1.05rem; }
+
+.facility-closure__dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem 1.75rem;
+  margin: 0;
+}
+
+.facility-closure__dates dt,
+.facility-closure__dates span {
+  color: var(--v1-muted);
+  font-size: .8rem;
+}
+
+.facility-closure__dates dd {
+  color: var(--v1-text);
+  font-weight: 700;
+}
+
+.facility-closure__dates span { font-weight: 400; }
+
+.facility-closure__editor {
+  display: grid;
+  gap: .65rem;
+  padding: .8rem;
+  border: 1px solid var(--v1-border);
+  border-radius: var(--v1-radius-sm);
+  background: var(--v1-content-block);
+}
+
+.facility-closure__editor-title { font-size: .95rem; }
+.facility-closure__editor > p { font-size: .875rem; }
+.facility-closure__controls { display: grid; justify-items: start; gap: .65rem; }
+.facility-closure__field { width: min(100%, 13rem); }
+.facility-closure__field input[aria-invalid='true'] { border-color: var(--v1-danger); }
+.facility-closure__error { color: var(--v1-danger); }
+
+.facility-closure__feedback {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  color: var(--v1-muted);
+  font-size: .85rem;
+}
+
+.facility-closure__feedback--saved { color: var(--v1-success); }

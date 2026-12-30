@@ -46,8 +46,8 @@ import {
 import { StatusEntityRef, StatusEvaluation, StatusFinding, makeFinding } from './status.models';
 import { statusDisplayName } from './status-labels';
 import { DataStalenessMonths } from './status.settings';
-import { closedMeterReportingFindings, closedPredictorReportingFindings, closedReportingMonth, readingMonthIndex } from './status-closure';
-import { missingPeriodsThrough } from '@shared/facility-closure';
+import { closedMeterReportingFindings, closedPredictorReportingFindings, closedReportingMonth } from './status-closure';
+import { missingPeriodsThrough, readingMonthIndex } from '@shared/facility-closure';
 
 /** Executable implementation of docs/v1-data-validation-rules.md. */
 

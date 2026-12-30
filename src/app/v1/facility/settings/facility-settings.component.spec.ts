@@ -46,6 +46,7 @@ describe('Facility settings routed components', () => {
   let account: ReturnType<typeof signal<IdbAccount | undefined>>;
   let selectedFacility: ReturnType<typeof signal<IdbFacility | undefined>>;
   let facilities: ReturnType<typeof signal<IdbFacility[]>>;
+  let facilityMeterData: ReturnType<typeof signal<{ year: number; month: number }[]>>;
   let canWrite: ReturnType<typeof signal<boolean>>;
   let commandBoundary: { execute: ReturnType<typeof vi.fn>; recoverCommittedPublication: ReturnType<typeof vi.fn> };
   let publishedPatches: WorkspacePatch[];
@@ -84,6 +85,7 @@ describe('Facility settings routed components', () => {
     account = signal(accountFixture());
     selectedFacility = signal(facilityFixture('facility-a'));
     facilities = signal([selectedFacility()!, facilityFixture('facility-b')]);
+    facilityMeterData = signal<{ year: number; month: number }[]>([]);
     canWrite = signal(true);
     publishedPatches = [];
     commandBoundary = {
@@ -159,6 +161,7 @@ describe('Facility settings routed components', () => {
             status: () => 'ready',
             selectedFacility,
             facilities,
+            facilityMeterData,
             accountAnalyses: signal([]),
             accountReports: signal([]),
             canWrite,
@@ -648,40 +651,48 @@ describe('Facility settings routed components', () => {
     const fixture = createDetail(FacilitySettingsFinancialComponent);
     const component = fixture.componentInstance;
     const modal = TestBed.inject(ModalPortalService);
+    const month = component.closureForm.controls.month;
 
     buttonByText(fixture, 'Close this facility').click();
-    expect(modal.workspaceBlocked()).toBe(true);
-    await component.confirmClosure();
+    fixture.detectChanges();
+    expect(modal.activePortal()).toBeNull();
+    expect(buttonByText(fixture, 'Save closing month').disabled).toBe(true);
+    await component.saveClosure();
     expect(closureHandler.update).not.toHaveBeenCalled();
-    component.closureMonthControl.setValue('2025-13');
-    await component.confirmClosure();
+    month.setValue('2025-13');
+    await component.saveClosure();
     expect(closureHandler.update).not.toHaveBeenCalled();
 
-    component.closureMonthControl.setValue('2025-06');
-    await component.confirmClosure();
+    month.setValue('2025-06');
+    await component.saveClosure();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('June 2025');
+    expect(fixture.nativeElement.textContent).toContain('Closing month saved.');
     expect(modal.activePortal()).toBeNull();
     expect(closureHandler.update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ guid: 'facility-a' }), '2025-06', 'account-a');
     expect(publishedPatches[0]).toEqual({ collections: [{ collection: 'facilities', upsert: [expect.objectContaining({ closureMonth: '2025-06' })] }] });
 
     buttonByText(fixture, 'Change closing month').click();
-    expect(component.closureMonthControl.value).toBe('2025-06');
-    component.closureMonthControl.setValue('2025-07');
+    expect(month.value).toBe('2025-06');
+    month.setValue('2025-07');
     closureHandler.update.mockRejectedValueOnce(new Error('Transaction aborted'));
-    await component.confirmClosure();
+    await component.saveClosure();
+    fixture.detectChanges();
     expect(component.closureSaveError()).toContain('could not be saved');
-    expect(component.closureMonthControl.value).toBe('2025-07');
-    expect(modal.activePortal()).toBeInstanceOf(TemplatePortal);
-    await component.confirmClosure();
+    expect(month.value).toBe('2025-07');
+    expect(fixture.nativeElement.querySelector('.facility-closure [role="alert"]').textContent).toContain('could not be saved');
+    expect(modal.activePortal()).toBeNull();
+    await component.saveClosure();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('July 2025');
 
     buttonByText(fixture, 'Clear closing month').click();
-    component.cancelClosureDialog();
+    fixture.detectChanges();
+    buttonByText(fixture, 'Cancel').click();
+    fixture.detectChanges();
     expect(selectedFacility()!.closureMonth).toBe('2025-07');
     buttonByText(fixture, 'Clear closing month').click();
-    await component.confirmClosure();
+    await component.saveClosure();
     fixture.detectChanges();
     expect(buttonByText(fixture, 'Close this facility')).toBeTruthy();
     expect(selectedFacility()).not.toHaveProperty('closureMonth');
@@ -690,11 +701,23 @@ describe('Facility settings routed components', () => {
     expect(lifecycle.refreshAccountCatalog).not.toHaveBeenCalled();
   });
 
+  it('shows the latest utility bill month separately from the closing month', () => {
+    selectedFacility.set({ ...selectedFacility()!, closureMonth: '2026-02' });
+    const fixture = createDetail(FacilitySettingsFinancialComponent);
+    const closure = fixture.nativeElement.querySelector('.facility-closure') as HTMLElement;
+    expect(closure.textContent).toContain('No utility readings yet');
+
+    facilityMeterData.set([{ year: 2026, month: 3 }, { year: 2026, month: 2 }, { year: 2026, month: 13 }]);
+    fixture.detectChanges();
+
+    expect(closure.querySelector('dl')?.textContent).toMatch(/Last reporting month\s*February 2026.*Latest data entered\s*March 2026/s);
+  });
+
   it.each([false, true])('recovers a closing month refresh without repeating the write (already committed: %s)', async committed => {
     const fixture = createDetail(FacilitySettingsFinancialComponent);
     const component = fixture.componentInstance;
     buttonByText(fixture, 'Close this facility').click();
-    component.closureMonthControl.setValue('2025-06');
+    component.closureForm.controls.month.setValue('2025-06');
     closureHandler.update.mockRejectedValueOnce(new WorkspaceWriteError(
       committed ? 'persistence-failed' : 'stale-workspace', 'Injected failure', undefined, committed
     ));
@@ -702,9 +725,9 @@ describe('Facility settings routed components', () => {
       selectedFacility.set({ ...selectedFacility()!, closureMonth: committed ? '2025-06' : '2025-07' });
     });
 
-    await component.confirmClosure();
+    await component.saveClosure();
     expect(component.closureRefreshReason()).toBe(committed ? 'committed' : 'stale');
-    await component.confirmClosure();
+    await component.saveClosure();
     fixture.detectChanges();
 
     expect(commandBoundary.recoverCommittedPublication).toHaveBeenCalledExactlyOnceWith('account-a', !committed);

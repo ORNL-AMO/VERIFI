@@ -5,7 +5,7 @@ import { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { buildCalendarizationSummaries } from '@domain/calculations/calanderization/calendarizationExample';
 import { getDateFromMeterData } from '@shared/dateHelperFunctions';
-import { facilityClosureMonthIndex, missingPeriodsThrough } from '@shared/facility-closure';
+import { facilityClosureMonthIndex, missingPeriodsThrough, readingMonthIndex } from '@shared/facility-closure';
 import { makeFinding, StatusEntityRef, StatusFinding } from './status.models';
 
 /** A scheduled future closure does not alter current Todos. */
@@ -87,13 +87,6 @@ function completeBackwardMonths(meter: IdbUtilityMeter, readings: readonly IdbUt
     if (daysApplied === new Date(year, month + 1, 0).getDate()) completeMonths.push(monthIndex);
   }
   return completeMonths;
-}
-
-export function readingMonthIndex(reading: { year: number; month: number }): number {
-  const { year, month } = reading;
-  return Number.isInteger(year) && year >= 1 && year <= 9999 && Number.isInteger(month) && month >= 1 && month <= 12
-    ? year * 12 + month - 1
-    : Number.NaN;
 }
 
 function closedReportingFindings(

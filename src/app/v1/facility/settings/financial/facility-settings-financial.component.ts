@@ -1,25 +1,26 @@
 import { TemplatePortal } from '@angular/cdk/portal';
-import { Component, TemplateRef, ViewChild, ViewContainerRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { FormControl } from '@angular/forms';
+import { Component, ElementRef, Injector, TemplateRef, ViewChild, ViewContainerRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { FormControl, FormGroup } from '@angular/forms';
 import { FinancialForm } from '@shared/settings-forms/settings-form.models';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { FacilityClosureCommandHandler, FacilityClosureTarget } from '@data/account-workspace/handlers/facility-closure-command-handler.service';
 import { WorkspaceWriteError } from '@data/account-workspace/workspace-commands.models';
-import { isFacilityClosureMonth } from '@shared/facility-closure';
+import { facilityClosureMonthIndex, isFacilityClosureMonth, readingMonthIndex } from '@shared/facility-closure';
 import { Months } from '@shared/form-data/months';
 import { SettingsFormService } from '@shared/settings-forms/settings-form.service';
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
+import { UnsavedChangesService } from '@app/v1/shared/navigation/unsaved-changes.service';
 import { FacilitySettingsDetailBase } from '../facility-settings-detail.base';
 
-interface ClosureDialog {
+interface ClosureEditor {
   readonly target: FacilityClosureTarget;
-  readonly mode: 'close' | 'change' | 'clear';
+  readonly mode: 'date' | 'clear';
 }
 
 @Component({
   selector: 'app-facility-settings-financial',
   templateUrl: './facility-settings-financial.component.html',
-  host: { style: 'display: block;' },
+  styleUrl: './facility-settings-financial.component.css',
   standalone: false
 })
 export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBase {
@@ -27,6 +28,12 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
   private readonly modalPortal = inject(ModalPortalService);
   private readonly viewContainerRef = inject(ViewContainerRef);
   private readonly closureHandler = inject(FacilityClosureCommandHandler);
+  private readonly injector = inject(Injector);
+  private reportingFacilityGuid?: string;
+  private readonly closureAction = viewChild<ElementRef<HTMLButtonElement>>('closureAction');
+  private readonly closureMonthInput = viewChild<ElementRef<HTMLInputElement>>('closureMonthInput');
+  private readonly cancelClosureAction = viewChild<ElementRef<HTMLButtonElement>>('cancelClosureAction');
+  private readonly saveClosureAction = viewChild<ElementRef<HTMLButtonElement>>('saveClosureAction');
 
   readonly months = Months;
   readonly financialDiffer = computed(() => {
@@ -40,23 +47,49 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
     const month = this.facility()?.closureMonth;
     return isFacilityClosureMonth(month) ? month : undefined;
   });
-  readonly closureMonthControl = new FormControl<string | null>(null, {
-    validators: control => isFacilityClosureMonth(control.value ?? undefined) ? null : { closureMonth: true }
+  readonly closureScheduled = computed(() => {
+    const closure = facilityClosureMonthIndex(this.closureMonth());
+    const today = new Date();
+    return closure !== undefined && closure > today.getFullYear() * 12 + today.getMonth();
   });
-  readonly closureDialog = signal<ClosureDialog | undefined>(undefined);
+  readonly latestDataMonth = computed(() => {
+    let latest = -1;
+    for (const reading of this.workspace.facilityMeterData()) {
+      const month = readingMonthIndex(reading);
+      if (month > latest) latest = month;
+    }
+    if (latest < 0) return undefined;
+    const year = String(Math.floor(latest / 12)).padStart(4, '0');
+    const month = String(latest % 12 + 1).padStart(2, '0');
+    return `${year}-${month}-01`;
+  });
+  readonly closureForm = new FormGroup({
+    month: new FormControl<string | null>(null, {
+      validators: control => isFacilityClosureMonth(control.value ?? undefined) ? null : { closureMonth: true }
+    })
+  });
+  readonly closureEditor = signal<ClosureEditor | undefined>(undefined);
   readonly closureSaving = signal(false);
   readonly closureSaveError = signal('');
   readonly closureRefreshReason = signal<'committed' | 'stale' | undefined>(undefined);
+  readonly closureMessage = signal('');
+  private readonly unregisterClosureDraft = inject(UnsavedChangesService).register(
+    () => this.closureEditor()?.mode === 'date' && this.closureForm.dirty
+      && this.closureForm.controls.month.value !== (this.closureEditor()?.target.closureMonth ?? null),
+    () => this.dismissClosureEditor(),
+    () => this.closureSaving()
+  );
 
   @ViewChild('accountUpdateConfirmModal') private readonly accountUpdateConfirmModal!: TemplateRef<unknown>;
-  @ViewChild('closureModal') private readonly closureModal!: TemplateRef<unknown>;
 
   constructor() {
     super();
     effect(() => {
       const facility = this.facility();
-      const closureDialog = untracked(this.closureDialog);
-      if (closureDialog && facility?.guid !== closureDialog.target.guid) this.dismissClosureDialog();
+      const closureEditor = untracked(this.closureEditor);
+      if (closureEditor && facility?.guid !== closureEditor.target.guid) this.dismissClosureEditor();
+      if (facility?.guid !== this.reportingFacilityGuid) this.closureMessage.set('');
+      this.reportingFacilityGuid = facility?.guid;
       if (!facility || !this.shouldRefreshSettingsForm(facility.guid)) {
         return;
       }
@@ -64,12 +97,13 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
     });
     effect(() => {
       this.applyFormAvailability(this.canWrite());
-      this.setControlEnabled(this.closureMonthControl, this.canWrite() && !this.closureSaving() && !this.closureRefreshReason());
+      this.setControlEnabled(this.closureForm.controls.month, this.canWrite() && !this.closureSaving() && !this.closureRefreshReason());
     });
   }
 
   override ngOnDestroy(): void {
     super.ngOnDestroy();
+    this.unregisterClosureDraft();
     this.modalPortal.hide();
   }
 
@@ -111,32 +145,35 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
     await this.saveFinancial();
   }
 
-  openClosureDialog(clear = false): void {
+  openClosureEditor(mode: ClosureEditor['mode']): void {
     const facility = this.facility();
     const savedMonth = this.closureMonth();
-    if (!facility || !this.canWrite() || (clear && !savedMonth)) return;
+    if (!facility || !this.canWrite() || this.closureSaving() || (mode === 'clear' && !savedMonth)) return;
 
     const { id, guid, accountId, closureMonth } = facility;
-    this.closureMonthControl.reset(savedMonth ?? null, { emitEvent: false });
+    this.closureForm.reset({ month: savedMonth ?? null }, { emitEvent: false });
     this.closureSaveError.set('');
     this.closureRefreshReason.set(undefined);
-    this.closureDialog.set({ target: { id, guid, accountId, closureMonth }, mode: clear ? 'clear' : savedMonth ? 'change' : 'close' });
-    this.modalPortal.show(new TemplatePortal(this.closureModal, this.viewContainerRef), { blockWorkspace: true });
+    this.closureMessage.set('');
+    this.closureEditor.set({ target: { id, guid, accountId, closureMonth }, mode });
+    this.focusNext(mode === 'clear' ? this.cancelClosureAction : this.closureMonthInput);
   }
 
-  cancelClosureDialog(): void {
-    if (!this.closureSaving()) this.dismissClosureDialog();
+  cancelClosureEditor(): void {
+    if (this.closureSaving()) return;
+    this.dismissClosureEditor();
+    this.focusNext(this.closureAction);
   }
 
-  async confirmClosure(): Promise<void> {
-    const dialog = this.closureDialog();
-    if (!dialog || this.closureSaving()) return;
-    if (this.facility()?.guid !== dialog.target.guid || this.account()?.guid !== dialog.target.accountId) return;
+  async saveClosure(): Promise<void> {
+    const editor = this.closureEditor();
+    if (!editor || this.closureSaving()) return;
+    if (this.facility()?.guid !== editor.target.guid || this.account()?.guid !== editor.target.accountId) return;
     const refreshReason = this.closureRefreshReason();
-    const month = dialog.mode === 'clear' ? undefined : this.closureMonthControl.value ?? undefined;
-    if (!refreshReason && (!this.canWrite() || (dialog.mode !== 'clear' && !isFacilityClosureMonth(month)))) return;
-    if (!refreshReason && month === dialog.target.closureMonth) {
-      this.dismissClosureDialog();
+    const month = editor.mode === 'clear' ? undefined : this.closureForm.controls.month.value ?? undefined;
+    if (!refreshReason && (!this.canWrite() || (editor.mode === 'date' && !isFacilityClosureMonth(month)))) return;
+    if (!refreshReason && month === editor.target.closureMonth) {
+      this.cancelClosureEditor();
       return;
     }
 
@@ -146,7 +183,7 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
       if (!refreshReason) {
         await this.commandBoundary.execute<IdbFacility>({
           entityKind: 'facility',
-          entityGuid: dialog.target.guid,
+          entityGuid: editor.target.guid,
           changeKind: 'update',
           label: 'Saving facility closing month',
           notification: { suppressSuccessToast: true },
@@ -154,13 +191,17 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
             mode: 'patch',
             buildPatch: facility => ({ collections: [{ collection: 'facilities', upsert: [facility] }] })
           }
-        }, () => this.closureHandler.update(dialog.target, month, dialog.target.accountId));
+        }, () => this.closureHandler.update(editor.target, month, editor.target.accountId));
       } else {
-        await this.commandBoundary.recoverCommittedPublication(dialog.target.accountId, refreshReason === 'stale');
+        await this.commandBoundary.recoverCommittedPublication(editor.target.accountId, refreshReason === 'stale');
       }
-      if (this.closureDialog() === dialog) this.dismissClosureDialog();
+      if (this.closureEditor() === editor) {
+        this.dismissClosureEditor();
+        this.closureMessage.set(refreshReason === 'stale' ? 'Facility status refreshed.' : month ? 'Closing month saved.' : 'Closing month cleared.');
+        this.focusNext(this.closureAction);
+      }
     } catch (error) {
-      if (this.closureDialog() !== dialog) return;
+      if (this.closureEditor() !== editor) return;
       if (refreshReason) {
         this.closureSaveError.set('The settings could not be refreshed. Please try again.');
       } else if (error instanceof WorkspaceWriteError && error.persistenceCommitted) {
@@ -170,16 +211,23 @@ export class FacilitySettingsFinancialComponent extends FacilitySettingsDetailBa
         this.closureRefreshReason.set('stale');
         this.closureSaveError.set('The facility or its closing month changed. Refresh the settings to review it.');
       } else {
-        this.closureSaveError.set('The closing month could not be saved. Please try again.');
+        this.closureSaveError.set(editor.mode === 'clear' ? 'The closing month could not be cleared. Please try again.'
+          : 'The closing month could not be saved. Please try again.');
       }
+      this.focusNext(this.saveClosureAction);
     } finally {
       this.closureSaving.set(false);
     }
   }
 
-  private dismissClosureDialog(): void {
-    this.closureDialog.set(undefined);
-    this.modalPortal.hide();
+  private dismissClosureEditor(): void {
+    this.closureEditor.set(undefined);
+    this.closureSaveError.set('');
+    this.closureRefreshReason.set(undefined);
+  }
+
+  private focusNext(target: () => ElementRef<HTMLElement> | undefined): void {
+    afterNextRender(() => target()?.nativeElement.focus(), { injector: this.injector });
   }
 
   private buildForm(facility: IdbFacility): void {

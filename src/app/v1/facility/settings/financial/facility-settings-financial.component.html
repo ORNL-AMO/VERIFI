@@ -1,80 +1,162 @@
 @let currentAccount = account();
 
 @if (form && currentAccount) {
-  <form class="v1-settings-panel v1-settings-panel--facility" [formGroup]="form" aria-label="Facility reporting">
-    <div class="v1-settings-panel__heading">
-      <h2>Reporting</h2>
-      <span class="v1-settings-panel__status" [class.v1-settings-panel__status--error]="saveState === 'error'">
-        @if (saveState === 'saving') {
-          <app-ui-icon name="loading" spin></app-ui-icon>
-          Saving
-        } @else if (saveState === 'saved') {
-          <app-ui-icon name="check"></app-ui-icon>
-          Saved
-        } @else if (saveState === 'error') {
-          <app-ui-icon name="warning"></app-ui-icon>
-          Not saved
-        }
-      </span>
-    </div>
-
-    @if (!singleFacilityPresentation() && financialDiffer()) {
-      <div class="v1-alert v1-alert--info">
-        <app-ui-icon name="info"></app-ui-icon>
-        <span>Facility reporting settings differ from {{ currentAccount.name }}.</span>
-        <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!canWrite()" (click)="openAccountUpdateConfirm()">
-          Use company reporting settings
-        </button>
+  <section class="v1-settings-panel v1-settings-panel--facility" aria-labelledby="facility-reporting-heading">
+    <form class="facility-reporting-form" [formGroup]="form" aria-label="Facility reporting">
+      <div class="v1-settings-panel__heading">
+        <h2 id="facility-reporting-heading">Reporting</h2>
+        <span class="v1-settings-panel__status" [class.v1-settings-panel__status--error]="saveState === 'error'">
+          @if (saveState === 'saving') {
+            <app-ui-icon name="loading" spin></app-ui-icon>
+            Saving
+          } @else if (saveState === 'saved') {
+            <app-ui-icon name="check"></app-ui-icon>
+            Saved
+          } @else if (saveState === 'error') {
+            <app-ui-icon name="warning"></app-ui-icon>
+            Not saved
+          }
+        </span>
       </div>
-    }
 
-    <fieldset>
-      <legend>Reporting year</legend>
-      <label class="v1-settings-choice">
-        <input type="radio" formControlName="fiscalYear" value="calendarYear" (change)="saveFinancial()">
-        <span>Calendar year (January–December)</span>
-      </label>
-      <label class="v1-settings-choice">
-        <input type="radio" formControlName="fiscalYear" value="nonCalendarYear" (change)="saveFinancial()">
-        <span>Non-calendar fiscal year</span>
-      </label>
-    </fieldset>
-
-    @if (form.controls['fiscalYear'].value === 'nonCalendarYear') {
-      <div class="v1-settings-grid v1-settings-grid--2">
-        <label>
-          <span>Start month</span>
-          <select class="v1-select" formControlName="fiscalYearMonth" (change)="saveFinancial()">
-            @for (month of months; track month.monthNumValue) {
-              <option [ngValue]="month.monthNumValue">{{ month.name }}</option>
-            }
-          </select>
-        </label>
-        <label class="v1-settings-choice v1-settings-choice--block">
-          <input type="checkbox" formControlName="fiscalYearCalendarEnd" (change)="saveFinancial()">
-          <span>Fiscal year is denoted by the calendar year in which it ends</span>
-        </label>
-      </div>
-    }
-
-    <fieldset>
-      <legend>Facility closure</legend>
-      @let closingMonth = closureMonth();
-      @if (closingMonth) {
-        <p class="mb-0">Closing month <strong>{{ closingMonth + '-01' | date:'MMMM yyyy':'UTC' }}</strong></p>
-      }
-      <div class="d-flex flex-wrap gap-2">
-        <button type="button" id="facility-closing-month-action" class="v1-btn v1-btn--quiet" [disabled]="!canWrite()" (click)="openClosureDialog()">
-          {{ closingMonth ? 'Change closing month' : 'Close this facility' }}
-        </button>
-        @if (closingMonth) {
-          <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!canWrite()" (click)="openClosureDialog(true)">
-            Clear closing month
+      @if (!singleFacilityPresentation() && financialDiffer()) {
+        <div class="v1-alert v1-alert--info">
+          <app-ui-icon name="info"></app-ui-icon>
+          <span>Facility reporting settings differ from {{ currentAccount.name }}.</span>
+          <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!canWrite()" (click)="openAccountUpdateConfirm()">
+            Use company reporting settings
           </button>
-        }
+        </div>
+      }
+
+      <fieldset>
+        <legend>Reporting year</legend>
+        <label class="v1-settings-choice">
+          <input type="radio" formControlName="fiscalYear" value="calendarYear" (change)="saveFinancial()">
+          <span>Calendar year (January–December)</span>
+        </label>
+        <label class="v1-settings-choice">
+          <input type="radio" formControlName="fiscalYear" value="nonCalendarYear" (change)="saveFinancial()">
+          <span>Non-calendar fiscal year</span>
+        </label>
+      </fieldset>
+
+      @if (form.controls['fiscalYear'].value === 'nonCalendarYear') {
+        <div class="v1-settings-grid v1-settings-grid--2">
+          <label>
+            <span>Start month</span>
+            <select class="v1-select" formControlName="fiscalYearMonth" (change)="saveFinancial()">
+              @for (month of months; track month.monthNumValue) {
+                <option [ngValue]="month.monthNumValue">{{ month.name }}</option>
+              }
+            </select>
+          </label>
+          <label class="v1-settings-choice v1-settings-choice--block">
+            <input type="checkbox" formControlName="fiscalYearCalendarEnd" (change)="saveFinancial()">
+            <span>Fiscal year is denoted by the calendar year in which it ends</span>
+          </label>
+        </div>
+      }
+    </form>
+
+    <section class="facility-closure" aria-labelledby="facility-closure-heading">
+      @let closingMonth = closureMonth();
+      @let latestMonth = latestDataMonth();
+      @let editor = closureEditor();
+      @let saving = closureSaving();
+      @let message = closureMessage();
+
+      <div class="facility-closure__summary">
+        <span class="facility-closure__icon"><app-ui-icon name="calendar"></app-ui-icon></span>
+        <div class="facility-closure__title">
+          <h3 id="facility-closure-heading">Facility closure</h3>
+          <span class="v1-chip" [class.v1-chip--success]="!closingMonth" [class.v1-chip--info]="closureScheduled()">
+            @if (closingMonth) { {{ closureScheduled() ? 'Closure scheduled' : 'Closed' }} }
+            @else { Reporting active }
+          </span>
+        </div>
       </div>
-    </fieldset>
-  </form>
+
+      <dl class="facility-closure__dates">
+        @if (closingMonth) {
+          <div>
+            <dt>Last reporting month</dt>
+            <dd>{{ closingMonth + '-01' | date:'MMMM yyyy':'UTC' }}</dd>
+          </div>
+        }
+        <div>
+          <dt>Latest data entered</dt>
+          <dd>
+            @if (latestMonth) { {{ latestMonth | date:'MMMM yyyy':'UTC' }} <span>by utility bill date</span> }
+            @else { No utility readings yet }
+          </dd>
+        </div>
+      </dl>
+
+      @if (!editor) {
+        <div class="v1-settings-actions">
+          <button #closureAction type="button" class="v1-btn v1-btn--secondary" [disabled]="!canWrite() || saving"
+            (click)="openClosureEditor('date')">
+            {{ closingMonth ? 'Change closing month' : 'Close this facility' }}
+          </button>
+          @if (closingMonth) {
+            <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!canWrite() || saving"
+              (click)="openClosureEditor('clear')">Clear closing month</button>
+          }
+        </div>
+      }
+
+      @if (editor) {
+        @let clearing = editor.mode === 'clear';
+        @let refreshing = closureRefreshReason();
+        @let dateControl = closureForm.controls.month;
+        @let invalidMonth = dateControl.invalid && (dateControl.touched || dateControl.dirty);
+        <form class="facility-closure__editor" [formGroup]="closureForm" (ngSubmit)="saveClosure()"
+          aria-labelledby="facility-closure-editor-heading" [attr.aria-busy]="saving">
+          <strong id="facility-closure-editor-heading" class="facility-closure__editor-title">{{ clearing ? 'Clear the closing month?' : 'Set the closing month' }}</strong>
+          <p id="facility-closing-month-help">
+            @if (clearing) {
+              Energy Consumption and Todos will expect ongoing reporting for this facility.
+            } @else {
+              Choose the last service month this facility should report. You can still enter final bills and historical corrections afterward.
+            }
+          </p>
+          <div class="facility-closure__controls">
+            @if (!clearing) {
+              <label class="facility-closure__field" for="facility-closing-month">
+                <span>Closing month</span>
+                <input #closureMonthInput id="facility-closing-month" type="month" min="0001-01" max="9999-12" required
+                  formControlName="month" [attr.aria-invalid]="invalidMonth || null"
+                  [attr.aria-describedby]="invalidMonth ? 'facility-closing-month-help facility-closing-month-error' : 'facility-closing-month-help'">
+              </label>
+            }
+            <div class="v1-settings-actions">
+              <button #saveClosureAction type="submit" class="v1-btn v1-btn--primary"
+                [disabled]="saving || (!refreshing && (!canWrite() || (!clearing && dateControl.invalid)))">
+                @if (saving) { <app-ui-icon name="loading" spin></app-ui-icon> {{ refreshing ? 'Refreshing…' : 'Saving…' }} }
+                @else if (refreshing) { Refresh settings }
+                @else if (clearing) { Clear closing month }
+                @else { Save closing month }
+              </button>
+              <button #cancelClosureAction type="button" class="v1-btn v1-btn--quiet" [disabled]="saving"
+                (click)="cancelClosureEditor()">Cancel</button>
+            </div>
+          </div>
+          @if (!clearing && invalidMonth) {
+            <p id="facility-closing-month-error" class="facility-closure__error">Enter a valid month and year.</p>
+          }
+          @if (closureSaveError(); as error) {
+            <p role="alert" class="facility-closure__error">{{ error }}</p>
+          }
+        </form>
+      }
+
+      <p role="status" class="facility-closure__feedback" [class.facility-closure__feedback--saved]="!!message" [class.visually-hidden]="!saving && !message">
+        @if (saving) { Updating facility closure settings… }
+        @else if (message) { <app-ui-icon name="check"></app-ui-icon> {{ message }} }
+      </p>
+    </section>
+  </section>
 }
 
 <ng-template #accountUpdateConfirmModal>
@@ -83,37 +165,4 @@
     [confirmDisabled]="!canWrite()" (cancelled)="cancelAccountUpdateConfirm()" (confirmed)="confirmAccountSettingsUpdate()">
     <p>Replace this facility’s reporting settings with the current values from {{ account()?.name }} in a one-time update.</p>
   </app-confirmation-dialog>
-</ng-template>
-
-<ng-template #closureModal>
-  @if (closureDialog(); as dialog) {
-    @let clearing = dialog.mode === 'clear';
-    @let refreshing = closureRefreshReason();
-    <app-confirmation-dialog
-      [title]="clearing ? 'Clear closing month?' : dialog.mode === 'change' ? 'Change closing month?' : 'Close this facility?'"
-      titleId="v1-facility-closure-title" cancelAriaLabel="Cancel facility closure change"
-      [confirmLabel]="refreshing ? 'Refresh settings' : clearing ? 'Clear closing month' : 'Save closing month'"
-      confirmClass="v1-btn--primary" confirmIcon="check" [busy]="closureSaving()" [disabled]="closureSaving()"
-      [confirmDisabled]="!refreshing && (!canWrite() || (!clearing && closureMonthControl.invalid))"
-      focusFallback="#facility-closing-month-action" (cancelled)="cancelClosureDialog()" (confirmed)="confirmClosure()">
-      @if (clearing) {
-        <p>Energy Consumption and Todos will expect this facility to report again.</p>
-      } @else {
-        <p>Energy Consumption and Todos will expect data through the closing month. You can still enter or import final bills and historical corrections.</p>
-        @let invalidMonth = closureMonthControl.invalid && (closureMonthControl.touched || closureMonthControl.dirty);
-        <label class="d-grid gap-1">
-          <span>Closing month</span>
-          <input class="v1-input" type="month" min="0001-01" max="9999-12" required [formControl]="closureMonthControl"
-            [attr.cdkFocusInitial]="canWrite() && !closureSaving() && !refreshing ? '' : null"
-            [attr.aria-invalid]="invalidMonth || null" [attr.aria-describedby]="invalidMonth ? 'facility-closing-month-error' : null">
-        </label>
-        @if (invalidMonth) {
-          <p id="facility-closing-month-error" class="v1-settings-panel__status--error">Enter a valid month and year.</p>
-        }
-      }
-      @if (closureSaveError(); as message) {
-        <p role="alert" class="v1-settings-panel__status--error">{{ message }}</p>
-      }
-    </app-confirmation-dialog>
-  }
 </ng-template>

@@ -12,6 +12,13 @@ export function isFacilityClosureMonth(value: string | undefined): boolean {
   return facilityClosureMonthIndex(value) !== undefined;
 }
 
+export function readingMonthIndex(reading: { year: number; month: number }): number {
+  const { year, month } = reading;
+  return Number.isInteger(year) && year >= 1 && year <= 9999 && Number.isInteger(month) && month >= 1 && month <= 12
+    ? year * 12 + month - 1
+    : Number.NaN;
+}
+
 /** Retain the last saved period as the gap boundary, even when reporting ended earlier. */
 export function missingPeriodsThrough(orderedPeriods: readonly number[], through = Number.POSITIVE_INFINITY): number[] {
   if (orderedPeriods.length < 2) return [];
