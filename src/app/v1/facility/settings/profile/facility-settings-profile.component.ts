@@ -1,9 +1,7 @@
 import { Component, ElementRef, ViewChild, effect, inject, untracked } from '@angular/core';
-import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { FacilityProfileForm } from '@shared/settings-forms/settings-form.models';
 import { FacilityClassifications } from '@data/models/constantsAndTypes';
-import { FacilityFloorAreaUnit, IdbFacility } from '@data/models/idbModels/facility';
-import { ConvertValue } from '@domain/calculations/conversions/convertValue';
+import { IdbFacility } from '@data/models/idbModels/facility';
 import { Countries } from '@shared/form-data/countries';
 import { FirstNaicsList, NAICS, SecondNaicsList, ThirdNaicsList } from '@shared/form-data/naics-data';
 import { SettingsFormService } from '@shared/settings-forms/settings-form.service';
@@ -19,13 +17,12 @@ import { formatUsPhoneNumber } from '@app/v1/shared/forms/phone-number';
 })
 export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase {
   private readonly settingsForms = inject(SettingsFormService);
-  private areaDisplay: { unit: FacilityFloorAreaUnit; value: number | null; squareFeet: number | undefined };
   @ViewChild('areaInput') private readonly areaInput?: ElementRef<HTMLInputElement>;
 
   readonly countries = Countries;
   readonly firstNaicsList = FirstNaicsList;
   readonly facilityClassifications = FacilityClassifications;
-  form: FormGroup<FacilityProfileForm['controls'] & { floorAreaUnit: FormControl<FacilityFloorAreaUnit> }>;
+  form: FacilityProfileForm;
 
   constructor() {
     super();
@@ -58,37 +55,30 @@ export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase
   }
 
   get floorAreaInvalid(): boolean {
+    return !!this.form?.controls.size.invalid || this.floorAreaHasBadInput;
+  }
+
+  private get floorAreaHasBadInput(): boolean {
     // Browsers expose a malformed number as an empty value with badInput set.
-    return !!this.form?.controls.size.invalid || !!this.areaInput?.nativeElement.validity.badInput;
+    return !!this.areaInput?.nativeElement.validity.badInput;
   }
 
   changeFloorAreaUnit(): void {
-    const { size, floorAreaUnit } = this.form.controls;
-    if (this.floorAreaInvalid) {
-      floorAreaUnit.setValue(this.areaDisplay.unit);
-      size.markAsTouched();
-      return;
+    if (this.settingsForms.changeFacilityFloorAreaUnit(this.form, this.floorAreaHasBadInput)) {
+      void this.saveProfile();
     }
-    this.setAreaDisplay(this.floorAreaInSquareFeet(this.areaDisplay.unit), floorAreaUnit.value);
-    void this.saveProfile();
   }
 
   async saveProfile(): Promise<void> {
     this.normalizeRequiredProfileText();
-    if (!this.form || this.form.invalid || this.floorAreaInvalid) {
+    if (!this.form || this.form.invalid || this.floorAreaHasBadInput) {
       this.form?.markAllAsTouched();
       return;
     }
-    const { floorAreaUnit } = this.form.controls;
-    const unit = floorAreaUnit.value;
-    const squareFeet = this.floorAreaInSquareFeet(unit);
     await this.saveFacility(
       'Saving facility profile',
       'profile',
-      facility => ({
-        ...this.settingsForms.updateFacilityFromGeneralInformationForm(this.form, facility, squareFeet),
-        floorAreaUnit: floorAreaUnit.dirty || unit === 'm2' || facility.floorAreaUnit ? unit : undefined
-      })
+      facility => this.settingsForms.updateFacilityFromGeneralInformationForm(this.form, facility)
     );
   }
 
@@ -115,37 +105,9 @@ export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase
   }
 
   private buildForm(facility: IdbFacility): void {
-    const profile = this.settingsForms.getFacilityGeneralInformationForm(facility);
-    const unit = facility.floorAreaUnit === 'm2' ? 'm2' : 'ft2';
-    this.form = new FormGroup({
-      ...profile.controls,
-      floorAreaUnit: new FormControl<FacilityFloorAreaUnit>(unit, { nonNullable: true })
-    });
-    this.form.controls.size.addValidators([
-      Validators.min(0),
-      ({ value }) => value == null || Number.isFinite(this.floorAreaInSquareFeet(this.form.controls.floorAreaUnit.value))
-        ? null : { floorArea: true }
-    ]);
-    this.setAreaDisplay(profile.controls.size.value ?? undefined, unit);
+    this.form = this.settingsForms.getFacilityGeneralInformationForm(facility);
     this.applyFormAvailability(untracked(() => this.canWrite()));
     this.trackSettingsForm(this.form, facility.guid, () => this.saveProfile());
-  }
-
-  private setAreaDisplay(squareFeet: number | undefined, unit: FacilityFloorAreaUnit): void {
-    let value = squareFeet ?? null;
-    if (value !== null && unit === 'm2') {
-      value = Number(new ConvertValue(value, 'ft2', unit).convertedValue.toPrecision(12));
-    }
-    this.areaDisplay = { unit, value, squareFeet };
-    this.form.controls.size.setValue(value, { emitEvent: false });
-  }
-
-  private floorAreaInSquareFeet(unit: FacilityFloorAreaUnit): number | undefined {
-    const value = this.form.controls.size.value;
-    if (value == null) return undefined;
-    // A display-only change retains the original square feet even when the displayed number is rounded.
-    if (unit === this.areaDisplay.unit && value === this.areaDisplay.value) return this.areaDisplay.squareFeet;
-    return new ConvertValue(value, unit, 'ft2').convertedValue;
   }
 
   private normalizeRequiredProfileText(): void {
