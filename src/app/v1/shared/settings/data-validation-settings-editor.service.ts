@@ -67,19 +67,6 @@ export class DataValidationSettingsEditor {
     }),
     useAccountSettings: new FormControl(true, { nonNullable: true })
   });
-  readonly stalenessDiffer = computed(() => {
-    const account = this.account();
-    const facility = this.facility();
-    if (!account || !facility || (facility.dataStalenessSettings?.useAccountSettings ?? true)) return false;
-    return JSON.stringify(normalizeStalenessSettings(account.dataStalenessSettings))
-      !== JSON.stringify(normalizeStalenessSettings(facility.dataStalenessSettings));
-  });
-  readonly expectedRangeDiffer = computed(() => {
-    const account = this.account();
-    const facility = this.facility();
-    return !!account && !!facility && facility.expectedRangeSettings?.useAccountSettings === false
-      && effectiveExpectedRangeSettings(account).enabled !== effectiveExpectedRangeSettings(account, facility).enabled;
-  });
   constructor() {
     effect(() => {
       const account = this.account();
@@ -163,6 +150,14 @@ export class DataValidationSettingsEditor {
     }
   }
 
+  followsCompanySettings(group: DataValidationSettingsGroup): boolean {
+    return this.form(group).controls.useAccountSettings.value;
+  }
+
+  useFacilitySettings(group: DataValidationSettingsGroup): void {
+    if (this.canWrite()) this.form(group).controls.useAccountSettings.setValue(false);
+  }
+
   commitWeatherGapThreshold(): void {
     if (this.weatherGapThresholdPending) void this.save('weatherGap');
   }
@@ -203,8 +198,16 @@ export class DataValidationSettingsEditor {
     return this.startDrain();
   }
 
+  canRetry(): boolean {
+    return !!this.scopeKey && !this.destroyed && (this.canWrite() || !!this.refreshRequired);
+  }
+
+  saveFailureTitle(): string {
+    return this.refreshRequired ? 'Settings couldn’t be refreshed' : 'Settings couldn’t be saved';
+  }
+
   async retry(): Promise<void> {
-    if ((!this.canWrite() && !this.refreshRequired) || !this.scopeKey || this.destroyed) return;
+    if (!this.canRetry()) return;
     for (const group of this.dirty) {
       if (group !== 'weatherGap' || (!this.weatherGapThresholdPending && !this.weatherGapForm.invalid)) {
         this.queued.set(group, this.change(group));
@@ -243,11 +246,11 @@ export class DataValidationSettingsEditor {
   }
 
   private hydrate(account: AccountAndFacility, facility?: AccountAndFacility): void {
-    const inheritedStaleness = facility?.dataStalenessSettings?.useAccountSettings ?? true;
+    const staleness = facility?.dataStalenessSettings;
+    const inheritedStaleness = staleness?.useAccountSettings ?? (!staleness || this.singleFacilityPresentation());
     if (!this.dirty.has('staleness')) {
       this.stalenessForm.patchValue({
-        ...(this.singleFacilityPresentation() && facility ? effectiveStalenessSettings(account, facility)
-          : normalizeStalenessSettings(facility && !inheritedStaleness ? facility.dataStalenessSettings : account.dataStalenessSettings)),
+        ...effectiveStalenessSettings(account, facility),
         useAccountSettings: inheritedStaleness
       }, { emitEvent: false });
       this.saved.set('staleness', this.signature(this.change('staleness')));
@@ -273,8 +276,8 @@ export class DataValidationSettingsEditor {
     if (this.destroyed) return;
     const failed = [...this.dirty].some(group => group !== 'weatherGap' || (!this.weatherGapThresholdPending && !this.weatherGapForm.invalid));
     this.saveState.set(this.refreshRequired || failed ? 'error' : this.dirty.size ? 'idle' : 'saved');
-    this.saveError.set(this.refreshRequired ? 'Settings were saved, but could not be refreshed. Please retry.'
-      : failed ? 'Changes could not be saved. Your edits are retained. Please retry.' : '');
+    this.saveError.set(this.refreshRequired ? 'Your changes were saved. Try again to load the updated settings.'
+      : failed ? 'The write to storage failed. Your edits are still here.' : '');
   }
 
   private async drain(): Promise<void> {
@@ -312,7 +315,7 @@ export class DataValidationSettingsEditor {
       const facility = this.facilityContext() ? this.facility() : undefined;
       if (!account || !this.canWrite() || (this.facilityContext() && !facility)) {
         this.saveState.set('error');
-        this.saveError.set('Settings are temporarily unavailable. Your edits are retained. Please retry.');
+        this.saveError.set('Settings are temporarily unavailable. Your edits are still here.');
         return;
       }
       this.saveState.set('saving');

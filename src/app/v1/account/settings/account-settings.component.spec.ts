@@ -186,7 +186,7 @@ describe('Account settings routed components', () => {
     expect(navigation.changeFacilityScope).toHaveBeenCalledWith({ kind: 'all' });
     expect(fixture.nativeElement.querySelectorAll('header .page-identity__crumb')).toHaveLength(1);
     expect(fixture.nativeElement.querySelector('router-outlet')).toBeTruthy();
-    expect(fixture.nativeElement.textContent).not.toContain('Corporate information');
+    expect(fixture.nativeElement.textContent).not.toContain('Company information');
 
     account.set(undefined);
     fixture.detectChanges();
@@ -391,7 +391,8 @@ describe('Account settings routed components', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('applies account settings to selected portfolio facilities only', async () => {
+  it('applies company settings to selected portfolio facilities only', async () => {
+    facilities.update(items => items.map(facility => ({ ...facility, size: 1200, floorAreaUnit: 'm2' })));
     const fixture = createDetail(AccountSettingsPortfolioComponent);
 
     fixture.componentInstance.toggleFacility('facility-b', true);
@@ -400,7 +401,12 @@ describe('Account settings routed components', () => {
 
     expect(facilityHandler.update).toHaveBeenCalledTimes(1);
     expect(facilityHandler.update).toHaveBeenCalledWith(
-      expect.objectContaining({ guid: 'facility-b', name: 'facility-b', energyUnit: 'MMBtu' }),
+      expect.objectContaining({
+        guid: 'facility-b', name: 'facility-b', energyUnit: 'MMBtu', size: 1200, floorAreaUnit: 'm2',
+        dataStalenessSettings: expect.objectContaining({ useAccountSettings: true }),
+        expectedRangeSettings: expect.objectContaining({ useAccountSettings: true }),
+        weatherGapSettings: expect.objectContaining({ useAccountSettings: true })
+      }),
       'account-a'
     );
     expect(commandBoundary.execute).toHaveBeenCalledWith(
@@ -478,7 +484,7 @@ describe('Account settings routed components', () => {
     fixture.detectChanges(false);
 
     expect(buttonByText(fixture, 'Add facility').disabled).toBe(true);
-    expect(buttonByText(fixture, 'Apply account settings').disabled).toBe(true);
+    expect(buttonByText(fixture, 'Apply company settings to selected facilities').disabled).toBe(true);
     expect(buttonByText(fixture, 'Delete selected').disabled).toBe(true);
     expect(buttonByText(fixture, 'Add facility').classList.contains('v1-btn--action')).toBe(true);
 

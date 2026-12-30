@@ -20,8 +20,8 @@ describe('atomic single-facility settings in Chromium', () => {
   const sustainabilityQuestions = { ...facility.sustainabilityQuestions, energyReductionPercent: 40, waterReductionGoal: true, greenhouseReductionGoal: true };
   const financial = { fiscalYear: 'nonCalendarYear' as const, fiscalYearMonth: 6, fiscalYearCalendarEnd: false };
   const cases: { group: FacilitySettingsChange['group']; change: FacilitySettingsChange; accountValues: Partial<IdbAccount>; facilityValues: Partial<IdbFacility> }[] = [
-    { group: 'profile', change: { group: 'profile', values: { ...profile, size: 45000, classification: 'Office' } },
-      accountValues: profile, facilityValues: { ...profile, size: 45000, classification: 'Office' } },
+    { group: 'profile', change: { group: 'profile', values: { ...profile, size: 45000, floorAreaUnit: 'm2', classification: 'Office' } },
+      accountValues: profile, facilityValues: { ...profile, size: 45000, floorAreaUnit: 'm2', classification: 'Office' } },
     { group: 'units', change: { group: 'units', values: units }, accountValues: units, facilityValues: units },
     { group: 'goals', change: { group: 'goals', values: { sustainabilityQuestions, isNewFacility: true } },
       accountValues: { sustainabilityQuestions }, facilityValues: { sustainabilityQuestions, isNewFacility: true } },

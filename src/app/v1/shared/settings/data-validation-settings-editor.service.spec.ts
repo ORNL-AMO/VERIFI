@@ -55,6 +55,21 @@ describe('DataValidationSettingsEditor', () => {
     expect(account().dataStalenessSettings).toEqual({ enabled: true, thresholdMonths: 3 });
   });
 
+  it('keeps a legacy facility staleness override until the user chooses to follow the company', async () => {
+    const { editor, account, facility, execute } = setup(true);
+    facility.set({ ...facility(), dataStalenessSettings: { enabled: true, thresholdMonths: 12 } });
+    account.set({ ...account(), dataStalenessSettings: { enabled: true, thresholdMonths: 6 } });
+    TestBed.tick();
+    expect(editor.followsCompanySettings('staleness')).toBe(false);
+    expect(editor.stalenessForm.controls.thresholdMonths.value).toBe(12);
+    expect(editor.stalenessForm.controls.thresholdMonths.enabled).toBe(true);
+    expect(execute).not.toHaveBeenCalled();
+
+    editor.useAccountSettings('staleness');
+    await editor.save('staleness');
+    expect(facility().dataStalenessSettings).toEqual({ enabled: true, thresholdMonths: 6, useAccountSettings: true });
+  });
+
   it('serializes rapid edits including a reversal to the original value', async () => {
     const { editor, account, accountUpdate } = setup();
     let release!: () => void;

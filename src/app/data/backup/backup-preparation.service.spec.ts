@@ -37,6 +37,23 @@ describe('BackupPreparationService', () => {
     expect(prepared.account.expectedRangeSettings).toBeUndefined();
   });
 
+  it.each([undefined, CURRENT_DATA_VERSION])('normalizes facility area in backups at version %s', dataVersion => {
+    const input = accountBackup();
+    input.dataVersion = dataVersion;
+    Object.assign(input.facilities[0], { size: ' 1200.25 ' });
+    input.facilities.push({ ...input.facilities[0], guid: 'unknown-area' });
+    Object.assign(input.facilities[1], { size: 'not recorded' });
+
+    const prepared = service.prepare(input);
+    expect(prepared.facilities.map(facility => facility.size)).toEqual([1200.25, 'not recorded']);
+    expect(input.facilities[0].size).toBe(' 1200.25 ');
+
+    const facilityBackup = service.extractFacility(prepared, 'facility');
+    const olderFacilityBackup = { ...facilityBackup, dataVersion, facility: { ...facilityBackup.facility, size: '0' } };
+    expect(service.prepare(olderFacilityBackup).facility.size).toBe(0);
+    expect(olderFacilityBackup.facility.size).toBe('0');
+  });
+
   it('defaults missing legacy collections and preserves optional dangling references', () => {
     const input = accountBackup() as any;
     delete input.facilityReports;

@@ -47,6 +47,7 @@ Production v1 editable workflows use typed reactive forms. A route or workflow c
 - Bind ordinary inputs with `[formControl]`, `formControlName`, `formArrayName`, or `formGroupName`. Use typed `FormGroup`, `FormArray`, or `FormRecord` models for editable records and standalone typed `FormControl`s for search, filtering, paging, and display preferences.
 - Synchronize an external draft into controls with `{ emitEvent: false }`. Subscribe once to deduplicated value changes for real edits so hydration and dynamic-control rebuilding cannot schedule autosave, validation, calendarization, or Worker work.
 - Use `null` for an empty form value and map it explicitly to a persisted `undefined` at the command boundary when the domain model uses optional fields.
+- For optional native number inputs that autosave, `appNativeNumberValidator` reports incomplete typing as a form validation error while allowing an intentional clear.
 - Pass typed values from child outputs. Do not expose `Event`, `InputEvent`, or `ChangeEvent`-style payloads, and do not accept them in a facade or service.
 - Pass `FileList | null` from a file-input template reference to the component handler. A file-selection command should not accept a DOM event.
 - Native `KeyboardEvent`, `PointerEvent`, `DragEvent`, or `Event` parameters are acceptable only when the code uses browser behavior such as `preventDefault`, `dataTransfer`, `currentTarget` focus restoration, or pointer coordinates. Do not use them to extract form values.

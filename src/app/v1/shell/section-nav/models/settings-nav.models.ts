@@ -12,7 +12,7 @@ const ACCOUNT_SETTINGS_ITEMS: ReadonlyArray<SettingsNavItem> = [
   { id: 'profile', label: 'Profile', icon: 'account' },
   { id: 'units', label: 'Units', icon: 'ruler' },
   { id: 'goals', label: 'Goals', icon: 'target' },
-  { id: 'financial', label: 'Financial', icon: 'calendar' },
+  { id: 'financial', label: 'Reporting', icon: 'calendar' },
   { id: 'data-validation', label: 'Data Validation', icon: 'warning' },
   { id: 'backup', label: 'Backup', icon: 'fileDownload' },
   { id: 'portfolio', label: 'Portfolio', icon: 'portfolio' },
@@ -23,7 +23,7 @@ const FACILITY_SETTINGS_ITEMS: ReadonlyArray<SettingsNavItem> = [
   { id: 'profile', label: 'Profile', icon: 'facility' },
   { id: 'units', label: 'Units', icon: 'ruler' },
   { id: 'goals', label: 'Goals', icon: 'target' },
-  { id: 'financial', label: 'Financial', icon: 'calendar' },
+  { id: 'financial', label: 'Reporting', icon: 'calendar' },
   { id: 'data-validation', label: 'Data Validation', icon: 'warning' },
   { id: 'backup', label: 'Backup', icon: 'fileDownload' }
 ];

@@ -117,11 +117,11 @@
       </label>
       @if (form.controls['displayEmissions'].value) {
         <fieldset>
-          <legend>IPCC assessment report version</legend>
-          @for (version of assessmentReportVersions; track version) {
+          <legend>IPCC Report version for GWP</legend>
+          @for (version of assessmentReportVersions; track version.value) {
             <label class="v1-settings-choice">
-              <input type="radio" formControlName="assessmentReportVersion" [value]="version" (change)="saveGoals()">
-              <span>{{ version }}</span>
+              <input type="radio" formControlName="assessmentReportVersion" [value]="version.value" (change)="saveGoals()">
+              <span>{{ version.label }}</span>
             </label>
           }
         </fieldset>
@@ -132,7 +132,7 @@
       <div class="v1-settings-goal v1-settings-choice--block">
         <label class="v1-settings-choice">
           <input type="checkbox" formControlName="greenhouseReductionGoal" (change)="saveGoals()">
-          <span>Greenhouse emission/carbon reduction goal</span>
+          <span>Greenhouse gas reduction goal</span>
         </label>
         @if (form.controls['greenhouseReductionGoal'].value) {
           <div class="v1-settings-grid v1-settings-grid--4">

@@ -386,8 +386,12 @@ describe('workspace panel resizing in Chromium', () => {
   });
 
   it('shows scoped section tabs and keeps record and maintenance links in More at narrow widths', async () => {
-    await page.viewport(820, 500); await settle();
+    await page.viewport(820, 500);
     const tabs = () => element('.v1-workspace__section-tabs');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(tabs()).not.toBeNull();
+    });
     const tabNames = () => [...tabs().querySelectorAll('a')].map(link => link.textContent?.trim());
     const nav = element('app-section-nav');
     expect(tabNames()).toEqual(['Home', 'Energy Consumption', 'Energy Footprint', 'Cost Overview']);
@@ -420,7 +424,7 @@ describe('workspace panel resizing in Chromium', () => {
 
     await page.viewport(320, 400);
     await router.navigateByUrl('/v1/workspace/facility/f/settings/backup'); await settle();
-    expect(tabNames()).toEqual(['Profile', 'Units', 'Goals', 'Financial', 'Data Validation', 'Backup']);
+    expect(tabNames()).toEqual(['Profile', 'Units', 'Goals', 'Reporting', 'Data Validation', 'Backup']);
     const backup = tabs().querySelector('[aria-current="page"]')!;
     expect(backup.textContent).toBe('Backup');
     expect(tabs().scrollWidth).toBeGreaterThan(tabs().clientWidth);

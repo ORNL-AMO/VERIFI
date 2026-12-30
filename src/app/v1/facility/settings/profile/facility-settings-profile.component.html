@@ -30,7 +30,7 @@
       </label>
       <label>
         <span>Facility classification</span>
-        <select formControlName="classification" (change)="saveProfile()">
+        <select class="v1-select" formControlName="classification" (change)="saveProfile()">
           @for (classification of facilityClassifications; track classification) {
             <option [ngValue]="classification">{{ classification }}</option>
           }
@@ -38,16 +38,32 @@
       </label>
       <label>
         <span>Country</span>
-        <select formControlName="country" (change)="saveProfile()">
+        <select class="v1-select" formControlName="country" (change)="saveProfile()">
           @for (country of countries; track country.code) {
             <option [ngValue]="country.code">{{ country.name }}</option>
           }
         </select>
       </label>
-      <label>
-        <span>Facility area</span>
-        <input type="number" formControlName="size" (input)="scheduleProfileSave()" (blur)="flushProfileSave()">
-      </label>
+      <div class="floor-area-fields">
+        @let area = form.controls.size;
+        @let invalidArea = area.invalid && (area.dirty || area.touched);
+        <label>
+          <span>Facility floor area</span>
+          <input type="number" min="0" step="any" formControlName="size" appNativeNumberValidator
+            [attr.aria-invalid]="invalidArea ? 'true' : null" [attr.aria-describedby]="invalidArea ? 'facility-floor-area-error' : null"
+            (input)="scheduleProfileSave()" (blur)="flushProfileSave()">
+          @if (invalidArea) {
+            <em id="facility-floor-area-error">Enter a floor area of zero or greater.</em>
+          }
+        </label>
+        <label>
+          <span>Area unit</span>
+          <select class="v1-select" formControlName="floorAreaUnit" (change)="changeFloorAreaUnit()">
+            <option value="ft2">ft²</option>
+            <option value="m2">m²</option>
+          </select>
+        </label>
+      </div>
     </div>
 
     <div class="v1-settings-grid v1-settings-grid--2">
@@ -78,35 +94,38 @@
       }
     </div>
 
-    <div class="v1-settings-grid v1-settings-grid--3">
-      <label>
-        <span>NAICS level 1</span>
-        <select formControlName="naics1" (change)="checkNAICS()">
-          <option [ngValue]="null"></option>
-          @for (naics of firstNaicsList; track naics.code) {
-            <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        <span>NAICS level 2</span>
-        <select formControlName="naics2" (change)="checkNAICS()">
-          <option [ngValue]="null"></option>
-          @for (naics of secondNaicsOptions(form.controls['naics1'].value); track naics.code) {
-            <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        <span>NAICS level 3</span>
-        <select formControlName="naics3" (change)="checkNAICS()">
-          <option [ngValue]="null"></option>
-          @for (naics of thirdNaicsOptions(form.controls['naics2'].value); track naics.code) {
-            <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
-          }
-        </select>
-      </label>
-    </div>
+    <fieldset>
+      <legend>Industry classification (NAICS)</legend>
+      <div class="v1-settings-grid v1-settings-grid--3">
+        <label>
+          <span>Industry sector</span>
+          <select class="v1-select" formControlName="naics1" (change)="checkNAICS()">
+            <option [ngValue]="null"></option>
+            @for (naics of firstNaicsList; track naics.code) {
+              <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span>Subsector</span>
+          <select class="v1-select" formControlName="naics2" (change)="checkNAICS()">
+            <option [ngValue]="null"></option>
+            @for (naics of secondNaicsOptions(form.controls['naics1'].value); track naics.code) {
+              <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span>Specific subsector</span>
+          <select class="v1-select" formControlName="naics3" (change)="checkNAICS()">
+            <option [ngValue]="null"></option>
+            @for (naics of thirdNaicsOptions(form.controls['naics2'].value); track naics.code) {
+              <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
+            }
+          </select>
+        </label>
+      </div>
+    </fieldset>
 
     <label>
       <span>Notes</span>

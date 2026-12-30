@@ -1,3 +1,4 @@
+import { normalizeFacilityFloorArea } from '@data/models/facility-floor-area';
 import { IdbSavedVisualization } from '@data/models/idbModels/savedVisualization';
 import { savedVisualizationEnvelopeError, savedVisualizationFacilityGuid, savedVisualizationForFacilityExport } from '@data/visualizations/saved-visualization-record';
 import { Injectable } from '@angular/core';
@@ -211,9 +212,9 @@ export function backupToMigrationData(backup: BackupFile): MigrationData {
 function applyMigrationDataToBackup(backup: BackupFile, data: MigrationData): void {
   if (backup.backupFileType === 'Account') {
     backup.account = data.accounts[0];
-    backup.facilities = data.facilities;
+    backup.facilities = data.facilities.map(normalizeFacilityFloorArea);
   } else {
-    backup.facility = data.facilities[0];
+    backup.facility = normalizeFacilityFloorArea(data.facilities[0]);
   }
   backup.meters = data.meters;
   backup.meterData = data.meterData;
