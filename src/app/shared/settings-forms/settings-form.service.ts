@@ -3,6 +3,7 @@ import { FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms'
 import { DEFAULT_DATA_STALENESS_MONTHS } from '@domain/calculations/status-check-calculations/statusCheckModels';
 import { AccountAndFacility, DataStalenessSettings } from '@data/models/idbModels/accountAndFacility';
 import { IdbAccount } from '@data/models/idbModels/account';
+import { facilityFloorAreaInSquareFeet } from '@data/models/facility-floor-area';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { SustainabilityQuestions } from '@data/models/sustainabilityQuestions';
 import { EnergyUnitOptions, MassUnitOptions, UnitOption, VolumeGasOptions, VolumeLiquidOptions } from '@shared/unitOptions';
@@ -37,7 +38,7 @@ export class SettingsFormService {
   getFacilityGeneralInformationForm(facility: IdbFacility): FacilityProfileForm {
     return new FormGroup({
       ...this.getGeneralInformationForm(facility).controls,
-      size: new FormControl(facility.size ?? null),
+      size: new FormControl(facilityFloorAreaInSquareFeet(facility.size) ?? null),
       classification: new FormControl(facility.classification || 'Manufacturing')
     });
   }
@@ -60,7 +61,11 @@ export class SettingsFormService {
     return account;
   }
 
-  updateFacilityFromGeneralInformationForm(form: Pick<FacilityProfileForm, 'controls'>, facility: IdbFacility): IdbFacility {
+  updateFacilityFromGeneralInformationForm(
+    form: Pick<FacilityProfileForm, 'controls'>,
+    facility: IdbFacility,
+    squareFeet = form.controls.size.value ?? undefined
+  ): IdbFacility {
     facility.name = String(form.controls['name'].value || '').trim();
     facility.country = form.controls['country'].value;
     facility.city = form.controls['city'].value;
@@ -75,7 +80,10 @@ export class SettingsFormService {
     facility.contactName = form.controls['contactName'].value;
     facility.contactEmail = form.controls['contactEmail'].value;
     facility.contactPhone = form.controls['contactPhone'].value;
-    facility.size = form.controls.size.value ?? undefined;
+    // An unrelated Profile edit leaves an unusable historical value available for replacement.
+    if (form.controls.size.dirty || squareFeet !== undefined || facilityFloorAreaInSquareFeet(facility.size) !== undefined) {
+      facility.size = squareFeet;
+    }
     facility.classification = form.controls.classification.value;
     return facility;
   }

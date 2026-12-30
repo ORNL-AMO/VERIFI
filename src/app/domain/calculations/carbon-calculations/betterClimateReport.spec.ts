@@ -1,6 +1,22 @@
 import { emissionsReportSummary, emissionsWithSteamFixture, legacyEmissionsReport } from '@domain/reports/emissions/testing/emissions-report-fixtures';
 
 describe('Legacy BetterClimateReport', () => {
+  it('uses numeric square feet in the report and omits unreadable historical area', () => {
+    const snapshot = emissionsWithSteamFixture();
+    const facility = snapshot.facilities[0];
+    const numeric = { ...facility, size: 1234.5 };
+    const legacy = { ...facility, size: '1234.5' as unknown as number };
+    const invalid = { ...facility, size: 'not recorded' as unknown as number };
+
+    const expected = emissionsReportSummary({ ...snapshot, facilities: [numeric, ...snapshot.facilities.slice(1)] });
+    const restored = emissionsReportSummary({ ...snapshot, facilities: [legacy, ...snapshot.facilities.slice(1)] });
+    const unreadable = emissionsReportSummary({ ...snapshot, facilities: [invalid, ...snapshot.facilities.slice(1)] });
+
+    expect(restored.portfolioYearDetails.map(year => year.totalSquareFeet)).toEqual(expected.portfolioYearDetails.map(year => year.totalSquareFeet));
+    expect(restored.annualFacilitiesSummaries.find(item => item.facility.guid === facility.guid)?.facility.size).toBe(1234.5);
+    expect(unreadable.annualFacilitiesSummaries.find(item => item.facility.guid === facility.guid)?.facility.size).toBeUndefined();
+  });
+
   it.each((['market', 'location'] as const).flatMap(basis => [false, true].map(fiscal => ({ basis, fiscal }))))(
     'keeps canonical emissions across account display units ($basis, fiscal=$fiscal)', ({ basis, fiscal }) => {
       const snapshot = emissionsWithSteamFixture();

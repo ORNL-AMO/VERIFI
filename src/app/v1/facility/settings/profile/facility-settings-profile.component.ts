@@ -10,12 +10,6 @@ import { SettingsFormService } from '@shared/settings-forms/settings-form.servic
 import { FacilitySettingsDetailBase } from '../facility-settings-detail.base';
 import { formatUsPhoneNumber } from '@app/v1/shared/forms/phone-number';
 
-function readStoredFloorArea(value: unknown): number | undefined {
-  // Legacy Profile used a text input and could store the square feet as a string.
-  const area = typeof value === 'string' && value.trim() ? Number(value) : value;
-  return typeof area === 'number' && Number.isFinite(area) && area >= 0 ? area : undefined;
-}
-
 @Component({
   selector: 'app-facility-settings-profile',
   templateUrl: './facility-settings-profile.component.html',
@@ -85,21 +79,16 @@ export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase
       this.form?.markAllAsTouched();
       return;
     }
-    const { size, floorAreaUnit } = this.form.controls;
+    const { floorAreaUnit } = this.form.controls;
     const unit = floorAreaUnit.value;
     const squareFeet = this.floorAreaInSquareFeet(unit);
     await this.saveFacility(
       'Saving facility profile',
       'profile',
-      facility => {
-        const storedArea = facility.size;
-        const keepStoredArea = !size.dirty && squareFeet === undefined && readStoredFloorArea(storedArea) === undefined;
-        return {
-          ...this.settingsForms.updateFacilityFromGeneralInformationForm(this.form, facility),
-          size: keepStoredArea ? storedArea ?? undefined : squareFeet,
-          floorAreaUnit: floorAreaUnit.dirty || unit === 'm2' || facility.floorAreaUnit ? unit : undefined
-        };
-      }
+      facility => ({
+        ...this.settingsForms.updateFacilityFromGeneralInformationForm(this.form, facility, squareFeet),
+        floorAreaUnit: floorAreaUnit.dirty || unit === 'm2' || facility.floorAreaUnit ? unit : undefined
+      })
     );
   }
 
@@ -137,7 +126,7 @@ export class FacilitySettingsProfileComponent extends FacilitySettingsDetailBase
       ({ value }) => value == null || Number.isFinite(this.floorAreaInSquareFeet(this.form.controls.floorAreaUnit.value))
         ? null : { floorArea: true }
     ]);
-    this.setAreaDisplay(readStoredFloorArea(facility.size), unit);
+    this.setAreaDisplay(profile.controls.size.value ?? undefined, unit);
     this.applyFormAvailability(untracked(() => this.canWrite()));
     this.trackSettingsForm(this.form, facility.guid, () => this.saveProfile());
   }

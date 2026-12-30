@@ -14,6 +14,7 @@ import {
   WorkspaceSelections,
   WorkspaceSelectionError
 } from './account-workspace.models';
+import { normalizeFacilityFloorArea } from '@data/models/facility-floor-area';
 import { IdbFacility } from '@data/models/idbModels/facility';
 
 const INITIAL_WORKSPACE_STATE: AccountWorkspaceState = {
@@ -259,7 +260,10 @@ function applyWorkspacePatch(snapshot: AccountWorkspaceSnapshot, patch: Workspac
 
   const next = { ...snapshot, account };
   for (const collectionPatch of patch.collections ?? []) {
-    const records = collectionPatch.upsert ?? [];
+    const upsert = collectionPatch.upsert ?? [];
+    const records = collectionPatch.collection === 'facilities'
+      ? (upsert as readonly IdbFacility[]).map(normalizeFacilityFloorArea)
+      : upsert;
     validatePatchOwnership(account.guid, collectionPatch.collection, records);
     (next as any)[collectionPatch.collection] = applyCollectionPatch(
       (next as any)[collectionPatch.collection],

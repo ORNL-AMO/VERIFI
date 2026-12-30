@@ -1,4 +1,5 @@
 import { CalanderizedMeter } from '@data/models/calanderization';
+import { facilityFloorAreaInSquareFeet } from '@data/models/facility-floor-area';
 import { IdbFacility } from '@data/models/idbModels/facility';
 import { BetterClimateYearDetails } from '@domain/calculations/carbon-calculations/betterClimateYearsDetails';
 import * as _ from 'lodash';
@@ -12,8 +13,12 @@ export class EmissionsReportSummary {
     constructor(calanderizedMeters: CalanderizedMeter[], facilities: IdbFacility[],
         public baselineYear: number, public reportYear: number,
         emissionsDisplay: 'market' | 'location', emissionsGoal: number) {
-        this.setPortfolioYearDetails(calanderizedMeters, facilities, emissionsDisplay, emissionsGoal);
-        this.setAnnualFacilitiesSummaries(calanderizedMeters, facilities, emissionsDisplay);
+        const reportFacilities = facilities.map(facility => {
+            const size = facilityFloorAreaInSquareFeet(facility.size);
+            return size === facility.size ? facility : { ...facility, size };
+        });
+        this.setPortfolioYearDetails(calanderizedMeters, reportFacilities, emissionsDisplay, emissionsGoal);
+        this.setAnnualFacilitiesSummaries(calanderizedMeters, reportFacilities, emissionsDisplay);
         this.setFacilityMaxMins();
     }
 
