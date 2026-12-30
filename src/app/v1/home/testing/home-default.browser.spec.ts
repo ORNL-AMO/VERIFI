@@ -568,6 +568,30 @@ describe('complete production Home first entry', () => {
     expect(await database()).toEqual(before);
   });
 
+  it('shows multiple bills with distinct dates as monthly use on facility Energy Consumption', async () => {
+    vi.setSystemTime(new Date(2026, 5, 15, 12));
+    const owner = { ...facility, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
+    const meter = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), meterReadingDataApplication: 'fullMonth' as const };
+    const bills = [[1, 12, 80], [1, 31, 20], [2, 14, 60], [2, 28, 100], [3, 15, 90], [3, 15, 20], [4, 15, 50], [4, 30, 70]];
+    const meterData = bills.map(([month, day, totalEnergyUse], index) => ({
+      ...getNewIdbUtilityMeterData(meter, []), guid: `split-bill-${index}`, year: 2026, month, day, totalEnergyUse
+    }));
+    await start({ accounts: [account], facilities: [owner], utilityMeter: [meter], utilityMeterData: meterData });
+    await router.navigateByUrl('/v1/workspace/facility/facility-a/home/energy-consumption'); await settle();
+
+    const latest = page.getByRole('region', { name: 'April 2026 use', exact: true });
+    await expect.element(latest).toHaveTextContent(/April 2026 use\s*120\s*kWh/);
+    const period = page.getByRole('region', { name: 'Last 12 months (May 2025 - Apr 2026)', exact: true });
+    await expect.element(period).toHaveTextContent(/Apr 2026\)\s*380\s*kWh/);
+
+    const monthly = page.getByRole('region', { name: 'Monthly use by source', exact: true });
+    await monthly.getByRole('button', { name: 'View chart data', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Monthly energy use (kWh)' });
+    await expect.element(sheet.getByRole('row', { name: /Jan 2026/ }).getByRole('cell', { name: '100', exact: true }).first()).toBeVisible();
+    await expect.element(sheet.getByRole('row', { name: /Feb 2026/ }).getByRole('cell', { name: '160', exact: true }).first()).toBeVisible();
+    await expect.element(sheet.getByRole('row', { name: /Mar 2026/ })).toHaveTextContent('Unavailable');
+  });
+
   it('uses the selected dates for large energy histories and keeps older fiscal years selectable', async () => {
     vi.setSystemTime(new Date(2026, 3, 25, 12));
     const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };

@@ -19,6 +19,44 @@ import { utilityCapabilities, utilityChartSupport } from './utility-capabilities
 import { prepareCalendarizedObservations } from './utility-quality';
 
 describe('calendarized utility projections', () => {
+  it.each(['fullMonth', undefined] as const)('combines distinct bill dates in the month as entered (%s)', meterReadingDataApplication => {
+    const meterData = [
+      reading({ guid: 'jan-first', day: 5, totalEnergyUse: 40, totalCost: 20 }),
+      reading({ guid: 'jan-second', day: 24, totalEnergyUse: 60, totalCost: 30, isEstimated: true }),
+      reading({ guid: 'feb-first', month: 2, day: 15, totalEnergyUse: 30 }),
+      reading({ guid: 'feb-duplicate', month: 2, day: 15, totalEnergyUse: 30 }),
+      reading({ guid: 'mar-first', month: 3, day: 5, totalEnergyUse: 0 }),
+      reading({ guid: 'mar-second', month: 3, day: 25, totalEnergyUse: 0 })
+    ];
+    const { snapshot, request, source } = setup({}, { meters: [meter({ meterReadingDataApplication })], meterData });
+    const projection = canonicalProjection(snapshot, false);
+    expect(projection.meters[0].monthlyData.map(month => month.hasMeterData)).toEqual([true, false, true]);
+    const rows = ready(resolveCalendarizedUtility(snapshot, request, projection.meters)).rows;
+    expect(rows.map(row => Object.values(row.values)[0])).toEqual([
+      { state: 'observed', value: expect.closeTo(100), provenance: 'estimated', partial: false },
+      { state: 'missing', value: null, reason: expect.stringContaining('Duplicate bill dates') },
+      { state: 'observed', value: 0, provenance: 'measured', partial: false }
+    ]);
+    const cost = resolveCalendarizedUtility(snapshot, { ...request, source: { ...source, measure: 'cost' } }, projection.meters);
+    expect(firstValue(cost)).toEqual({ state: 'observed', value: 50, provenance: 'estimated', partial: false });
+  });
+
+  it('qualifies split-bill energy coverage using the saved and converted units', () => {
+    const meterData = [
+      reading({ guid: 'first', day: 5, totalEnergyUse: 40 }),
+      reading({ guid: 'second', day: 24, totalEnergyUse: 60 })
+    ];
+    const { snapshot, request } = setup({}, { meters: [meter({ meterReadingDataApplication: 'fullMonth', energyUnit: 'gal' })], meterData });
+    const incompatible = canonicalProjection(snapshot, false);
+    expect(incompatible.meters[0].monthlyData[0].hasMeterData).toBe(false);
+    expect(firstValue(resolveCalendarizedUtility(snapshot, request, incompatible.meters)))
+      .toMatchObject({ state: 'missing', reason: expect.stringContaining('unit') });
+
+    const compatible = { ...snapshot, meters: [{ ...snapshot.meters[0], energyUnit: 'MWh' }] };
+    const converted = canonicalProjection(compatible, false);
+    expect(converted.meters[0].monthlyData[0]).toMatchObject({ hasMeterData: true, energyUse: expect.closeTo(100000) });
+  });
+
   it('conserves usage and cost over consecutive multi-month bills without duplicate or omitted months', () => {
     const bills = [[2025, 12, 15, 0], [2025, 12, 31, 160], [2026, 1, 31, 310], [2026, 4, 30, 890], [2026, 7, 31, 1840], [2026, 8, 31, 620]];
     const meterData = bills.map(([year, month, day, energy], index) => reading({ guid: `bill-${index}`, year, month, day,

@@ -57,7 +57,7 @@ interface CalendarizedEvidence {
   readonly appliedDays?: number;
 }
 
-/** Index a meter's bills once. Month lookups retain the original allocation and quality rules. */
+/** Index a meter's bills once and verify which saved inputs contribute to each month. */
 export function prepareCalendarizedObservations(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[],
   source: UtilityVisualizationSource, requestedMonths?: ReadonlySet<string>): (year: number, month: number, value: number | undefined) => CalendarizedEvidence {
   const method = meter.meterReadingDataApplication ?? 'fullMonth';
@@ -68,14 +68,15 @@ export function prepareCalendarizedObservations(meter: IdbUtilityMeter, readings
   const ordered = readings.map(reading => ({ reading, date: readingCivil(reading) }))
     .sort((a, b) => a.date.localeCompare(b.date) || a.reading.guid.localeCompare(b.reading.guid));
   const validDates = ordered.every(item => validCivil(item.date));
-  const duplicateDates = ordered.some((item, index) => index > 0 && item.date === ordered[index - 1].date);
+  const monthsWithDuplicateDates = new Set<string>();
   const batches = new Map<string, IdbUtilityMeterData[]>();
-  for (const { date, reading } of ordered) {
+  ordered.forEach(({ date, reading }, index) => {
+    if (ordered[index - 1]?.date === date) monthsWithDuplicateDates.add(date.slice(0, 7));
     const key = method === 'fullYear' ? String(reading.year) : backwards ? date : date.slice(0, 7);
     const batch = batches.get(key);
     if (batch) batch.push(reading);
     else batches.set(key, [reading]);
-  }
+  });
   const summaries = backwards && validDates && ordered.length >= 4
     ? buildCalendarizationSummaries(meter, ordered.map(item => item.reading), 'backward', {
       includesMonth: requestedMonths && ((year, month) => requestedMonths.has(monthKey(year, month)))
@@ -98,14 +99,14 @@ export function prepareCalendarizedObservations(meter: IdbUtilityMeter, readings
     if (retired && key > retired) return { candidates, observation: unavailableObservation('Retired: no observation expected after retirement.', 'excluded') };
     if (!readings.length) return missing('Missing saved meter readings.');
     if (!validDates) return missing('Invalid saved bill date; allocation cannot be verified.');
-    if (duplicateDates) return missing('Duplicate bill dates; allocation cannot be verified.');
+    if (method === 'fullMonth' ? monthsWithDuplicateDates.has(key) : monthsWithDuplicateDates.size > 0)
+      return missing('Duplicate bill dates; allocation cannot be verified.');
     if (backwards && ordered.length < 4) return missing('Backward calendarization requires at least four saved readings.');
     if (backwards && !allocation?.valid) return missing('Billing allocation cannot be verified from existing canonical evidence.');
     if (!candidates.length) return missing('Missing saved observations for this period.');
     if (unitError) return missing(unitError);
     if (candidates.some(reading => typeof reading[field] !== 'number' || !Number.isFinite(reading[field])))
       return missing(`Invalid or missing ${field}; normalized calculation values are unavailable.`);
-    if (method === 'fullMonth' && candidates.length > 1) return missing('Duplicate monthly bills; review saved data before aggregating.');
     if (!Number.isFinite(value)) return missing('Authoritative calculation is unavailable or invalid.');
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     if (allocation && (allocation.days <= 0 || allocation.days > daysInMonth)) return missing('Billing days do not fit within this calendar month.');
