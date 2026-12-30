@@ -38,7 +38,7 @@
         } @else {
           <div class="data-validation-settings__controls">
             <label class="v1-settings-choice">
-              <input type="checkbox" formControlName="enabled"><span>Enable alerts</span>
+              <input type="checkbox" formControlName="enabled"><span>Enable staleness alerts</span>
             </label>
             @if (staleness.enabled.value) {
               <label class="data-validation-settings__inline-field">
@@ -93,7 +93,7 @@
         } @else {
           <div class="data-validation-settings__controls">
             <label class="v1-settings-choice">
-              <input type="checkbox" formControlName="enabled"><span>Enable alerts</span>
+              <input type="checkbox" formControlName="enabled"><span>Enable weather gap alerts</span>
             </label>
             @if (weather.enabled.value) {
               @let invalid = editor.weatherGapThresholdError();

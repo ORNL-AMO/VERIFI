@@ -40,6 +40,9 @@ describe('account Data Validation settings', () => {
     const panel: HTMLFormElement = fixture.nativeElement.querySelector('form[aria-labelledby="weatherGap-setting-title"]');
     const hours = panel.querySelector<HTMLInputElement>('[formControlName="thresholdHours"]')!;
     const toggle = panel.querySelector<HTMLInputElement>('[formControlName="enabled"]')!;
+    const stalenessToggle: HTMLInputElement = fixture.nativeElement.querySelector('form[aria-labelledby="staleness-setting-title"] [formControlName="enabled"]');
+    expect(stalenessToggle.labels?.[0].textContent?.trim()).toBe('Enable staleness alerts');
+    expect(toggle.labels?.[0].textContent?.trim()).toBe('Enable weather gap alerts');
     const hint = panel.querySelector('#weather-gap-threshold-hint');
     const submit = () => hours.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     enterHours(hours, '1.5');
