@@ -1,26 +1,26 @@
 import { CommonModule } from '@angular/common';
-import { Component, ViewChild, computed, effect, inject, signal } from '@angular/core';
+import { Component, ViewChild, computed, inject, signal } from '@angular/core';
 import { AnalysisResultsTableComponent } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.component';
 import { AnalysisResultsTableModule } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.module';
 import { analysisResultsTableView } from '@app/v1/shared/analysis-results/results-table/analysis-results-table.view';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { analysisResultTableProfile } from '@app/v1/shared/analysis-results/display/analysis-result-table-profile';
+import { ReactiveFormsModule } from '@angular/forms';
 import { PaginationComponent } from '@app/v1/shared/pagination/pagination.component';
 import { CopyTableService } from '@shared/helper-services/copy-table.service';
-import { DEFAULT_TIME_PERIOD_PAGE_SIZE, TIME_PERIOD_PAGE_SIZE_OPTIONS } from '@shared/table-pagination';
 import { IconComponent } from '@app/v1/shared/icons/icon.component';
 import { FacilityAnalysisWorkbenchContext } from '../../../facility-analysis-workbench-context.service';
 import { FacilityAnalysisResultsService } from '../../calculation/facility-analysis-results.service';
 import { AnalysisResultStatusComponent } from '@app/v1/shared/analysis-results/status/analysis-result-status.component';
 import { AnalysisResultColumnChooserComponent } from '@app/v1/shared/analysis-results/column-chooser/analysis-result-column-chooser.component';
 import { AnalysisResultsDisplayService } from '@app/v1/shared/analysis-results/display/analysis-results-display.service';
-import { AnalysisGroupPredictorVariable } from '@data/models/analysis';
 import { AnalysisResultMarkerLegendComponent } from '@app/v1/shared/analysis-results/result-markers/analysis-result-marker-legend/analysis-result-marker-legend.component';
 import {
   AnalysisResultMarker,
   monthlyResultMarkers,
   orderedUniqueResultMarkers
 } from '@app/v1/shared/analysis-results/result-markers/analysis-result-markers';
+import { AnalysisResultsMonthlyTablePage, showMonthlyFiscalYear } from '@app/v1/shared/analysis-results/results-table/analysis-results-monthly-table-page';
+import { facilityPredictorOptions, monthlyModelPredictors, visibleTablePredictors } from '../../presentation/facility-analysis-table-columns';
 
 @Component({
   selector: 'app-facility-analysis-monthly-table',
@@ -34,54 +34,32 @@ export class FacilityAnalysisMonthlyTableComponent {
   readonly context = inject(FacilityAnalysisWorkbenchContext);
   readonly results = inject(FacilityAnalysisResultsService);
   readonly displaySettings = inject(AnalysisResultsDisplayService);
-  readonly columns = this.displaySettings.monthlyColumns;
   readonly rows = computed(() => {
     const state = this.results.state();
     return state.state === 'ready' ? state.monthly : [];
   });
   readonly hasMissingValues = computed(() => this.rows().some(row => row.missingValueWarning));
   readonly hasBanking = computed(() => this.context.analysis()?.hasBanking === true);
-  readonly rowViews = computed(() => this.rows().map((row, index, rows) => ({
+  readonly rowViews = computed(() => this.rows().map(row => ({
     row,
-    markers: this.facilityMonthlyMarkers(row.date),
-    isFiscalYearEnd: rows[index + 1]?.fiscalYear !== row.fiscalYear
+    markers: this.facilityMonthlyMarkers(row.date)
   })));
   readonly legendMarkers = computed(() => orderedUniqueResultMarkers(this.rowViews().flatMap(view => view.markers)));
-  readonly currentPage = signal(1);
-  readonly pageSizeControl = new FormControl(DEFAULT_TIME_PERIOD_PAGE_SIZE, { nonNullable: true });
-  readonly pageSize = toSignal(this.pageSizeControl.valueChanges, { initialValue: this.pageSizeControl.value });
-  readonly pageSizeOptions = [...TIME_PERIOD_PAGE_SIZE_OPTIONS];
+  readonly showFiscalYear = computed(() => showMonthlyFiscalYear(this.context.facility()));
   readonly copyingTable = signal(false);
-  readonly maxPage = computed(() => Math.max(1, Math.ceil(this.rowViews().length / this.pageSize())));
-  readonly displayedRows = computed(() => {
-    const start = (Math.min(this.currentPage(), this.maxPage()) - 1) * this.pageSize();
-    return this.rowViews().slice(start, start + this.pageSize());
+  readonly profile = computed(() => {
+    const state = this.results.state();
+    const groups = state.state === 'ready' ? state.groups ?? [] : [];
+    const selected = new Set(groups.flatMap(result => monthlyModelPredictors(result.group)));
+    return analysisResultTableProfile('facility', 'monthly', `facility:${this.context.analysisGuid()}`,
+      facilityPredictorOptions(this.context.workspace.facilityPredictors()), selected);
   });
-  private readonly clampCurrentPage = effect(() => {
-    const maxPage = this.maxPage();
-    if (this.currentPage() > maxPage) this.currentPage.set(maxPage);
+  readonly tableView = computed(() => {
+    const columns = this.displaySettings.tableColumns(this.profile());
+    return analysisResultsTableView(this.rowViews(), columns, visibleTablePredictors(columns), 'monthly',
+      this.hasBanking(), { showFiscalYear: this.showFiscalYear() });
   });
-  private readonly resetCurrentPage = effect(() => {
-    this.pageSize();
-    this.currentPage.set(1);
-  });
-  readonly predictorScopeId = computed(() => `facility:${this.context.analysisGuid()}`);
-  readonly availablePredictors = computed<AnalysisGroupPredictorVariable[]>(() => this.context.workspace.facilityPredictors().map(predictor => ({
-    id: predictor.guid,
-    name: predictor.name,
-    unit: predictor.unit,
-    production: predictor.production,
-    productionInAnalysis: false,
-    regressionCoefficient: predictor.regressionCoefficient
-  })));
-  readonly predictorColumns = computed(() => {
-    const columns = this.columns();
-    if (!columns.productionVariables || columns.predictorGroupId !== this.predictorScopeId()) return [];
-    const visible = new Set(columns.predictors.filter(item => item.display).map(item => item.predictor.id));
-    return this.availablePredictors().filter(variable => visible.has(variable.id));
-  });
-  readonly tableView = computed(() => analysisResultsTableView(this.displayedRows(), this.columns(),
-    this.predictorColumns(), 'monthly', this.hasBanking()));
+  readonly paging = new AnalysisResultsMonthlyTablePage(this.tableView);
   readonly unit = computed(() => this.context.analysis()?.analysisCategory === 'water'
     ? this.context.analysis()?.waterUnit
     : this.context.analysis()?.energyUnit);

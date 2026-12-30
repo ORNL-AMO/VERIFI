@@ -5,6 +5,34 @@ import { AnalysisResultsTableComponent } from './analysis-results-table.componen
 import { AnalysisResultsTableModule } from './analysis-results-table.module';
 
 describe('Shared Analysis table styles in Chromium', () => {
+  it('activates a metric header from the keyboard and announces the active sort', async () => {
+    TestBed.configureTestingModule({ imports: [AnalysisResultsTableModule] });
+    const fixture = TestBed.createComponent(AnalysisResultsTableComponent);
+    fixture.componentRef.setInput('view', {
+      headers: [{ id: 'fiscalYear', label: 'Fiscal Year', section: 'period' },
+        { id: 'actualEnergy', label: 'Actual', section: 'use' }],
+      rows: [{ key: '2025-01', label: 'Jan 2025', markers: [], cells: [{ value: null, text: '2025' }, { value: 42 }] }]
+    });
+    fixture.componentRef.setInput('period', 'monthly');
+    fixture.componentRef.setInput('caption', 'Monthly results');
+    fixture.componentRef.setInput('sort', { id: 'period', direction: 'ascending' });
+    const onSort = vi.fn((id: string) => fixture.componentRef.setInput('sort', { id, direction: 'descending' }));
+    fixture.componentInstance.sortRequested.subscribe(onSort);
+    fixture.detectChanges();
+
+    const headers = fixture.nativeElement.querySelectorAll('thead button') as NodeListOf<HTMLButtonElement>;
+    expect(Array.from(headers, header => header.textContent?.trim())).toEqual(['Month', 'Fiscal Year', 'Actual']);
+    const actual = headers[2];
+    actual.focus();
+    await userEvent.keyboard('{Enter}');
+    fixture.detectChanges();
+    expect(onSort).toHaveBeenCalledWith('actualEnergy');
+    expect(actual.parentElement?.getAttribute('aria-sort')).toBe('descending');
+    expect(headers[0].parentElement?.hasAttribute('aria-sort')).toBe(false);
+    expect(document.activeElement).toBe(actual);
+    fixture.destroy();
+  });
+
   it('retains numeric alignment, themed headings and keyboard scrolling after sharing its table foundation', async () => {
     TestBed.configureTestingModule({ imports: [AnalysisResultsTableModule] });
     const fixture = TestBed.createComponent(AnalysisResultsTableComponent);

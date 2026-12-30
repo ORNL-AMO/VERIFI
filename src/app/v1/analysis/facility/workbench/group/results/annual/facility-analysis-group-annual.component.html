@@ -18,11 +18,13 @@
         <app-analysis-result-column-chooser
           period="annual"
           [hasBanking]="hasBanking()"
-          [predictorScopeId]="predictorScopeId()"
-          [predictorVariables]="availablePredictors()">
+          [profile]="profile()"
+          [category]="groupContext.autosave.draft()?.analysisCategory">
         </app-analysis-result-column-chooser>
       </div>
-      <app-analysis-results-table [view]="tableView()" period="annual"
+      <app-analysis-results-table [view]="ordering.view()" period="annual"
+        [sort]="ordering.sort()" (sortRequested)="ordering.sortBy($event)"
+        improvementLabel="Improvement"
         caption="Group annual analysis results" [unit]="unit()" [category]="groupContext.autosave.draft()?.analysisCategory ?? 'energy'"/>
       <app-analysis-result-marker-legend [markers]="legendMarkers()"></app-analysis-result-marker-legend>
     </section>
