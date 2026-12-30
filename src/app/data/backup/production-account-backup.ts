@@ -87,7 +87,7 @@ export function prepareProductionAccountBackup(source: BackupFile): PreparedProd
       dataBackupId: source.dataBackupId,
       account,
       facility: undefined,
-      facilities: source.facilities.map(({ expectedRangeSettings, weatherGapSettings, ...facility }) => facility),
+      facilities: source.facilities.map(({ expectedRangeSettings, weatherGapSettings, floorAreaUnit, ...facility }) => facility),
       meters: source.meters.map(({ displayEnergyUnit, displayEnergyIsSource, ...meter }) => meter),
       meterData: source.meterData,
       groups: source.groups,

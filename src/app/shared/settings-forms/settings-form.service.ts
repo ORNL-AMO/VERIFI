@@ -60,7 +60,7 @@ export class SettingsFormService {
     return account;
   }
 
-  updateFacilityFromGeneralInformationForm(form: FacilityProfileForm, facility: IdbFacility): IdbFacility {
+  updateFacilityFromGeneralInformationForm(form: Pick<FacilityProfileForm, 'controls'>, facility: IdbFacility): IdbFacility {
     facility.name = String(form.controls['name'].value || '').trim();
     facility.country = form.controls['country'].value;
     facility.city = form.controls['city'].value;

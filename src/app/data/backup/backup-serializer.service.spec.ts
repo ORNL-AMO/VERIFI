@@ -2,8 +2,24 @@ import { JsonBackupSerializer } from './backup-serializer.service';
 import { BackupFile } from '@data/models/backup-file';
 import { analysisReportFixture } from '@domain/reports/testing/analysis-report-fixtures';
 import { BackupPreparationService } from './backup-preparation.service';
+import { getNewIdbAccount } from '@data/models/idbModels/account';
+import { getNewIdbFacility } from '@data/models/idbModels/facility';
 
 describe('JsonBackupSerializer', () => {
+  it('round-trips a facility area and its display unit in company and facility backups', () => {
+    const account = getNewIdbAccount();
+    const facility = { ...getNewIdbFacility(account), size: 1080.4321, floorAreaUnit: 'm2' as const };
+    const preparation = new BackupPreparationService();
+    const serializer = new JsonBackupSerializer();
+    const backup = { ...createBackup(), account, facilities: [facility] };
+    const prepared = preparation.prepare(JSON.parse(serializer.serialize(backup)));
+    expect(prepared.facilities[0]).toMatchObject({ size: 1080.4321, floorAreaUnit: 'm2' });
+
+    const extracted = preparation.extractFacility(prepared, facility.guid);
+    const restored = preparation.prepare(JSON.parse(serializer.serialize(extracted)));
+    expect(restored.facility).toMatchObject({ size: 1080.4321, floorAreaUnit: 'm2' });
+  });
+
   it.each([false, true])('preserves Performance graph preferences through JSON preparation (explicit: %s)', explicit => {
     const snapshot = analysisReportFixture(), backup = { ...createBackup(), account: snapshot.account,
       facilities: [...snapshot.facilities], accountReports: [...snapshot.accountReports],

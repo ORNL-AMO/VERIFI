@@ -8,6 +8,7 @@ import { prepareProductionAccountBackup, ProductionBackupError } from './product
 describe('production account backup', () => {
   it('writes the version 1 shape and preserves reading values, dates and identifier text', () => {
     const source = accountBackup();
+    Object.assign(source.facilities[0], { size: 1080.4321, floorAreaUnit: 'm2' });
     const original = structuredClone(source);
     const { backup, warnings } = prepareProductionAccountBackup(source);
     const json = JSON.parse(JSON.stringify(backup));
@@ -24,6 +25,8 @@ describe('production account backup', () => {
     expect(json).not.toHaveProperty('homeOwners');
     expect(json).not.toHaveProperty('savedVisualizations');
     expect(json.account).not.toHaveProperty('portfolioFacilityOrder');
+    expect(json.facilities[0].size).toBe(1080.4321);
+    expect(json.facilities[0]).not.toHaveProperty('floorAreaUnit');
     expect(json.meters[0]).not.toHaveProperty('displayEnergyUnit');
     expect(json.predictorDataV2[0]).not.toHaveProperty('weatherSourceEvidence');
     expect(warnings).toEqual(expect.arrayContaining([

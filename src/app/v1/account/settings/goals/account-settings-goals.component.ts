@@ -17,7 +17,11 @@ export class AccountSettingsGoalsComponent extends AccountSettingsDetailBase {
   private readonly settingsForms = inject(SettingsFormService);
 
   readonly years = Array.from({ length: 50 }, (_, index) => 2050 - index);
-  readonly assessmentReportVersions = ['AR4', 'AR5', 'AR6'];
+  readonly assessmentReportVersions = [
+    { value: 'AR4', label: 'AR4 (2007)' },
+    { value: 'AR5', label: 'AR5 (2013)' },
+    { value: 'AR6', label: 'AR6 (2021)' }
+  ];
   form: AccountGoalsForm;
 
   constructor() {

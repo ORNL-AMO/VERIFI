@@ -6,6 +6,7 @@ const PROFILE_FIELDS = [
   'name', 'country', 'city', 'state', 'zip', 'address', 'naics1', 'naics2', 'naics3',
   'notes', 'color', 'contactName', 'contactEmail', 'contactPhone'
 ] as const;
+const FACILITY_PROFILE_FIELDS = ['size', 'floorAreaUnit', 'classification'] as const;
 const UNIT_FIELDS = [
   'unitsOfMeasure', 'energyUnit', 'electricityUnit', 'massUnit', 'volumeLiquidUnit',
   'volumeGasUnit', 'energyIsSource', 'eGridSubregion'
@@ -13,7 +14,7 @@ const UNIT_FIELDS = [
 const FINANCIAL_FIELDS = ['fiscalYear', 'fiscalYearMonth', 'fiscalYearCalendarEnd'] as const;
 
 type FacilitySettingsFormChange =
-  | { readonly group: 'profile'; readonly values: Readonly<Pick<IdbFacility, typeof PROFILE_FIELDS[number] | 'size' | 'classification'>> }
+  | { readonly group: 'profile'; readonly values: Readonly<Pick<IdbFacility, typeof PROFILE_FIELDS[number] | typeof FACILITY_PROFILE_FIELDS[number]>> }
   | { readonly group: 'units'; readonly values: Readonly<Pick<IdbFacility, typeof UNIT_FIELDS[number]>> }
   | { readonly group: 'goals'; readonly values: Readonly<Pick<IdbFacility, 'sustainabilityQuestions' | 'isNewFacility'>> }
   | { readonly group: 'financial'; readonly values: Readonly<Pick<IdbFacility, typeof FINANCIAL_FIELDS[number]>> };
@@ -24,7 +25,7 @@ export type FacilitySettingsChange = FacilitySettingsFormChange
 /** Capture only the edited group after the existing form normalization has run. */
 export function facilitySettingsChange(group: FacilitySettingsFormChange['group'], facility: IdbFacility): FacilitySettingsFormChange {
   switch (group) {
-    case 'profile': return { group, values: { ...pickFields(facility, PROFILE_FIELDS), size: facility.size, classification: facility.classification } };
+    case 'profile': return { group, values: { ...pickFields(facility, PROFILE_FIELDS), ...pickFields(facility, FACILITY_PROFILE_FIELDS) } };
     case 'units': return { group, values: pickFields(facility, UNIT_FIELDS) };
     case 'goals': return { group, values: { sustainabilityQuestions: { ...facility.sustainabilityQuestions }, isNewFacility: facility.isNewFacility } };
     case 'financial': return { group, values: pickFields(facility, FINANCIAL_FIELDS) };
@@ -34,7 +35,7 @@ export function facilitySettingsChange(group: FacilitySettingsFormChange['group'
 export function applyFacilitySettingsChange(facility: IdbFacility, change: FacilitySettingsChange): IdbFacility {
   if (change.group === 'goal-off') return confirmGoalOff(facility, change.category);
   const updated = { ...facility, ...mirroredValues(change) };
-  if (change.group === 'profile') return { ...updated, size: change.values.size, classification: change.values.classification };
+  if (change.group === 'profile') return { ...updated, ...pickFields(change.values, FACILITY_PROFILE_FIELDS) };
   if (change.group === 'goals') return { ...updated, isNewFacility: change.values.isNewFacility };
   return updated;
 }

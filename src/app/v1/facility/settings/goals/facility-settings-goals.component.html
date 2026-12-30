@@ -26,7 +26,7 @@
         <app-ui-icon name="info"></app-ui-icon>
         <span>Facility goals differ from {{ currentAccount.name }}.</span>
         <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!canWrite()" (click)="openAccountUpdateConfirm()">
-          Update from account settings
+          Use company goals
         </button>
       </div>
       <label class="v1-settings-choice v1-settings-choice--block">
@@ -121,7 +121,7 @@
       <div class="v1-settings-goal">
         <label class="v1-settings-choice v1-settings-choice--block">
           <input type="checkbox" formControlName="greenhouseReductionGoal" (change)="saveGoals()">
-          <span>Greenhouse emission/carbon reduction goal</span>
+          <span>Greenhouse gas reduction goal</span>
         </label>
         @if (form.controls['greenhouseReductionGoal'].value) {
           <div class="v1-settings-grid v1-settings-grid--4">
@@ -163,24 +163,9 @@
 }
 
 <ng-template #accountUpdateConfirmModal>
-  <div class="v1-modal-layer">
-    <button type="button" class="v1-modal-backdrop" aria-label="Cancel account settings update"
-      (click)="cancelAccountUpdateConfirm()"></button>
-    <section class="v1-modal" role="dialog" aria-modal="true" aria-labelledby="v1-update-facility-goals-title">
-      <header class="v1-modal__header">
-        <h2 id="v1-update-facility-goals-title">Update this facility with the account settings?</h2>
-        <button type="button" class="v1-icon-btn" aria-label="Cancel account settings update"
-          (click)="cancelAccountUpdateConfirm()">
-          <app-ui-icon name="close"></app-ui-icon>
-        </button>
-      </header>
-      <div class="v1-modal__body">
-        <p>The current facility goals will be replaced with the goals from {{ account()?.name }}.</p>
-      </div>
-      <footer class="v1-modal__footer">
-        <button type="button" class="v1-btn v1-btn--quiet" (click)="cancelAccountUpdateConfirm()">Cancel</button>
-        <button type="button" class="v1-btn v1-btn--primary" (click)="confirmAccountSettingsUpdate()">Update facility</button>
-      </footer>
-    </section>
-  </div>
+  <app-confirmation-dialog title="Use company goals?" titleId="v1-update-facility-goals-title"
+    cancelAriaLabel="Cancel copying company goals" confirmLabel="Use company goals" confirmClass="v1-btn--primary"
+    [confirmDisabled]="!canWrite()" (cancelled)="cancelAccountUpdateConfirm()" (confirmed)="confirmAccountSettingsUpdate()">
+    <p>Replace this facility’s goals with the current values from {{ account()?.name }} in a one-time update.</p>
+  </app-confirmation-dialog>
 </ng-template>

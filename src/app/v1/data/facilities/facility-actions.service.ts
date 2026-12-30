@@ -96,9 +96,9 @@ export class FacilityActionsService {
         entityKind: 'facility',
         changeKind: 'bulk',
         entityGuid: account.guid,
-        label: 'Applying account settings',
+        label: 'Applying company settings',
         notification: {
-          successTitle: 'Account settings applied',
+          successTitle: 'Company settings applied',
           successMessage: `${facilities.length} ${facilities.length === 1 ? 'facility' : 'facilities'} updated`
         },
         publication: {

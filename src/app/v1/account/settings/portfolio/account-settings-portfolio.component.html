@@ -48,7 +48,7 @@
         Add facility
       </button>
       <button type="button" class="v1-btn v1-btn--secondary" [disabled]="actionsDisabled || selected.length === 0" (click)="openApplyConfirm()">
-        Apply account settings
+        Apply company settings to selected facilities
         <app-ui-icon name="check"></app-ui-icon>
       </button>
       <button type="button" class="v1-btn v1-btn--danger" [disabled]="actionsDisabled || selected.length === 0" (click)="openDeleteConfirm()">
@@ -115,45 +115,37 @@
 </ng-template>
 
 <ng-template #portfolioActionModal>
-  <div class="v1-modal-layer">
-    <button type="button" class="v1-modal-backdrop" aria-label="Cancel portfolio action" [disabled]="isApplying || isDeleting"
-      (click)="cancelConfirm()"></button>
-    <section class="v1-modal" role="dialog" aria-modal="true" aria-labelledby="v1-portfolio-action-title">
-      <header class="v1-modal__header">
-        <h2 id="v1-portfolio-action-title">
-          @if (pendingAction === 'apply') {
-            Apply account settings?
-          } @else {
-            Delete selected facilities?
-          }
-        </h2>
-        <button type="button" class="v1-icon-btn" aria-label="Cancel portfolio action" [disabled]="isApplying || isDeleting"
-          (click)="cancelConfirm()">
-          <app-ui-icon name="close"></app-ui-icon>
-        </button>
-      </header>
-      <div class="v1-modal__body">
-        @if (pendingAction === 'apply') {
-          <p>Apply units, goals, financial reporting, and data validation from {{ account()?.name }} to {{ selectedCount }} selected facilities.</p>
-          <p>Facility profile, location, and classification details will not be changed.</p>
-        } @else {
-          <p>Deleting {{ selectedCount }} selected facilities also deletes their meters, predictors, analyses, reports, equipment, and related data.</p>
-        }
-      </div>
-      <footer class="v1-modal__footer">
-        <button type="button" class="v1-btn v1-btn--quiet" [disabled]="isApplying || isDeleting" (click)="cancelConfirm()">Cancel</button>
-        @if (pendingAction === 'apply') {
-          <button type="button" class="v1-btn v1-btn--primary" [disabled]="actionsDisabled" (click)="confirmApplyAccountSettings()">
-            Apply settings
-            <app-ui-icon name="check"></app-ui-icon>
+  @if (pendingAction === 'apply') {
+    <app-confirmation-dialog title="Apply company settings to selected facilities?" titleId="v1-portfolio-apply-title"
+      cancelAriaLabel="Cancel applying company settings" confirmLabel="Apply settings" confirmClass="v1-btn--primary"
+      confirmIcon="check" [disabled]="isApplying" [confirmDisabled]="actionsDisabled"
+      (cancelled)="cancelConfirm()" (confirmed)="confirmApplyAccountSettings()">
+      <p>Apply settings from {{ account()?.name }} to {{ selectedCount }} selected {{ selectedCount === 1 ? 'facility' : 'facilities' }}.</p>
+      <p>Units, Goals, and Reporting are copied once. Alerts for data staleness, unusual readings, and weather gaps will also follow future company changes.</p>
+    </app-confirmation-dialog>
+  } @else if (pendingAction === 'delete') {
+    <div class="v1-modal-layer">
+      <button type="button" class="v1-modal-backdrop" aria-label="Cancel portfolio action" [disabled]="isDeleting"
+        (click)="cancelConfirm()"></button>
+      <section class="v1-modal" role="dialog" aria-modal="true" aria-labelledby="v1-portfolio-action-title">
+        <header class="v1-modal__header">
+          <h2 id="v1-portfolio-action-title">Delete selected facilities?</h2>
+          <button type="button" class="v1-icon-btn" aria-label="Cancel portfolio action" [disabled]="isDeleting"
+            (click)="cancelConfirm()">
+            <app-ui-icon name="close"></app-ui-icon>
           </button>
-        } @else {
+        </header>
+        <div class="v1-modal__body">
+          <p>Deleting {{ selectedCount }} selected facilities also deletes their meters, predictors, analyses, reports, equipment, and related data.</p>
+        </div>
+        <footer class="v1-modal__footer">
+          <button type="button" class="v1-btn v1-btn--quiet" [disabled]="isDeleting" (click)="cancelConfirm()">Cancel</button>
           <button type="button" class="v1-btn v1-btn--danger" [disabled]="actionsDisabled" (click)="confirmDeleteFacilities()">
             Delete selected
             <app-ui-icon name="delete"></app-ui-icon>
           </button>
-        }
-      </footer>
-    </section>
-  </div>
+        </footer>
+      </section>
+    </div>
+  }
 </ng-template>

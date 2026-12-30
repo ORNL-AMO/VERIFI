@@ -5,12 +5,15 @@ import { AccountAndFacility } from "./accountAndFacility";
 import { getNewIdbEntry, IdbEntry } from "./idbEntry";
 import { DEFAULT_DATA_STALENESS_MONTHS } from "@domain/calculations/status-check-calculations/statusCheckModels";
 
+export type FacilityFloorAreaUnit = 'ft2' | 'm2';
 
 export interface IdbFacility extends IdbEntry, AccountAndFacility {
     accountId: string,
     //TODO: remove wizardID when deleting wizard
     wizardId?: string,
+    /** Floor area in square feet. */
     size?: number,
+    floorAreaUnit?: FacilityFloorAreaUnit,
     tableElectricityFilters?: ElectricityDataFilters,
     electricityInputFilters?: ElectricityDataFilters,
     tableGeneralUtilityFilters?: GeneralUtilityDataFilters,

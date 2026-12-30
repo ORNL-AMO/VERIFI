@@ -1,12 +1,9 @@
 @let currentAccount = account();
 
 @if (form && currentAccount) {
-  <form class="v1-settings-panel v1-settings-panel--facility" [formGroup]="form" aria-label="Facility financial reporting">
+  <form class="v1-settings-panel v1-settings-panel--facility" [formGroup]="form" aria-label="Facility reporting">
     <div class="v1-settings-panel__heading">
-      <div>
-        <p>Reporting</p>
-        <h2>Financial reporting</h2>
-      </div>
+      <h2>Reporting</h2>
       <span class="v1-settings-panel__status" [class.v1-settings-panel__status--error]="saveState === 'error'">
         @if (saveState === 'saving') {
           <app-ui-icon name="loading" spin></app-ui-icon>
@@ -24,22 +21,22 @@
     @if (!singleFacilityPresentation() && financialDiffer()) {
       <div class="v1-alert v1-alert--info">
         <app-ui-icon name="info"></app-ui-icon>
-        <span>Facility fiscal-year settings differ from {{ currentAccount.name }}.</span>
+        <span>Facility reporting settings differ from {{ currentAccount.name }}.</span>
         <button type="button" class="v1-btn v1-btn--quiet" [disabled]="!canWrite()" (click)="openAccountUpdateConfirm()">
-          Update from account settings
+          Use company reporting settings
         </button>
       </div>
     }
 
     <fieldset>
-      <legend>Fiscal year</legend>
+      <legend>Reporting year</legend>
       <label class="v1-settings-choice">
         <input type="radio" formControlName="fiscalYear" value="calendarYear" (change)="saveFinancial()">
-        <span>Calendar year</span>
+        <span>Calendar year (January–December)</span>
       </label>
       <label class="v1-settings-choice">
         <input type="radio" formControlName="fiscalYear" value="nonCalendarYear" (change)="saveFinancial()">
-        <span>Non-calendar year</span>
+        <span>Non-calendar fiscal year</span>
       </label>
     </fieldset>
 
@@ -63,24 +60,9 @@
 }
 
 <ng-template #accountUpdateConfirmModal>
-  <div class="v1-modal-layer">
-    <button type="button" class="v1-modal-backdrop" aria-label="Cancel account settings update"
-      (click)="cancelAccountUpdateConfirm()"></button>
-    <section class="v1-modal" role="dialog" aria-modal="true" aria-labelledby="v1-update-facility-financial-title">
-      <header class="v1-modal__header">
-        <h2 id="v1-update-facility-financial-title">Update this facility with the account settings?</h2>
-        <button type="button" class="v1-icon-btn" aria-label="Cancel account settings update"
-          (click)="cancelAccountUpdateConfirm()">
-          <app-ui-icon name="close"></app-ui-icon>
-        </button>
-      </header>
-      <div class="v1-modal__body">
-        <p>The current facility financial reporting settings will be replaced with the reporting settings from {{ account()?.name }}.</p>
-      </div>
-      <footer class="v1-modal__footer">
-        <button type="button" class="v1-btn v1-btn--quiet" (click)="cancelAccountUpdateConfirm()">Cancel</button>
-        <button type="button" class="v1-btn v1-btn--primary" (click)="confirmAccountSettingsUpdate()">Update facility</button>
-      </footer>
-    </section>
-  </div>
+  <app-confirmation-dialog title="Use company reporting settings?" titleId="v1-update-facility-financial-title"
+    cancelAriaLabel="Cancel copying company reporting settings" confirmLabel="Use company reporting settings" confirmClass="v1-btn--primary"
+    [confirmDisabled]="!canWrite()" (cancelled)="cancelAccountUpdateConfirm()" (confirmed)="confirmAccountSettingsUpdate()">
+    <p>Replace this facility’s reporting settings with the current values from {{ account()?.name }} in a one-time update.</p>
+  </app-confirmation-dialog>
 </ng-template>

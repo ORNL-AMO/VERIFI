@@ -1,9 +1,9 @@
 @if (form) {
-  <form class="v1-settings-panel" [formGroup]="form" aria-label="Corporate information">
+  <form class="v1-settings-panel" [formGroup]="form" aria-label="Company information">
     <div class="v1-settings-panel__heading">
       <div>
         <p>Profile</p>
-        <h2>Corporate information</h2>
+        <h2>Company information</h2>
       </div>
       <span class="v1-settings-panel__status" [class.v1-settings-panel__status--error]="saveState === 'error'">
         @if (saveState === 'saving') {
@@ -21,7 +21,7 @@
 
     <div class="v1-settings-grid v1-settings-grid--2">
       <label>
-        <span>Account name</span>
+        <span>Company name</span>
         <input type="text" formControlName="name" maxlength="42"
           (input)="scheduleProfileSave()" (blur)="flushProfileSave()">
         @if (form.controls['name'].invalid && (form.controls['name'].dirty || form.controls['name'].touched)) {
@@ -30,7 +30,7 @@
       </label>
       <label>
         <span>Country</span>
-        <select formControlName="country" (change)="saveProfile()">
+        <select class="v1-select" formControlName="country" (change)="saveProfile()">
           @for (country of countries; track country.code) {
             <option [ngValue]="country.code">{{ country.name }}</option>
           }
@@ -60,35 +60,38 @@
       }
     </div>
 
-    <div class="v1-settings-grid v1-settings-grid--3">
-      <label>
-        <span>NAICS level 1</span>
-        <select formControlName="naics1" (change)="checkNAICS()">
-          <option [ngValue]="null"></option>
-          @for (naics of firstNaicsList; track naics.code) {
-            <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        <span>NAICS level 2</span>
-        <select formControlName="naics2" (change)="checkNAICS()">
-          <option [ngValue]="null"></option>
-          @for (naics of secondNaicsOptions(form.controls['naics1'].value); track naics.code) {
-            <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        <span>NAICS level 3</span>
-        <select formControlName="naics3" (change)="checkNAICS()">
-          <option [ngValue]="null"></option>
-          @for (naics of thirdNaicsOptions(form.controls['naics2'].value); track naics.code) {
-            <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
-          }
-        </select>
-      </label>
-    </div>
+    <fieldset>
+      <legend>Industry classification (NAICS)</legend>
+      <div class="v1-settings-grid v1-settings-grid--3">
+        <label>
+          <span>Industry sector</span>
+          <select class="v1-select" formControlName="naics1" (change)="checkNAICS()">
+            <option [ngValue]="null"></option>
+            @for (naics of firstNaicsList; track naics.code) {
+              <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span>Subsector</span>
+          <select class="v1-select" formControlName="naics2" (change)="checkNAICS()">
+            <option [ngValue]="null"></option>
+            @for (naics of secondNaicsOptions(form.controls['naics1'].value); track naics.code) {
+              <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span>Specific subsector</span>
+          <select class="v1-select" formControlName="naics3" (change)="checkNAICS()">
+            <option [ngValue]="null"></option>
+            @for (naics of thirdNaicsOptions(form.controls['naics2'].value); track naics.code) {
+              <option [ngValue]="naics.code">{{ naics.code }} - {{ naics.industryType }}</option>
+            }
+          </select>
+        </label>
+      </div>
+    </fieldset>
 
     <label>
       <span>Notes</span>

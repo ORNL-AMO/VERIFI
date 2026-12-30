@@ -1,5 +1,5 @@
 @if (form) {
-  <form class="v1-settings-panel" [formGroup]="form" aria-label="Account units">
+  <form class="v1-settings-panel" [formGroup]="form" aria-label="Company units">
     <div class="v1-settings-panel__heading">
       <div>
         <p>Units</p>
@@ -21,8 +21,8 @@
 
     <div class="v1-settings-grid v1-settings-grid--2">
       <label>
-        <span>Units of measure</span>
-        <select formControlName="unitsOfMeasure" (change)="setUnitsOfMeasure()">
+        <span>Unit system</span>
+        <select class="v1-select" formControlName="unitsOfMeasure" (change)="setUnitsOfMeasure()">
           <option [ngValue]="'Imperial'">Imperial</option>
           <option [ngValue]="'Metric'">Metric</option>
           <option [ngValue]="'Custom'">Custom</option>
@@ -43,8 +43,8 @@
 
     <div class="v1-settings-grid v1-settings-grid--2">
       <label>
-        <span>Result energy unit</span>
-        <select formControlName="energyUnit" (change)="saveUnits()">
+        <span>Energy unit for results</span>
+        <select class="v1-select" formControlName="energyUnit" (change)="saveUnits()">
           @for (option of energyUnitOptions; track option.value) {
             <option [ngValue]="option.value" [innerHTML]="option.display"></option>
           }
@@ -52,7 +52,7 @@
       </label>
       <label>
         <span>Electricity unit</span>
-        <select formControlName="electricityUnit" (change)="saveUnits()">
+        <select class="v1-select" formControlName="electricityUnit" (change)="saveUnits()">
           @for (option of energyUnitOptions; track option.value) {
             <option [ngValue]="option.value" [innerHTML]="option.display"></option>
           }
@@ -60,7 +60,7 @@
       </label>
       <label>
         <span>Liquid volume unit</span>
-        <select formControlName="volumeLiquidUnit" (change)="saveUnits()">
+        <select class="v1-select" formControlName="volumeLiquidUnit" (change)="saveUnits()">
           @for (option of volumeLiquidOptions; track option.value) {
             <option [ngValue]="option.value" [innerHTML]="option.display"></option>
           }
@@ -68,7 +68,7 @@
       </label>
       <label>
         <span>Gas volume unit</span>
-        <select formControlName="volumeGasUnit" (change)="saveUnits()">
+        <select class="v1-select" formControlName="volumeGasUnit" (change)="saveUnits()">
           @for (option of volumeGasOptions; track option.value) {
             <option [ngValue]="option.value" [innerHTML]="option.display"></option>
           }
@@ -76,15 +76,15 @@
       </label>
       <label>
         <span>Mass unit</span>
-        <select formControlName="massUnit" (change)="saveUnits()">
+        <select class="v1-select" formControlName="massUnit" (change)="saveUnits()">
           @for (option of massUnitOptions; track option.value) {
             <option [ngValue]="option.value" [innerHTML]="option.display"></option>
           }
         </select>
       </label>
       <label>
-        <span>eGRID subregion</span>
-        <select formControlName="eGridSubregion" (change)="saveUnits()">
+        <span>Electricity grid region (eGRID)</span>
+        <select class="v1-select" formControlName="eGridSubregion" (change)="saveUnits()">
           @for (subregion of subregionOptions(); track subregion) {
             <option [ngValue]="subregion">{{ subregion }}</option>
           }
