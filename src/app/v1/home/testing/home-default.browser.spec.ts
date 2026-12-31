@@ -91,6 +91,11 @@ describe('complete production Home first entry', () => {
     return workers;
   }
   async function settle() { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); }
+  function isInWorkspaceViewport(element: Element): boolean {
+    const workspace = (fixture.nativeElement as HTMLElement).querySelector('.v1-workspace__main')!;
+    const viewport = workspace.getBoundingClientRect(), bounds = element.getBoundingClientRect();
+    return bounds.bottom > Math.max(viewport.top, 0) && bounds.top < Math.min(viewport.bottom, window.innerHeight);
+  }
   function holdUtilityResponse() {
     const provider = TestBed.inject(PreviewRegistry).provider('utility')!;
     const resolve = provider.resolve.bind(provider);
@@ -564,9 +569,12 @@ describe('complete production Home first entry', () => {
     await expect.element(page.getByRole('region', { name: 'March 2022 use' })).toBeVisible();
     const facilityDefaultPeriod = page.getByRole('region', { name: 'Last 12 months (Apr 2021 - Mar 2022)', exact: true });
     await expect.element(facilityDefaultPeriod.getByText('kWh', { exact: true })).toBeVisible();
+    const workspaceContent = fixture.nativeElement.querySelector('.v1-workspace__main') as HTMLElement;
+    workspaceContent.scrollTop = 0;
     await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: selected.name }).click(); await settle();
     expect(router.url).toBe(accountPath);
     await expect.element(heatmapDataButton).toHaveFocus();
+    await vi.waitFor(() => expect(isInWorkspaceViewport(heatmapDataButton.element())).toBe(true));
     await expect.element(selectedPeriod.getByText('MWh', { exact: true })).toBeVisible();
 
     await page.viewport(510, 820);
@@ -1327,6 +1335,7 @@ describe('complete production Home first entry', () => {
   });
 
   it('keeps facility drill-down available when readings only cover the current fiscal year', async () => {
+    await page.viewport(520, 900);
     vi.setSystemTime(new Date(2026, 3, 25, 12));
     const selected = { ...account, fiscalYear: 'calendarYear' as const };
     const meter = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), meterReadingDataApplication: 'fullMonth' as const };
@@ -1340,6 +1349,9 @@ describe('complete production Home first entry', () => {
     const monthly = page.getByRole('region', { name: 'Monthly use by source', exact: true });
     await monthly.getByRole('button', { name: 'Electricity', exact: true }).click();
     const facilityLink = annual.getByRole('link', { name: facility.name, exact: true });
+    const workspaceContent = fixture.nativeElement.querySelector('.v1-workspace__main') as HTMLElement;
+    workspaceContent.scrollTop = 0;
+    expect(isInWorkspaceViewport(facilityLink.element())).toBe(false);
     (facilityLink.element() as HTMLElement).focus();
     const refresh = holdUtilityResponse();
     const previous = store.snapshot()!;
@@ -1356,8 +1368,10 @@ describe('complete production Home first entry', () => {
     expect(router.url).toBe('/v1/workspace/facility/facility-a/home/energy-consumption');
     await expect.element(page.getByRole('heading', { name: 'Selected months (Apr 2025 - Mar 2026)' })).toBeVisible();
     await expect.element(monthly.getByRole('button', { name: 'Electricity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    workspaceContent.scrollTop = 0;
     await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: selected.name }).click(); await settle();
     await expect.element(facilityLink).toHaveFocus();
+    await vi.waitFor(() => expect(isInWorkspaceViewport(facilityLink.element())).toBe(true));
   });
 
   it('applies a saved Reporting closure to energy coverage, shared-meter comparisons, and Todos', async () => {

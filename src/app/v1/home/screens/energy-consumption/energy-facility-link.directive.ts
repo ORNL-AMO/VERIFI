@@ -7,7 +7,7 @@ export class EnergyFacilityLinkDirective {
   private readonly element = inject<ElementRef<HTMLAnchorElement>>(ElementRef);
   private readonly focusMonitor = inject(FocusMonitor);
 
-  focus(): void {
-    this.focusMonitor.focusVia(this.element, 'program', { preventScroll: true });
+  focus(options?: FocusOptions): void {
+    this.focusMonitor.focusVia(this.element, 'program', options);
   }
 }

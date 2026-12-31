@@ -111,7 +111,9 @@ export class EnergyChartComponent {
       const link = this.facilityLinks().find(item => item.facilityGuid() === focused.id);
       this.focusedSheetRow.set(link ? { id: focused.id, rows } : undefined);
       // Reordering can blur a keyed link even though Angular reuses it.
-      if (link && (rows.length !== focused.rows.length || rows.some((row, index) => row.id !== focused.rows[index]?.id))) link.focus();
+      if (link && (rows.length !== focused.rows.length || rows.some((row, index) => row.id !== focused.rows[index]?.id))) {
+        link.focus({ preventScroll: true });
+      }
     });
   }
 
@@ -150,17 +152,17 @@ export class EnergyChartComponent {
     if (!active) return;
     this.modal.hide();
     if (restoreFocus) afterNextRender(() => {
-      if (!this.modal.activePortal() && !this.focusDataOpener()) {
+      if (!this.modal.activePortal() && !this.focusDataOpener({ preventScroll: true })) {
         const empty = this.emptyChart();
         if (empty) this.focusMonitor.focusVia(empty, 'program', { preventScroll: true });
       }
     }, { injector: this.injector });
   }
 
-  focusDataOpener(): boolean {
+  focusDataOpener(options?: FocusOptions): boolean {
     const opener = this.dataOpener();
     if (!opener) return false;
-    this.focusMonitor.focusVia(opener, 'program', { preventScroll: true });
+    this.focusMonitor.focusVia(opener, 'program', options);
     return true;
   }
   ngOnDestroy(): void { this.closeDataSheet(false); }
