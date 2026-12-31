@@ -5,7 +5,7 @@ import { resolveUtilityComposition } from './utility-composition';
 import { visualizationInterval } from '../visualization-interval';
 import { civilMonthIndex } from '../visualization-periods';
 import { emptyMonthlySource } from '../visualization-monthly-combination';
-import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
+import type { UtilitySnapshot } from './utility-snapshot';
 import type { CalanderizedMeter, MonthlyData } from '@data/models/calanderization';
 import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import type { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
@@ -40,7 +40,7 @@ export type ProjectUtilityMeters = (meters: readonly CalanderizedMeter[]) => {
 };
 
 /** Resolve authoritative monthly values using already-projected meters or a deferred display projection. */
-export function resolveCalendarizedUtility(snapshot: AccountWorkspaceSnapshot, request: VisualizationSourceRequest,
+export function resolveCalendarizedUtility(snapshot: UtilitySnapshot, request: VisualizationSourceRequest,
   meters: readonly CalanderizedMeter[], projectionEvidence?: UtilityProjectionEvidence, project?: ProjectUtilityMeters): VisualizationSourceResolution {
   const identity = request.identity;
   const unsupported = (message: string): VisualizationSourceResolution => ({ identity, state: 'unsupported', message });
@@ -265,7 +265,7 @@ function indexReadings(readings: readonly IdbUtilityMeterData[]) {
 }
 
 /** Find available months without expanding every selected meter over the portfolio's entire history. */
-export function observedCalendarizedUtilityMonths(snapshot: AccountWorkspaceSnapshot, scope: VisualizationSourceRequest['identity']['scope'],
+export function observedCalendarizedUtilityMonths(snapshot: UtilitySnapshot, scope: VisualizationSourceRequest['identity']['scope'],
   sources: readonly UtilityVisualizationSource[], meters: readonly CalanderizedMeter[]): readonly number[] {
   const canonical = indexCanonicalMeters(meters);
   if (canonical.size !== meters.length) throw new Error('Duplicate canonical meter results prevent a safe utility projection.');
@@ -281,7 +281,7 @@ export function observedCalendarizedUtilityMonths(snapshot: AccountWorkspaceSnap
   return [...observed].sort((a, b) => a - b);
 }
 
-function observedHistoryForMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisualizationSource, meter: IdbUtilityMeter,
+function observedHistoryForMeter(snapshot: UtilitySnapshot, source: UtilityVisualizationSource, meter: IdbUtilityMeter,
   projected: CalanderizedMeter | undefined, readings: readonly IdbUtilityMeterData[], originalKeys?: readonly string[]) {
   const months: number[] = [];
   if (!projected) return { months };
@@ -297,7 +297,7 @@ function observedHistoryForMeter(snapshot: AccountWorkspaceSnapshot, source: Uti
   return { months, annualShares };
 }
 
-function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisualizationSource, meter: IdbUtilityMeter, projected: CalanderizedMeter | undefined,
+function projectMeter(snapshot: UtilitySnapshot, source: UtilityVisualizationSource, meter: IdbUtilityMeter, projected: CalanderizedMeter | undefined,
   readings: readonly IdbUtilityMeterData[], record: (meter: IdbUtilityMeter, key: string, reason: string) => void,
   selectedKeys: ReadonlySet<string>, projectionEvidence?: UtilityProjectionEvidence, originalKeys?: readonly string[]) {
   const observations = new Map<string, VisualizationObservation>();
@@ -370,7 +370,7 @@ function combineObservations(values: readonly VisualizationObservation[]): Visua
   return aggregateUtilityObservations(values);
 }
 
-function emissionsInputError(snapshot: AccountWorkspaceSnapshot, meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[],
+function emissionsInputError(snapshot: UtilitySnapshot, meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[],
   source: UtilityVisualizationSource, year: number, projectionEvidence?: UtilityProjectionEvidence): string | undefined {
   if (projectionEvidence?.includeEmissions !== true)
     return 'Emissions were not included in the authoritative meter projection.';
@@ -392,7 +392,7 @@ function compressPeriods(keys: readonly string[]): string {
 }
 
 /** Meter-level evidence: changing displayed measures or hidden traces cannot move the cutoff. */
-export function latestUtilityHistoryMonth(snapshot: AccountWorkspaceSnapshot, selected: readonly IdbUtilityMeter[], projections: readonly CalanderizedMeter[]): string | undefined {
+export function latestUtilityHistoryMonth(snapshot: UtilitySnapshot, selected: readonly IdbUtilityMeter[], projections: readonly CalanderizedMeter[]): string | undefined {
   let latest: string | undefined;
   const readingsByMeter = indexReadings(snapshot.meterData);
   const counts = new Map<string, number>();

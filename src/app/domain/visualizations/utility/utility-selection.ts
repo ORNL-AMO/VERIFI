@@ -1,4 +1,4 @@
-import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
+import type { UtilitySnapshot } from './utility-snapshot';
 import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import type { UtilityVisualizationSource, VisualizationScope } from '../visualization-definition';
 import type { VisualizationResolvedReference } from '../visualization-source-provider';
@@ -10,7 +10,7 @@ export interface UtilitySelection {
 }
 
 /** Identity and membership only. Discovery never requests calculations or writes records. */
-export function resolveUtilitySelection(snapshot: AccountWorkspaceSnapshot, scope: VisualizationScope,
+export function resolveUtilitySelection(snapshot: UtilitySnapshot, scope: VisualizationScope,
   source: UtilityVisualizationSource): UtilitySelection {
   const references: VisualizationResolvedReference[] = [], missing: UtilitySelection['missing'][number][] = [];
   const scopeIds = new Set(scope.facilityGuids);
@@ -83,12 +83,12 @@ export function resolveUtilitySelection(snapshot: AccountWorkspaceSnapshot, scop
   return { meters, references, missing };
 }
 
-export function utilityOwner(snapshot: AccountWorkspaceSnapshot, scope: VisualizationScope) {
+export function utilityOwner(snapshot: UtilitySnapshot, scope: VisualizationScope) {
   return scope.kind === 'portfolio' ? snapshot.account : snapshot.facilities.find(f => f.guid === scope.facilityGuid && f.accountId === snapshot.account.guid);
 }
 
 export interface UtilityBucket { readonly key: string; readonly label: string; readonly resourceGuid?: string; readonly meters: readonly IdbUtilityMeter[] }
-export function utilityBuckets(snapshot: AccountWorkspaceSnapshot, source: UtilityVisualizationSource, meters: readonly IdbUtilityMeter[]): UtilityBucket[] {
+export function utilityBuckets(snapshot: UtilitySnapshot, source: UtilityVisualizationSource, meters: readonly IdbUtilityMeter[]): UtilityBucket[] {
   const buckets = new Map<string, { key: string; label: string; resourceGuid?: string; meters: IdbUtilityMeter[] }>();
   const grouping = source.aggregation === 'none' ? 'meter' : source.groupBy;
   for (const meter of meters) {

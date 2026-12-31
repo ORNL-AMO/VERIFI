@@ -1,4 +1,4 @@
-import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
+import type { UtilitySnapshot } from '../utility-snapshot';
 import { GlobalWarmingPotentials } from '@data/models/globalWarmingPotentials';
 import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import type { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
@@ -19,7 +19,7 @@ export function utilityNeedsGridRates(meter: IdbUtilityMeter): boolean {
   return meter.source === 'Electricity' || meter.source === 'Other Energy' && meter.fuel === 'Purchased Compressed Air';
 }
 
-export function utilityEmissionsInputError(snapshot: AccountWorkspaceSnapshot, meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[],
+export function utilityEmissionsInputError(snapshot: UtilitySnapshot, meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[],
   evidence?: UtilityEmissionsEvidence): string | undefined {
   if (!['AR4', 'AR5', 'AR6'].includes(snapshot.account.assessmentReportVersion)) return 'Select a supported saved emissions assessment version.';
   if (meter.source !== 'Other' && !(meter.source === 'Other Fuels' && meter.scope === 2)) {

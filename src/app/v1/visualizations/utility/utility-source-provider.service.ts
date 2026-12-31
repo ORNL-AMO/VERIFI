@@ -1,43 +1,77 @@
 import { Injectable, inject } from '@angular/core';
+import { Observable, defer, firstValueFrom, race, timeout } from 'rxjs';
+import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import type { UtilityVisualizationSource, VisualizationSource, VisualizationChart } from '@domain/visualizations/visualization-definition';
 import type { VisualizationSourceProvider, VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
 import { resolveNativeUtility } from '@domain/visualizations/utility/utility-native';
-import { resolveCalendarizedUtility } from '@domain/visualizations/utility/utility-calendarized';
 import { utilityCapabilities, utilityChartSupport } from '@domain/visualizations/utility/utility-capabilities';
+import { resolveUtilitySelection } from '@domain/visualizations/utility/utility-selection';
+import { CALCULATION_WORKER_TIMEOUT_MS, runWorker } from '@platform/web-workers/run-worker';
+import {
+  packUtilityProjection, unpackUtilityProjectionResult, utilityProjectionInputTransfers, type UtilityProjectionWorkerResponse
+} from '@platform/web-workers/utility-projection-worker.contract';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
-import { getIsEnergyUnit } from '@shared/sharedHelperFunctions';
+import { resolveUtilityDisplayProjection } from '@app/v1/shared/calendarization/utility-display-projection';
 import { UtilityDataSession } from './utility-data-session.service';
+
+const OFFLOAD_MONTHS = 12_000;
+const OFFLOAD_METERS = 600;
 
 @Injectable()
 export class UtilitySourceProvider implements VisualizationSourceProvider {
   readonly kind = 'utility' as const;
   private readonly data = inject(UtilityDataSession);
+  private readonly workspace = inject(AccountWorkspaceStore);
   private readonly calendarization = inject(WorkspaceCalendarizationService);
   describe(source: VisualizationSource) { return utilityCapabilities(source as UtilityVisualizationSource); }
   supportsChart(source: VisualizationSource, chart: VisualizationChart) { return utilityChartSupport(source as UtilityVisualizationSource, chart); }
   async resolve(request: VisualizationSourceRequest, signal: AbortSignal): Promise<VisualizationSourceResolution> {
     if (request.source.kind !== 'utility') return { identity: request.identity, state: 'unsupported', message: 'Choose a utility source.' };
+    const session = this.workspace.sessionRevision();
+    const current = () => !signal.aborted && session === this.workspace.sessionRevision() && this.data.isCurrent(request.identity);
     try {
-      const source = request.source;
+      const { source, chart } = request;
       const { snapshot, base, emissionsRates } = await this.data.acquire(request.identity, signal, source.dataMode === 'calendarized', this.data.requiresGrid([source], request.identity.scope));
-      if (signal.aborted || !this.data.isCurrent(request.identity)) throw new DOMException('Preview canceled or superseded', 'AbortError');
+      if (!current()) throw new DOMException('Preview canceled or superseded', 'AbortError');
       if (source.dataMode === 'billing-period') return resolveNativeUtility(snapshot, request, emissionsRates);
-      const canonical = base!;
-      // Calendarized cost is already in USD. Energy and emissions display projection cannot affect it.
-      if (source.measure === 'cost') return resolveCalendarizedUtility(snapshot, request, canonical.meters);
+      if (!base || base.inputFingerprint !== this.calendarization.currentInputFingerprint()) {
+        return { identity: request.identity, state: 'unsupported', message: 'The current calendarized utility data is unavailable.' };
+      }
 
-      const pinnedUnit = source.settings?.unit?.kind === 'pinned' ? source.settings.unit.value : undefined;
-      return resolveCalendarizedUtility(snapshot, request, canonical.meters, undefined, meters => {
-        const result = this.calendarization.project({ ...canonical, meters }, {
-          context: request.identity.scope.kind === 'facility' ? { kind: 'facility', guid: request.identity.scope.facilityGuid } : { kind: 'account', guid: snapshot.account.guid },
-          meterGuids: meters.map(meter => meter.meter.guid),
-          ...(pinnedUnit && getIsEnergyUnit(pinnedUnit) && ['energy', 'consumption'].includes(source.measure) ? { energyUnit: pinnedUnit } : {}),
-          ...(source.settings?.energyTreatment?.kind === 'pinned' ? { energyIsSource: source.settings.energyTreatment.value === 'source' } : {}),
-          includeEmissions: source.measure.endsWith('emissions')
-        });
-        if (result.state === 'error') throw new Error(result.error?.message ?? 'The selected projection is unavailable.');
-        return { meters: result.meters, evidence: { includeEmissions: result.projection?.includeEmissions === true, emissionsRates } };
-      });
+      if (typeof Worker !== 'undefined' && source.measure === 'energy' && chart.kind === 'time-series' && chart.interval === 'monthly' && !chart.yearToDate) {
+        const selection = resolveUtilitySelection(snapshot, request.identity.scope, source);
+        const selected = new Set(selection.meters.map(meter => meter.guid));
+        const monthCount = base.meters.reduce((count, meter) => count + (selected.has(meter.meter.guid) ? meter.monthlyData.length : 0), 0);
+        if (!selection.missing.length && (selected.size >= OFFLOAD_METERS || monthCount >= OFFLOAD_MONTHS)) {
+          const input = packUtilityProjection(snapshot, base, request, selected);
+          // Give the renderer a chance to paint between preparing a dense input and transferring it.
+          if (monthCount >= OFFLOAD_MONTHS) await new Promise<void>(resolve => setTimeout(resolve));
+          if (!current() || base.inputFingerprint !== this.calendarization.currentInputFingerprint()) throw new DOMException('Preview canceled or superseded', 'AbortError');
+          const canceled = new Observable<never>(subscriber => {
+            const abort = () => subscriber.error(new DOMException('Utility chart canceled', 'AbortError'));
+            signal.addEventListener('abort', abort, { once: true });
+            if (signal.aborted) abort();
+            return () => signal.removeEventListener('abort', abort);
+          });
+          const calculation = defer(() => {
+            const worker = new Worker(new URL('../../../platform/web-workers/utility-projection.worker', import.meta.url), { type: 'module' });
+            return runWorker<UtilityProjectionWorkerResponse>(worker, input, utilityProjectionInputTransfers(input));
+          });
+          const response = await firstValueFrom(race(canceled, calculation)
+            .pipe(timeout({ first: CALCULATION_WORKER_TIMEOUT_MS, with: () => { throw new Error('The utility chart calculation timed out.'); } })));
+          if (!current() || base.inputFingerprint !== this.calendarization.currentInputFingerprint()) throw new DOMException('Preview canceled or superseded', 'AbortError');
+          const identity = response.result.identity;
+          if (identity.accountGuid !== request.identity.accountGuid || identity.workspaceRevision !== request.identity.workspaceRevision
+            || identity.requestId !== request.identity.requestId || identity.sourceId !== request.identity.sourceId
+            || identity.definitionGuid !== request.identity.definitionGuid || identity.definitionRevision !== request.identity.definitionRevision) {
+            throw new DOMException('Preview canceled or superseded', 'AbortError');
+          }
+          const result = await unpackUtilityProjectionResult(response, signal);
+          if (!current() || base.inputFingerprint !== this.calendarization.currentInputFingerprint()) throw new DOMException('Preview canceled or superseded', 'AbortError');
+          return result;
+        }
+      }
+      return resolveUtilityDisplayProjection(snapshot, request, base, emissionsRates);
     } catch (error) {
       return { identity: request.identity, state: 'error', message: error instanceof Error ? error.message : 'The utility chart could not be prepared.' };
     }

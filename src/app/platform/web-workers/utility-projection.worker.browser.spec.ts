@@ -1,0 +1,63 @@
+import { firstValueFrom } from 'rxjs';
+import { calendarizedMeter, meter, monthlyData, reading } from '@app/v1/data/meters/facility-meters.testing';
+import { resolveUtilityDisplayProjection } from '@app/v1/shared/calendarization/utility-display-projection';
+import type { WorkspaceCalendarizationBaseResult } from '@app/v1/shared/calendarization/workspace-calendarization.models';
+import { visualizationSnapshot } from '@app/v1/visualizations/testing/visualization-test-fixtures';
+import type { VisualizationSourceRequest } from '@domain/visualizations/visualization-source-provider';
+import {
+  packUtilityProjection, unpackUtilityProjectionResult, utilityProjectionInputTransfers,
+  type UtilityProjectionWorkerResponse
+} from './utility-projection-worker.contract';
+import { runWorker } from './run-worker';
+
+describe('calendarized energy projection Worker in Chromium', () => {
+  it('transfers a dense result with the same signed, observed-zero, unavailable and retired values as synchronous projection', async () => {
+    const initial = visualizationSnapshot();
+    const meters = Array.from({ length: 100 }, (_, index) => meter({
+      guid: `meter-${index}`, meterReadingDataApplication: 'fullMonth', siteToSource: 3,
+      canBeNegative: true, ...(index === 1 ? { noLongerInUse: true, noLongerInUseYear: 2024, noLongerInUseMonth: 0 } : {})
+    }));
+    const months = Array.from({ length: 100 }, (_, month) => ({ year: 2017 + Math.floor(month / 12), monthNumValue: month % 12 }));
+    const snapshot = {
+      ...initial,
+      account: { ...initial.account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh' },
+      meters,
+      meterData: meters.flatMap(meter => months.map(({ year, monthNumValue }, index) =>
+        reading({ meterId: meter.guid, guid: `bill-${meter.guid}-${index}`, year, month: monthNumValue + 1,
+          totalEnergyUse: index === 0 ? -2 : index === 1 ? 0 : index === 2 ? undefined : 3, isEstimated: index === 0 })))
+    };
+    const canonical: WorkspaceCalendarizationBaseResult = {
+      state: 'ready', accountGuid: snapshot.account.guid, inputFingerprint: 'test-input',
+      meters: meters.map(meter => calendarizedMeter(meter, months.map((month, index) => monthlyData({
+        ...month, energyUse: index === 0 ? -2 : index === 1 ? 0 : 3, readingType: index === 0 ? 'estimated' : 'metered'
+      })), { energyUnit: 'MMBtu' }))
+    };
+    const guids = meters.map(meter => meter.guid);
+    const request: VisualizationSourceRequest = {
+      identity: { accountGuid: snapshot.account.guid, workspaceRevision: 1, definitionGuid: 'energy-home', definitionRevision: 1,
+        requestId: 'energy-home', sourceId: 'energy', scope: { kind: 'portfolio', facilityGuids: ['facility-a'] } },
+      source: { kind: 'utility', id: 'energy', measure: 'energy', dataMode: 'calendarized', groupBy: 'meter', aggregation: 'none',
+        selectionMode: 'meter', selection: { kind: 'fixed', resource: 'meter', guids },
+        settings: { unit: { kind: 'pinned', value: 'kWh' }, energyTreatment: { kind: 'pinned', value: 'source' } } },
+      chart: { kind: 'time-series', interval: 'monthly', defaultTraceType: 'bar', stack: 'none' },
+      period: { kind: 'all-history' }, comparison: { kind: 'none' }, series: [], dateContext: { calendarDate: '2026-06-01' }
+    };
+    const expected = resolveUtilityDisplayProjection(snapshot, request, canonical);
+    const input = packUtilityProjection(snapshot, canonical, request, new Set(guids));
+    const url = new URL('./utility-projection.worker', import.meta.url);
+    const worker = new Worker(url, { type: 'module' });
+    const terminate = vi.spyOn(worker, 'terminate');
+    const output = await firstValueFrom(runWorker<UtilityProjectionWorkerResponse>(worker, input, utilityProjectionInputTransfers(input)));
+
+    expect(input.bills.byteLength).toBe(0);
+    expect(input.meters.every(meter => meter.months.byteLength === 0)).toBe(true);
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(output.kind).toBe('series');
+    expect(await unpackUtilityProjectionResult(output, new AbortController().signal)).toEqual(expected);
+
+    const controller = new AbortController();
+    const pending = unpackUtilityProjectionResult(output, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
