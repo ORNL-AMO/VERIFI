@@ -11,6 +11,7 @@ import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import type { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import type { SubregionEmissions } from '@data/models/eGridEmissions';
 import { ConvertValue } from '@domain/calculations/conversions/convertValue';
+import { meterHasEnergyUse } from '@shared/sharedHelperFunctions';
 import type { UtilityVisualizationSource } from '../visualization-definition';
 import type { ResolvedVisualizationPeriod, VisualizationData, VisualizationObservation, VisualizationSourceRequest, VisualizationSourceResolution } from '../visualization-source-provider';
 import { utilityChartSupport } from './utility-capabilities';
@@ -226,6 +227,8 @@ function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisuali
   if (actualKeys.some(key => !validCivil(`${key}-01`))) throw new Error('Canonical utility results contain an invalid period.');
   const inspect = prepareCalendarizedObservations(meter, readings, source, selectedKeys);
   const inputField = utilityInputField(source, meter);
+  const usesOtherEnergyCoverage = meter.source === 'Other' && meterHasEnergyUse(meter)
+    && (source.measure === 'energy' || source.measure === 'consumption' && inputField === 'totalEnergyUse');
   // Unit ownership is supplied by the request's already-projected meter, not the ambient workspace.
   const from = source.measure === 'energy' ? projected?.energyUnit : source.measure === 'consumption' ? projected?.consumptionUnit : undefined;
   const savedUnitError = utilityInputUnitError(source, meter, from);
@@ -265,6 +268,9 @@ function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisuali
     const candidates = evidence.candidates;
     if (observation.state === 'observed' && !meter.canBeNegative && source.measure !== 'cost'
       && candidates.some(reading => reading[inputField] < 0)) observation = unavailableObservation('Negative usage is invalid for this meter.');
+    if (observation.state === 'observed' && usesOtherEnergyCoverage && data?.hasMeterData === false) {
+      observation = unavailableObservation('The canonical calculation could not verify the recorded energy for this month.');
+    }
     if (observation.state !== 'excluded' && source.measure.endsWith('emissions')) {
       const emissionsError = emissionsInputError(snapshot, meter, candidates, source, year, projectionEvidence);
       if (emissionsError) observation = unavailableObservation(emissionsError);

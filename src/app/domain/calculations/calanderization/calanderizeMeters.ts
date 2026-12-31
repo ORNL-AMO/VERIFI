@@ -164,8 +164,9 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
     validReadings: ReadonlySet<string>): Array<MonthlyData> {
     let calanderizeData: Array<MonthlyData> = new Array();
     if (meterData.length > 3) {
+        const otherEnergyInput = meter.source === 'Other' && meterHasEnergyUse(meter);
         // The threshold counts saved bills. Only real civil dates can define Other's allocation boundaries.
-        const allocationReadings = meter.source === 'Other' && meterHasEnergyUse(meter)
+        const allocationReadings = otherEnergyInput
             ? meterData.filter(reading => matchesRecordedBillDate(reading, getDateFromMeterData(reading)))
             : meterData;
         for (const { year, month, previous, current: currentMonthsReadings, next: nextMonthsReading } of backwardCalendarMonths(allocationReadings)) {
@@ -279,7 +280,8 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
             } else {
                 monthStr = new Date(year, month).toLocaleString('default', { month: 'long' });
             }
-            if (meter.includeInEnergy == false) {
+            // Preserve recorded Other energy for meter-level views, independently of Home inclusion.
+            if (meter.includeInEnergy == false && !otherEnergyInput) {
                 totals.totalEnergyUse = 0;
             }
 
