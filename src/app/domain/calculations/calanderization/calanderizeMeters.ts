@@ -1,5 +1,5 @@
 import { CalanderizationOptions, CalanderizedMeter, MonthlyData } from "@data/models/calanderization";
-import { getIsEnergyMeter, getIsEnergyUnit } from "@shared/sharedHelperFunctions";
+import { getIsEnergyUnit, meterHasEnergyUse } from "@shared/sharedHelperFunctions";
 import _ from 'lodash';
 import { getFiscalYear } from "../shared-calculations/calanderizationFunctions";
 import { Months } from "@shared/form-data/months";
@@ -81,19 +81,12 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
             }
         }
 
-        let showEnergyUse: boolean;
-        if (meter.source == 'Other') {
-            showEnergyUse = getIsEnergyUnit(meter.startingUnit);
-        } else {
-            showEnergyUse = getIsEnergyMeter(meter.source);
-        }
-
         calanderizedMeterData.push({
             consumptionUnit: consumptionUnit,
             meter: meter,
             monthlyData: calanderizedMeter,
             showConsumption: showConsumption,
-            showEnergyUse: showEnergyUse,
+            showEnergyUse: meterHasEnergyUse(meter),
             energyUnit: calanderizedenergyUnit,
             showStationaryEmissions: showStationaryEmissions,
             showElectricalEmissions: showElectricalEmissions,
@@ -108,7 +101,7 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
 }
 
 function hasMonthlyReadingUnit(meter: IdbUtilityMeter, owner: IdbAccount | IdbFacility, neededUnit: string | undefined, water: boolean): boolean {
-    if (!water && !getIsEnergyMeter(meter.source)) return true;
+    if (!water && !meterHasEnergyUse(meter)) return true;
     const from = water ? meter.startingUnit : meter.energyUnit;
     const to = water
         ? (neededUnit && !getIsEnergyUnit(neededUnit) ? neededUnit : owner.volumeLiquidUnit)
@@ -230,8 +223,7 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
                     let volumeForMonth: number = volumePerDay * daysInMonth;
                     totals.totalCost = energyCostPerDay * daysInMonth;
                     //energy use
-                    let isEnergyMeter: boolean = getIsEnergyMeter(meter.source);
-                    if (isEnergyMeter) {
+                    if (meterHasEnergyUse(meter)) {
                         totals.totalEnergyUse = energyUseForMonth;
                     }
                     //energy consumption (data input not as energy)
@@ -391,8 +383,7 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
         assessmentReportVersion,
         customGWPs);
     //energy use
-    let isEnergyMeter: boolean = getIsEnergyMeter(meter.source);
-    if (isEnergyMeter) {
+    if (meterHasEnergyUse(meter)) {
         totalEnergyUse = energyUseForCurrent + energyUseForNext;
     }
     //energy consumption (data input not as energy)
@@ -457,8 +448,7 @@ function calanderizeMeterDataFullMonth(meter: IdbUtilityMeter, meterData: Array<
                 let totalConsumption: number = 0;
                 let totalMonthCost: number = Number(reading.totalCost);
                 //energy use
-                let isEnergyMeter: boolean = getIsEnergyMeter(meter.source);
-                if (isEnergyMeter) {
+                if (meterHasEnergyUse(meter)) {
                     totalMonthEnergyUse = Number(reading.totalEnergyUse);
                 }
                 //energy consumption (data input not as energy)

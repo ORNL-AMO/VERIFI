@@ -592,6 +592,22 @@ describe('complete production Home first entry', () => {
     await expect.element(sheet.getByRole('row', { name: /Mar 2026/ })).toHaveTextContent('Unavailable');
   });
 
+  it('shows converted energy from a legacy Other meter on facility Home', async () => {
+    vi.setSystemTime(new Date(2026, 3, 25, 12));
+    const owner = { ...facility, fiscalYear: 'calendarYear' as const, energyUnit: 'MWh', energyIsSource: false };
+    const meter = { ...getNewIdbUtilityMeter(owner.guid, account.guid, true, 'kWh'), guid: 'legacy-other-energy',
+      source: 'Other' as const, meterReadingDataApplication: 'fullMonth' as const };
+    const bill = { ...getNewIdbUtilityMeterData(meter, []), guid: 'legacy-other-bill', year: 2026, month: 3, day: 1, totalEnergyUse: 1000 };
+    await start({ accounts: [account], facilities: [owner], utilityMeter: [meter], utilityMeterData: [bill] });
+    await router.navigateByUrl('/v1/workspace/facility/facility-a/home/energy-consumption'); await settle();
+
+    const latest = page.getByRole('region', { name: 'March 2026 use', exact: true });
+    await expect.element(latest).toHaveTextContent(/March 2026 use\s*1\s*MWh/);
+    const period = page.getByRole('region', { name: 'Last 12 months (Apr 2025 - Mar 2026)', exact: true });
+    const other = period.getByRole('row', { name: /Other/ });
+    await expect.element(other.getByRole('cell')).toHaveTextContent('1');
+  });
+
   it('keeps Source energy available for valid meters and preserves owner dates when filtering', async () => {
     vi.setSystemTime(new Date(2026, 3, 25, 12));
     const owner = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: true };

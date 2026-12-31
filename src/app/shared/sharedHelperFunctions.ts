@@ -27,6 +27,11 @@ export function getIsEnergyMeter(source: MeterSource): boolean {
     }
 }
 
+/** Whether the saved meter exposes recorded energy use, including legacy Other meters entered in energy units. */
+export function meterHasEnergyUse(meter: Pick<IdbUtilityMeter, 'source' | 'startingUnit'>): boolean {
+    return meter.source === 'Other' ? getIsEnergyUnit(meter.startingUnit) : getIsEnergyMeter(meter.source);
+}
+
 export function getHeatingCapacity(source: MeterSource, startingUnit: string, meterEnergyUnit: string, selectedFuelTypeOption?: FuelTypeOption): number {
     let heatCapacity: number;
     if (source == 'Electricity') {

@@ -1,5 +1,5 @@
 
-import { getIsEnergyMeter, getIsEnergyUnit } from "@shared/sharedHelperFunctions";
+import { getIsEnergyUnit, meterHasEnergyUse } from "@shared/sharedHelperFunctions";
 import _ from 'lodash';
 import { FuelTypeOption } from "@shared/fuel-options/fuelTypeOption";
 import { StationaryOtherEnergyOptions } from "@shared/fuel-options/stationaryOtherEnergyOptions";
@@ -26,22 +26,8 @@ export function getNextMonthsBill(month: number, year: number, meterReadings: Ar
 
 
 export function getConsumptionUnit(meter: IdbUtilityMeter, accountOrFacility: IdbAccount | IdbFacility): string {
-    if (accountOrFacility) {
-        let isEnergyMeter: boolean;
-        if (meter.source == 'Other') {
-            isEnergyMeter = getIsEnergyUnit(meter.startingUnit);
-        } else {
-            isEnergyMeter = getIsEnergyMeter(meter.source);
-        }
-        //use meter unit 
-        if (isEnergyMeter) {
-            return accountOrFacility.energyUnit;
-        } else {
-            return getUnitFromMeter(meter, accountOrFacility);
-        }
-    } else {
-        return;
-    }
+    if (!accountOrFacility) return;
+    return meterHasEnergyUse(meter) ? accountOrFacility.energyUnit : getUnitFromMeter(meter, accountOrFacility);
 }
 
 export function getUnitFromMeter(accountMeter: IdbUtilityMeter, accountOrFacility: IdbAccount | IdbFacility): string {
