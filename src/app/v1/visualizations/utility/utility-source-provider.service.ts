@@ -3,7 +3,6 @@ import type { UtilityVisualizationSource, VisualizationSource, VisualizationChar
 import type { VisualizationSourceProvider, VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
 import { resolveNativeUtility } from '@domain/visualizations/utility/utility-native';
 import { resolveCalendarizedUtility } from '@domain/visualizations/utility/utility-calendarized';
-import { resolveUtilitySelection } from '@domain/visualizations/utility/utility-selection';
 import { utilityCapabilities, utilityChartSupport } from '@domain/visualizations/utility/utility-capabilities';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { getIsEnergyUnit } from '@shared/sharedHelperFunctions';
@@ -23,23 +22,22 @@ export class UtilitySourceProvider implements VisualizationSourceProvider {
       const { snapshot, base, emissionsRates } = await this.data.acquire(request.identity, signal, source.dataMode === 'calendarized', this.data.requiresGrid([source], request.identity.scope));
       if (signal.aborted || !this.data.isCurrent(request.identity)) throw new DOMException('Preview canceled or superseded', 'AbortError');
       if (source.dataMode === 'billing-period') return resolveNativeUtility(snapshot, request, emissionsRates);
-      const selection = resolveUtilitySelection(snapshot, request.identity.scope, source);
-      if (selection.missing.length) return { identity: request.identity, state: 'missing-source', references: selection.missing, message: 'Repair the selected utility source references.' };
-      if (source.measure === 'cost') {
-        // Calendarized cost is already in USD. Energy and emissions display projection cannot affect it.
-        const selected = new Set(selection.meters.map(meter => meter.guid));
-        return resolveCalendarizedUtility(snapshot, request, base!.meters.filter(item => selected.has(item.meter.guid)));
-      }
+      const canonical = base!;
+      // Calendarized cost is already in USD. Energy and emissions display projection cannot affect it.
+      if (source.measure === 'cost') return resolveCalendarizedUtility(snapshot, request, canonical.meters);
+
       const pinnedUnit = source.settings?.unit?.kind === 'pinned' ? source.settings.unit.value : undefined;
-      const result = this.calendarization.project(base!, {
-        context: request.identity.scope.kind === 'facility' ? { kind: 'facility', guid: request.identity.scope.facilityGuid } : { kind: 'account', guid: snapshot.account.guid },
-        meterGuids: selection.meters.map(m => m.guid),
-        ...(pinnedUnit && getIsEnergyUnit(pinnedUnit) && ['energy', 'consumption'].includes(source.measure) ? { energyUnit: pinnedUnit } : {}),
-        ...(source.settings?.energyTreatment?.kind === 'pinned' ? { energyIsSource: source.settings.energyTreatment.value === 'source' } : {}),
-        includeEmissions: source.measure.endsWith('emissions')
+      return resolveCalendarizedUtility(snapshot, request, canonical.meters, undefined, meters => {
+        const result = this.calendarization.project({ ...canonical, meters }, {
+          context: request.identity.scope.kind === 'facility' ? { kind: 'facility', guid: request.identity.scope.facilityGuid } : { kind: 'account', guid: snapshot.account.guid },
+          meterGuids: meters.map(meter => meter.meter.guid),
+          ...(pinnedUnit && getIsEnergyUnit(pinnedUnit) && ['energy', 'consumption'].includes(source.measure) ? { energyUnit: pinnedUnit } : {}),
+          ...(source.settings?.energyTreatment?.kind === 'pinned' ? { energyIsSource: source.settings.energyTreatment.value === 'source' } : {}),
+          includeEmissions: source.measure.endsWith('emissions')
+        });
+        if (result.state === 'error') throw new Error(result.error?.message ?? 'The selected projection is unavailable.');
+        return { meters: result.meters, evidence: { includeEmissions: result.projection?.includeEmissions === true, emissionsRates } };
       });
-      if (result.state === 'error') return { identity: request.identity, state: 'unsupported', message: result.error?.message ?? 'The selected projection is unavailable.' };
-      return resolveCalendarizedUtility(snapshot, request, result.meters, { includeEmissions: result.projection?.includeEmissions === true, emissionsRates });
     } catch (error) {
       return { identity: request.identity, state: 'error', message: error instanceof Error ? error.message : 'The utility chart could not be prepared.' };
     }

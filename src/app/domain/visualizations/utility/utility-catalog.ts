@@ -5,7 +5,7 @@ import { ConvertValue } from '@domain/calculations/conversions/convertValue';
 import { meterHasEnergyUse } from '@shared/sharedHelperFunctions';
 import type { UtilityVisualizationSource, VisualizationScope } from '../visualization-definition';
 import type { ResolvedVisualizationSeries } from '../visualization-source-provider';
-import { resolveUtilitySelection, utilityBuckets, utilityMeasureKey, utilityOwner, utilitySeriesId } from './utility-selection';
+import { resolveUtilitySelection, utilityBuckets, utilityMeasureKey, utilityOwner, utilitySeriesId, type UtilityBucket } from './utility-selection';
 import { recordedChargeUsageUnit } from './utility-charge-semantics';
 
 export function utilityMeterEligible(meter: IdbUtilityMeter, source: UtilityVisualizationSource): boolean {
@@ -36,9 +36,15 @@ export function utilityUnit(snapshot: AccountWorkspaceSnapshot, scope: Visualiza
 
 /** Cheap metadata for editing: no calculation demand and no discovered GUIDs written to intent. */
 export function discoverUtilitySeries(snapshot: AccountWorkspaceSnapshot, scope: VisualizationScope, source: UtilityVisualizationSource): readonly ResolvedVisualizationSeries[] {
-  const selection = resolveUtilitySelection(snapshot, scope, source), owner = utilityOwner(snapshot, scope);
+  const selection = resolveUtilitySelection(snapshot, scope, source);
   const eligible = selection.meters.filter(m => utilityMeterEligible(m, source));
-  return utilityBuckets(snapshot, source, eligible).flatMap(bucket => {
+  return describeUtilityBuckets(snapshot, scope, source, utilityBuckets(snapshot, source, eligible));
+}
+
+export function describeUtilityBuckets(snapshot: AccountWorkspaceSnapshot, scope: VisualizationScope, source: UtilityVisualizationSource,
+  buckets: readonly UtilityBucket[]): readonly ResolvedVisualizationSeries[] {
+  const owner = utilityOwner(snapshot, scope);
+  return buckets.flatMap(bucket => {
     const units = [...new Set(bucket.meters.map(m => utilityUnit(snapshot, scope, source, m)))];
     if (units.length !== 1 || !units[0]) return [];
     const unit = units[0], metric = utilityMeasureKey(source);

@@ -694,10 +694,43 @@ describe('calendarized utility projections', () => {
     expect(firstValue(resolveCalendarizedUtility(snapshot, request, [duplicate]))).toMatchObject({ state: 'missing', reason: expect.stringContaining('Duplicate') });
   });
 
+  it('converts only the primary and comparison months and keeps sparse and duplicate evidence', () => {
+    const { snapshot, request } = setup({}, { meterData: [reading({}), reading({ guid: 'june', month: 6 }),
+      reading({ guid: 'july-previous', year: 2025, month: 7, totalEnergyUse: 0 })] });
+    const fixed: VisualizationSourceRequest = { ...request, period: { kind: 'fixed', start: '2026-06-10', end: '2026-07-19', basis: 'calendar' },
+      comparison: { kind: 'previous-year', basis: 'calendar' } };
+    const baseMeter = project(snapshot);
+    const month = (year: number, monthNumValue: number, energyUse: number) =>
+      monthlyData({ year, monthNumValue, energyUse, date: new Date(year, monthNumValue, 1) });
+    const canonical = [{ ...baseMeter, energyUnit: 'MMBtu', monthlyData: [
+      month(2025, 6, 0), month(2026, 0, 2), month(2026, 5, 3), month(2026, 5, 3), month(2026, 8, 4)
+    ] }];
+    const convertedMonths: string[] = [];
+    const projectSlice = (meters: readonly CalanderizedMeter[]) => projectWorkspaceCalendarization(
+      { state: 'ready', accountGuid: snapshot.account.guid, inputFingerprint: 'test', meters }, snapshot, {
+        context: { kind: 'account', guid: snapshot.account.guid }, energyUnit: 'kWh', energyIsSource: false, includeEmissions: false
+      });
+    const result = resolveCalendarizedUtility(snapshot, fixed, canonical, undefined, meters => {
+      convertedMonths.push(...meters.flatMap(meter => meter.monthlyData.map(row => `${row.year}/${row.monthNumValue + 1}`)));
+      return projectSlice(meters);
+    });
+    expect(convertedMonths.sort()).toEqual(['2025/7', '2026/6', '2026/6']);
+    expect(result).toEqual(resolveCalendarizedUtility(snapshot, fixed, projectSlice(canonical).meters));
+    expect(ready(result).rows.map(row => Object.values(row.values)[0])).toEqual([
+      expect.objectContaining({ state: 'missing', reason: expect.stringContaining('Duplicate') }),
+      expect.objectContaining({ state: 'missing', value: null }),
+      expect.objectContaining({ state: 'missing', value: null }),
+      expect.objectContaining({ state: 'observed', value: 0 })
+    ]);
+  });
+
   it('blocks missing anchors and bounds dense projection work', () => {
     const { snapshot, request } = setup();
     expect(resolveCalendarizedUtility({ ...snapshot, meters: [] }, request, []).state).toBe('missing-source');
-    expect(resolveCalendarizedUtility(snapshot, { ...request, period: { kind: 'fixed', start: '1000-01-01', end: '9999-12-31', basis: 'calendar' } }, [project(snapshot)]).state).toBe('unsupported');
+    const tooLarge: VisualizationSourceRequest = { ...request, period: { kind: 'fixed', start: '1000-01-01', end: '9999-12-31', basis: 'calendar' } };
+    const rejectConversion = () => { throw new Error('Oversized chart attempted display projection'); };
+    expect(resolveCalendarizedUtility(snapshot, tooLarge, [project(snapshot)], undefined, rejectConversion))
+      .toMatchObject({ state: 'unsupported', projectionLimit: expect.any(Object), message: expect.stringContaining('too large') });
   });
 
   it('requires an explicit matching fiscal basis for yearly comparisons rather than silently reinterpreting calendar years', () => {
