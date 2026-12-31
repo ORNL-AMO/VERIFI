@@ -20,9 +20,9 @@
   @if (openYear(); as year) { <p class="energy-chart-note">{{ year.label }} in progress · Through {{ year.range.end | date:'MMMM yyyy':'UTC' }}</p> }
   @if (includesAnnualAllocation()) { <p class="energy-chart-note">Includes annual allocations after closure.</p> }
 } @else if (closed()) {
-  <p class="energy-chart-empty">No energy reporting expected after closure.</p>
+  <p #emptyChart class="energy-chart-empty" tabindex="-1">No energy reporting expected after closure.</p>
 } @else {
-  <p class="energy-chart-empty">{{ facilityHeatmap() ? 'No measured values for closed fiscal years.' : 'No measured values for these dates.' }}</p>
+  <p #emptyChart class="energy-chart-empty" tabindex="-1">{{ facilityHeatmap() ? 'No measured values for closed fiscal years.' : 'No measured values for these dates.' }}</p>
 }
 <ng-template #displayValue let-amount>
   @if (amount && amount.value !== undefined) {
@@ -60,7 +60,7 @@
 } @else if (hasDataTable()) {
   <ng-template #periodTable let-forPrint="forPrint">
     @let table = chartTable();
-    <div class="energy-chart-table energy-chart-table--sheet" role="region" aria-label="Chart data table" tabindex="0">
+    <div class="energy-chart-table energy-chart-table--sheet" role="region" aria-label="Chart data table" tabindex="0" data-energy-chart-table>
       <table>
         <caption [class.visually-hidden]="!forPrint">{{ tableTitle() }}</caption>
         <thead><tr><th scope="col">{{ table.heading }}</th>
@@ -71,7 +71,7 @@
             <tr>
               <th scope="row">
                 @if (row.link; as link) {
-                  <a role="link" tabindex="0" [attr.aria-disabled]="!dataAvailable() ? true : null"
+                  <a role="link" tabindex="0" [attr.data-energy-chart-row]="row.id" [attr.aria-disabled]="!dataAvailable() ? true : null"
                     [routerLink]="dataAvailable() ? link.route : null" [info]="link.info">{{ row.label }}</a>
                 }
                 @else { {{ row.label }} }
@@ -99,8 +99,8 @@
     [attr.aria-disabled]="!dataAvailable()" [attr.aria-expanded]="dataSheetOpen()" [attr.aria-controls]="dataSheetOpen() ? dataSheetId() : null" (click)="openDataSheet(dataSheet)">View chart data</button>
   <ng-template #dataSheet>
     <app-workspace-bottom-sheet [panelId]="dataSheetId()" [fillBody]="true" [title]="tableTitle()" closeLabel="Close chart data"
-      dismissLabel="Dismiss chart data" (closed)="closeDataSheet()">
-      <button sheet-header-actions type="button" class="v1-btn v1-btn--quiet v1-btn--sm" [attr.aria-disabled]="!dataAvailable() || copyStatus() === 'copying'"
+      dismissLabel="Dismiss chart data" (closed)="closeDataSheet()" (focusin)="rememberSheetFocus()">
+      <button sheet-header-actions type="button" class="v1-btn v1-btn--quiet v1-btn--sm" [attr.aria-disabled]="!dataAvailable() || !hasDataTable() || copyStatus() === 'copying'"
         (click)="copyDataTable()"><app-ui-icon name="copy"/> Copy table</button>
       <span class="energy-chart-note" role="status">
         @switch (copyStatus()) {
@@ -109,7 +109,10 @@
           @case ('error') { Could not copy the table. }
         }
       </span>
-      @if (!dataAvailable()) { <p role="status">Updating chart data… Showing previous results.</p> }
+      @if (!dataAvailable()) {
+        @let previous = previousContext();
+        <p role="status">Updating chart data… Showing previous results{{ previous ? ' (' + previous + ')' : '' }}.</p>
+      }
       <ng-container [ngTemplateOutlet]="periodTable"/>
     </app-workspace-bottom-sheet>
   </ng-template>

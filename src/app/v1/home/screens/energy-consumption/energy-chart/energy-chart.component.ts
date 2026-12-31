@@ -1,6 +1,6 @@
-import { formatDate, formatNumber } from '@angular/common';
+import { DOCUMENT, formatDate, formatNumber } from '@angular/common';
 import { TemplatePortal } from '@angular/cdk/portal';
-import { ChangeDetectorRef, Component, ElementRef, HostListener, Injector, TemplateRef, ViewContainerRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, Injector, TemplateRef, ViewContainerRef, afterEveryRender, afterNextRender, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import type { MeterSource } from '@data/models/constantsAndTypes';
 import type { EnergyPoint } from '@domain/home/home-energy-consumption';
@@ -68,16 +68,20 @@ export class EnergyChartComponent {
   readonly selectedFiscalYear = input<number>();
   readonly selectedPeriod = input<HomeMonthRange>();
   readonly dataAvailable = input(true);
+  readonly previousContext = input<string>();
   readonly usesSourceLegend = computed(() => this.kind() === 'monthly' || (this.kind() === 'annual' && !this.facilityHeatmap()));
   readonly printing = inject(HomePrintState);
   readonly preparingPrint = signal(false);
   private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly document = inject(DOCUMENT);
   private readonly modal = inject(ModalPortalService);
   private readonly router = inject(Router);
   private readonly container = inject(ViewContainerRef);
   private readonly injector = inject(Injector);
   private readonly dataOpener = viewChild<ElementRef<HTMLButtonElement>>('dataOpener');
+  private readonly emptyChart = viewChild<ElementRef<HTMLElement>>('emptyChart');
   private dataPortal?: TemplatePortal;
+  private focusedSheetRow?: { id: string; panel: HTMLElement; rows: readonly ChartTableRow[] };
   readonly dataSheetId = computed(() => {
     if (this.facilityHeatmap()) return 'energy-facility-data-sheet';
     if (this.kind() === 'annual') return 'energy-annual-source-data-sheet';
@@ -85,6 +89,38 @@ export class EnergyChartComponent {
   });
   readonly dataSheetOpen = computed(() => this.modal.activePortal() === this.dataPortal);
   readonly copyStatus = signal<'idle' | 'copying' | 'copied' | 'error'>('idle');
+
+  constructor() {
+    effect(() => {
+      if (this.dataSheetOpen() && !this.hasDataTable()) this.closeDataSheet();
+    });
+    afterEveryRender(() => {
+      const focused = this.focusedSheetRow;
+      if (!focused || !this.dataSheetOpen()) return;
+      const rows = this.chartTable().rows;
+      if (rows === focused.rows) return;
+
+      // Moving a keyed row can blur its link even when Angular reuses the node.
+      const link = [...focused.panel.querySelectorAll<HTMLElement>('[data-energy-chart-row]')]
+        .find(item => item.dataset['energyChartRow'] === focused.id);
+      if (this.document.activeElement === this.document.body && this.document.hasFocus()) {
+        (link ?? focused.panel.querySelector<HTMLElement>('[data-energy-chart-table]'))?.focus({ preventScroll: true });
+      }
+      this.focusedSheetRow = link && this.document.activeElement === link ? { ...focused, rows } : undefined;
+    });
+  }
+
+  rememberSheetFocus(): void {
+    const focused = this.document.activeElement;
+    if (!(focused instanceof HTMLElement)) {
+      this.focusedSheetRow = undefined;
+      return;
+    }
+    const id = focused.dataset['energyChartRow'];
+    const panel = id ? focused.closest<HTMLElement>('[role="dialog"]') : null;
+    this.focusedSheetRow = id && panel ? { id, panel, rows: this.chartTable().rows } : undefined;
+  }
+
   @HostListener('window:beforeprint')
   renderPrintTable(): void {
     if (!this.dataAvailable() || !this.hasDataTable()) return;
@@ -99,7 +135,7 @@ export class EnergyChartComponent {
   }
 
   openDataSheet(template: TemplateRef<unknown>): void {
-    if (!this.dataAvailable() || this.modal.activePortal()) return;
+    if (!this.dataAvailable() || !this.hasDataTable() || this.modal.activePortal()) return;
     this.copyStatus.set('idle');
     this.dataPortal = new TemplatePortal(template, this.container);
     this.modal.show(this.dataPortal, { blockWorkspace: true });
@@ -107,10 +143,11 @@ export class EnergyChartComponent {
   closeDataSheet(restoreFocus = true): void {
     const active = this.modal.activePortal() === this.dataPortal;
     this.dataPortal = undefined;
+    this.focusedSheetRow = undefined;
     if (!active) return;
     this.modal.hide();
     if (restoreFocus) afterNextRender(() => {
-      if (!this.modal.activePortal()) this.dataOpener()?.nativeElement.focus({ preventScroll: true });
+      if (!this.modal.activePortal()) (this.dataOpener() ?? this.emptyChart())?.nativeElement.focus({ preventScroll: true });
     }, { injector: this.injector });
   }
   ngOnDestroy(): void { this.closeDataSheet(false); }
@@ -132,7 +169,7 @@ export class EnergyChartComponent {
   }
   async copyDataTable(): Promise<void> {
     const portal = this.dataPortal;
-    if (!portal || !this.dataAvailable() || this.copyStatus() === 'copying') return;
+    if (!portal || !this.dataAvailable() || !this.hasDataTable() || this.copyStatus() === 'copying') return;
     this.copyStatus.set('copying');
     try {
       const { heading, columns, rows, footer } = this.chartTable();

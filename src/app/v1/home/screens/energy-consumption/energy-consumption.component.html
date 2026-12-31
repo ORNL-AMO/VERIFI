@@ -24,7 +24,7 @@
 @let sources = availableSources();
 @if (selectedSource && current.state === 'ready') { <p class="energy-print-source">Energy source · {{ selectedSource }}</p> }
 @if (refreshing()) {
-  <p class="energy-card energy-note" role="status">Updating measured energy use… <span class="energy-refresh-note">Showing previous results.</span></p>
+  <p class="energy-card energy-note" role="status">Updating measured energy use… <span class="energy-refresh-note">Showing previous results ({{ measuredContext() }}).</span></p>
 }
 @if (measured(); as displayed) {
   <div class="energy-section" [class.energy-section--refreshing]="refreshing()" [attr.aria-busy]="refreshing()">
@@ -121,7 +121,7 @@
           <h2 id="energy-monthly-heading">Monthly use by source</h2>
           <p class="energy-period">Selected period · {{ displayed.range.start | date:'MMM yyyy':'UTC' }} – {{ displayed.range.end | date:'MMM yyyy':'UTC' }}</p>
           <app-energy-chart kind="monthly" [groups]="displayed.sources" [points]="displayed.monthly" [unit]="displayed.unit" [selectedPeriod]="displayed.range"
-            [dataAvailable]="!refreshing()" [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
+            [dataAvailable]="!refreshing()" [previousContext]="measuredContext()" [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
         </section>
       </div>
 
@@ -147,7 +147,7 @@
       @else if (annual.points.length) {
         @if (!isAccount()) { <p class="energy-period">By fiscal year · {{ displayed.unit }}</p> }
         <app-energy-chart kind="annual" [facilityHeatmap]="isAccount()" [groups]="annual.groups" [points]="annual.points" [unit]="displayed.unit"
-          [dataAvailable]="!refreshing()" [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
+          [dataAvailable]="!refreshing()" [previousContext]="measuredContext()" [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
       } @else {
         <p class="energy-note">{{ isAccount() ? 'No measured values for closed fiscal years.' : 'No annual energy data available.' }}</p>
       }
@@ -167,7 +167,7 @@
       <h2 id="energy-monthly-by-year-heading">Monthly consumption by fiscal year</h2>
       @if (measuredCalendar(); as calendar) {
         <app-energy-chart kind="monthly-by-year" [groups]="displayed.sources" [points]="displayed.monthly" [unit]="displayed.unit"
-          [dataAvailable]="!refreshing()" [fiscalCalendar]="calendar" [selectedFiscalYear]="measuredYear()"/>
+          [dataAvailable]="!refreshing()" [previousContext]="measuredContext()" [fiscalCalendar]="calendar" [selectedFiscalYear]="measuredYear()"/>
       } @else {
         <p class="energy-note">Check the reporting year in Settings to compare monthly use by fiscal year.</p>
       }

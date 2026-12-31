@@ -136,6 +136,10 @@ export class EnergyConsumptionComponent {
   readonly measured = computed(() => this.presented()?.state);
   readonly measuredPeriodLabel = computed(() => this.presented()?.periodLabel);
   readonly measuredSource = computed(() => this.presented()?.source ?? null);
+  readonly measuredContext = computed(() => {
+    const presented = this.presented();
+    return presented ? `${presented.basis === 'source' ? 'Source energy' : 'Site energy'} · ${presented.source ?? 'All sources'}` : '';
+  });
   readonly measuredCalendar = computed(() => this.presented()?.fiscalCalendar);
   readonly measuredYear = computed(() => this.presented()?.fiscalYear);
   readonly refreshing = computed(() => this.state().state === 'loading' && !!this.presented());

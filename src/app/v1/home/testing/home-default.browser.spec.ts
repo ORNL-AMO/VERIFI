@@ -1280,7 +1280,7 @@ describe('complete production Home first entry', () => {
     try {
       store.publishCommitted({ ...beforeSheetRefresh, meterData: beforeSheetRefresh.meterData.map(reading =>
         reading.guid === 'bill-0' ? { ...reading, totalEnergyUse: 31 } : reading) }, {});
-      await expect.element(annualDataSheet.getByText('Updating chart data… Showing previous results.')).toBeVisible();
+      await expect.element(annualDataSheet.getByText(/Updating chart data… Showing previous results \(.+ energy · All sources\)\./)).toBeVisible();
       await expect.element(facilityRowLink).toHaveFocus();
       await expect.element(facilityRowLink).toHaveAttribute('aria-disabled', 'true');
       await expect.element(annualDataSheet.getByRole('button', { name: 'Copy table' })).toHaveAttribute('aria-disabled', 'true');
@@ -1472,6 +1472,75 @@ describe('complete production Home first entry', () => {
       expect(rowSpacing).toBeGreaterThanOrEqual(14);
       expect(rowSpacing).toBeLessThan(20);
     });
+  });
+
+  it('keeps focus on the same facility when refreshed heatmap values reorder the rows', async () => {
+    vi.setSystemTime(new Date(2026, 3, 25, 12));
+    const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
+    const secondFacility = { ...facility, guid: 'facility-b', name: 'Facility B', id: 2 };
+    const meters = [facility, secondFacility].map(owner => ({ ...getNewIdbUtilityMeter(owner.guid, account.guid, true, 'kWh'),
+      guid: `meter-${owner.guid}`, meterReadingDataApplication: 'fullMonth' as const }));
+    const readings = meters.map((meter, index) => ({ ...getNewIdbUtilityMeterData(meter, []),
+      guid: `reading-${index}`, year: 2025, month: 2, day: 1, totalEnergyUse: index === 0 ? 300 : 100 }));
+    await start({ accounts: [selected], facilities: [facility, secondFacility], utilityMeter: meters, utilityMeterData: readings });
+    await router.navigateByUrl('/v1/workspace/account/account-a/home/energy-consumption'); await settle();
+    const annual = page.getByRole('region', { name: 'Annual use by facility', exact: true });
+    await annual.getByRole('button', { name: 'View chart data', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Energy use by fiscal year (kWh)', exact: true });
+    const link = sheet.getByRole('link', { name: 'Facility B', exact: true });
+    (link.element() as HTMLElement).focus();
+    const firstFacility = () => sheet.element().querySelector('tbody tr:first-child th')?.textContent?.trim();
+    expect(firstFacility()).toBe('Facility A');
+    const before = store.snapshot()!;
+    const refresh = holdUtilityResponse();
+    try {
+      store.publishCommitted({ ...before, meterData: before.meterData.map(reading =>
+        reading.guid === 'reading-1' ? { ...reading, totalEnergyUse: 600 } : reading) }, {});
+      await expect.element(sheet.getByText(/Showing previous results \(Site energy · All sources\)/)).toBeVisible();
+      await expect.element(link).toHaveFocus();
+    } finally { refresh.release(); }
+    await expect.element(link).toHaveAttribute('href');
+    expect(firstFacility()).toBe('Facility B');
+    await expect.element(link).toHaveFocus();
+  });
+
+  it('labels the previous energy basis and closes a fiscal chart sheet when its data disappear', async () => {
+    vi.setSystemTime(new Date(2026, 3, 25, 12));
+    const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
+    const meter = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), siteToSource: 2,
+      guid: 'basis-meter', meterReadingDataApplication: 'fullMonth' as const };
+    const reading = { ...getNewIdbUtilityMeterData(meter, []), year: 2025, month: 2, day: 1, totalEnergyUse: 123 };
+    await start({ accounts: [selected], facilities: [facility], utilityMeter: [meter], utilityMeterData: [reading] });
+    await router.navigateByUrl('/v1/workspace/account/account-a/home/energy-consumption'); await settle();
+    const opener = page.getByRole('button', { name: 'Settings', exact: true });
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+    const done = settings.getByRole('button', { name: 'Done', exact: true });
+    const latest = page.getByRole('region', { name: /^Last 12 months \(/ });
+    await expect.element(latest).toHaveTextContent(/123\s*kWh/);
+    await opener.click();
+    const refresh = holdUtilityResponse();
+    try {
+      await settings.getByRole('radio', { name: 'Source energy', exact: true }).click();
+      await done.click();
+      await expect.element(page.getByRole('status').filter({ hasText: 'Showing previous results (Site energy · All sources).' })).toBeVisible();
+      await expect.element(latest).toHaveTextContent(/123\s*kWh/);
+    } finally { refresh.release(); }
+    await expect.element(latest).toHaveTextContent(/246\s*kWh/);
+
+    await opener.click();
+    await settings.getByRole('radio', { name: 'By Fiscal Year', exact: true }).click();
+    const years = settings.getByRole('combobox', { name: 'Fiscal year', exact: true });
+    const year = years.getByRole('option', { name: 'FY 2025', exact: true });
+    await years.selectOptions((year.element() as HTMLOptionElement).value);
+    await done.click();
+    const comparison = page.getByRole('region', { name: 'Monthly consumption by fiscal year', exact: true });
+    await comparison.getByRole('button', { name: 'View chart data', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Monthly consumption by fiscal year (kWh)', exact: true });
+    await expect.element(sheet.getByRole('columnheader', { name: 'FY 2025', exact: true })).toBeVisible();
+    store.publishCommitted({ ...store.snapshot()!, meterData: [] }, {});
+    await expect.element(sheet).not.toBeInTheDocument();
+    expect(TestBed.inject(ModalPortalService).workspaceBlocked()).toBe(false);
+    await expect.element(comparison.getByText('No measured values for these dates.', { exact: true })).toHaveFocus();
   });
 
   it('offers partial fiscal years with scoped data and uses the selected owner’s dates on both maps', async () => {
