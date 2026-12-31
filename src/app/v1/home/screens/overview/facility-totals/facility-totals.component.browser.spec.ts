@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { getNewIdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
-import type { HomeDisplayDefaults } from '@domain/home/home-dashboard';
+import type { HomeDisplayDefaults, HomeOwner } from '@domain/home/home-dashboard';
 import { civilMonthIndex } from '@domain/visualizations/visualization-periods';
 import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
 import { meter, reading } from '@app/v1/data/meters/facility-meters.testing';
@@ -13,6 +13,7 @@ import { vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { HomeContext } from '../../../context/home-context.service';
 import { HomeBrowseSession } from '../../../display/home-browse-session.service';
+import { HomeMapAssets } from '../../../display/home-map-assets.service';
 import { HomePrintState } from '../../../display/home-print-state.service';
 import { HomeUtilityHistory } from '../../../display/home-utility-history.service';
 import { HomeModule } from '../../../home.module';
@@ -34,19 +35,23 @@ function ready(request: VisualizationSourceRequest, value: number): Visualizatio
   } };
 }
 
-function setup() {
+function setup({ withPeers = false } = {}) {
   const initial = homeSnapshot();
-  const owner = signal({ kind: 'account' as const, guid: initial.account.guid });
+  const selected = initial.facilities[0];
+  const peer = { ...selected, guid: 'facility-b', name: 'Facility B' };
+  const owner = signal<HomeOwner>(withPeers ? { kind: 'facility', guid: selected.guid } : { kind: 'account', guid: initial.account.guid });
   const snapshot = {
     ...initial,
-    account: { ...initial.account, isSingleFacilityCompany: true, energyUnit: 'kWh' as const, volumeLiquidUnit: 'gal' as const, energyIsSource: false },
-    meters: [meter({ guid: 'electricity', groupId: 'group-a' }), meter({ guid: 'intake', source: 'Water Intake', startingUnit: 'gal' })],
-    meterGroups: [{ ...getNewIdbUtilityMeterGroup('Energy', 'Production', initial.facilities[0].guid, initial.account.guid), guid: 'group-a' }],
+    account: { ...initial.account, isSingleFacilityCompany: !withPeers, energyUnit: 'kWh' as const, volumeLiquidUnit: 'gal' as const, energyIsSource: false },
+    facilities: withPeers ? [...initial.facilities, peer] : initial.facilities,
+    meters: [meter({ guid: 'electricity', groupId: 'group-a' }), meter({ guid: 'intake', source: 'Water Intake', startingUnit: 'gal' }),
+      ...(withPeers ? [meter({ guid: 'peer-electricity', facilityId: peer.guid })] : [])],
+    meterGroups: [{ ...getNewIdbUtilityMeterGroup('Energy', 'Production', selected.guid, initial.account.guid), guid: 'group-a' }],
     meterData: [reading({ meterId: 'electricity', year: 2025, month: 1, totalCost: 10 })]
   };
   const display = signal<HomeDisplayDefaults>({});
   const printing = signal(false);
-  const coverage = signal<{ readonly months?: readonly number[] }>({ months: [civilMonthIndex('2025-01-01')] });
+  const coverage = signal<{ readonly months?: readonly number[] } | undefined>({ months: [civilMonthIndex('2025-01-01')] });
   const retryCoverage = vi.fn();
   const pending: { request: VisualizationSourceRequest; abort: AbortSignal; complete(value: number): void; fail(): void }[] = [];
   const resolve = (request: VisualizationSourceRequest, abort: AbortSignal) => new Promise<VisualizationSourceResolution>(finish => {
@@ -57,6 +62,7 @@ function setup() {
     provideRouter([]),
     { provide: HomeContext, useFactory: (workspace: AccountWorkspaceStore) => ({ workspace, owner }), deps: [AccountWorkspaceStore] },
     { provide: HomeBrowseSession, useValue: { effective: display } },
+    { provide: HomeMapAssets, useValue: { loadFacilityMap: async () => ({ coordinates: [], stateBoundaries: [], countryBoundaries: [], lakeNames: [] }) } },
     { provide: HomeUtilityHistory, useValue: { current: coverage, retry: retryCoverage } },
     { provide: HomePrintState, useValue: { active: printing } },
     { provide: WorkspaceCalendarizationService, useValue: { currentInputFingerprint: signal('saved readings') } },
@@ -114,6 +120,43 @@ describe('Overview utility totals', () => {
     expect(calls('energy')).toHaveLength(0);
     coverage.set({ months: [civilMonthIndex('2025-01-01')] }); await advance();
     expect(calls('energy')).toHaveLength(1);
+  });
+
+  it.each([
+    { kind: 'fixed', basis: 'calendar', start: '2025-01-01', end: '2025-01-31' },
+    { kind: 'all-history' }
+  ] as const)('keeps the $kind peer request pending when date coverage is retried', async period => {
+    const { mount, advance, calls, coverage, display, retryCoverage } = setup({ withPeers: true });
+    display.set({ period });
+    retryCoverage.mockImplementation(() => coverage.set(undefined));
+    mount();
+
+    const peerCalls = () => calls('energy').filter(item => item.request.identity.scope.kind === 'portfolio');
+    expect(peerCalls()).toHaveLength(1);
+    const [pendingPeer] = peerCalls();
+    expect(pendingPeer.request.period).toEqual(period);
+
+    coverage.set({}); await advance();
+    await page.getByRole('button', { name: 'Retry totals' }).click(); await advance();
+    expect(retryCoverage).toHaveBeenCalledTimes(1);
+    coverage.set({ months: [civilMonthIndex('2025-02-01')] }); await advance();
+    expect(pendingPeer.abort.aborted).toBe(false);
+    expect(peerCalls()).toHaveLength(1);
+  });
+
+  it('restarts peer totals when newly available months change the rolling date bounds', async () => {
+    const { mount, advance, calls, coverage } = setup({ withPeers: true });
+    mount();
+
+    const peerCalls = () => calls('energy').filter(item => item.request.identity.scope.kind === 'portfolio');
+    expect(peerCalls()).toHaveLength(1);
+    const [previous] = peerCalls();
+    expect(previous.request.period).toMatchObject({ kind: 'fixed', end: '2025-01-31' });
+
+    coverage.set({ months: [civilMonthIndex('2025-02-01')] }); await advance();
+    expect(previous.abort.aborted).toBe(true);
+    expect(peerCalls()).toHaveLength(2);
+    expect(peerCalls()[1].request.period).toMatchObject({ kind: 'fixed', end: '2025-02-28' });
   });
 
   it('reuses compact ready totals on return, labels prior units and basis through a refresh, and prints only current values', async () => {

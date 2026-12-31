@@ -107,10 +107,9 @@ export class HomeFacilityTotalsComponent {
   private readonly peerPlan = computed(() => {
     const model = this.model(), snapshot = this.home.workspace.snapshot();
     const selected = model?.selectedFacility;
-    const range = this.window().range;
-    const period: VisualizationPeriod | undefined = this.allHistory() ? { kind: 'all-history' }
-      : range ? { kind: 'fixed', basis: 'calendar', ...range } : undefined;
-    if (!snapshot || !model?.showMap || !selected || !period || model.portfolio.length < 2) return undefined;
+    if (!snapshot || !model?.showMap || !selected || model.portfolio.length < 2) return undefined;
+    const period: VisualizationPeriod | undefined = this.allHistory() ? { kind: 'all-history' } : this.boundedPeriod();
+    if (!period) return undefined;
     const peers = { ...snapshot, facilities: model.portfolio.filter(facility => facility.guid !== selected.guid) };
     const accountOwner = { kind: 'account' as const, guid: snapshot.account.guid };
     return { model, period, scope: homeUtilityScope(accountOwner, peers), columns: homeFacilityTotalColumns(peers, accountOwner) };
@@ -132,6 +131,10 @@ export class HomeFacilityTotalsComponent {
 
   readonly allHistory = computed(() => this.browse.effective().period?.kind === 'all-history');
   readonly window = computed(() => homeMeasuredRange(this.model()?.calendar, this.utilityHistory.current()?.months ?? [], this.calendarDate, this.browse.effective().period));
+  private readonly boundedPeriod = computed<Extract<VisualizationPeriod, { kind: 'fixed' }> | undefined>(() => {
+    const range = this.window().range;
+    return range && { kind: 'fixed', basis: 'calendar', ...range };
+  }, { equal: (previous, next) => previous?.start === next?.start && previous?.end === next?.end });
   private readonly totals = {
     energy: this.observeTotal('energy'), water: this.observeTotal('water'), cost: this.observeTotal('cost')
   };
@@ -172,16 +175,15 @@ export class HomeFacilityTotalsComponent {
     const plan = computed(() => {
       const snapshot = this.home.workspace.snapshot(), model = this.model(), source = column()?.source;
       const ownerKey = this.ownerKey(), coverage = this.utilityHistory.current();
-      const range = this.window().range;
-      if (!snapshot || !model?.facilities.length || !source || !ownerKey || !coverage?.months || !range) return;
-      const period: VisualizationPeriod = { kind: 'fixed', basis: 'calendar', ...range };
+      const period = this.boundedPeriod();
+      if (!snapshot || !model?.facilities.length || !source || !ownerKey || !coverage?.months || !period) return;
       const request: HomeUtilityRequest = { feature: 'home-facility-totals', accountGuid: model.accountGuid, scope: model.scope,
         source, period, traceType: 'line', dateContext: { calendarDate: this.calendarDate } };
       const requestKey = this.requests.requestKey(request);
       if (!requestKey) return;
       const treatment = source.settings?.energyTreatment;
       const isSource = treatment?.kind === 'pinned' ? treatment.value === 'source' : model.calendar?.energyIsSource;
-      const applied: AppliedTotal = { range, unit: column()?.unit ?? '', ...(kind === 'energy' ? { basis: isSource ? 'Source' : 'Site' } : {}) };
+      const applied: AppliedTotal = { range: period, unit: column()?.unit ?? '', ...(kind === 'energy' ? { basis: isSource ? 'Source' : 'Site' } : {}) };
       return { key: JSON.stringify([requestKey, this.groupKey()]), ownerKey, snapshot, request, applied };
     });
 
