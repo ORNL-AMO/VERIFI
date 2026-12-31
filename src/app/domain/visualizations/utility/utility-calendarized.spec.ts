@@ -150,6 +150,24 @@ describe('calendarized utility projections', () => {
       .toMatchObject([{ year: 2026, energyUse: expect.closeTo(1.2), energyCost: expect.closeTo(59) }]);
   });
 
+  it.each(allocationModes)('annual totals keep valid Other usage but omit rejected bills (%s)', meterReadingDataApplication => {
+    const { snapshot } = setup({}, {
+      meters: [meter({ source: 'Other', startingUnit: 'kWh', energyUnit: 'kWh', meterReadingDataApplication })],
+      meterData: [
+        [1, 31, 0, 0], [2, 10, -900, 13], [2, 20, 500, 0], [2, 20, 600, 0],
+        [2, 24, 40, 7], [2, 28, 80, 11], [2, 29, 700, 0],
+        [3, 1, 30, 5], [3, 15, 120, 19], [3, 31, 0, 0], [4, 30, 0, 0]
+      ].map(([month, day, totalEnergyUse, totalCost], index) =>
+        reading({ guid: 'other-mixed-' + index, month, day, totalEnergyUse, totalCost }))
+    });
+    const before = structuredClone(snapshot);
+    const [calculated] = canonicalProjection(snapshot, false).meters;
+    expect(calculated.monthlyData.find(month => month.monthNumValue === 1)?.hasMeterData).toBe(false);
+    expect(buildDataQualityAnnualTotals(calculated, false).rows)
+      .toMatchObject([{ year: 2026, energyUse: expect.closeTo(270), energyConsumption: expect.closeTo(270), energyCost: expect.closeTo(55) }]);
+    expect(snapshot).toEqual(before);
+  });
+
   it('labels explicit energy and energy-equivalent consumption with the conversion target for legacy Other', () => {
     const { snapshot } = setup({}, {
       meters: [meter({ source: 'Other', startingUnit: 'kWh', energyUnit: 'kWh', meterReadingDataApplication: 'fullMonth' })],

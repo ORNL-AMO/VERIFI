@@ -41,21 +41,31 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
         const monthAsEntered = !meter.meterReadingDataApplication || meter.meterReadingDataApplication === 'fullMonth';
         const compatibleUnit = otherEnergyInput || !monthAsEntered || !meterData.length || hasMonthlyReadingUnit(meter, accountOrFacility, neededUnits, water);
         const convertedMeterData = convertMeterData(meter, meterData, accountOrFacility, energyIsSource, neededUnits);
-        const dateKey = (reading: IdbUtilityMeterData) => getDateFromMeterData(reading).getTime();
-        const dateCounts = _.countBy(meterData, dateKey);
-        const validReadings = new Set(meterData.filter((reading, index) => {
+        const dateKey = (reading: IdbUtilityMeterData, date?: Date) => otherEnergyInput
+            ? [reading.year, reading.month, reading.day].join('-')
+            : (date ?? getDateFromMeterData(reading)).getTime();
+        const dateCounts = _.countBy(meterData, reading => dateKey(reading));
+        const validReadings = new Set<string>();
+        for (const [index, reading] of meterData.entries()) {
             const amount = reading[coverageField];
             const date = getDateFromMeterData(reading);
-            const convertedEnergyMissing = otherEnergyInput && convertedMeterData[index].totalEnergyUse === undefined;
-            if (!compatibleUnit || convertedEnergyMissing || !Number.isFinite(amount) || !meter.canBeNegative && amount < 0 || dateCounts[date.getTime()] !== 1) return false;
-            return !monthAsEntered || date.getFullYear() === reading.year && date.getMonth() + 1 === reading.month && date.getDate() === reading.day;
-        }).map(reading => reading.guid));
-        if (otherEnergyInput) {
-            // Coverage retains conversion failures. Legacy numeric totals omit that energy while still allocating bill costs.
-            for (const reading of convertedMeterData) reading.totalEnergyUse ??= 0;
+            const converted = convertedMeterData[index];
+            const convertedEnergyMissing = otherEnergyInput && converted.totalEnergyUse === undefined;
+            const invalidDate = (monthAsEntered || otherEnergyInput) && !matchesRecordedBillDate(reading, date);
+            if (!compatibleUnit || convertedEnergyMissing || invalidDate || !Number.isFinite(amount)
+                || !meter.canBeNegative && amount < 0 || dateCounts[dateKey(reading, date)] !== 1) {
+                // Keep rejected Other energy out of numeric totals and preserve the bill amount for cost allocation.
+                if (otherEnergyInput) converted.totalEnergyUse = 0;
+                continue;
+            }
+            validReadings.add(reading.guid);
         }
 
-        let calanderizedMeter: Array<MonthlyData> = calanderizeMeterData(meter, convertedMeterData, energyIsSource, calendarizedEnergyUnit, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, assessmentReportVersion, customGWPs, validReadings);
+        // An impossible reported date must not become a backward interval boundary for valid bills.
+        const allocationReadings = otherEnergyInput && meter.meterReadingDataApplication === 'backward'
+            ? convertedMeterData.filter(reading => matchesRecordedBillDate(reading, getDateFromMeterData(reading)))
+            : convertedMeterData;
+        let calanderizedMeter: Array<MonthlyData> = calanderizeMeterData(meter, allocationReadings, energyIsSource, calendarizedEnergyUnit, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, assessmentReportVersion, customGWPs, validReadings);
         let showConsumption: boolean;
         if (meter.source != 'Electricity') {
             showConsumption = calanderizedMeter.find(cMeter => { return cMeter.energyConsumption != cMeter.energyUse }) != undefined;
@@ -105,6 +115,10 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
         });
     });
     return calanderizedMeterData;
+}
+
+function matchesRecordedBillDate(reading: IdbUtilityMeterData, date: Date): boolean {
+    return date.getFullYear() === reading.year && date.getMonth() + 1 === reading.month && date.getDate() === reading.day;
 }
 
 function hasMonthlyReadingUnit(meter: IdbUtilityMeter, owner: IdbAccount | IdbFacility, neededUnit: string | undefined, water: boolean): boolean {
@@ -343,7 +357,9 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
     //apply number of days of current bill
     const daysFromCurrent = backwardBillDaysInMonth(previousReadingDate, currentDate, currentDate.getFullYear(), currentDate.getMonth());
 
-    let energyUseForCurrent: number = energyUsePerDayCurrent * daysFromCurrent;
+    // Same-date Other bills can have a zero-day interval. Their contribution must not invalidate adjacent bills.
+    const zeroDaysForOther = daysFromCurrent === 0 && meter.source === 'Other' && meterHasEnergyUse(meter);
+    let energyUseForCurrent: number = zeroDaysForOther ? 0 : energyUsePerDayCurrent * daysFromCurrent;
 
     let volumeForCurrent: number = volumePerDayCurrent * daysFromCurrent;
     let hhvOrFuelEfficiencyCurrent: number = currentReading.heatCapacity;
@@ -363,7 +379,7 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
         assessmentReportVersion,
         customGWPs);
 
-    let costForCurrent: number = (currentReading.totalCost / daysFromPrevious) * daysFromCurrent;
+    let costForCurrent: number = zeroDaysForOther ? 0 : (currentReading.totalCost / daysFromPrevious) * daysFromCurrent;
 
     //days from next bill to current bill reading
     const nextMonthsDate = getDateFromMeterData(nextReading);
