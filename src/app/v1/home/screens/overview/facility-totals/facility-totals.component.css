@@ -109,6 +109,7 @@
 .facility-total-card__reading strong { font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .facility-total-card__unit { color: var(--v1-muted); font-size: .875rem; white-space: nowrap; }
 .facility-total-card__status { color: var(--v1-muted); font-size: .8125rem; }
+.facility-total-card__previous { flex-basis: 100%; color: var(--v1-muted); font-size: .8125rem; }
 
 .facility-total-card__map {
   grid-area: map;
@@ -132,5 +133,6 @@
   .facility-totals__cards { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
   .facility-total-card { break-inside: avoid; }
   .facility-total-card__map { display: none; }
+  .facility-total-card__reading--previous { display: none; }
   .facility-totals__message button { display: none !important; }
 }

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { homeFacilityTotalColumns, homeFacilityTotals, homeTotalsOwner, type FacilityTotalKind, type ObservedUtilityTotal } from '@domain/home/home-facility-totals';
 import { homeMeasuredRange, homeObservedUtilityMonths, type HomeMonthRange } from '@domain/home/home-measured-period';
 import { homeUtilityScope } from '@domain/home/home-utilities';
@@ -7,14 +7,32 @@ import type { UtilityVisualizationSource, VisualizationPeriod } from '@domain/vi
 import { accountPortfolioRoute } from '@app/v1/routing/workspace-route';
 import { orderFacilities } from '@app/v1/shared/facilities/facility-order';
 import type { IconName } from '@app/v1/shared/icons/icon-registry';
-import { HomeUtilityRequests } from '../../../display/home-utility-requests.service';
+import { HomeUtilityRequests, type HomeUtilityRequest } from '../../../display/home-utility-requests.service';
 import { HomeContext } from '../../../context/home-context.service';
 import { HomeBrowseSession } from '../../../display/home-browse-session.service';
 import { HomePrintState } from '../../../display/home-print-state.service';
 import { HomeUtilityHistory } from '../../../display/home-utility-history.service';
+import { HomeFacilityTotalsCache, type FacilityUtilityRollup } from './facility-totals-cache.service';
 
 const METRIC_ICONS = { energy: 'energy', water: 'droplet', cost: 'invoice' } satisfies Record<FacilityTotalKind, IconName>;
-type UtilityRollup = NonNullable<ReturnType<typeof homeFacilityTotals>>;
+
+interface AppliedTotal {
+  readonly range: HomeMonthRange;
+  readonly unit: string;
+  readonly basis?: 'Site' | 'Source';
+}
+
+type TotalState = { readonly state: 'ready'; readonly rollup?: FacilityUtilityRollup } | { readonly state: 'error' }
+  | { readonly state: 'loading'; readonly previous?: AppliedTotal & { readonly total: ObservedUtilityTotal } };
+
+interface CompletedTotal {
+  readonly ownerKey: string;
+  readonly key: string;
+  readonly revision: number;
+  readonly attempt: number;
+  readonly applied: AppliedTotal;
+  readonly result: Exclude<TotalState, { state: 'loading' }>;
+}
 
 function spanMonths(ranges: readonly HomeMonthRange[]): HomeMonthRange | undefined {
   let start: string | undefined, end: string | undefined;
@@ -37,8 +55,10 @@ export class HomeFacilityTotalsComponent {
   private readonly browse = inject(HomeBrowseSession);
   private readonly requests = inject(HomeUtilityRequests);
   private readonly utilityHistory = inject(HomeUtilityHistory);
+  private readonly cache = inject(HomeFacilityTotalsCache);
   private readonly calendarDate = civilDate(new Date());
-  private readonly retrySequence = signal(0);
+  private readonly totalRetryAttempts = { energy: signal(0), water: signal(0), cost: signal(0) };
+  private readonly peerRetryAttempt = signal(0);
   private readonly metricSelection = signal<FacilityTotalKind>('energy');
   private readonly displaySettings = computed(() => this.browse.effective().displaySettings, {
     equal: (previous, next) => JSON.stringify(previous) === JSON.stringify(next)
@@ -47,7 +67,7 @@ export class HomeFacilityTotalsComponent {
   readonly model = computed(() => {
     const snapshot = this.home.workspace.snapshot();
     const owner = this.home.owner();
-    if (!snapshot || !owner) return undefined;
+    if (!snapshot || !owner || !this.home.workspace.isReady()) return undefined;
     const scope = homeUtilityScope(owner, snapshot);
     const facilityGuids = new Set(scope.facilityGuids);
     const portfolio = orderFacilities(snapshot.facilities.filter(facility => facility.accountId === snapshot.account.guid), snapshot.account.portfolioFacilityOrder);
@@ -66,6 +86,19 @@ export class HomeFacilityTotalsComponent {
     };
   });
 
+  private readonly ownerKey = computed(() => {
+    const owner = this.home.owner();
+    return owner ? JSON.stringify([this.home.workspace.sessionRevision(), owner]) : undefined;
+  });
+  private readonly groupKey = computed(() => {
+    const model = this.model();
+    if (!model) return;
+    const facilities = new Set(model.scope.facilityGuids);
+    return JSON.stringify(this.home.workspace.meterGroups()
+      .filter(group => group.accountId === model.accountGuid && facilities.has(group.facilityId))
+      .map(group => JSON.stringify([group.facilityId, group.guid, group.name])).sort());
+  });
+
   readonly mapColumn = computed(() => {
     const columns = this.model()?.columns;
     return columns?.find(column => column.kind === this.metricSelection()) ?? columns?.[0];
@@ -74,22 +107,14 @@ export class HomeFacilityTotalsComponent {
   private readonly peerPlan = computed(() => {
     const model = this.model(), snapshot = this.home.workspace.snapshot();
     const selected = model?.selectedFacility;
-    const range = this.window().range;
-    const period: VisualizationPeriod | undefined = this.allHistory() ? { kind: 'all-history' }
-      : range ? { kind: 'fixed', basis: 'calendar', ...range } : undefined;
-    if (!snapshot || !model?.showMap || !selected || !period || model.portfolio.length < 2) return undefined;
+    if (!snapshot || !model?.showMap || !selected || model.portfolio.length < 2) return undefined;
+    const period: VisualizationPeriod | undefined = this.allHistory() ? { kind: 'all-history' } : this.boundedPeriod();
+    if (!period) return undefined;
     const peers = { ...snapshot, facilities: model.portfolio.filter(facility => facility.guid !== selected.guid) };
     const accountOwner = { kind: 'account' as const, guid: snapshot.account.guid };
     return { model, period, scope: homeUtilityScope(accountOwner, peers), columns: homeFacilityTotalColumns(peers, accountOwner) };
   });
 
-  private readonly result = signal<{
-    readonly model: NonNullable<ReturnType<typeof this.model>>;
-    readonly revision: number;
-    readonly columns: ReadonlyMap<string, UtilityRollup>;
-    readonly failures: ReadonlySet<string>;
-    readonly period: VisualizationPeriod | undefined;
-  } | undefined>(undefined);
   private readonly peerResult = signal<{
     readonly plan: NonNullable<ReturnType<typeof this.peerPlan>>;
     readonly kind: FacilityTotalKind;
@@ -106,22 +131,29 @@ export class HomeFacilityTotalsComponent {
 
   readonly allHistory = computed(() => this.browse.effective().period?.kind === 'all-history');
   readonly window = computed(() => homeMeasuredRange(this.model()?.calendar, this.utilityHistory.current()?.months ?? [], this.calendarDate, this.browse.effective().period));
-  private readonly period = computed<VisualizationPeriod | undefined>(() => {
+  private readonly boundedPeriod = computed<Extract<VisualizationPeriod, { kind: 'fixed' }> | undefined>(() => {
     const range = this.window().range;
-    return range ? { kind: 'fixed', basis: 'calendar', ...range } : undefined;
-  });
+    return range && { kind: 'fixed', basis: 'calendar', ...range };
+  }, { equal: (previous, next) => previous?.start === next?.start && previous?.end === next?.end });
+  private readonly totals = {
+    energy: this.observeTotal('energy'), water: this.observeTotal('water'), cost: this.observeTotal('cost')
+  };
 
   readonly view = computed(() => {
-    const result = this.result();
-    if (!result || result.model !== this.model() || result.revision !== this.home.workspace.revision() || result.period !== this.period()) return undefined;
-    const { model, columns, failures } = result;
+    const model = this.model();
+    if (!model) return undefined;
     const metric = this.mapColumn()?.kind;
-    const cards = model.columns.map(column => ({
-      ...column, icon: METRIC_ICONS[column.kind], active: column.kind === metric, total: columns.get(column.kind)?.total
-    }));
-    const selected = metric && columns.get(metric);
-    return { failed: failures.size > 0, metricFailed: !!metric && failures.has(metric), cards,
-      mapTotals: selected?.facilities, groupTotals: selected?.groupTotals, hasReadings: cards.some(card => card.total) };
+    const cards = model.columns.map(column => {
+      const result = this.totals[column.kind]();
+      const previous = result.state === 'loading' && !this.printing.active() ? result.previous : undefined;
+      return { ...column, icon: METRIC_ICONS[column.kind], active: column.kind === metric, state: result.state, previous,
+        total: result.state === 'ready' ? result.rollup?.total : previous?.total };
+    });
+    const selected = metric ? this.totals[metric]() : undefined;
+    const rollup = selected?.state === 'ready' ? selected.rollup : undefined;
+    return { cards, loading: cards.some(card => card.state === 'loading'), failed: cards.some(card => card.state === 'error'),
+      metricLoading: selected?.state === 'loading', metricFailed: selected?.state === 'error',
+      mapTotals: rollup?.facilities, groupTotals: rollup?.groupTotals, hasReadings: cards.some(card => card.total) };
   });
 
   readonly mapHistoryRange = computed(() => {
@@ -136,48 +168,78 @@ export class HomeFacilityTotalsComponent {
     return peers ? new Map([...peers, ...(ownTotals ?? [])]) : ownTotals;
   });
 
-  constructor() {
+  private observeTotal(kind: FacilityTotalKind) {
+    const retryAttempt = this.totalRetryAttempts[kind];
+    const completed = signal<CompletedTotal | undefined>(undefined);
+    const column = computed(() => this.model()?.columns.find(item => item.kind === kind));
+    const plan = computed(() => {
+      const snapshot = this.home.workspace.snapshot(), model = this.model(), source = column()?.source;
+      const ownerKey = this.ownerKey(), coverage = this.utilityHistory.current();
+      const period = this.boundedPeriod();
+      if (!snapshot || !model?.facilities.length || !source || !ownerKey || !coverage?.months || !period) return;
+      const request: HomeUtilityRequest = { feature: 'home-facility-totals', accountGuid: model.accountGuid, scope: model.scope,
+        source, period, traceType: 'line', dateContext: { calendarDate: this.calendarDate } };
+      const requestKey = this.requests.requestKey(request);
+      if (!requestKey) return;
+      const treatment = source.settings?.energyTreatment;
+      const isSource = treatment?.kind === 'pinned' ? treatment.value === 'source' : model.calendar?.energyIsSource;
+      const applied: AppliedTotal = { range: period, unit: column()?.unit ?? '', ...(kind === 'energy' ? { basis: isSource ? 'Source' : 'Site' } : {}) };
+      return { key: JSON.stringify([requestKey, this.groupKey()]), ownerKey, snapshot, request, applied };
+    });
+
     effect(cleanup => {
-      const model = this.model();
-      const snapshot = this.home.workspace.snapshot(), coverage = this.utilityHistory.current();
-      const revision = this.home.workspace.revision();
-      this.retrySequence();
-      this.result.set(undefined);
-      if (!snapshot || !model?.facilities.length || !coverage || this.window().periodIssue) return;
-      const sources = model.columns.flatMap(column => column.source ? [column.source] : []);
-      const columns = new Map<string, UtilityRollup>(), failures = new Set<string>();
-      const period = this.period();
-      if (!period || !coverage.months) {
-        for (const source of sources) {
-          if (!coverage.months) failures.add(source.id);
-          else {
-            const totals = homeFacilityTotals(snapshot, source, model.scope);
-            if (totals) columns.set(source.id, totals);
-          }
-        }
-        this.result.set({ model, revision, period, columns, failures });
+      const current = plan(), ownerKey = this.ownerKey();
+      const revision = this.home.workspace.revision(), attempt = retryAttempt();
+      const previous = untracked(completed);
+      if (previous && previous.ownerKey !== ownerKey) completed.set(undefined);
+      if (!current || (previous?.key === current.key && (previous.result.state === 'ready'
+        || (previous.revision === revision && previous.attempt === attempt)))) return;
+
+      const publish = (result: CompletedTotal['result']) => completed.set({ key: current.key, ownerKey: current.ownerKey,
+        applied: current.applied, revision, attempt, result });
+      const cached = this.cache.read(current.key);
+      if (cached) {
+        publish({ state: 'ready', rollup: cached });
         return;
       }
+
       const controller = new AbortController();
       cleanup(() => controller.abort());
-      const request = { feature: 'home-facility-totals', accountGuid: model.accountGuid, scope: model.scope, period,
-        traceType: 'line' as const, dateContext: { calendarDate: this.calendarDate } };
-      void Promise.allSettled(sources.map(source => this.requests.resolve({ ...request, source }, controller.signal)
-        .then(result => homeFacilityTotals(snapshot, source, model.scope, result)))).then(results => {
-        if (controller.signal.aborted) return;
-        results.forEach((result, index) => {
-          const id = sources[index].id;
-          if (result.status === 'fulfilled' && result.value) columns.set(id, result.value);
-          else failures.add(id);
-        });
-        this.result.set({ model, revision, period, columns, failures });
-      });
+      const isCurrent = () => !controller.signal.aborted && plan()?.key === current.key
+        && this.home.workspace.revision() === revision && retryAttempt() === attempt;
+      void this.requests.resolve(current.request, controller.signal).then(response => {
+        if (!isCurrent()) return;
+        const rollup = homeFacilityTotals(current.snapshot, current.request.source, current.request.scope, response);
+        if (rollup) this.cache.save(current.key, rollup);
+        publish(rollup ? { state: 'ready', rollup } : { state: 'error' });
+      }).catch(() => { if (isCurrent()) publish({ state: 'error' }); });
     });
+
+    return computed<TotalState>(() => {
+      const source = column()?.source;
+      if (!source) return { state: 'ready' };
+      const coverage = this.utilityHistory.current(), window = this.window();
+      if ((coverage && !coverage.months) || window.periodIssue) return { state: 'error' };
+      if (coverage && !window.range) {
+        const model = this.model(), snapshot = this.home.workspace.snapshot();
+        return { state: 'ready', rollup: model && snapshot ? homeFacilityTotals(snapshot, source, model.scope) : undefined };
+      }
+
+      const current = plan(), previous = completed();
+      if (previous && current?.key === previous.key && (previous.result.state === 'ready'
+        || (previous.revision === this.home.workspace.revision() && previous.attempt === retryAttempt()))) return previous.result;
+
+      const total = previous && previous.ownerKey === this.ownerKey() && previous.result.state === 'ready' ? previous.result.rollup?.total : undefined;
+      return { state: 'loading', previous: total && previous ? { ...previous.applied, total } : undefined };
+    });
+  }
+
+  constructor() {
     effect(cleanup => {
       const plan = this.peerPlan(), metric = this.mapColumn();
       const snapshot = this.home.workspace.snapshot();
       const revision = this.home.workspace.revision();
-      this.retrySequence();
+      this.peerRetryAttempt();
       this.peerResult.set(undefined);
       if (!snapshot || !plan || !metric || this.printing.active()) return;
       const { accountGuid, selectedFacility } = plan.model;
@@ -212,7 +274,17 @@ export class HomeFacilityTotalsComponent {
   }
 
   retry(): void {
-    this.utilityHistory.retry();
-    this.retrySequence.update(value => value + 1);
+    const coverage = this.utilityHistory.current();
+    if (coverage && !coverage.months) {
+      this.utilityHistory.retry();
+      return;
+    }
+    for (const card of this.view()?.cards ?? []) {
+      if (card.state === 'error') this.totalRetryAttempts[card.kind].update(attempt => attempt + 1);
+    }
+  }
+
+  retryPeers(): void {
+    this.peerRetryAttempt.update(attempt => attempt + 1);
   }
 }

@@ -2,16 +2,17 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { homeFacilityTotalColumns, homeTotalsOwner } from '@domain/home/home-facility-totals';
 import { homeFiscalYears } from '@domain/home/home-measured-period';
 import { homeUtilityScope } from '@domain/home/home-utilities';
-import { observedCalendarizedUtilityMonths } from '@domain/visualizations/utility/utility-calendarized';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { UtilityDataSession } from '@app/v1/visualizations/utility/utility-data-session.service';
 import { HomeContext } from '../context/home-context.service';
+import { HomeUtilityCoverage } from './home-utility-coverage.service';
 
 @Injectable()
 export class HomeUtilityHistory {
   private readonly home = inject(HomeContext);
   private readonly data = inject(UtilityDataSession);
   private readonly calendarization = inject(WorkspaceCalendarizationService);
+  private readonly coverage = inject(HomeUtilityCoverage);
   readonly active = signal(false);
   private readonly attempt = signal(0);
   private readonly result = signal<{ readonly key: string; readonly months?: readonly number[] } | undefined>(undefined);
@@ -21,7 +22,9 @@ export class HomeUtilityHistory {
   });
   private readonly key = computed(() => {
     const context = this.context();
-    return context && JSON.stringify([this.home.workspace.sessionRevision(), context.scope, this.calendarization.currentInputFingerprint()]);
+    const fingerprint = this.calendarization.currentInputFingerprint();
+    return context && fingerprint && JSON.stringify([this.home.workspace.sessionRevision(), context.snapshot.account.guid,
+      { ...context.scope, facilityGuids: [...context.scope.facilityGuids].sort() }, fingerprint]);
   });
   readonly current = computed(() => {
     const result = this.result();
@@ -40,9 +43,15 @@ export class HomeUtilityHistory {
       const context = this.context(), key = this.key(), revision = this.home.workspace.revision();
       this.attempt();
       if (!context || !key || untracked(this.current)?.months) return;
+      const cached = this.coverage.get(key);
+      if (cached) {
+        this.result.set({ key, months: cached });
+        return;
+      }
       this.result.set(undefined);
       const sources = homeFacilityTotalColumns(context.snapshot, context.owner).flatMap(column => column.source ? [column.source] : []);
       if (!sources.length) {
+        this.coverage.remember(key, []);
         this.result.set({ key, months: [] });
         return;
       }
@@ -51,10 +60,12 @@ export class HomeUtilityHistory {
       const current = () => !controller.signal.aborted && this.key() === key && this.home.workspace.revision() === revision;
       // Date options combine unconverted observations across measures independently of chart display requests.
       void this.data.acquire({ accountGuid: context.snapshot.account.guid, workspaceRevision: revision }, controller.signal, true)
-        .then(({ snapshot, base }) => {
+        .then(async ({ snapshot, base }) => {
           if (!current()) return;
           if (!base) throw new Error('Calendarized utility data is unavailable.');
-          const months = observedCalendarizedUtilityMonths(snapshot, context.scope, sources, base.meters);
+          const months = await this.coverage.calculate(snapshot, base, context.scope, sources, key, controller.signal);
+          if (!current()) return;
+          this.coverage.remember(key, months);
           this.result.set({ key, months });
         }).catch(() => {
           if (current()) this.result.set({ key });
