@@ -24,6 +24,7 @@ export class UtilityDataSession {
   private readonly gridRates$ = toObservable(this.grid.builtinEmissions, { injector: inject(Injector) });
   private readonly requests = new WeakMap<AbortSignal, Promise<UtilityPreviewSnapshot>>();
   private failed = false;
+  private failedBase?: WorkspaceCalendarizationBaseResult;
   private cachedBase?: WorkspaceCalendarizationBaseResult;
 
   requiresGrid(sources: readonly UtilityVisualizationSource[], scope: VisualizationScope): boolean {
@@ -75,17 +76,25 @@ export class UtilityDataSession {
     if (!this.failed && this.cachedBase?.accountGuid === identity.accountGuid && this.cachedBase.inputFingerprint === this.calendarization.currentInputFingerprint()) {
       const ready = Promise.resolve({ snapshot, base: this.cachedBase, emissionsRates: this.calendarization.currentEmissionsRates() }); this.requests.set(signal, ready); return ready;
     }
+    const priorFailure = this.failedBase;
     if (this.failed) { this.failed = false; this.calendarization.retry(); }
     const promise = new Promise<UtilityPreviewSnapshot>((resolve, reject) => {
       let subscription: Subscription | undefined;
       const abort = () => { subscription?.unsubscribe(); reject(new DOMException('Preview canceled', 'AbortError')); };
       signal.addEventListener('abort', abort, { once: true });
       subscription = this.calendarization.calendarizeBase().subscribe({ next: base => {
-        if (signal.aborted) return;
+        // A live workspace subscriber can keep the prior failure in the shared replay
+        // until the retry signal starts the next calculation.
+        if (signal.aborted || base === priorFailure) return;
         if (this.workspace.snapshot()?.account.guid !== identity.accountGuid || this.workspace.revision() !== identity.workspaceRevision) {
           reject(new Error('The utility chart snapshot changed.')); return;
         }
-        if (base.state === 'error') { this.failed = true; reject(new Error(base.error?.message ?? 'Utility calculation failed.')); }
+        if (base.state === 'error') {
+          this.failed = true;
+          this.failedBase = base;
+          this.cachedBase = undefined;
+          reject(new Error(base.error?.message ?? 'Utility calculation failed.'));
+        }
         else if (base.state === 'ready' && base.accountGuid === identity.accountGuid
           && base.inputFingerprint === this.calendarization.currentInputFingerprint()) { this.cachedBase = base; resolve({ snapshot, base, emissionsRates: this.calendarization.currentEmissionsRates() }); }
       }, error: error => { this.failed = true; reject(error); } });

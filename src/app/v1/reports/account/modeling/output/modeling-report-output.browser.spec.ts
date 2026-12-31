@@ -8,7 +8,7 @@ import { ReportArtifact } from '@shared/report-output/report-output.models';
 import { buildAnalysisReportInputs } from '@domain/reports/analysis-report-inputs';
 import { calculateModelingReport } from '@domain/reports/modeling-report-calculation';
 import { buildModelingReport } from '@domain/reports/modeling-report';
-import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import { modelingCalculationRequest } from '@app/v1/reports/shared/modeling/modeling-report-controller';
 import { AccountModelingReportService } from '../modeling-report.service';
 import { AccountModelingReportOutputService } from './modeling-report-output.service';

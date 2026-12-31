@@ -4,7 +4,7 @@ import { Subject, of } from 'rxjs';
 import { calculateModelingReport } from '@domain/reports/modeling-report-calculation';
 import { getAllYearsWithDataAccount } from '@domain/calculations/shared-calculations/calculationsHelpers';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
-import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import { AnalysisReportCalculationService } from '@app/v1/reports/shared/calculation/analysis-report-calculation.service';
 import { AnalysisReportWorkerRequest, AnalysisReportWorkerResponse } from '@platform/web-workers/analysis-report-worker.contract';
 import { AccountModelingReportEditor } from './editing/modeling-report-editor.service';

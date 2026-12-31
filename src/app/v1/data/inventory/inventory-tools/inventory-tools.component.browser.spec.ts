@@ -17,7 +17,7 @@ import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace
 import { ModalPortalService } from '@app/v1/shell/modal-portal.service';
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
-import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import { reportSnapshot } from '@app/v1/reports/facility/testing/report-test-fixtures';
 import { calendarizedMeter, group, meter, monthlyData } from '@app/v1/data/meters/facility-meters.testing';
 import { InventoryToolsComponent } from './inventory-tools.component';

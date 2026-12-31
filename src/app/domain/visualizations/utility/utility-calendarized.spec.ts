@@ -15,7 +15,7 @@ import { resolveCalendarizedUtility } from './utility-calendarized';
 import { discoverUtilitySeries } from './utility-catalog';
 import { utilityMeasureKey, utilitySeriesId } from './utility-selection';
 import { buildWorkspaceCalendarizationRequest } from '@app/v1/shared/calendarization/workspace-calendarization-request';
-import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import { checkVisualizationCompatibility } from '../visualization-capabilities';
 import { utilityCapabilities, utilityChartSupport } from './utility-capabilities';
 import { prepareCalendarizedObservations } from './utility-quality';

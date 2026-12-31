@@ -1,4 +1,4 @@
-import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
+import type { UtilitySnapshot } from './utility-snapshot';
 import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { getConsumptionUnit, getUnitFromMeter } from '@domain/calculations/calanderization/calanderizationHelpers';
 import { ConvertValue } from '@domain/calculations/conversions/convertValue';
@@ -15,7 +15,7 @@ export function utilityMeterEligible(meter: IdbUtilityMeter, source: UtilityVisu
   return true;
 }
 
-export function utilityUnit(snapshot: AccountWorkspaceSnapshot, scope: VisualizationScope, source: UtilityVisualizationSource, meter: IdbUtilityMeter): string {
+export function utilityUnit(snapshot: UtilitySnapshot, scope: VisualizationScope, source: UtilityVisualizationSource, meter: IdbUtilityMeter): string {
   const owner = utilityOwner(snapshot, scope);
   if (!owner) return '';
   if (source.measure === 'cost' || source.measure === 'charge' && source.charge?.measure === 'cost') return 'USD';
@@ -35,13 +35,13 @@ export function utilityUnit(snapshot: AccountWorkspaceSnapshot, scope: Visualiza
 }
 
 /** Cheap metadata for editing: no calculation demand and no discovered GUIDs written to intent. */
-export function discoverUtilitySeries(snapshot: AccountWorkspaceSnapshot, scope: VisualizationScope, source: UtilityVisualizationSource): readonly ResolvedVisualizationSeries[] {
+export function discoverUtilitySeries(snapshot: UtilitySnapshot, scope: VisualizationScope, source: UtilityVisualizationSource): readonly ResolvedVisualizationSeries[] {
   const selection = resolveUtilitySelection(snapshot, scope, source);
   const eligible = selection.meters.filter(m => utilityMeterEligible(m, source));
   return describeUtilityBuckets(snapshot, scope, source, utilityBuckets(snapshot, source, eligible));
 }
 
-export function describeUtilityBuckets(snapshot: AccountWorkspaceSnapshot, scope: VisualizationScope, source: UtilityVisualizationSource,
+export function describeUtilityBuckets(snapshot: UtilitySnapshot, scope: VisualizationScope, source: UtilityVisualizationSource,
   buckets: readonly UtilityBucket[]): readonly ResolvedVisualizationSeries[] {
   const owner = utilityOwner(snapshot, scope);
   return buckets.flatMap(bucket => {

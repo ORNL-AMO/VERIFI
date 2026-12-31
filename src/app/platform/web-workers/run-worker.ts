@@ -16,7 +16,7 @@ export const CALCULATION_WORKER_TIMEOUT_MS = 120_000;
  *     takeUntilDestroyed(this.destroyRef)
  *   ).subscribe({ next: result => ..., error: err => ... });
  */
-export function runWorker<T>(worker: Worker, payload: unknown): Observable<T> {
+export function runWorker<T>(worker: Worker, payload: unknown, transfer?: Transferable[]): Observable<T> {
     return new Observable<T>(subscriber => {
         // Register cleanup before setup, including a synchronous postMessage failure.
         subscriber.add(() => worker.terminate());
@@ -33,6 +33,7 @@ export function runWorker<T>(worker: Worker, payload: unknown): Observable<T> {
             subscriber.error(new Error('Worker message could not be deserialized.'));
         }, { once: true });
 
-        worker.postMessage(payload);
+        if (transfer) worker.postMessage(payload, transfer);
+        else worker.postMessage(payload);
     });
 }

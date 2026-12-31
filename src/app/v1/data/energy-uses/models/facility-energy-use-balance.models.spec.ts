@@ -6,7 +6,7 @@ import { meter, reading } from '@app/v1/data/meters/facility-meters.testing';
 import { energyUseFacility, energyUseGroup, energyUseItem, energyUseSource, energyUsesSnapshot } from '../energy-uses.testing';
 import { getCalanderizedMeterData } from '@domain/calculations/calanderization/calanderizeMeters';
 import { buildWorkspaceCalendarizationRequest } from '@app/v1/shared/calendarization/workspace-calendarization-request';
-import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import { buildEnergyUseGroups } from '../inventory/energy-use-group.models';
 import { buildEnergyUseInventory } from '../inventory/energy-use-inventory.models';
 import { facilityEnergyUseFlowOption } from '../energy-use-workbench/results/energy-use-results-charts';

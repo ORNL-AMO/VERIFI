@@ -3,7 +3,7 @@ import { CalanderizedMeter } from '@data/models/calanderization';
 import { getZeroEmissionsResults } from '@domain/calculations/emissions-calculations/emissions';
 import { account, facility, meter } from '@app/v1/data/meters/facility-meters.testing';
 import { WorkspaceCalendarizationBaseResult } from './workspace-calendarization.models';
-import { projectWorkspaceCalendarization } from './workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 
 describe('workspace calendarization projection', () => {
   it('converts a selected slice into facility units, basis, and fiscal years without mutating the base', () => {

@@ -5,9 +5,10 @@ import { CalanderizedMeter } from '@data/models/calanderization';
 import { SubregionEmissions } from '@data/models/eGridEmissions';
 import { EGridService } from '@shared/helper-services/e-grid.service';
 import { getCalanderizedMeterData } from '@domain/calculations/calanderization/calanderizeMeters';
-import { runWorker } from '@platform/web-workers/run-worker';
+import { CALCULATION_WORKER_TIMEOUT_MS, runWorker } from '@platform/web-workers/run-worker';
 import {
   Observable,
+  TimeoutError,
   catchError,
   concat,
   defer,
@@ -16,7 +17,8 @@ import {
   of,
   shareReplay,
   switchMap,
-  throwError
+  throwError,
+  timeout
 } from 'rxjs';
 import {
   IDLE_WORKSPACE_CALENDARIZATION,
@@ -24,7 +26,7 @@ import {
   WorkspaceCalendarizationProjectionRequest,
   WorkspaceCalendarizationProjectionResult
 } from './workspace-calendarization.models';
-import { projectWorkspaceCalendarization } from './workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import {
   BuiltWorkspaceCalendarizationRequest,
   WorkspaceCalendarizationWorkerPayload,
@@ -141,14 +143,16 @@ export class WorkspaceCalendarizationService {
         inputFingerprint: request.inputFingerprint,
         meters
       })),
-      catchError(() => of({
+      catchError(error => of({
         state: 'error' as const,
         accountGuid: request.accountGuid,
         inputFingerprint: request.inputFingerprint,
         meters: [],
         error: {
           code: 'calculation-failed' as const,
-          message: 'Calendarization could not be completed for the current workspace.'
+          message: error instanceof TimeoutError
+            ? 'Calendarization timed out for the current workspace.'
+            : 'Calendarization could not be completed for the current workspace.'
         }
       }))
     );
@@ -170,12 +174,15 @@ export class WorkspaceCalendarizationService {
         payload.customGWPs
       )));
     }
-    const worker = new Worker(new URL('../../../platform/web-workers/calanderization.worker', import.meta.url));
-    return runWorker<CalendarizationWorkerResponse>(worker, payload).pipe(
-      switchMap(response => response.error
-        ? throwError(() => new Error('Calendarization worker reported an error.'))
-        : of(response.calanderizedMeters ?? []))
-    );
+    return defer(() => {
+      const worker = new Worker(new URL('../../../platform/web-workers/calanderization.worker', import.meta.url));
+      return runWorker<CalendarizationWorkerResponse>(worker, payload).pipe(
+        timeout({ first: CALCULATION_WORKER_TIMEOUT_MS }),
+        switchMap(response => response.error
+          ? throwError(() => new Error('Calendarization worker reported an error.'))
+          : of(response.calanderizedMeters ?? []))
+      );
+    });
   }
 
   private assertCompleteResult(

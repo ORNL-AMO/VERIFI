@@ -1,11 +1,11 @@
-import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
+import type { UtilitySnapshot } from './utility-snapshot';
 import type { VisualizationSourceRequest, VisualizationSourceResolution } from '../visualization-source-provider';
 import { compositionData, compositionPeriodIssue, isCompositionChart, sumCompositionObservations, type CompositionContribution } from '../visualization-composition';
 import { discoverUtilitySeries } from './utility-catalog';
 import { resolveUtilitySelection, utilityBuckets, utilitySeriesId } from './utility-selection';
 
 /** Aggregate original monthly observations, never chart pixels or annual summary snapshots. */
-export function resolveUtilityComposition(snapshot: AccountWorkspaceSnapshot, request: VisualizationSourceRequest,
+export function resolveUtilityComposition(snapshot: UtilitySnapshot, request: VisualizationSourceRequest,
   resolveMonthly: (request: VisualizationSourceRequest) => VisualizationSourceResolution): VisualizationSourceResolution {
   const { identity, source, chart } = request;
   if (source.kind !== 'utility' || !isCompositionChart(chart) || chart.kind === 'sankey') return { identity, state: 'unsupported', message: 'Choose a utility breakdown or hierarchy.' };

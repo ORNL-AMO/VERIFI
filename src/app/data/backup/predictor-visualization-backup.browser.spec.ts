@@ -13,7 +13,7 @@ import { readSavedVisualization } from '@data/visualizations/saved-visualization
 import { LoadingService } from '@app/core-components/loading/loading.service';
 import { calendarizedMeter, monthlyData } from '@app/v1/data/meters/facility-meters.testing';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
-import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import type { WorkspaceCalendarizationBaseResult, WorkspaceCalendarizationProjectionRequest } from '@app/v1/shared/calendarization/workspace-calendarization.models';
 import { echarts } from '@app/v1/shared/charts/echarts';
 import { VisualizationsModule } from '@app/v1/visualizations/visualizations.module';

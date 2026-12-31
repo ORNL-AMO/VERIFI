@@ -70,6 +70,7 @@ export class VisualizationDateContextResolver implements PreviewDateContextResol
         chart: { kind: 'time-series', defaultTraceType: 'line', interval: source.dataMode === 'calendarized' ? 'monthly' : 'native', stack: 'none' },
         period: { kind: 'all-history' }, comparison: { kind: 'none' }, series: definition.series, dateContext: { calendarDate } }, signal);
       if (!current()) throw new DOMException('Date context superseded', 'AbortError');
+      if (result.state === 'error') throw new Error(result.message);
       if (result.state !== 'ready' && result.state !== 'empty') sourceUnavailable = true;
       if (result.state === 'empty') emptyReasons.push(...result.reasons ?? [result.message]);
       if (result.state !== 'ready' || result.resolved.data.kind !== 'time-series') continue;

@@ -56,6 +56,34 @@ describe('utility preview calculation demand', () => {
     await expect(data.acquire(identity, nextAbort.signal, true)).resolves.toMatchObject({ base: { inputFingerprint: 'fp' } });
     expect(calendar.calendarizeBase).toHaveBeenCalledTimes(1); nextAbort.abort();
   });
+  it('waits for the new calculation when a persistent subscriber retains a timed-out result', async () => {
+    const { data, calendar, result, identity } = setup();
+    const workspaceDemand = calendar.calendarizeBase().subscribe();
+    const firstAbort = new AbortController();
+    const retryAbort = new AbortController();
+    try {
+      const first = data.acquire(identity, firstAbort.signal, true);
+      const failure = expect(first).rejects.toThrow('Calendarization timed out.');
+      result.next({
+        state: 'error', accountGuid: 'account-a', inputFingerprint: 'fp', meters: [],
+        error: { code: 'calculation-failed', message: 'Calendarization timed out.' }
+      });
+      await failure;
+      firstAbort.abort();
+
+      const retried = expect(data.acquire(identity, retryAbort.signal, true)).resolves.toMatchObject({
+        base: { state: 'ready', inputFingerprint: 'fp' }
+      });
+      expect(calendar.retry).toHaveBeenCalledOnce();
+      result.next({ state: 'evaluating', accountGuid: 'account-a', inputFingerprint: 'fp', meters: [] });
+      result.next({ state: 'ready', accountGuid: 'account-a', inputFingerprint: 'fp', meters: [] });
+      await retried;
+    } finally {
+      firstAbort.abort();
+      retryAbort.abort();
+      workspaceDemand.unsubscribe();
+    }
+  });
   it('waits for bundled factors only for emissions that need them and cancels without a Worker', async () => {
     const { data, calendar, identity, store } = setup();
     const definition = utilityVisualizationFixture(), source = definition.sources[0] as UtilityVisualizationSource;
