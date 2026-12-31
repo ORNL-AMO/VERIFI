@@ -57,7 +57,8 @@ export class HomeFacilityTotalsComponent {
   private readonly utilityHistory = inject(HomeUtilityHistory);
   private readonly cache = inject(HomeFacilityTotalsCache);
   private readonly calendarDate = civilDate(new Date());
-  private readonly retrySequence = signal(0);
+  private readonly totalRetryAttempts = { energy: signal(0), water: signal(0), cost: signal(0) };
+  private readonly peerRetryAttempt = signal(0);
   private readonly metricSelection = signal<FacilityTotalKind>('energy');
   private readonly displaySettings = computed(() => this.browse.effective().displaySettings, {
     equal: (previous, next) => JSON.stringify(previous) === JSON.stringify(next)
@@ -165,6 +166,7 @@ export class HomeFacilityTotalsComponent {
   });
 
   private observeTotal(kind: FacilityTotalKind) {
+    const retryAttempt = this.totalRetryAttempts[kind];
     const completed = signal<CompletedTotal | undefined>(undefined);
     const column = computed(() => this.model()?.columns.find(item => item.kind === kind));
     const plan = computed(() => {
@@ -185,7 +187,7 @@ export class HomeFacilityTotalsComponent {
 
     effect(cleanup => {
       const current = plan(), ownerKey = this.ownerKey();
-      const revision = this.home.workspace.revision(), attempt = this.retrySequence();
+      const revision = this.home.workspace.revision(), attempt = retryAttempt();
       const previous = untracked(completed);
       if (previous && previous.ownerKey !== ownerKey) completed.set(undefined);
       if (!current || (previous?.key === current.key && (previous.result.state === 'ready'
@@ -202,7 +204,7 @@ export class HomeFacilityTotalsComponent {
       const controller = new AbortController();
       cleanup(() => controller.abort());
       const isCurrent = () => !controller.signal.aborted && plan()?.key === current.key
-        && this.home.workspace.revision() === revision && this.retrySequence() === attempt;
+        && this.home.workspace.revision() === revision && retryAttempt() === attempt;
       void this.requests.resolve(current.request, controller.signal).then(response => {
         if (!isCurrent()) return;
         const rollup = homeFacilityTotals(current.snapshot, current.request.source, current.request.scope, response);
@@ -223,7 +225,7 @@ export class HomeFacilityTotalsComponent {
 
       const current = plan(), previous = completed();
       if (previous && current?.key === previous.key && (previous.result.state === 'ready'
-        || (previous.revision === this.home.workspace.revision() && previous.attempt === this.retrySequence()))) return previous.result;
+        || (previous.revision === this.home.workspace.revision() && previous.attempt === retryAttempt()))) return previous.result;
 
       const total = previous && previous.ownerKey === this.ownerKey() && previous.result.state === 'ready' ? previous.result.rollup?.total : undefined;
       return { state: 'loading', previous: total && previous ? { ...previous.applied, total } : undefined };
@@ -235,7 +237,7 @@ export class HomeFacilityTotalsComponent {
       const plan = this.peerPlan(), metric = this.mapColumn();
       const snapshot = this.home.workspace.snapshot();
       const revision = this.home.workspace.revision();
-      this.retrySequence();
+      this.peerRetryAttempt();
       this.peerResult.set(undefined);
       if (!snapshot || !plan || !metric || this.printing.active()) return;
       const { accountGuid, selectedFacility } = plan.model;
@@ -270,7 +272,17 @@ export class HomeFacilityTotalsComponent {
   }
 
   retry(): void {
-    this.utilityHistory.retry();
-    this.retrySequence.update(value => value + 1);
+    const coverage = this.utilityHistory.current();
+    if (coverage && !coverage.months) {
+      this.utilityHistory.retry();
+      return;
+    }
+    for (const card of this.view()?.cards ?? []) {
+      if (card.state === 'error') this.totalRetryAttempts[card.kind].update(attempt => attempt + 1);
+    }
+  }
+
+  retryPeers(): void {
+    this.peerRetryAttempt.update(attempt => attempt + 1);
   }
 }

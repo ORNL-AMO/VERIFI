@@ -29,7 +29,7 @@
                 <span class="facility-total-card__icon"><app-ui-icon [name]="card.icon" [size]="20"/></span>
                 <span class="facility-total-card__label">{{ card.label }}</span>
                 <span class="facility-total-card__map" aria-hidden="true">@if (card.active) { <span>Selected</span> }</span>
-                <span class="facility-total-card__reading">
+                <span class="facility-total-card__reading" [class.facility-total-card__reading--previous]="!!card.previous">
                   @if (card.total; as total) {
                     <strong>{{ card.kind === 'cost' ? (total.value | currency:'USD':'symbol':'1.0-0') : (total.value | number:'1.0-0') }}</strong>
                     @let unit = card.previous?.unit ?? card.unit;
@@ -77,7 +77,7 @@
         @let mapPeriodLabel = mapRange ? (mapStart === mapEnd ? mapStart : mapStart + ' – ' + mapEnd) : periodLabel;
         <app-home-facility-map id="home-facility-map" [facilities]="current.portfolio" [selectedFacilityGuid]="current.selectedFacility?.guid"
           [accountCountry]="current.accountCountry" [metric]="metric" [periodLabel]="mapPeriodLabel" [totals]="mapTotals()"
-          [peerTotalsFailed]="currentPeers()?.failed ?? false" (retryPeerTotals)="retry()"/>
+          [peerTotalsFailed]="currentPeers()?.failed ?? false" (retryPeerTotals)="retryPeers()"/>
       }
       <app-home-utility-treemap id="home-utility-breakdown" [accountGuid]="current.accountGuid" [facilities]="current.facilities"
         [facilityGuid]="current.selectedFacility?.guid" [metric]="metric" [periodLabel]="periodLabel" [groups]="summary?.groupTotals"
