@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import type { MonthlyData } from '@data/models/calanderization';
 import type { VisualizationSourceRequest } from '@domain/visualizations/visualization-source-provider';
-import { calendarizedMeter, meter } from '@app/v1/data/meters/facility-meters.testing';
+import { calendarizedMeter, meter, monthlyData, reading } from '@app/v1/data/meters/facility-meters.testing';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import { CALCULATION_WORKER_TIMEOUT_MS } from '@platform/web-workers/run-worker';
 import type { UtilityProjectionWorkerResponse } from '@platform/web-workers/utility-projection-worker.contract';
@@ -36,14 +37,18 @@ describe('monthly energy worker preview requests', () => {
     TestBed.resetTestingModule();
   });
 
-  function setup() {
+  function setup(meterCount = 600, monthsFor: (index: number) => MonthlyData[] = () => []) {
     const initial = visualizationSnapshot();
-    const meters = Array.from({ length: 600 }, (_, index) => meter({ guid: `meter-${index}` }));
-    const snapshot = { ...initial, meters };
+    const meters = Array.from({ length: meterCount }, (_, index) =>
+      meter({ guid: `meter-${index}`, meterReadingDataApplication: 'fullMonth' }));
+    const canonical = meters.map((meter, index) => calendarizedMeter(meter, monthsFor(index), { energyUnit: 'kWh' }));
+    const meterData = canonical.flatMap(({ meter, monthlyData: months }) => months.map(({ year, monthNumValue }) =>
+      reading({ meterId: meter.guid, guid: `${meter.guid}-${year}-${monthNumValue}`, year, month: monthNumValue + 1 })));
+    const snapshot = { ...initial, meters, meterData };
     const workspace = new AccountWorkspaceStore();
     workspace.publish(snapshot);
     const base = { state: 'ready' as const, accountGuid: snapshot.account.guid, inputFingerprint: 'month-input',
-      meters: meters.map(meter => calendarizedMeter(meter, [])) };
+      meters: canonical };
     const request: VisualizationSourceRequest = {
       identity: { accountGuid: snapshot.account.guid, workspaceRevision: workspace.revision(), definitionGuid: 'home-energy',
         definitionRevision: 1, requestId: 'home-energy', sourceId: 'energy',
@@ -60,6 +65,52 @@ describe('monthly energy worker preview requests', () => {
     ] });
     return { provider: TestBed.inject(UtilitySourceProvider), request, workspace, snapshot };
   }
+
+  function staggeredMonths(index: number): MonthlyData[] {
+    const first = Math.floor(index * 348 / 499);
+    return Array.from({ length: 12 }, (_, offset) => {
+      const month = first + offset;
+      return monthlyData({ year: 1996 + Math.floor(month / 12), monthNumValue: month % 12, energyUse: 10 });
+    });
+  }
+
+  it('offloads a wide history with 500 meters even when they each have only 12 canonical months', async () => {
+    const { provider, request } = setup(500, staggeredMonths);
+    const pending = provider.resolve(request, new AbortController().signal);
+    await Promise.resolve();
+    expect(ProjectionWorker.workers).toHaveLength(1);
+    expect(ProjectionWorker.workers[0].postMessage).toHaveBeenCalledOnce();
+    ProjectionWorker.workers[0].reply({ kind: 'result', result: { state: 'empty', identity: request.identity, periods: [], message: 'Test reply' } });
+    expect(await pending).toMatchObject({ state: 'empty', message: 'Test reply' });
+  });
+
+  it('keeps a short monthly range or fixed window synchronous even when the saved scope spans 30 years', async () => {
+    const { provider, request } = setup(500, staggeredMonths);
+    const range = { start: '2024-01-01', end: '2024-12-31' };
+    const bounded: VisualizationSourceRequest[] = [
+      { ...request, dateContext: { ...request.dateContext, monthlyRange: range } },
+      { ...request, period: { kind: 'fixed', basis: 'calendar', ...range } }
+    ];
+
+    for (const preview of bounded) {
+      const pending = provider.resolve(preview, new AbortController().signal);
+      await Promise.resolve();
+      expect(ProjectionWorker.workers).toHaveLength(0);
+      expect(await pending).toMatchObject({ state: 'ready', resolved: { periods: [range] } });
+    }
+  });
+
+  it('includes comparison months when deciding whether to offload a fixed window', async () => {
+    const { provider, request } = setup(500, staggeredMonths);
+    const compared: VisualizationSourceRequest = { ...request, period: {
+      kind: 'fixed', start: '2024-01-01', end: '2024-12-31', basis: 'calendar'
+    }, comparison: { kind: 'previous-year', basis: 'calendar' } };
+    const pending = provider.resolve(compared, new AbortController().signal);
+    await Promise.resolve();
+    expect(ProjectionWorker.workers).toHaveLength(1);
+    ProjectionWorker.workers[0].reply({ kind: 'result', result: { state: 'empty', identity: compared.identity, periods: [], message: 'Test reply' } });
+    expect(await pending).toMatchObject({ state: 'empty', message: 'Test reply' });
+  });
 
   it('terminates superseded work and discards replies from a replaced workspace session', async () => {
     const { provider, request, workspace, snapshot } = setup();

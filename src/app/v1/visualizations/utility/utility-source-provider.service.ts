@@ -11,10 +11,10 @@ import {
   packUtilityProjection, unpackUtilityProjectionResult, utilityProjectionInputTransfers, type UtilityProjectionWorkerResponse
 } from '@platform/web-workers/utility-projection-worker.contract';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
-import { resolveUtilityDisplayProjection } from '@domain/visualizations/utility/utility-display-projection';
+import { estimateMonthlyUtilitySpan, resolveUtilityDisplayProjection } from '@domain/visualizations/utility/utility-display-projection';
 import { UtilityDataSession } from './utility-data-session.service';
 
-const OFFLOAD_MONTHS = 12_000;
+const OFFLOAD_OBSERVATIONS = 12_000;
 const OFFLOAD_METERS = 600;
 
 @Injectable()
@@ -41,11 +41,14 @@ export class UtilitySourceProvider implements VisualizationSourceProvider {
       if (typeof Worker !== 'undefined' && source.measure === 'energy' && chart.kind === 'time-series' && chart.interval === 'monthly' && !chart.yearToDate) {
         const selection = resolveUtilitySelection(snapshot, request.identity.scope, source);
         const selected = new Set(selection.meters.map(meter => meter.guid));
-        const monthCount = base.meters.reduce((count, meter) => count + (selected.has(meter.meter.guid) ? meter.monthlyData.length : 0), 0);
-        if (!selection.missing.length && (selected.size >= OFFLOAD_METERS || monthCount >= OFFLOAD_MONTHS)) {
+        const canonicalMeters = base.meters.filter(meter => selected.has(meter.meter.guid));
+        const monthCount = canonicalMeters.reduce((count, meter) => count + meter.monthlyData.length, 0);
+        const offload = !selection.missing.length && (selected.size >= OFFLOAD_METERS || monthCount >= OFFLOAD_OBSERVATIONS
+          || selected.size * estimateMonthlyUtilitySpan(snapshot, request, canonicalMeters) >= OFFLOAD_OBSERVATIONS);
+        if (offload) {
           const input = packUtilityProjection(snapshot, base, request, selected);
           // Give the renderer a chance to paint between preparing a dense input and transferring it.
-          if (monthCount >= OFFLOAD_MONTHS) await new Promise<void>(resolve => setTimeout(resolve));
+          if (monthCount >= OFFLOAD_OBSERVATIONS) await new Promise<void>(resolve => setTimeout(resolve));
           if (!current() || base.inputFingerprint !== this.calendarization.currentInputFingerprint()) throw new DOMException('Preview canceled or superseded', 'AbortError');
           const canceled = new Observable<never>(subscriber => {
             const abort = () => subscriber.error(new DOMException('Utility chart canceled', 'AbortError'));
