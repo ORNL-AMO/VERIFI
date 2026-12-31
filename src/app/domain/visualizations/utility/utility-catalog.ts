@@ -2,14 +2,14 @@ import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-w
 import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import { getConsumptionUnit, getUnitFromMeter } from '@domain/calculations/calanderization/calanderizationHelpers';
 import { ConvertValue } from '@domain/calculations/conversions/convertValue';
-import { getIsEnergyMeter, getIsEnergyUnit } from '@shared/sharedHelperFunctions';
+import { meterHasEnergyUse } from '@shared/sharedHelperFunctions';
 import type { UtilityVisualizationSource, VisualizationScope } from '../visualization-definition';
 import type { ResolvedVisualizationSeries } from '../visualization-source-provider';
 import { resolveUtilitySelection, utilityBuckets, utilityMeasureKey, utilityOwner, utilitySeriesId } from './utility-selection';
 import { recordedChargeUsageUnit } from './utility-charge-semantics';
 
 export function utilityMeterEligible(meter: IdbUtilityMeter, source: UtilityVisualizationSource): boolean {
-  if (source.measure === 'energy') return meter.source === 'Other' ? getIsEnergyUnit(meter.startingUnit) : getIsEnergyMeter(meter.source);
+  if (source.measure === 'energy') return meterHasEnergyUse(meter);
   if (source.measure.endsWith('emissions')) return ['Electricity', 'Natural Gas', 'Other Fuels', 'Other Energy'].includes(meter.source)
     || meter.source === 'Other' && [5, 6].includes(meter.scope);
   return true;

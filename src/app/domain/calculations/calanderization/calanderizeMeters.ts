@@ -1,5 +1,5 @@
 import { CalanderizationOptions, CalanderizedMeter, MonthlyData } from "@data/models/calanderization";
-import { getIsEnergyMeter, getIsEnergyUnit } from "@shared/sharedHelperFunctions";
+import { getIsEnergyUnit, meterHasEnergyUse } from "@shared/sharedHelperFunctions";
 import _ from 'lodash';
 import { getFiscalYear } from "../shared-calculations/calanderizationFunctions";
 import { Months } from "@shared/form-data/months";
@@ -26,9 +26,12 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
     let calanderizedMeterData: Array<CalanderizedMeter> = new Array();
     meters.forEach(meter => {
         let energyIsSource: boolean = accountOrFacility.energyIsSource;
-        let calanderizedenergyUnit: string = getConsumptionUnit(meter, accountOrFacility);
         let meterData: Array<IdbUtilityMeterData> = allMeterData.filter(meterData => { return meterData.meterId == meter.guid });
         const neededUnits = calanderizationOptions?.neededUnits;
+        const otherEnergyInput = meter.source === 'Other' && meterHasEnergyUse(meter);
+        const otherEnergyUnit = otherEnergyInput && neededUnits && new ConvertValue(undefined, undefined, undefined).getUnit(neededUnits)?.measure === 'energy'
+            ? neededUnits : undefined;
+        const calendarizedEnergyUnit = otherEnergyUnit ?? getConsumptionUnit(meter, accountOrFacility);
         if (calanderizationOptions) {
             energyIsSource = calanderizationOptions.energyIsSource;
         }
@@ -36,24 +39,34 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
         const water = meter.source === 'Water Intake' || meter.source === 'Water Discharge';
         const coverageField = water ? 'totalVolume' : 'totalEnergyUse';
         const monthAsEntered = !meter.meterReadingDataApplication || meter.meterReadingDataApplication === 'fullMonth';
-        const compatibleUnit = !monthAsEntered || !meterData.length || hasMonthlyReadingUnit(meter, accountOrFacility, neededUnits, water);
-        const dateKey = (reading: IdbUtilityMeterData) => getDateFromMeterData(reading).getTime();
-        const dateCounts = _.countBy(meterData, dateKey);
-        const validReadings = new Set(meterData.filter(reading => {
+        const compatibleUnit = otherEnergyInput || !monthAsEntered || !meterData.length || hasMonthlyReadingUnit(meter, accountOrFacility, neededUnits, water);
+        const convertedMeterData = convertMeterData(meter, meterData, accountOrFacility, energyIsSource, neededUnits);
+        const dateKey = (reading: IdbUtilityMeterData, date?: Date) => otherEnergyInput
+            ? [reading.year, reading.month, reading.day].join('-')
+            : (date ?? getDateFromMeterData(reading)).getTime();
+        const dateCounts = _.countBy(meterData, reading => dateKey(reading));
+        const validReadings = new Set<string>();
+        for (const [index, reading] of meterData.entries()) {
             const amount = reading[coverageField];
             const date = getDateFromMeterData(reading);
-            if (!compatibleUnit || !Number.isFinite(amount) || !meter.canBeNegative && amount < 0 || dateCounts[date.getTime()] !== 1) return false;
-            return !monthAsEntered || date.getFullYear() === reading.year && date.getMonth() + 1 === reading.month && date.getDate() === reading.day;
-        }).map(reading => reading.guid));
-        let convertedMeterData: Array<IdbUtilityMeterData> = convertMeterData(meter, meterData, accountOrFacility, energyIsSource, neededUnits);
+            const converted = convertedMeterData[index];
+            const convertedEnergyMissing = otherEnergyInput && converted.totalEnergyUse === undefined;
+            const invalidDate = (monthAsEntered || otherEnergyInput) && !matchesRecordedBillDate(reading, date);
+            if (!compatibleUnit || convertedEnergyMissing || invalidDate || !Number.isFinite(amount)
+                || !meter.canBeNegative && amount < 0 || dateCounts[dateKey(reading, date)] !== 1) {
+                // Keep rejected Other energy out of numeric totals and preserve the bill amount for cost allocation.
+                if (otherEnergyInput) converted.totalEnergyUse = 0;
+                continue;
+            }
+            validReadings.add(reading.guid);
+        }
 
-
-        let calanderizedMeter: Array<MonthlyData> = calanderizeMeterData(meter, convertedMeterData, energyIsSource, calanderizedenergyUnit, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, assessmentReportVersion, customGWPs, validReadings);
+        let calanderizedMeter: Array<MonthlyData> = calanderizeMeterData(meter, convertedMeterData, energyIsSource, calendarizedEnergyUnit, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, assessmentReportVersion, customGWPs, validReadings);
         let showConsumption: boolean;
         if (meter.source != 'Electricity') {
             showConsumption = calanderizedMeter.find(cMeter => { return cMeter.energyConsumption != cMeter.energyUse }) != undefined;
         }
-        let consumptionUnit: string = getUnitFromMeter(meter, accountOrFacility);
+        const consumptionUnit = otherEnergyUnit && meter.scope !== 2 ? otherEnergyUnit : getUnitFromMeter(meter, accountOrFacility);
         let showProcessEmissions: boolean = false;
         let showFugitiveEmissions: boolean = false;
         let showMobileEmissions: boolean = false;
@@ -81,20 +94,13 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
             }
         }
 
-        let showEnergyUse: boolean;
-        if (meter.source == 'Other') {
-            showEnergyUse = getIsEnergyUnit(meter.startingUnit);
-        } else {
-            showEnergyUse = getIsEnergyMeter(meter.source);
-        }
-
         calanderizedMeterData.push({
             consumptionUnit: consumptionUnit,
             meter: meter,
             monthlyData: calanderizedMeter,
             showConsumption: showConsumption,
-            showEnergyUse: showEnergyUse,
-            energyUnit: calanderizedenergyUnit,
+            showEnergyUse: meterHasEnergyUse(meter),
+            energyUnit: calendarizedEnergyUnit,
             showStationaryEmissions: showStationaryEmissions,
             showElectricalEmissions: showElectricalEmissions,
             showOtherScope2Emissions: showOtherScope2Emissions,
@@ -107,8 +113,12 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
     return calanderizedMeterData;
 }
 
+function matchesRecordedBillDate(reading: IdbUtilityMeterData, date: Date): boolean {
+    return date.getFullYear() === reading.year && date.getMonth() + 1 === reading.month && date.getDate() === reading.day;
+}
+
 function hasMonthlyReadingUnit(meter: IdbUtilityMeter, owner: IdbAccount | IdbFacility, neededUnit: string | undefined, water: boolean): boolean {
-    if (!water && !getIsEnergyMeter(meter.source)) return true;
+    if (!water && !meterHasEnergyUse(meter)) return true;
     const from = water ? meter.startingUnit : meter.energyUnit;
     const to = water
         ? (neededUnit && !getIsEnergyUnit(neededUnit) ? neededUnit : owner.volumeLiquidUnit)
@@ -154,7 +164,12 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
     validReadings: ReadonlySet<string>): Array<MonthlyData> {
     let calanderizeData: Array<MonthlyData> = new Array();
     if (meterData.length > 3) {
-        for (const { year, month, previous, current: currentMonthsReadings, next: nextMonthsReading } of backwardCalendarMonths(meterData)) {
+        const otherEnergyInput = meter.source === 'Other' && meterHasEnergyUse(meter);
+        // The threshold counts saved bills. Only real civil dates can define Other's allocation boundaries.
+        const allocationReadings = otherEnergyInput
+            ? meterData.filter(reading => matchesRecordedBillDate(reading, getDateFromMeterData(reading)))
+            : meterData;
+        for (const { year, month, previous, current: currentMonthsReadings, next: nextMonthsReading } of backwardCalendarMonths(allocationReadings)) {
             let previousMonthReading = previous;
 
 
@@ -230,8 +245,7 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
                     let volumeForMonth: number = volumePerDay * daysInMonth;
                     totals.totalCost = energyCostPerDay * daysInMonth;
                     //energy use
-                    let isEnergyMeter: boolean = getIsEnergyMeter(meter.source);
-                    if (isEnergyMeter) {
+                    if (meterHasEnergyUse(meter)) {
                         totals.totalEnergyUse = energyUseForMonth;
                     }
                     //energy consumption (data input not as energy)
@@ -266,7 +280,8 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
             } else {
                 monthStr = new Date(year, month).toLocaleString('default', { month: 'long' });
             }
-            if (meter.includeInEnergy == false) {
+            // Preserve recorded Other energy for meter-level views, independently of Home inclusion.
+            if (meter.includeInEnergy == false && !otherEnergyInput) {
                 totals.totalEnergyUse = 0;
             }
 
@@ -344,7 +359,9 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
     //apply number of days of current bill
     const daysFromCurrent = backwardBillDaysInMonth(previousReadingDate, currentDate, currentDate.getFullYear(), currentDate.getMonth());
 
-    let energyUseForCurrent: number = energyUsePerDayCurrent * daysFromCurrent;
+    // Same-date Other bills can have a zero-day interval. Their contribution must not invalidate adjacent bills.
+    const zeroDaysForOther = daysFromCurrent === 0 && meter.source === 'Other' && meterHasEnergyUse(meter);
+    let energyUseForCurrent: number = zeroDaysForOther ? 0 : energyUsePerDayCurrent * daysFromCurrent;
 
     let volumeForCurrent: number = volumePerDayCurrent * daysFromCurrent;
     let hhvOrFuelEfficiencyCurrent: number = currentReading.heatCapacity;
@@ -364,7 +381,7 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
         assessmentReportVersion,
         customGWPs);
 
-    let costForCurrent: number = (currentReading.totalCost / daysFromPrevious) * daysFromCurrent;
+    let costForCurrent: number = zeroDaysForOther ? 0 : (currentReading.totalCost / daysFromPrevious) * daysFromCurrent;
 
     //days from next bill to current bill reading
     const nextMonthsDate = getDateFromMeterData(nextReading);
@@ -391,8 +408,7 @@ function getBillPeriodTotal(previousReading: IdbUtilityMeterData, currentReading
         assessmentReportVersion,
         customGWPs);
     //energy use
-    let isEnergyMeter: boolean = getIsEnergyMeter(meter.source);
-    if (isEnergyMeter) {
+    if (meterHasEnergyUse(meter)) {
         totalEnergyUse = energyUseForCurrent + energyUseForNext;
     }
     //energy consumption (data input not as energy)
@@ -457,8 +473,7 @@ function calanderizeMeterDataFullMonth(meter: IdbUtilityMeter, meterData: Array<
                 let totalConsumption: number = 0;
                 let totalMonthCost: number = Number(reading.totalCost);
                 //energy use
-                let isEnergyMeter: boolean = getIsEnergyMeter(meter.source);
-                if (isEnergyMeter) {
+                if (meterHasEnergyUse(meter)) {
                     totalMonthEnergyUse = Number(reading.totalEnergyUse);
                 }
                 //energy consumption (data input not as energy)

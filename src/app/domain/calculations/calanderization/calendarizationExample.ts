@@ -1,7 +1,7 @@
 import { IdbUtilityMeter, MeterReadingDataApplication } from '@data/models/idbModels/utilityMeter';
 import { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { getDateFromMeterData } from '@shared/dateHelperFunctions';
-import { getIsEnergyMeter, getIsEnergyUnit } from '@shared/sharedHelperFunctions';
+import { getIsEnergyUnit, meterHasEnergyUse } from '@shared/sharedHelperFunctions';
 import {
     backwardBillDaysInMonth,
     backwardCalendarMonths,
@@ -362,7 +362,7 @@ function buildFullMonthSummaries(
             let totalMonthEnergyConsumption = 0;
             let totalMonthEnergyUse = 0;
 
-            if (getIsEnergyMeter(meter.source)) {
+            if (meterHasEnergyUse(meter)) {
                 totalMonthEnergyUse = reading.totalEnergyUse;
             }
             if (!getIsEnergyUnit(meter.startingUnit)) {

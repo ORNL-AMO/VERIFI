@@ -8,7 +8,7 @@ import { getChargeTypes } from '@data/models/meter-charges-options';
 import { getUnitFromMeter } from '@domain/calculations/calanderization/calanderizationHelpers';
 import { ConvertValue } from '@domain/calculations/conversions/convertValue';
 import { getEmissions } from '@domain/calculations/emissions-calculations/emissions';
-import { getIsEnergyMeter, getIsEnergyUnit } from '@shared/sharedHelperFunctions';
+import { getIsEnergyUnit, meterHasEnergyUse } from '@shared/sharedHelperFunctions';
 import type { UtilityVisualizationSource } from '../visualization-definition';
 import type {
   ResolvedVisualizationSeries, VisualizationObservation, VisualizationSourceRequest, VisualizationSourceResolution
@@ -110,7 +110,7 @@ function nativeMeasure(snapshot: AccountWorkspaceSnapshot, source: UtilityVisual
     if (!from || !to || convert(1, from, to) === undefined) throw new Error(`Cannot convert native ${from || 'unknown'} values to ${to || 'an unspecified unit'}. Choose compatible units.`);
     return to;
   };
-  const energyEligible = meter.source === 'Other' ? getIsEnergyUnit(meter.startingUnit) : getIsEnergyMeter(meter.source);
+  const energyEligible = meterHasEnergyUse(meter);
   if (source.measure === 'cost') {
     if (pinned && pinned !== 'USD') throw new Error('Native bill costs use USD; currency conversion is unavailable.');
     return { unit: 'USD', dimension: 'currency', currency: 'USD', additive: true, label: 'Bill cost', value: reading => observed(reading, reading.totalCost) };

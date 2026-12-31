@@ -1,4 +1,4 @@
-import { checkShowSiteToSource, getIsEnergyMeter, getIsEnergyUnit } from "@shared/sharedHelperFunctions";
+import { checkShowSiteToSource, getIsEnergyUnit, meterHasEnergyUse } from "@shared/sharedHelperFunctions";
 import { getUnitFromMeter } from "../calanderization/calanderizationHelpers";
 import { ConvertValue } from "./convertValue";
 import { IdbAccount } from "@data/models/idbModels/account";
@@ -8,18 +8,16 @@ import { IdbUtilityMeterData } from "@data/models/idbModels/utilityMeterData";
 
 export function convertMeterData(meter: IdbUtilityMeter, meterData: Array<IdbUtilityMeterData>, accountOrFacility: IdbFacility | IdbAccount, energyIsSource?: boolean, neededUnit?: string): Array<IdbUtilityMeterData> {
     let copyMeterData: Array<IdbUtilityMeterData> = meterData.map(data => { return getMeterDataCopy(data) });
-    let isEnergyMeter: boolean = getIsEnergyMeter(meter.source);
-    if (isEnergyMeter) {
+    if (meterHasEnergyUse(meter)) {
         let showSiteToSource: boolean = checkShowSiteToSource(meter.source, meter.includeInEnergy, meter.scope);
         for (let index: number = 0; index < copyMeterData.length; index++) {
             if (showSiteToSource && (accountOrFacility.energyIsSource || energyIsSource) && energyIsSource != false) {
                 copyMeterData[index].totalEnergyUse = copyMeterData[index].totalEnergyUse * meter.siteToSource;
             }
-            if (!neededUnit) {
-                copyMeterData[index].totalEnergyUse = new ConvertValue(copyMeterData[index].totalEnergyUse, meter.energyUnit, accountOrFacility.energyUnit).convertedValue;
-            } else {
-                copyMeterData[index].totalEnergyUse = new ConvertValue(copyMeterData[index].totalEnergyUse, meter.energyUnit, neededUnit).convertedValue;
-            }
+            const conversion = new ConvertValue(copyMeterData[index].totalEnergyUse, meter.energyUnit, neededUnit || accountOrFacility.energyUnit);
+            const invalidOtherEnergy = meter.source === 'Other'
+                && (conversion.hasError || conversion.destination?.measure !== 'energy' || !Number.isFinite(conversion.convertedValue));
+            copyMeterData[index].totalEnergyUse = invalidOtherEnergy ? undefined : conversion.convertedValue;
         }
     }
     let needConvertVolume: boolean = copyMeterData.find(mData => { return mData.totalVolume != undefined }) != undefined;
