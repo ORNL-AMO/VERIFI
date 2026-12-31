@@ -73,7 +73,10 @@ export class UtilitySourceProvider implements VisualizationSourceProvider {
       }
       return resolveUtilityDisplayProjection(snapshot, request, base, emissionsRates);
     } catch (error) {
-      return { identity: request.identity, state: 'error', message: error instanceof Error ? error.message : 'The utility chart could not be prepared.' };
+      return {
+        identity: request.identity, state: 'error',
+        message: error instanceof Error || error instanceof DOMException ? error.message : 'The utility chart could not be prepared.'
+      };
     }
   }
 }

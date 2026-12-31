@@ -75,7 +75,7 @@ describe('monthly energy worker preview requests', () => {
     await Promise.resolve();
     const next = ProjectionWorker.workers[1];
     workspace.publish(snapshot);
-    next.reply({ kind: 'result', result: { state: 'empty', identity: request.identity, message: 'Old result' } });
+    next.reply({ kind: 'result', result: { state: 'empty', identity: request.identity, periods: [], message: 'Old result' } });
     expect(await pending).toMatchObject({ state: 'error', message: expect.stringContaining('superseded') });
     expect(next.terminate).toHaveBeenCalledOnce();
   });
@@ -91,7 +91,7 @@ describe('monthly energy worker preview requests', () => {
     const retry = provider.resolve(request, new AbortController().signal);
     await Promise.resolve();
     const next = ProjectionWorker.workers[1];
-    next.reply({ kind: 'result', result: { state: 'empty', identity: request.identity, message: 'No usable readings.' } });
+    next.reply({ kind: 'result', result: { state: 'empty', identity: request.identity, periods: [], message: 'No usable readings.' } });
     expect(await retry).toMatchObject({ state: 'empty', message: 'No usable readings.' });
   });
 });
