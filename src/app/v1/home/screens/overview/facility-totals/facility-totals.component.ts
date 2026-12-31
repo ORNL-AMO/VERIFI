@@ -3,12 +3,11 @@ import { homeFacilityTotalColumns, homeFacilityTotals, homeTotalsOwner, type Fac
 import { homeMeasuredRange, homeObservedUtilityMonths, type HomeMonthRange } from '@domain/home/home-measured-period';
 import { homeUtilityScope } from '@domain/home/home-utilities';
 import { civilDate } from '@domain/visualizations/utility/utility-periods';
-import type { UtilityVisualizationSource, VisualizationPeriod, VisualizationScope } from '@domain/visualizations/visualization-definition';
-import type { VisualizationSourceRequest } from '@domain/visualizations/visualization-source-provider';
+import type { UtilityVisualizationSource, VisualizationPeriod } from '@domain/visualizations/visualization-definition';
 import { accountPortfolioRoute } from '@app/v1/routing/workspace-route';
 import { orderFacilities } from '@app/v1/shared/facilities/facility-order';
 import type { IconName } from '@app/v1/shared/icons/icon-registry';
-import { PreviewRegistry } from '@app/v1/visualizations/preview/preview-registry';
+import { HomeUtilityRequests } from '../../../display/home-utility-requests.service';
 import { HomeContext } from '../../../context/home-context.service';
 import { HomeBrowseSession } from '../../../display/home-browse-session.service';
 import { HomePrintState } from '../../../display/home-print-state.service';
@@ -36,7 +35,7 @@ export class HomeFacilityTotalsComponent {
   readonly printing = inject(HomePrintState);
   private readonly home = inject(HomeContext);
   private readonly browse = inject(HomeBrowseSession);
-  private readonly registry = inject(PreviewRegistry);
+  private readonly requests = inject(HomeUtilityRequests);
   private readonly utilityHistory = inject(HomeUtilityHistory);
   private readonly calendarDate = civilDate(new Date());
   private readonly retrySequence = signal(0);
@@ -142,7 +141,7 @@ export class HomeFacilityTotalsComponent {
       const model = this.model();
       const snapshot = this.home.workspace.snapshot(), coverage = this.utilityHistory.current();
       const revision = this.home.workspace.revision();
-      const retry = this.retrySequence();
+      this.retrySequence();
       this.result.set(undefined);
       if (!snapshot || !model?.facilities.length || !coverage || this.window().periodIssue) return;
       const sources = model.columns.flatMap(column => column.source ? [column.source] : []);
@@ -161,8 +160,9 @@ export class HomeFacilityTotalsComponent {
       }
       const controller = new AbortController();
       cleanup(() => controller.abort());
-      const request = { accountGuid: model.accountGuid, scope: model.scope, period, revision, retry };
-      void Promise.allSettled(sources.map(source => this.resolve(source, request, controller.signal)
+      const request = { feature: 'home-facility-totals', accountGuid: model.accountGuid, scope: model.scope, period,
+        traceType: 'line' as const, dateContext: { calendarDate: this.calendarDate } };
+      void Promise.allSettled(sources.map(source => this.requests.resolve({ ...request, source }, controller.signal)
         .then(result => homeFacilityTotals(snapshot, source, model.scope, result)))).then(results => {
         if (controller.signal.aborted) return;
         results.forEach((result, index) => {
@@ -176,7 +176,8 @@ export class HomeFacilityTotalsComponent {
     effect(cleanup => {
       const plan = this.peerPlan(), metric = this.mapColumn();
       const snapshot = this.home.workspace.snapshot();
-      const revision = this.home.workspace.revision(), retry = this.retrySequence();
+      const revision = this.home.workspace.revision();
+      this.retrySequence();
       this.peerResult.set(undefined);
       if (!snapshot || !plan || !metric || this.printing.active()) return;
       const { accountGuid, selectedFacility } = plan.model;
@@ -192,7 +193,8 @@ export class HomeFacilityTotalsComponent {
       } };
       const controller = new AbortController();
       cleanup(() => controller.abort());
-      void this.resolve(comparison, { accountGuid, scope: plan.scope, period, revision, retry }, controller.signal)
+      void this.requests.resolve({ feature: 'home-facility-totals', accountGuid, scope: plan.scope, source: comparison, period,
+        traceType: 'line', dateContext: { calendarDate: this.calendarDate } }, controller.signal)
         .then(result => {
           if (controller.signal.aborted) return;
           const totals = homeFacilityTotals(snapshot, comparison, plan.scope, result);
@@ -203,26 +205,6 @@ export class HomeFacilityTotalsComponent {
           if (!controller.signal.aborted) this.peerResult.set({ plan, kind: metric.kind, revision, failed: true });
         });
     });
-  }
-
-  private async resolve(source: UtilityVisualizationSource, context: {
-    accountGuid: string; scope: VisualizationScope; period: VisualizationPeriod; revision: number; retry: number;
-  }, signal: AbortSignal) {
-    const provider = this.registry.provider('utility');
-    if (!provider) throw new Error('Utility calculations are unavailable.');
-    const request: VisualizationSourceRequest = {
-      identity: {
-        accountGuid: context.accountGuid, workspaceRevision: context.revision, scope: context.scope,
-        definitionGuid: 'home-facility-totals', definitionRevision: 1, requestId: `home-facility-totals:${context.retry}`, sourceId: source.id
-      },
-      source,
-      chart: { kind: 'time-series', interval: 'monthly', defaultTraceType: 'line', stack: 'none' },
-      period: context.period,
-      comparison: { kind: 'none' },
-      dateContext: { calendarDate: this.calendarDate },
-      series: []
-    };
-    return provider.resolve(request, signal);
   }
 
   selectMetric(metric: FacilityTotalKind): void {

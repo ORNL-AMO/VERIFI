@@ -8,7 +8,8 @@ import { civilMonthIndex, civilMonthRange } from '../visualizations/visualizatio
 import { fiscalRange, fiscalYear, validCivil, type UtilityCalendar } from '../visualizations/utility/utility-periods';
 import { unavailableObservation } from '../visualizations/utility/utility-quality';
 import type { HomeOwner } from './home-dashboard';
-import { homeUtilityMeters, homeUtilityResolved } from './home-utilities';
+import { homeUtilityMeters } from './home-utilities';
+import { indexHomeUtilityMonths, type HomeUtilityMonthIndex } from './home-utility-month-index';
 import { homeFiscalWindow, homeFiscalYears, homeMeasuredRange, validHomeFiscalCalendar, type HomeMonthRange } from './home-measured-period';
 
 type Meter = Readonly<IdbUtilityMeter>;
@@ -80,17 +81,19 @@ export function homeEnergyHistoryOnLimit(snapshot: AccountWorkspaceSnapshot, met
 
 type BoundedEnergyProjection = { readonly range: HomeMonthRange; readonly history: ReturnType<typeof homeEnergyHistoryOnLimit> };
 
-function monthlyEvidence(result: VisualizationSourceResolution | undefined, closureMonths: ReturnType<typeof facilityClosureMonths>,
+type EnergyEvidence = VisualizationSourceResolution | HomeUtilityMonthIndex;
+
+function isMonthIndex(result: EnergyEvidence | undefined): result is HomeUtilityMonthIndex {
+  return result !== undefined && 'read' in result;
+}
+
+function monthlyEvidence(result: EnergyEvidence | undefined, closureMonths: ReturnType<typeof facilityClosureMonths>,
   closingShares?: ReadonlyMap<string, number>) {
-  const resolved = homeUtilityResolved(result);
-  const series = new Map(resolved?.series.map(item => [item.resourceGuid, item.id]));
-  const rows = new Map(resolved?.data.kind === 'time-series'
-    ? resolved.data.rows.map(row => [civilMonthIndex(row.start), row.values]) : []);
+  const index = isMonthIndex(result) ? result : indexHomeUtilityMonths(result);
   const annualShares = new Map<string, number | undefined>();
 
   function recordedValue(meter: Meter, month: number): VisualizationObservation {
-    const id = series.get(meter.guid);
-    return (id ? rows.get(month)?.[id] : undefined) ?? MISSING;
+    return index.read(meter.guid, month) ?? MISSING;
   }
 
   function closingYearShare(meter: Meter, closingMonth: number): number | undefined {
@@ -120,7 +123,7 @@ function monthlyEvidence(result: VisualizationSourceResolution | undefined, clos
     return share === undefined ? excluded : { ...excluded, annualAllocation: share };
   }
   function availableMonths(meters: readonly Meter[]) {
-    const candidates = new Set(rows.keys());
+    const candidates = new Set(index.months);
     for (const meter of meters) {
       const closed = closureMonths.get(meter.facilityId);
       if (closed === undefined || closingYearShare(meter, closed) === undefined) continue;
@@ -144,11 +147,11 @@ function monthlyEvidence(result: VisualizationSourceResolution | undefined, clos
     }
     return { reporting, recorded };
   }
-  return { observation, availableMonths, units: new Set(resolved?.series.map(item => item.unit)) };
+  return { observation, availableMonths, units: index.units };
 }
 
 export function homeEnergyFiscalYears(snapshot: AccountWorkspaceSnapshot, calendar: UtilityCalendar, meters: readonly Meter[],
-  energyResult: VisualizationSourceResolution) {
+  energyResult: EnergyEvidence) {
   const evidence = monthlyEvidence(energyResult, facilityClosureMonths(snapshot));
   return homeFiscalYears(calendar, evidence.availableMonths(meters).recorded);
 }
@@ -229,7 +232,7 @@ function matchedYtd(calendar: UtilityCalendar, through: string, meters: readonly
 }
 
 export function homeEnergyConsumption(snapshot: AccountWorkspaceSnapshot, owner: HomeOwner, scopeMeters: readonly Meter[],
-  energyResult: VisualizationSourceResolution, costResult: VisualizationSourceResolution | undefined, calendarDate: string,
+  energyResult: EnergyEvidence, costResult: EnergyEvidence | undefined, calendarDate: string,
   period?: VisualizationPeriod, source?: MeterSource | null, bounded?: BoundedEnergyProjection) {
   const record = owner.kind === 'account' ? snapshot.account : snapshot.facilities.find(facility => facility.guid === owner.guid);
   if (!record) return { state: 'error' as const, message: 'The owner’s energy settings are unavailable.' };

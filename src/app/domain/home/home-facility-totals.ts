@@ -4,6 +4,7 @@ import type { UtilityVisualizationSource, VisualizationScope } from '../visualiz
 import type { VisualizationObservation, VisualizationSourceResolution } from '../visualizations/visualization-source-provider';
 import { unavailableObservation } from '../visualizations/utility/utility-quality';
 import type { HomeDisplayDefaults, HomeOwner } from './home-dashboard';
+import { indexHomeUtilityMonths } from './home-utility-month-index';
 import { homeUtilityMeters, homeUtilityResolved, homeUtilitySum } from './home-utilities';
 
 export type FacilityTotalKind = 'energy' | 'water' | 'cost';
@@ -62,8 +63,8 @@ export function homeFacilityTotals(snapshot: AccountWorkspaceSnapshot, source: U
   const resolved = homeUtilityResolved(result);
   const rows = resolved?.data.kind === 'time-series' ? resolved.data.rows : undefined;
   if (source.selection?.kind !== 'fixed' || (resolved && !rows) || (result && result.state !== 'empty' && !resolved)) return undefined;
-  const seriesByMeter = new Map(resolved?.series.map(series => [series.resourceGuid, series.id]));
-  if (new Set(resolved?.series.map(series => series.unit)).size > 1) return undefined;
+  const index = indexHomeUtilityMonths(result);
+  if (index.units.size > 1) return undefined;
   const selected = new Set(source.selection.guids);
   const ownedFacilities = new Set(scope.facilityGuids);
   const buckets = new Map<string, Map<string, { name: string; observations: VisualizationObservation[] }>>();
@@ -72,9 +73,8 @@ export function homeFacilityTotals(snapshot: AccountWorkspaceSnapshot, source: U
     .map(group => [groupKey(group.facilityId, group.guid), group]));
   for (const meter of snapshot.meters) {
     if (meter.accountId !== snapshot.account.guid || !ownedFacilities.has(meter.facilityId) || !selected.has(meter.guid)) continue;
-    const series = seriesByMeter.get(meter.guid);
-    const observation = series && rows
-      ? homeUtilitySum(rows.map(row => row.values[series] ?? unavailableObservation('No observation for this month.')))
+    const observation = index.hasMeter(meter.guid) && rows
+      ? homeUtilitySum(index.months.map(month => index.read(meter.guid, month) ?? unavailableObservation('No observation for this month.')))
       : unavailableObservation('No observations for this meter.');
     const group = meter.groupId ? groups.get(groupKey(meter.facilityId, meter.groupId)) : undefined;
     const facility = buckets.get(meter.facilityId) ?? new Map<string, { name: string; observations: VisualizationObservation[] }>();

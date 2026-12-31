@@ -66,6 +66,7 @@ export class EnergyChartComponent {
   readonly fiscalCalendar = input<UtilityCalendar>();
   readonly selectedFiscalYear = input<number>();
   readonly selectedPeriod = input<HomeMonthRange>();
+  readonly dataAvailable = input(true);
   readonly usesSourceLegend = computed(() => this.kind() === 'monthly' || (this.kind() === 'annual' && !this.facilityHeatmap()));
   readonly printing = inject(HomePrintState);
   readonly preparingPrint = signal(false);
@@ -85,7 +86,7 @@ export class EnergyChartComponent {
   readonly copyStatus = signal<'idle' | 'copying' | 'copied' | 'error'>('idle');
   @HostListener('window:beforeprint')
   renderPrintTable(): void {
-    if (!this.hasDataTable()) return;
+    if (!this.dataAvailable() || !this.hasDataTable()) return;
     // Chromium can capture the page before a media-query signal schedules a render.
     this.preparingPrint.set(true);
     this.changeDetector.detectChanges();
@@ -97,7 +98,7 @@ export class EnergyChartComponent {
   }
 
   openDataSheet(template: TemplateRef<unknown>): void {
-    if (this.modal.activePortal()) return;
+    if (!this.dataAvailable() || this.modal.activePortal()) return;
     this.copyStatus.set('idle');
     this.dataPortal = new TemplatePortal(template, this.container);
     this.modal.show(this.dataPortal, { blockWorkspace: true });
@@ -130,7 +131,7 @@ export class EnergyChartComponent {
   }
   async copyDataTable(): Promise<void> {
     const portal = this.dataPortal;
-    if (!portal || this.copyStatus() === 'copying') return;
+    if (!portal || !this.dataAvailable() || this.copyStatus() === 'copying') return;
     this.copyStatus.set('copying');
     try {
       const { heading, columns, rows, footer } = this.chartTable();

@@ -48,13 +48,16 @@ export class HomeUtilityHistory {
       }
       const controller = new AbortController();
       cleanup(() => controller.abort());
+      const current = () => !controller.signal.aborted && this.key() === key && this.home.workspace.revision() === revision;
+      // Date options combine unconverted observations across measures independently of chart display requests.
       void this.data.acquire({ accountGuid: context.snapshot.account.guid, workspaceRevision: revision }, controller.signal, true)
         .then(({ snapshot, base }) => {
-          if (controller.signal.aborted) return;
-          const months = observedCalendarizedUtilityMonths(snapshot, context.scope, sources, base!.meters);
+          if (!current()) return;
+          if (!base) throw new Error('Calendarized utility data is unavailable.');
+          const months = observedCalendarizedUtilityMonths(snapshot, context.scope, sources, base.meters);
           this.result.set({ key, months });
         }).catch(() => {
-          if (!controller.signal.aborted) this.result.set({ key });
+          if (current()) this.result.set({ key });
         });
     });
   }

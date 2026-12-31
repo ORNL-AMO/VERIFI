@@ -91,11 +91,11 @@
     </div>
   </ng-template>
   <button #dataOpener type="button" class="v1-btn v1-btn--quiet v1-btn--sm energy-chart-data-trigger" aria-haspopup="dialog"
-    [attr.aria-expanded]="dataSheetOpen()" [attr.aria-controls]="dataSheetOpen() ? dataSheetId() : null" (click)="openDataSheet(dataSheet)">View chart data</button>
+    [attr.aria-disabled]="!dataAvailable()" [attr.aria-expanded]="dataSheetOpen()" [attr.aria-controls]="dataSheetOpen() ? dataSheetId() : null" (click)="openDataSheet(dataSheet)">View chart data</button>
   <ng-template #dataSheet>
     <app-workspace-bottom-sheet [panelId]="dataSheetId()" [fillBody]="true" [title]="tableTitle()" closeLabel="Close chart data"
       dismissLabel="Dismiss chart data" (closed)="closeDataSheet()">
-      <button sheet-header-actions type="button" class="v1-btn v1-btn--quiet v1-btn--sm" [attr.aria-disabled]="copyStatus() === 'copying'"
+      <button sheet-header-actions type="button" class="v1-btn v1-btn--quiet v1-btn--sm" [attr.aria-disabled]="!dataAvailable() || copyStatus() === 'copying'"
         (click)="copyDataTable()"><app-ui-icon name="copy"/> Copy table</button>
       <span class="energy-chart-note" role="status">
         @switch (copyStatus()) {
@@ -104,10 +104,14 @@
           @case ('error') { Could not copy the table. }
         }
       </span>
-      <ng-container [ngTemplateOutlet]="periodTable"/>
+      @if (dataAvailable()) {
+        <ng-container [ngTemplateOutlet]="periodTable"/>
+      } @else {
+        <p role="status">Updating chart data…</p>
+      }
     </app-workspace-bottom-sheet>
   </ng-template>
-  @if (preparingPrint() || printing.active()) {
+  @if (dataAvailable() && (preparingPrint() || printing.active())) {
     <div class="energy-chart-print">
       <ng-container [ngTemplateOutlet]="periodTable" [ngTemplateOutletContext]="{ forPrint: true }"/>
     </div>

@@ -1,3 +1,4 @@
+import { HomeUtilityRequests } from './display/home-utility-requests.service';
 import { HomeMapAssets } from './display/home-map-assets.service';
 import { HomePortfolioMapComponent } from './widgets/portfolio-map/portfolio-map.component';
 import { HomeEquipmentData } from './widgets/equipment/home-equipment-data.service';
@@ -45,7 +46,7 @@ import { WorkspaceSlideoutComponent } from '@app/v1/shared/workspace-slideout/wo
 import { WorkspaceBottomSheetComponent } from '@app/v1/shared/workspace-bottom-sheet/workspace-bottom-sheet.component';
 
 @NgModule({
-  providers: [HomeDateContext, HomeEmissionsProjection, HomeEquipmentData, HomeMapAssets],
+  providers: [HomeDateContext, HomeEmissionsProjection, HomeEquipmentData, HomeMapAssets, HomeUtilityRequests],
   declarations: [
     HomeDashboardComponent, HomeNavComponent, HomeScreenPlaceholderComponent,
     HomeOverviewComponent, EnergyConsumptionComponent, EnergyChartComponent, HomeQuickLinksComponent, HomeFacilityTotalsComponent, HomeFacilityMapComponent,

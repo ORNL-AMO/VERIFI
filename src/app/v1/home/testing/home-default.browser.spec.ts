@@ -45,6 +45,7 @@ import { HomeContext } from '../context/home-context.service';
 import { HomeEditor } from '../dashboard/editing/home-editor.service';
 import { HomeGoalsComponent } from '../widgets/goals/goals.component';
 import { AnalysisDataSession } from '@app/v1/visualizations/analysis/analysis-data-session.service';
+import { PreviewRegistry } from '@app/v1/visualizations/preview/preview-registry';
 import { singleSiteAccountRedirectGuard } from '@app/v1/routing/canonical-route.guards';
 import { BrowserBackupDownloadService } from '@data/backup/browser-backup-download.service';
 import { BackupImportCoordinator } from '@data/backup/backup-import-coordinator.service';
@@ -723,10 +724,48 @@ describe('complete production Home first entry', () => {
     await expect.element(period).toHaveTextContent(/Dec 2006\)\s*130\s*kWh/);
     const monthly = page.getByRole('region', { name: 'Monthly use by source', exact: true });
     const gas = monthly.getByRole('button', { name: 'Natural Gas', exact: true });
-    await gas.click();
+    const tableOpener = monthly.getByRole('button', { name: 'View chart data', exact: true });
+    const provider = TestBed.inject(PreviewRegistry).provider('utility')!;
+    const resolve = provider.resolve.bind(provider);
+    let release!: () => void;
+    const waitForRefresh = new Promise<void>(done => { release = done; });
+    const projections = vi.spyOn(provider, 'resolve').mockImplementationOnce(async (request, abort) => {
+      const result = await resolve(request, abort);
+      await waitForRefresh;
+      return result;
+    });
+
+    (gas.element() as HTMLElement).focus();
+    try {
+      await userEvent.keyboard('{Enter}');
+      await expect.element(page.getByRole('status').filter({ hasText: 'Updating measured energy use' })).toBeVisible();
+      await expect.element(gas).toHaveFocus();
+      await expect.element(tableOpener).toHaveAttribute('aria-disabled', 'true');
+      await expect.element(period).toHaveTextContent(/Dec 2006\)\s*130\s*kWh/);
+      window.dispatchEvent(new Event('beforeprint'));
+      expect(fixture.nativeElement.querySelector('.energy-chart-print')).toBeNull();
+    } finally {
+      window.dispatchEvent(new Event('afterprint'));
+      release();
+    }
     await expect.element(period).toHaveTextContent(/Dec 2006\)\s*30\s*kWh/);
+    await expect.element(gas).toHaveFocus();
+
+    const resolvedCalls = projections.mock.calls.length;
+    const committed = store.snapshot()!;
+    store.publishCommitted({ ...committed, account: { ...committed.account, name: 'Renamed portfolio' } }, {});
+    await settle();
+    await expect.element(period).toHaveTextContent(/Dec 2006\)\s*30\s*kWh/);
+    expect(projections).toHaveBeenCalledTimes(resolvedCalls);
+    await expect.element(gas).toHaveFocus();
     await gas.click();
     await expect.element(period).toHaveTextContent(/Dec 2006\)\s*130\s*kWh/);
+
+    const live = store.snapshot()!;
+    store.publishCommitted({ ...live, facilities: live.facilities.map(item => ({ ...item, closureMonth: '2006-01' })) }, {});
+    await settle();
+    await expect.element(period).toHaveTextContent(/Dec 2006\)\s*100\s*kWh/);
+    expect(projections).toHaveBeenCalledTimes(resolvedCalls + 1);
     await monthly.getByRole('button', { name: 'View chart data', exact: true }).click();
     const sheet = page.getByRole('dialog', { name: 'Monthly energy use (kWh)' });
     await expect.element(sheet.getByRole('row', { name: /Jan 2006/ })).toBeVisible();
