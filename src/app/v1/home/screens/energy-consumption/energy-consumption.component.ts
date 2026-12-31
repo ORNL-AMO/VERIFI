@@ -1,4 +1,4 @@
-import { Component, ElementRef, afterRenderEffect, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, afterRenderEffect, computed, inject, linkedSignal, signal, viewChild, viewChildren } from '@angular/core';
 import { Router } from '@angular/router';
 import type { MeterSource } from '@data/models/constantsAndTypes';
 import type { UtilityVisualizationSource, VisualizationPeriod } from '@domain/visualizations/visualization-definition';
@@ -13,6 +13,8 @@ import { HomeContext } from '../../context/home-context.service';
 import { homeBrowsePeriodLabel, type HomeFiscalYearOptions } from '../../display/display-controls/display-controls.component';
 import { HomeBrowseSession, type EnergyNavigationInfo } from '../../display/home-browse-session.service';
 import { HomeUtilityRequests, type HomeUtilityRequest } from '../../display/home-utility-requests.service';
+import { EnergyChartComponent } from './energy-chart/energy-chart.component';
+import { EnergyFacilityLinkDirective } from './energy-facility-link.directive';
 
 @Component({
   selector: 'app-energy-consumption',
@@ -25,7 +27,8 @@ export class EnergyConsumptionComponent {
   private readonly browse = inject(HomeBrowseSession);
   private readonly requests = inject(HomeUtilityRequests);
   private readonly router = inject(Router);
-  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly annualEnergyChart = viewChild<EnergyChartComponent>('annualEnergyChart');
+  private readonly facilityLinkTargets = viewChildren(EnergyFacilityLinkDirective);
   readonly isAccount = computed(() => this.home.owner()?.kind === 'account');
   private readonly calendarDate = civilDate(new Date());
   private readonly display = this.browse.effective;
@@ -198,13 +201,13 @@ export class EnergyConsumptionComponent {
       if (!navigation || navigation.id === lastReturn || info?.kind !== 'energy-account'
         || !this.isAccount() || info.accountGuid !== this.inputs()?.snapshot.account.guid
         || state !== 'ready' && state !== 'empty') return;
-      const screen = this.element.nativeElement;
-      const link = [...screen.querySelectorAll<HTMLElement>('[data-energy-facility]')]
-        .find(candidate => candidate.dataset['energyFacility'] === info.facilityGuid);
-      const target = link ?? screen.querySelector<HTMLElement>('[aria-labelledby="energy-annual-heading"] button[aria-haspopup="dialog"]');
-      if (!target) return;
-      lastReturn = navigation.id;
-      target.focus();
+      const link = this.facilityLinkTargets().find(candidate => candidate.facilityGuid() === info.facilityGuid);
+      if (link) {
+        link.focus();
+        lastReturn = navigation.id;
+      } else if (this.annualEnergyChart()?.focusDataOpener()) {
+        lastReturn = navigation.id;
+      }
     });
   }
 

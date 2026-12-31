@@ -146,7 +146,7 @@
       @if (!displayed.validCalendar) { <p class="energy-note">Check the reporting year in Settings to see annual use.</p> }
       @else {
         @if (!isAccount() && annual.points.length) { <p class="energy-period">By fiscal year · {{ displayed.unit }}</p> }
-        <app-energy-chart kind="annual" [facilityHeatmap]="isAccount()" [groups]="annual.groups" [points]="annual.points" [unit]="displayed.unit"
+        <app-energy-chart #annualEnergyChart kind="annual" [facilityHeatmap]="isAccount()" [groups]="annual.groups" [points]="annual.points" [unit]="displayed.unit"
           [dataAvailable]="!refreshing()" [previousContext]="measuredContext()" [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
       }
       @if (annual.facilityLinks.length) {
@@ -154,7 +154,7 @@
           @for (facility of annual.facilityLinks; track facility.id) {
             <li>
               <a role="link" tabindex="0" [routerLink]="refreshing() ? null : facility.link.route" [info]="facility.link.info"
-                [attr.aria-disabled]="refreshing() || null" [attr.data-energy-facility]="facility.id">{{ facility.label }}</a>
+                [attr.aria-disabled]="refreshing() || null" [appEnergyFacilityLink]="facility.id">{{ facility.label }}</a>
             </li>
           }
         </ul>
@@ -183,7 +183,7 @@
       <h2 class="energy-empty-facilities">Facilities</h2>
       <ul>
         @for (facility of facilityLinks(); track facility.id) {
-          <li><a [routerLink]="facility.route" [attr.data-energy-facility]="facility.id">{{ facility.name }}</a></li>
+          <li><a [routerLink]="facility.route" [appEnergyFacilityLink]="facility.id">{{ facility.name }}</a></li>
         }
       </ul>
     }

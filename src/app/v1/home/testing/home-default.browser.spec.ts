@@ -1502,6 +1502,27 @@ describe('complete production Home first entry', () => {
     await expect.element(link).toHaveAttribute('href');
     expect(firstFacility()).toBe('Facility B');
     await expect.element(link).toHaveFocus();
+
+    const copy = sheet.getByRole('button', { name: 'Copy table', exact: true });
+    refresh.calls.mockRestore();
+    const nextRefresh = holdUtilityResponse();
+    try {
+      store.publishCommitted({ ...store.snapshot()!, meterData: readings }, {});
+      await expect.element(sheet.getByText(/Showing previous results \(Site energy · All sources\)/)).toBeVisible();
+      await userEvent.tab({ shift: true });
+      await userEvent.tab({ shift: true });
+      await expect.element(copy).toHaveFocus();
+    } finally { nextRefresh.release(); }
+    await expect.element(link).toHaveAttribute('href');
+    expect(firstFacility()).toBe('Facility A');
+    await expect.element(copy).toHaveFocus();
+
+    (link.element() as HTMLElement).focus();
+    const current = store.snapshot()!;
+    store.publishCommitted({ ...current, meters: current.meters.filter(meter => meter.facilityId !== secondFacility.guid),
+      meterData: current.meterData.filter(reading => reading.facilityId !== secondFacility.guid) }, {});
+    await expect.element(link).not.toBeInTheDocument();
+    await expect.element(sheet.getByRole('button', { name: 'Close chart data', exact: true })).toHaveFocus();
   });
 
   it('labels the previous energy basis and closes a fiscal chart sheet when its data disappear', async () => {

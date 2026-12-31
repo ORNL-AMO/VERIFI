@@ -13,6 +13,7 @@ import { HomeGoalsComponent } from './widgets/goals/goals.component';
 import { HomeOverviewComponent } from './screens/overview/overview.component';
 import { EnergyConsumptionComponent } from './screens/energy-consumption/energy-consumption.component';
 import { EnergyChartComponent } from './screens/energy-consumption/energy-chart/energy-chart.component';
+import { EnergyFacilityLinkDirective } from './screens/energy-consumption/energy-facility-link.directive';
 import { HomeRecentActivityComponent } from './screens/overview/recent-activity/recent-activity.component';
 import { HomeFacilityTotalsComponent } from './screens/overview/facility-totals/facility-totals.component';
 import { HomeFacilityMapComponent } from './screens/overview/facility-map/facility-map.component';
@@ -57,7 +58,7 @@ import { WorkspaceBottomSheetComponent } from '@app/v1/shared/workspace-bottom-s
     HomeUtilitiesComponent, HomeActionsComponent, HomeGoalsComponent, HomeChartComponent
   ],
   imports: [
-    PageIdentityComponent, IconComponent, WorkspaceSlideoutComponent, WorkspaceBottomSheetComponent, ImportFacilityBackupComponent, EChartsChartDirective,
+    PageIdentityComponent, IconComponent, WorkspaceSlideoutComponent, WorkspaceBottomSheetComponent, ImportFacilityBackupComponent, EChartsChartDirective, EnergyFacilityLinkDirective,
     PaginationComponent, VisualizationRuntimeModule, PreviewModule, DragDropModule, ResourcePickerModule,
     CommonModule, RouterModule, ReactiveFormsModule, PortalModule, ConfirmationDialogComponent
   ],
