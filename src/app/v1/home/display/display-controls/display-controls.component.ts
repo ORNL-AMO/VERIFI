@@ -17,7 +17,7 @@ export type HomeBrowseDisplayDefaults = Pick<HomeDisplayRaw, 'energy' | 'volume'
   readonly energyOnly?: boolean;
 };
 export type HomeFiscalYearOptions = { readonly state: 'loading' } | { readonly state: 'error'; readonly message: string }
-  | { readonly state: 'ready'; readonly years: readonly number[] };
+  | { readonly state: 'ready'; readonly years: readonly number[]; readonly refreshing?: boolean };
 export interface HomeDisplayControlContext {
   readonly key: string; readonly value: HomeDisplayDefaults; readonly inherit?: readonly HomeDisplayKey[];
   readonly draft?: HomeDisplayDraft; readonly disabled: boolean; readonly browseDefaults?: HomeBrowseDisplayDefaults; readonly fiscalYears?: HomeFiscalYearOptions;

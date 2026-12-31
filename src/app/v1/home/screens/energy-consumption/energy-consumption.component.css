@@ -73,6 +73,7 @@
   .energy-summary { grid-column: span 2; }
 }
 @media print {
+  .energy-section--refreshing, .energy-refresh-note { display: none; }
   .energy-print-source { display: block; }
   .energy-overview, .energy-summary { display: block; }
   .energy-card { margin-bottom: .45rem; }

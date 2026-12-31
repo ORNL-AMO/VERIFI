@@ -45,6 +45,7 @@ import { HomeContext } from '../context/home-context.service';
 import { HomeEditor } from '../dashboard/editing/home-editor.service';
 import { HomeGoalsComponent } from '../widgets/goals/goals.component';
 import { AnalysisDataSession } from '@app/v1/visualizations/analysis/analysis-data-session.service';
+import { PreviewRegistry } from '@app/v1/visualizations/preview/preview-registry';
 import { singleSiteAccountRedirectGuard } from '@app/v1/routing/canonical-route.guards';
 import { BrowserBackupDownloadService } from '@data/backup/browser-backup-download.service';
 import { BackupImportCoordinator } from '@data/backup/backup-import-coordinator.service';
@@ -90,6 +91,23 @@ describe('complete production Home first entry', () => {
     return workers;
   }
   async function settle() { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); }
+  function isInWorkspaceViewport(element: Element): boolean {
+    const workspace = (fixture.nativeElement as HTMLElement).querySelector('.v1-workspace__main')!;
+    const viewport = workspace.getBoundingClientRect(), bounds = element.getBoundingClientRect();
+    return bounds.bottom > Math.max(viewport.top, 0) && bounds.top < Math.min(viewport.bottom, window.innerHeight);
+  }
+  function holdUtilityResponse() {
+    const provider = TestBed.inject(PreviewRegistry).provider('utility')!;
+    const resolve = provider.resolve.bind(provider);
+    let release!: () => void;
+    const pending = new Promise<void>(done => { release = done; });
+    const calls = vi.spyOn(provider, 'resolve').mockImplementationOnce(async (request, abort) => {
+      const result = await resolve(request, abort);
+      await pending;
+      return result;
+    });
+    return { release, calls };
+  }
   const emulateMedia = (media: '' | 'print', features: { name: string; value: string }[] = []) =>
     (cdp() as {send(method: string, params: unknown): Promise<void>}).send('Emulation.setEmulatedMedia', { media, features });
   const ids = () => [...fixture.nativeElement.querySelectorAll('[data-widget-id]')].map((element: HTMLElement) => element.dataset['widgetId']);
@@ -551,9 +569,12 @@ describe('complete production Home first entry', () => {
     await expect.element(page.getByRole('region', { name: 'March 2022 use' })).toBeVisible();
     const facilityDefaultPeriod = page.getByRole('region', { name: 'Last 12 months (Apr 2021 - Mar 2022)', exact: true });
     await expect.element(facilityDefaultPeriod.getByText('kWh', { exact: true })).toBeVisible();
+    const workspaceContent = fixture.nativeElement.querySelector('.v1-workspace__main') as HTMLElement;
+    workspaceContent.scrollTop = 0;
     await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: selected.name }).click(); await settle();
     expect(router.url).toBe(accountPath);
     await expect.element(heatmapDataButton).toHaveFocus();
+    await vi.waitFor(() => expect(isInWorkspaceViewport(heatmapDataButton.element())).toBe(true));
     await expect.element(selectedPeriod.getByText('MWh', { exact: true })).toBeVisible();
 
     await page.viewport(510, 820);
@@ -723,10 +744,44 @@ describe('complete production Home first entry', () => {
     await expect.element(period).toHaveTextContent(/Dec 2006\)\s*130\s*kWh/);
     const monthly = page.getByRole('region', { name: 'Monthly use by source', exact: true });
     const gas = monthly.getByRole('button', { name: 'Natural Gas', exact: true });
-    await gas.click();
+    const tableOpener = monthly.getByRole('button', { name: 'View chart data', exact: true });
+    const electricity = page.getByRole('table', { name: 'Total use by source (kWh)' }).getByRole('row', { name: /Electricity/ }).getByRole('cell');
+    const { release, calls: projections } = holdUtilityResponse();
+
+    (gas.element() as HTMLElement).focus();
+    try {
+      await userEvent.keyboard('{Enter}');
+      await expect.element(page.getByRole('status').filter({ hasText: 'Updating measured energy use' })).toBeVisible();
+      await expect.element(gas).toHaveFocus();
+      await expect.element(gas).toHaveAttribute('aria-pressed', 'true');
+      await expect.element(tableOpener).toHaveAttribute('aria-disabled', 'true');
+      await expect.element(period).toHaveTextContent(/Dec 2006\)\s*130\s*kWh/);
+      await expect.element(electricity).toHaveTextContent('100');
+      window.dispatchEvent(new Event('beforeprint'));
+      expect(fixture.nativeElement.querySelector('.energy-chart-print')).toBeNull();
+    } finally {
+      window.dispatchEvent(new Event('afterprint'));
+      release();
+    }
     await expect.element(period).toHaveTextContent(/Dec 2006\)\s*30\s*kWh/);
+    await expect.element(gas).toHaveFocus();
+    await expect.element(electricity).toHaveTextContent('Filtered out');
+
+    const resolvedCalls = projections.mock.calls.length;
+    const committed = store.snapshot()!;
+    store.publishCommitted({ ...committed, account: { ...committed.account, name: 'Renamed portfolio' } }, {});
+    await settle();
+    await expect.element(period).toHaveTextContent(/Dec 2006\)\s*30\s*kWh/);
+    expect(projections).toHaveBeenCalledTimes(resolvedCalls);
+    await expect.element(gas).toHaveFocus();
     await gas.click();
     await expect.element(period).toHaveTextContent(/Dec 2006\)\s*130\s*kWh/);
+
+    const live = store.snapshot()!;
+    store.publishCommitted({ ...live, facilities: live.facilities.map(item => ({ ...item, closureMonth: '2006-01' })) }, {});
+    await settle();
+    await expect.element(period).toHaveTextContent(/Dec 2006\)\s*100\s*kWh/);
+    expect(projections).toHaveBeenCalledTimes(resolvedCalls + 1);
     await monthly.getByRole('button', { name: 'View chart data', exact: true }).click();
     const sheet = page.getByRole('dialog', { name: 'Monthly energy use (kWh)' });
     await expect.element(sheet.getByRole('row', { name: /Jan 2006/ })).toBeVisible();
@@ -1226,9 +1281,37 @@ describe('complete production Home first entry', () => {
     const annualDataSheet = page.getByRole('dialog', { name: 'Energy use by fiscal year (kWh)', exact: true });
     await expect.element(annualDataSheet.getByRole('columnheader', { name: 'FY 2025', exact: true })).toBeVisible();
     await expect.element(annualDataSheet.getByRole('columnheader', { name: 'FY 2026', exact: true })).not.toBeInTheDocument();
+    const facilityRowLink = annualDataSheet.getByRole('link', { name: facility.name, exact: true });
+    (facilityRowLink.element() as HTMLElement).focus();
+    const sheetRefresh = holdUtilityResponse();
+    const beforeSheetRefresh = store.snapshot()!;
+    try {
+      store.publishCommitted({ ...beforeSheetRefresh, meterData: beforeSheetRefresh.meterData.map(reading =>
+        reading.guid === 'bill-0' ? { ...reading, totalEnergyUse: 31 } : reading) }, {});
+      await expect.element(annualDataSheet.getByText(/Updating chart data… Showing previous results \(.+ energy · All sources\)\./)).toBeVisible();
+      await expect.element(facilityRowLink).toHaveFocus();
+      await expect.element(facilityRowLink).toHaveAttribute('aria-disabled', 'true');
+      await expect.element(annualDataSheet.getByRole('button', { name: 'Copy table' })).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.keyboard('{Enter}');
+      expect(router.url).toBe('/v1/workspace/account/account-a/home/energy-consumption');
+    } finally { sheetRefresh.release(); }
+    await expect.element(facilityRowLink).toHaveAttribute('href');
+    await expect.element(facilityRowLink).toHaveFocus();
     await annualDataSheet.getByRole('button', { name: 'Close chart data', exact: true }).click();
     await expect.element(annualDataSheet).not.toBeInTheDocument();
     await openFiscalYears();
+    (years.element() as HTMLElement).focus();
+    const fiscalRefresh = holdUtilityResponse();
+    const beforeFiscalRefresh = store.snapshot()!;
+    try {
+      store.publishCommitted({ ...beforeFiscalRefresh, meterData: beforeFiscalRefresh.meterData.map(reading =>
+        reading.guid === 'bill-0' ? { ...reading, totalEnergyUse: 32 } : reading) }, {});
+      await expect.element(settings.getByText('Updating fiscal years…')).toBeVisible();
+      await expect.element(years).toHaveFocus();
+      await expect.element(years.getByRole('option', { name: 'FY 2026' })).toBeInTheDocument();
+    } finally { fiscalRefresh.release(); }
+    await expect.element(settings.getByText('Updating fiscal years…')).not.toBeInTheDocument();
+    await expect.element(years).toHaveFocus();
     await years.selectOptions((years.getByRole('option', { name: 'FY 2026', exact: true }).element() as HTMLOptionElement).value);
     await settings.getByRole('button', { name: 'Done' }).click(); await settle();
     await expect.element(page.getByRole('region', { name: /^FY 2026 \(/ })).toHaveTextContent('Fiscal year in progress');
@@ -1252,6 +1335,7 @@ describe('complete production Home first entry', () => {
   });
 
   it('keeps facility drill-down available when readings only cover the current fiscal year', async () => {
+    await page.viewport(520, 900);
     vi.setSystemTime(new Date(2026, 3, 25, 12));
     const selected = { ...account, fiscalYear: 'calendarYear' as const };
     const meter = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), meterReadingDataApplication: 'fullMonth' as const };
@@ -1265,12 +1349,29 @@ describe('complete production Home first entry', () => {
     const monthly = page.getByRole('region', { name: 'Monthly use by source', exact: true });
     await monthly.getByRole('button', { name: 'Electricity', exact: true }).click();
     const facilityLink = annual.getByRole('link', { name: facility.name, exact: true });
+    const workspaceContent = fixture.nativeElement.querySelector('.v1-workspace__main') as HTMLElement;
+    workspaceContent.scrollTop = 0;
+    expect(isInWorkspaceViewport(facilityLink.element())).toBe(false);
+    (facilityLink.element() as HTMLElement).focus();
+    const refresh = holdUtilityResponse();
+    const previous = store.snapshot()!;
+    try {
+      store.publishCommitted({ ...previous, meterData: [{ ...previous.meterData[0], totalEnergyUse: 110 }] }, {});
+      await expect.element(facilityLink).toHaveAttribute('aria-disabled', 'true');
+      await expect.element(facilityLink).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      expect(router.url).toBe('/v1/workspace/account/account-a/home/energy-consumption');
+    } finally { refresh.release(); }
+    await expect.element(facilityLink).toHaveAttribute('href');
+    await expect.element(facilityLink).toHaveFocus();
     await facilityLink.click(); await settle();
     expect(router.url).toBe('/v1/workspace/facility/facility-a/home/energy-consumption');
     await expect.element(page.getByRole('heading', { name: 'Selected months (Apr 2025 - Mar 2026)' })).toBeVisible();
     await expect.element(monthly.getByRole('button', { name: 'Electricity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    workspaceContent.scrollTop = 0;
     await page.getByRole('navigation', { name: 'Home context' }).getByRole('button', { name: selected.name }).click(); await settle();
     await expect.element(facilityLink).toHaveFocus();
+    await vi.waitFor(() => expect(isInWorkspaceViewport(facilityLink.element())).toBe(true));
   });
 
   it('applies a saved Reporting closure to energy coverage, shared-meter comparisons, and Todos', async () => {
@@ -1385,6 +1486,126 @@ describe('complete production Home first entry', () => {
       expect(rowSpacing).toBeGreaterThanOrEqual(14);
       expect(rowSpacing).toBeLessThan(20);
     });
+  });
+
+  it('keeps focus on the same facility when refreshed heatmap values reorder the rows', async () => {
+    vi.setSystemTime(new Date(2026, 3, 25, 12));
+    const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
+    const secondFacility = { ...facility, guid: 'facility-b', name: 'Facility B', id: 2 };
+    const meters = [facility, secondFacility].map(owner => ({ ...getNewIdbUtilityMeter(owner.guid, account.guid, true, 'kWh'),
+      guid: `meter-${owner.guid}`, meterReadingDataApplication: 'fullMonth' as const }));
+    const readings = meters.map((meter, index) => ({ ...getNewIdbUtilityMeterData(meter, []),
+      guid: `reading-${index}`, year: 2025, month: 2, day: 1, totalEnergyUse: index === 0 ? 300 : 100 }));
+    await start({ accounts: [selected], facilities: [facility, secondFacility], utilityMeter: meters, utilityMeterData: readings });
+    await router.navigateByUrl('/v1/workspace/account/account-a/home/energy-consumption'); await settle();
+    const annual = page.getByRole('region', { name: 'Annual use by facility', exact: true });
+    await annual.getByRole('button', { name: 'View chart data', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Energy use by fiscal year (kWh)', exact: true });
+    const link = sheet.getByRole('link', { name: 'Facility B', exact: true });
+    (link.element() as HTMLElement).focus();
+    const firstFacility = () => sheet.element().querySelector('tbody tr:first-child th')?.textContent?.trim();
+    expect(firstFacility()).toBe('Facility A');
+    const before = store.snapshot()!;
+    const refresh = holdUtilityResponse();
+    try {
+      store.publishCommitted({ ...before, meterData: before.meterData.map(reading =>
+        reading.guid === 'reading-1' ? { ...reading, totalEnergyUse: 600 } : reading) }, {});
+      await expect.element(sheet.getByText(/Showing previous results \(Site energy · All sources\)/)).toBeVisible();
+      await expect.element(link).toHaveFocus();
+    } finally { refresh.release(); }
+    await expect.element(link).toHaveAttribute('href');
+    expect(firstFacility()).toBe('Facility B');
+    await expect.element(link).toHaveFocus();
+
+    const copy = sheet.getByRole('button', { name: 'Copy table', exact: true });
+    refresh.calls.mockRestore();
+    const nextRefresh = holdUtilityResponse();
+    try {
+      store.publishCommitted({ ...store.snapshot()!, meterData: readings }, {});
+      await expect.element(sheet.getByText(/Showing previous results \(Site energy · All sources\)/)).toBeVisible();
+      await userEvent.tab({ shift: true });
+      await userEvent.tab({ shift: true });
+      await expect.element(copy).toHaveFocus();
+    } finally { nextRefresh.release(); }
+    await expect.element(link).toHaveAttribute('href');
+    expect(firstFacility()).toBe('Facility A');
+    await expect.element(copy).toHaveFocus();
+
+    (link.element() as HTMLElement).focus();
+    const current = store.snapshot()!;
+    store.publishCommitted({ ...current, meters: current.meters.filter(meter => meter.facilityId !== secondFacility.guid),
+      meterData: current.meterData.filter(reading => reading.facilityId !== secondFacility.guid) }, {});
+    await expect.element(link).not.toBeInTheDocument();
+    await expect.element(sheet.getByRole('button', { name: 'Close chart data', exact: true })).toHaveFocus();
+  });
+
+  it('labels the previous energy basis and closes a fiscal chart sheet when its data disappear', async () => {
+    vi.setSystemTime(new Date(2026, 3, 25, 12));
+    const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
+    const meter = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), siteToSource: 2,
+      guid: 'basis-meter', meterReadingDataApplication: 'fullMonth' as const };
+    const reading = { ...getNewIdbUtilityMeterData(meter, []), year: 2025, month: 2, day: 1, totalEnergyUse: 123 };
+    await start({ accounts: [selected], facilities: [facility], utilityMeter: [meter], utilityMeterData: [reading] });
+    await router.navigateByUrl('/v1/workspace/account/account-a/home/energy-consumption'); await settle();
+    const opener = page.getByRole('button', { name: 'Settings', exact: true });
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+    const done = settings.getByRole('button', { name: 'Done', exact: true });
+    const latest = page.getByRole('region', { name: /^Last 12 months \(/ });
+    await expect.element(latest).toHaveTextContent(/123\s*kWh/);
+    await opener.click();
+    const refresh = holdUtilityResponse();
+    try {
+      await settings.getByRole('radio', { name: 'Source energy', exact: true }).click();
+      await done.click();
+      await expect.element(page.getByRole('status').filter({ hasText: 'Showing previous results (Site energy · All sources).' })).toBeVisible();
+      await expect.element(latest).toHaveTextContent(/123\s*kWh/);
+    } finally { refresh.release(); }
+    await expect.element(latest).toHaveTextContent(/246\s*kWh/);
+
+    await opener.click();
+    await settings.getByRole('radio', { name: 'By Fiscal Year', exact: true }).click();
+    const years = settings.getByRole('combobox', { name: 'Fiscal year', exact: true });
+    const year = years.getByRole('option', { name: 'FY 2025', exact: true });
+    await years.selectOptions((year.element() as HTMLOptionElement).value);
+    await done.click();
+    const comparison = page.getByRole('region', { name: 'Monthly consumption by fiscal year', exact: true });
+    await comparison.getByRole('button', { name: 'View chart data', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Monthly consumption by fiscal year (kWh)', exact: true });
+    await expect.element(sheet.getByRole('columnheader', { name: 'FY 2025', exact: true })).toBeVisible();
+    store.publishCommitted({ ...store.snapshot()!, meterData: [] }, {});
+    await expect.element(sheet).not.toBeInTheDocument();
+    expect(TestBed.inject(ModalPortalService).workspaceBlocked()).toBe(false);
+    await expect.element(comparison.getByText('No measured values for these dates.', { exact: true })).toHaveFocus();
+  });
+
+  it('keeps previous source values when a meter is removed and returns focus if the annual sheet loses its data', async () => {
+    vi.setSystemTime(new Date(2026, 3, 25, 12));
+    const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
+    const closedYear = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'),
+      guid: 'closed-year-electricity', meterReadingDataApplication: 'fullMonth' as const };
+    const currentYear = { ...closedYear, guid: 'current-year-gas', source: 'Natural Gas' as const };
+    const electricity = { ...getNewIdbUtilityMeterData(closedYear, []), year: 2025, month: 12, day: 1, totalEnergyUse: 300 };
+    const gas = { ...getNewIdbUtilityMeterData(currentYear, []), year: 2026, month: 3, day: 1, totalEnergyUse: 100 };
+    await start({ accounts: [selected], facilities: [facility], utilityMeter: [closedYear, currentYear], utilityMeterData: [electricity, gas] });
+    await router.navigateByUrl('/v1/workspace/account/account-a/home/energy-consumption'); await settle();
+    const annual = page.getByRole('region', { name: 'Annual use by facility', exact: true });
+    await annual.getByRole('button', { name: 'View chart data', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Energy use by fiscal year (kWh)', exact: true });
+    await expect.element(sheet.getByRole('columnheader', { name: 'FY 2025', exact: true })).toBeVisible();
+    const refresh = holdUtilityResponse();
+    const before = store.snapshot()!;
+    try {
+      store.publishCommitted({ ...before, meters: before.meters.filter(meter => meter.guid !== closedYear.guid),
+        meterData: before.meterData.filter(reading => reading.meterId !== closedYear.guid) }, {});
+      await expect.element(sheet.getByText(/Showing previous results \(Site energy · All sources\)/)).toBeVisible();
+      const table = fixture.nativeElement.querySelector('.energy-source-table') as HTMLTableElement;
+      expect(Array.from(table.tBodies[0].rows).map(row => row.cells[1].textContent?.trim())).toEqual(['300', '100']);
+    } finally { refresh.release(); }
+    await expect.element(sheet).not.toBeInTheDocument();
+    await expect.element(annual.getByText('No measured values for closed fiscal years.', { exact: true })).toHaveFocus();
+    const sourceTable = page.getByRole('table', { name: 'Total use by source (kWh)' });
+    await expect.element(sourceTable.getByRole('button', { name: 'Electricity' })).not.toBeInTheDocument();
+    await expect.element(sourceTable.getByRole('cell')).toHaveTextContent('100');
   });
 
   it('offers partial fiscal years with scoped data and uses the selected owner’s dates on both maps', async () => {

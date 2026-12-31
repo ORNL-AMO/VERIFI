@@ -40,6 +40,7 @@
       } @else {
         <p role="status">No fiscal years have usable monthly utility data.</p>
       }
+      @if (options.refreshing) { <p role="status">Updating fiscal years…</p> }
       @if (unavailableYear) {
         <p role="status" [id]="id + '-fiscal-help'">FY {{ unavailableYear }} is still active and has no usable monthly utility data. Choose another date range to change it.</p>
       }

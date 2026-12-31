@@ -1,18 +1,20 @@
-import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal } from '@angular/core';
+import { Component, afterRenderEffect, computed, inject, linkedSignal, signal, viewChild, viewChildren } from '@angular/core';
 import { Router } from '@angular/router';
 import type { MeterSource } from '@data/models/constantsAndTypes';
-import type { UtilityVisualizationSource } from '@domain/visualizations/visualization-definition';
+import type { UtilityVisualizationSource, VisualizationPeriod } from '@domain/visualizations/visualization-definition';
 import { homeEnergyConsumption, homeEnergyFiscalYears, homeEnergyHistoryOnLimit, homeEnergyMeters } from '@domain/home/home-energy-consumption';
 import type { HomeDisplayDefaults } from '@domain/home/home-dashboard';
 import { homeFiscalYears, homeMeasuredRange, validHomeFiscalCalendar, type HomeMonthRange } from '@domain/home/home-measured-period';
 import { homeUtilityScope } from '@domain/home/home-utilities';
-import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
+import { indexHomeUtilityMonths } from '@domain/home/home-utility-month-index';
 import { civilDate } from '@domain/visualizations/utility/utility-periods';
 import { accountPortfolioRoute, homeScreenRoute } from '@app/v1/routing/workspace-route';
-import { PreviewRegistry } from '@app/v1/visualizations/preview/preview-registry';
 import { HomeContext } from '../../context/home-context.service';
-import { homeBrowsePeriodLabel } from '../../display/display-controls/display-controls.component';
+import { homeBrowsePeriodLabel, type HomeFiscalYearOptions } from '../../display/display-controls/display-controls.component';
 import { HomeBrowseSession, type EnergyNavigationInfo } from '../../display/home-browse-session.service';
+import { HomeUtilityRequests, type HomeUtilityRequest } from '../../display/home-utility-requests.service';
+import { EnergyChartComponent } from './energy-chart/energy-chart.component';
+import { EnergyFacilityLinkDirective } from './energy-facility-link.directive';
 
 @Component({
   selector: 'app-energy-consumption',
@@ -23,9 +25,10 @@ import { HomeBrowseSession, type EnergyNavigationInfo } from '../../display/home
 export class EnergyConsumptionComponent {
   private readonly home = inject(HomeContext);
   private readonly browse = inject(HomeBrowseSession);
-  private readonly registry = inject(PreviewRegistry);
+  private readonly requests = inject(HomeUtilityRequests);
   private readonly router = inject(Router);
-  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly annualEnergyChart = viewChild<EnergyChartComponent>('annualEnergyChart');
+  private readonly facilityLinkTargets = viewChildren(EnergyFacilityLinkDirective);
   readonly isAccount = computed(() => this.home.owner()?.kind === 'account');
   private readonly calendarDate = civilDate(new Date());
   private readonly display = this.browse.effective;
@@ -55,71 +58,113 @@ export class EnergyConsumptionComponent {
     const basis = this.display().displaySettings?.energyTreatment;
     return basis?.kind === 'pinned' ? basis.value : this.inputs()?.record.energyIsSource ? 'source' : 'site';
   });
-  private readonly request = computed(() => {
-    const inputs = this.inputs(), unit = this.energyUnit(), basis = this.energyBasis();
-    return inputs && { inputs, unit, basis, revision: this.home.workspace.revision() };
-  });
   private readonly retry = signal(0);
-  private readonly response = signal<{ request: NonNullable<ReturnType<typeof this.request>>;
-    energy?: VisualizationSourceResolution; history?: ReturnType<typeof homeEnergyHistoryOnLimit>; error?: string } | undefined>(undefined);
+  private readonly fullRequest = computed(() => this.request());
+  private readonly full = this.requests.observe(this.fullRequest, this.retry);
+  private readonly fullMonths = computed(() => indexHomeUtilityMonths(this.full()));
+  private readonly limitedHistory = computed(() => {
+    const inputs = this.inputs(), result = this.full();
+    if (inputs && result?.state === 'unsupported' && result.projectionLimit?.observedHistoryByMeter) {
+      return homeEnergyHistoryOnLimit(inputs.snapshot, inputs.meters, result.projectionLimit.observedHistoryByMeter);
+    }
+    return undefined;
+  });
   private readonly boundedPeriod = computed(() => {
-    const request = this.request(), response = this.response();
-    if (!request || request !== response?.request || !response.history) return;
+    const inputs = this.inputs(), history = this.limitedHistory();
+    if (!inputs || !history) return;
     const period = this.display().period;
-    const months = period?.kind === 'all-history' || period?.kind === 'fiscal-year' ? response.history.recorded : response.history.reporting;
-    return { request, history: response.history, ...homeMeasuredRange(request.inputs.record, months, this.calendarDate, period) };
+    const months = period?.kind === 'all-history' || period?.kind === 'fiscal-year' ? history.recorded : history.reporting;
+    return homeMeasuredRange(inputs.record, months, this.calendarDate, period);
   });
   private readonly boundedRequest = computed(() => {
-    const period = this.boundedPeriod();
-    if (!period?.range) return;
-    return { request: period.request, range: period.range, source: this.energySource() };
+    const range = this.boundedPeriod()?.range;
+    return range && this.request(range, this.energySource());
   });
-  private readonly boundedResponse = signal<{ request: NonNullable<ReturnType<typeof this.boundedRequest>>;
-    energy?: VisualizationSourceResolution; error?: string } | undefined>(undefined);
-  readonly fiscalYears = computed(() => {
-    const inputs = this.inputs(), response = this.response();
+  private readonly bounded = this.requests.observe(this.boundedRequest, this.retry);
+  private readonly boundedMonths = computed(() => indexHomeUtilityMonths(this.bounded()));
+
+  private readonly fiscalYearResult = computed<HomeFiscalYearOptions>(() => {
+    const inputs = this.inputs(), response = this.full();
     if (!inputs) return { state: 'loading' as const };
     if (!inputs.meters.length) return homeFiscalYears(inputs.record, []);
-    if (!response || response.request !== this.request()) return { state: 'loading' as const };
-    if (response.history) return homeFiscalYears(inputs.record, response.history.recorded);
-    return response.energy ? homeEnergyFiscalYears(inputs.snapshot, inputs.record, inputs.meters, response.energy)
+    if (!response) return { state: 'loading' as const };
+    const history = this.limitedHistory();
+    if (history) return homeFiscalYears(inputs.record, history.recorded);
+    return response.state === 'ready' || response.state === 'empty'
+      ? homeEnergyFiscalYears(inputs.snapshot, inputs.record, inputs.meters, this.fullMonths())
       : { state: 'error' as const, message: 'Calendarized fiscal years could not be calculated.' };
   });
-  readonly state = computed(() => {
-    const inputs = this.inputs(), request = this.request(), response = this.response();
-    if (inputs && !inputs.meters.length) return { state: 'empty' as const, message: 'Add or upload an energy meter to see measured consumption here.' };
-    if (!request || response?.request !== request) return { state: 'loading' as const, message: 'Preparing measured energy use…' };
-    if (response.history) {
-      const period = this.boundedPeriod(), bounded = this.boundedRequest(), result = this.boundedResponse();
-      if (period?.periodIssue) return { state: 'error' as const, message: period.periodIssue };
-      if (!bounded) return { state: 'empty' as const, message: 'No usable measured energy readings are available for this view.' };
-      if (result?.request !== bounded) return { state: 'loading' as const, message: 'Preparing measured energy use for the selected dates…' };
-      if (!result.energy) return { state: 'error' as const, message: result.error ?? 'Measured energy use could not be prepared.' };
-      return homeEnergyConsumption(request.inputs.snapshot, request.inputs.owner, request.inputs.meters, result.energy, undefined,
-        this.calendarDate, this.display().period, bounded.source, { range: bounded.range, history: response.history });
-    }
-    if (!response.energy) return { state: 'error' as const, message: response.error ?? 'Measured energy use could not be prepared.' };
-    return homeEnergyConsumption(request.inputs.snapshot, request.inputs.owner, request.inputs.meters,
-      response.energy, undefined, this.calendarDate, this.display().period, this.energySource());
+  readonly fiscalYears = linkedSignal<{ key: string; options: HomeFiscalYearOptions }, HomeFiscalYearOptions>({
+    source: () => {
+      const calendar = this.fiscalCalendar();
+      const key = JSON.stringify([this.browse.key(), calendar?.fiscalYear, calendar?.fiscalYearMonth, calendar?.fiscalYearCalendarEnd]);
+      return { key, options: this.fiscalYearResult() };
+    },
+    computation: ({ key, options }, previous) =>
+      options.state === 'loading' && previous?.source.key === key && previous.value.state === 'ready'
+        ? { ...previous.value, refreshing: true } : options
   });
-  readonly measured = computed(() => { const state = this.state(); return state.state === 'ready' ? state : undefined; });
+  readonly state = computed(() => {
+    const inputs = this.inputs(), full = this.full();
+    if (inputs && !inputs.meters.length) return { state: 'empty' as const, message: 'Add or upload an energy meter to see measured consumption here.' };
+    if (!inputs || !full) return { state: 'loading' as const, message: 'Preparing measured energy use…' };
+    const period = this.display().period, source = this.energySource(), history = this.limitedHistory();
+    if (history) {
+      const bounded = this.boundedPeriod(), result = this.bounded();
+      if (bounded?.periodIssue) return { state: 'error' as const, message: bounded.periodIssue };
+      if (!bounded?.range) return { state: 'empty' as const, message: 'No usable measured energy readings are available for this view.' };
+      if (!result) return { state: 'loading' as const, message: 'Preparing measured energy use for the selected dates…' };
+      if (result.state !== 'ready' && result.state !== 'empty') return { state: 'error' as const,
+        message: result.state === 'unsupported' && result.projectionLimit
+          ? 'This date range is too large. Choose a shorter range or select one energy source in Settings.' : result.message };
+      return homeEnergyConsumption(inputs.snapshot, inputs.owner, inputs.meters, this.boundedMonths(), undefined, this.calendarDate, period, source,
+        { range: bounded.range, history });
+    }
+    if (full.state !== 'ready' && full.state !== 'empty') return { state: 'error' as const, message: full.message };
+    return homeEnergyConsumption(inputs.snapshot, inputs.owner, inputs.meters, this.fullMonths(), undefined, this.calendarDate, period, source);
+  });
+
+  private readonly presented = linkedSignal<
+    { readonly key: string; readonly state: ReturnType<typeof this.state> },
+    { readonly key: string; readonly state: Extract<ReturnType<typeof this.state>, { state: 'ready' }>; readonly periodLabel: string;
+      readonly basis: ReturnType<typeof this.energyBasis>; readonly source: MeterSource | null;
+      readonly sources: readonly MeterSource[];
+      readonly fiscalCalendar: ReturnType<typeof this.fiscalCalendar>; readonly fiscalYear?: number } | undefined
+  >({
+    source: () => ({ key: this.browse.key(), state: this.state() }),
+    computation: ({ key, state }, previous) => state.state === 'ready' ? {
+      key, state, periodLabel: this.periodLabel(), basis: this.energyBasis(), source: this.energySource(), fiscalCalendar: this.fiscalCalendar(),
+      sources: this.availableSources(), fiscalYear: this.selectedFiscalYear()
+    } : state.state === 'loading' && previous?.value?.key === key ? previous.value : undefined
+  });
+  readonly measured = computed(() => this.presented()?.state);
+  readonly measuredPeriodLabel = computed(() => this.presented()?.periodLabel);
+  readonly measuredSource = computed(() => this.presented()?.source ?? null);
+  readonly measuredSources = computed(() => this.presented()?.sources ?? []);
+  readonly measuredContext = computed(() => {
+    const presented = this.presented();
+    return presented ? `${presented.basis === 'source' ? 'Source energy' : 'Site energy'} · ${presented.source ?? 'All sources'}` : '';
+  });
+  readonly measuredCalendar = computed(() => this.presented()?.fiscalCalendar);
+  readonly measuredYear = computed(() => this.presented()?.fiscalYear);
+  readonly refreshing = computed(() => this.state().state === 'loading' && !!this.presented());
   readonly sourcePoints = computed(() => {
     const result = this.measured();
     return result ? [{ key: result.range.start, range: result.range, values: result.sourceTotals }] : [];
   });
   readonly annualChart = computed(() => {
-    const result = this.measured(), owner = this.home.owner();
+    const presented = this.presented(), owner = this.home.owner();
+    const result = presented?.state;
     const groups = result?.annualGroups ?? [], years = result?.annual ?? [];
-    if (!result || owner?.kind !== 'account') return { groups, points: years, facilityLinks: [] };
+    if (!presented || !result || owner?.kind !== 'account') return { groups, points: years, facilityLinks: [] };
     const points = years.filter(year => !year.inProgress && year.range.end < this.calendarDate);
     const latest = points.at(-1);
     const display: HomeDisplayDefaults = {
       period: { kind: 'fixed', basis: 'calendar', ...result.range },
-      displaySettings: { units: { energy: { kind: 'pinned', value: result.unit } }, energyTreatment: { kind: 'pinned', value: this.energyBasis() } }
+      displaySettings: { units: { energy: { kind: 'pinned', value: result.unit } }, energyTreatment: { kind: 'pinned', value: presented.basis } }
     };
-    const energySource = this.energySource();
     const facilities = groups.map(group => {
-      const info: EnergyNavigationInfo = { kind: 'energy-facility', facilityGuid: group.id, accountGuid: owner.guid, display, energySource };
+      const info: EnergyNavigationInfo = { kind: 'energy-facility', facilityGuid: group.id, accountGuid: owner.guid, display, energySource: presented.source };
       return { ...group, link: { route: homeScreenRoute({ kind: 'facility', guid: group.id }, 'energy-consumption'), info } };
     });
     if (!latest) return { groups: facilities, points, facilityLinks: facilities };
@@ -148,38 +193,6 @@ export class EnergyConsumptionComponent {
   });
 
   constructor() {
-    effect(cleanup => {
-      const request = this.request(), retry = this.retry();
-      this.response.set(undefined);
-      if (!request?.inputs.meters.length) return;
-      const controller = new AbortController();
-      cleanup(() => controller.abort());
-      void this.acquire(request, retry, controller.signal).then(energy => {
-        if (controller.signal.aborted) return;
-        if (energy.state === 'unsupported' && energy.projectionLimit?.observedHistoryByMeter) {
-          const history = homeEnergyHistoryOnLimit(request.inputs.snapshot, request.inputs.meters, energy.projectionLimit.observedHistoryByMeter);
-          this.response.set({ request, history });
-        } else if (energy.state === 'ready' || energy.state === 'empty') this.response.set({ request, energy });
-        else this.response.set({ request, error: energy.message });
-      }).catch(error => {
-        if (!controller.signal.aborted) this.response.set({ request, error: error instanceof Error ? error.message : undefined });
-      });
-    });
-    effect(cleanup => {
-      const request = this.boundedRequest(), retry = this.retry();
-      this.boundedResponse.set(undefined);
-      if (!request) return;
-      const controller = new AbortController();
-      cleanup(() => controller.abort());
-      void this.acquire(request.request, retry, controller.signal, request).then(energy => {
-        if (controller.signal.aborted) return;
-        if (energy.state === 'ready' || energy.state === 'empty') this.boundedResponse.set({ request, energy });
-        else this.boundedResponse.set({ request, error: energy.state === 'unsupported' && energy.projectionLimit
-          ? 'This date range is too large. Choose a shorter range or select one energy source in Settings.' : energy.message });
-      }).catch(error => {
-        if (!controller.signal.aborted) this.boundedResponse.set({ request, error: error instanceof Error ? error.message : undefined });
-      });
-    });
     let lastReturn = -1;
     afterRenderEffect(() => {
       const navigation = this.router.lastSuccessfulNavigation();
@@ -188,36 +201,32 @@ export class EnergyConsumptionComponent {
       if (!navigation || navigation.id === lastReturn || info?.kind !== 'energy-account'
         || !this.isAccount() || info.accountGuid !== this.inputs()?.snapshot.account.guid
         || state !== 'ready' && state !== 'empty') return;
-      const screen = this.element.nativeElement;
-      const link = [...screen.querySelectorAll<HTMLElement>('[data-energy-facility]')]
-        .find(candidate => candidate.dataset['energyFacility'] === info.facilityGuid);
-      const target = link ?? screen.querySelector<HTMLElement>('[aria-labelledby="energy-annual-heading"] button[aria-haspopup="dialog"]');
-      if (!target) return;
-      lastReturn = navigation.id;
-      target.focus();
+      const link = this.facilityLinkTargets().find(candidate => candidate.facilityGuid() === info.facilityGuid);
+      if (link) {
+        link.focus();
+        lastReturn = navigation.id;
+      } else if (this.annualEnergyChart()?.focusDataOpener()) {
+        lastReturn = navigation.id;
+      }
     });
   }
 
   retryData(): void { this.retry.update(value => value + 1); }
 
-  selectSource(source: MeterSource | null): void { this.browse.setEnergySource(source); }
+  selectSource(source: MeterSource | null): void {
+    if (!source || this.availableSources().includes(source)) this.browse.setEnergySource(source);
+  }
 
-  private async acquire(model: NonNullable<ReturnType<typeof this.request>>, retry: number, signal: AbortSignal,
-    bounded?: { readonly range: HomeMonthRange; readonly source: MeterSource | null }): Promise<VisualizationSourceResolution> {
-    const { inputs: { snapshot, scope, meters, owner }, unit, basis, revision } = model;
-    const provider = this.registry.provider('utility');
-    if (!provider) throw new Error('Measured energy calculations are unavailable.');
-    const definitionGuid = JSON.stringify(['energy-consumption', owner, unit, basis, retry, bounded?.range, bounded?.source]);
-    const selected = bounded?.source ? meters.filter(meter => meter.source === bounded.source) : meters;
+  private request(range?: HomeMonthRange, sourceFilter?: MeterSource | null): HomeUtilityRequest | undefined {
+    const inputs = this.inputs(), unit = this.energyUnit();
+    if (!inputs?.meters.length) return;
+    const { snapshot, scope, meters } = inputs;
+    const selected = sourceFilter ? meters.filter(meter => meter.source === sourceFilter) : meters;
     const source: UtilityVisualizationSource = { id: 'energy', kind: 'utility', measure: 'energy', dataMode: 'calendarized', groupBy: 'meter',
       aggregation: 'none', selectionMode: 'meter', selection: { kind: 'fixed', resource: 'meter', guids: selected.map(meter => meter.guid) },
-      settings: { ...(unit ? { unit: { kind: 'pinned', value: unit } } : {}), energyTreatment: { kind: 'pinned', value: basis } } };
-    const request: VisualizationSourceRequest = { source, identity: { accountGuid: snapshot.account.guid, workspaceRevision: revision,
-      definitionGuid, definitionRevision: 1, requestId: definitionGuid, scope, sourceId: source.id },
-      chart: { kind: 'time-series', interval: 'monthly', defaultTraceType: 'bar', stack: 'none' },
-      period: bounded ? { kind: 'fixed', basis: 'calendar', start: bounded.range.start, end: bounded.range.end } : { kind: 'all-history' },
-      comparison: { kind: 'none' }, series: [], dateContext: { calendarDate: this.calendarDate, includeObservedMonthsOnLimit: !bounded } };
-    if (!selected.length) return { state: 'empty', identity: request.identity, periods: [], message: 'No meters use this energy source.' };
-    return provider.resolve(request, signal);
+      settings: { ...(unit ? { unit: { kind: 'pinned', value: unit } } : {}), energyTreatment: { kind: 'pinned', value: this.energyBasis() } } };
+    const period: VisualizationPeriod = range ? { kind: 'fixed', basis: 'calendar', ...range } : { kind: 'all-history' };
+    return { feature: 'energy-consumption', accountGuid: snapshot.account.guid, scope, source, period, traceType: 'bar',
+      dateContext: { calendarDate: this.calendarDate, includeObservedMonthsOnLimit: !range } };
   }
 }

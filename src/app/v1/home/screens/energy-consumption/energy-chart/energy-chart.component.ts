@@ -1,6 +1,7 @@
+import { FocusMonitor } from '@angular/cdk/a11y';
 import { formatDate, formatNumber } from '@angular/common';
 import { TemplatePortal } from '@angular/cdk/portal';
-import { ChangeDetectorRef, Component, ElementRef, HostListener, Injector, TemplateRef, ViewContainerRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, Injector, TemplateRef, ViewContainerRef, afterNextRender, afterRenderEffect, computed, effect, inject, input, output, signal, viewChild, viewChildren } from '@angular/core';
 import { Router } from '@angular/router';
 import type { MeterSource } from '@data/models/constantsAndTypes';
 import type { EnergyPoint } from '@domain/home/home-energy-consumption';
@@ -15,6 +16,7 @@ import { buildInventoryChartStyles } from '@app/v1/shared/charts/inventory-chart
 import { heatmapOption, type HeatmapCell } from '@app/v1/visualizations/exploration/exploration-options';
 import type { EnergyNavigationInfo } from '../../../display/home-browse-session.service';
 import { HomePrintState } from '../../../display/home-print-state.service';
+import { EnergyFacilityLinkDirective } from '../energy-facility-link.directive';
 
 const formatEnergyValue = (value: number) => formatNumber(value, 'en-US', '1.0-0');
 const tableMonth = (date: string) => formatDate(date, 'MMM yyyy', 'en-US', 'UTC');
@@ -61,21 +63,33 @@ export class EnergyChartComponent {
   readonly unit = input.required<string>();
   readonly availableSources = input<readonly MeterSource[]>([]);
   readonly selectedSource = input<MeterSource | null>(null);
+  readonly appliedSource = input<MeterSource | null>();
   readonly sourceSelected = output<MeterSource | null>();
   readonly facilityHeatmap = input(false);
   readonly fiscalCalendar = input<UtilityCalendar>();
   readonly selectedFiscalYear = input<number>();
   readonly selectedPeriod = input<HomeMonthRange>();
-  readonly usesSourceLegend = computed(() => this.kind() === 'monthly' || (this.kind() === 'annual' && !this.facilityHeatmap()));
+  readonly dataAvailable = input(true);
+  readonly previousContext = input<string>();
+  readonly usesSourceLegend = computed(() => this.kind() === 'monthly' || (this.kind() === 'annual' && this.points().length > 0 && !this.facilityHeatmap()));
+  readonly emptyChartMessage = computed(() => {
+    if (this.facilityHeatmap()) return 'No measured values for closed fiscal years.';
+    if (this.kind() === 'annual' && !this.points().length) return 'No annual energy data available.';
+    return 'No measured values for these dates.';
+  });
   readonly printing = inject(HomePrintState);
   readonly preparingPrint = signal(false);
   private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly focusMonitor = inject(FocusMonitor);
   private readonly modal = inject(ModalPortalService);
   private readonly router = inject(Router);
   private readonly container = inject(ViewContainerRef);
   private readonly injector = inject(Injector);
   private readonly dataOpener = viewChild<ElementRef<HTMLButtonElement>>('dataOpener');
+  private readonly emptyChart = viewChild<ElementRef<HTMLElement>>('emptyChart');
+  private readonly facilityLinks = viewChildren(EnergyFacilityLinkDirective);
   private dataPortal?: TemplatePortal;
+  private readonly focusedSheetRow = signal<{ id: string; rows: readonly ChartTableRow[] } | undefined>(undefined);
   readonly dataSheetId = computed(() => {
     if (this.facilityHeatmap()) return 'energy-facility-data-sheet';
     if (this.kind() === 'annual') return 'energy-annual-source-data-sheet';
@@ -83,9 +97,38 @@ export class EnergyChartComponent {
   });
   readonly dataSheetOpen = computed(() => this.modal.activePortal() === this.dataPortal);
   readonly copyStatus = signal<'idle' | 'copying' | 'copied' | 'error'>('idle');
+
+  constructor() {
+    effect(() => {
+      if (this.dataSheetOpen() && !this.hasDataTable()) this.closeDataSheet();
+    });
+    afterRenderEffect(() => {
+      const focused = this.focusedSheetRow();
+      if (!focused || !this.dataSheetOpen()) return;
+      const rows = this.chartTable().rows;
+      if (rows === focused.rows) return;
+
+      const link = this.facilityLinks().find(item => item.facilityGuid() === focused.id);
+      this.focusedSheetRow.set(link ? { id: focused.id, rows } : undefined);
+      // Reordering can blur a keyed link even though Angular reuses it.
+      if (link && (rows.length !== focused.rows.length || rows.some((row, index) => row.id !== focused.rows[index]?.id))) {
+        link.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  rememberSheetRow(id: string): void {
+    this.focusedSheetRow.set({ id, rows: this.chartTable().rows });
+  }
+
+  leaveSheetRow(event: FocusEvent): void {
+    const focused = this.focusedSheetRow();
+    if (focused && (event.relatedTarget || focused.rows === this.chartTable().rows)) this.focusedSheetRow.set(undefined);
+  }
+
   @HostListener('window:beforeprint')
   renderPrintTable(): void {
-    if (!this.hasDataTable()) return;
+    if (!this.dataAvailable() || !this.hasDataTable()) return;
     // Chromium can capture the page before a media-query signal schedules a render.
     this.preparingPrint.set(true);
     this.changeDetector.detectChanges();
@@ -97,7 +140,7 @@ export class EnergyChartComponent {
   }
 
   openDataSheet(template: TemplateRef<unknown>): void {
-    if (this.modal.activePortal()) return;
+    if (!this.dataAvailable() || !this.hasDataTable() || this.modal.activePortal()) return;
     this.copyStatus.set('idle');
     this.dataPortal = new TemplatePortal(template, this.container);
     this.modal.show(this.dataPortal, { blockWorkspace: true });
@@ -105,15 +148,26 @@ export class EnergyChartComponent {
   closeDataSheet(restoreFocus = true): void {
     const active = this.modal.activePortal() === this.dataPortal;
     this.dataPortal = undefined;
+    this.focusedSheetRow.set(undefined);
     if (!active) return;
     this.modal.hide();
     if (restoreFocus) afterNextRender(() => {
-      if (!this.modal.activePortal()) this.dataOpener()?.nativeElement.focus({ preventScroll: true });
+      if (!this.modal.activePortal() && !this.focusDataOpener({ preventScroll: true })) {
+        const empty = this.emptyChart();
+        if (empty) this.focusMonitor.focusVia(empty, 'program', { preventScroll: true });
+      }
     }, { injector: this.injector });
+  }
+
+  focusDataOpener(options?: FocusOptions): boolean {
+    const opener = this.dataOpener();
+    if (!opener) return false;
+    this.focusMonitor.focusVia(opener, 'program', options);
+    return true;
   }
   ngOnDestroy(): void { this.closeDataSheet(false); }
   openFacilityFromChart(event: V1EChartsAxisLabelClickEvent): void {
-    if (!this.facilityHeatmap() || event.axis !== 'y' || event.axisIndex !== 0) return;
+    if (!this.dataAvailable() || !this.facilityHeatmap() || event.axis !== 'y' || event.axisIndex !== 0) return;
     const link = this.groups()[event.dataIndex]?.link;
     if (link) void this.router.navigate(link.route, { info: link.info });
   }
@@ -130,7 +184,7 @@ export class EnergyChartComponent {
   }
   async copyDataTable(): Promise<void> {
     const portal = this.dataPortal;
-    if (!portal || this.copyStatus() === 'copying') return;
+    if (!portal || !this.dataAvailable() || !this.hasDataTable() || this.copyStatus() === 'copying') return;
     this.copyStatus.set('copying');
     try {
       const { heading, columns, rows, footer } = this.chartTable();
@@ -372,7 +426,7 @@ export class EnergyChartComponent {
     const { top, bottom, showYearSlider } = this.heatmapLayout();
     const yAxis = Array.isArray(option.yAxis) ? option.yAxis[0] : option.yAxis;
     const facilityAxis = yAxis?.type === 'category' ? yAxis : undefined;
-    const linksAvailable = groups.some(group => group.link);
+    const linksAvailable = this.dataAvailable() && groups.some(group => group.link);
     return {
       ...option,
       grid: { ...option.grid, top, bottom },
