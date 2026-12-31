@@ -26,9 +26,12 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
     let calanderizedMeterData: Array<CalanderizedMeter> = new Array();
     meters.forEach(meter => {
         let energyIsSource: boolean = accountOrFacility.energyIsSource;
-        let calanderizedenergyUnit: string = getConsumptionUnit(meter, accountOrFacility);
         let meterData: Array<IdbUtilityMeterData> = allMeterData.filter(meterData => { return meterData.meterId == meter.guid });
         const neededUnits = calanderizationOptions?.neededUnits;
+        const otherEnergyInput = meter.source === 'Other' && meterHasEnergyUse(meter);
+        const otherEnergyUnit = otherEnergyInput && neededUnits && new ConvertValue(undefined, undefined, undefined).getUnit(neededUnits)?.measure === 'energy'
+            ? neededUnits : undefined;
+        const calendarizedEnergyUnit = otherEnergyUnit ?? getConsumptionUnit(meter, accountOrFacility);
         if (calanderizationOptions) {
             energyIsSource = calanderizationOptions.energyIsSource;
         }
@@ -36,24 +39,28 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
         const water = meter.source === 'Water Intake' || meter.source === 'Water Discharge';
         const coverageField = water ? 'totalVolume' : 'totalEnergyUse';
         const monthAsEntered = !meter.meterReadingDataApplication || meter.meterReadingDataApplication === 'fullMonth';
-        const compatibleUnit = !monthAsEntered || !meterData.length || hasMonthlyReadingUnit(meter, accountOrFacility, neededUnits, water);
+        const compatibleUnit = otherEnergyInput || !monthAsEntered || !meterData.length || hasMonthlyReadingUnit(meter, accountOrFacility, neededUnits, water);
+        const convertedMeterData = convertMeterData(meter, meterData, accountOrFacility, energyIsSource, neededUnits);
         const dateKey = (reading: IdbUtilityMeterData) => getDateFromMeterData(reading).getTime();
         const dateCounts = _.countBy(meterData, dateKey);
-        const validReadings = new Set(meterData.filter(reading => {
+        const validReadings = new Set(meterData.filter((reading, index) => {
             const amount = reading[coverageField];
             const date = getDateFromMeterData(reading);
-            if (!compatibleUnit || !Number.isFinite(amount) || !meter.canBeNegative && amount < 0 || dateCounts[date.getTime()] !== 1) return false;
+            const convertedEnergyMissing = otherEnergyInput && convertedMeterData[index].totalEnergyUse === undefined;
+            if (!compatibleUnit || convertedEnergyMissing || !Number.isFinite(amount) || !meter.canBeNegative && amount < 0 || dateCounts[date.getTime()] !== 1) return false;
             return !monthAsEntered || date.getFullYear() === reading.year && date.getMonth() + 1 === reading.month && date.getDate() === reading.day;
         }).map(reading => reading.guid));
-        let convertedMeterData: Array<IdbUtilityMeterData> = convertMeterData(meter, meterData, accountOrFacility, energyIsSource, neededUnits);
+        if (otherEnergyInput) {
+            // Coverage retains conversion failures. Legacy numeric totals omit that energy while still allocating bill costs.
+            for (const reading of convertedMeterData) reading.totalEnergyUse ??= 0;
+        }
 
-
-        let calanderizedMeter: Array<MonthlyData> = calanderizeMeterData(meter, convertedMeterData, energyIsSource, calanderizedenergyUnit, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, assessmentReportVersion, customGWPs, validReadings);
+        let calanderizedMeter: Array<MonthlyData> = calanderizeMeterData(meter, convertedMeterData, energyIsSource, calendarizedEnergyUnit, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, assessmentReportVersion, customGWPs, validReadings);
         let showConsumption: boolean;
         if (meter.source != 'Electricity') {
             showConsumption = calanderizedMeter.find(cMeter => { return cMeter.energyConsumption != cMeter.energyUse }) != undefined;
         }
-        let consumptionUnit: string = getUnitFromMeter(meter, accountOrFacility);
+        const consumptionUnit = otherEnergyUnit && meter.scope !== 2 ? otherEnergyUnit : getUnitFromMeter(meter, accountOrFacility);
         let showProcessEmissions: boolean = false;
         let showFugitiveEmissions: boolean = false;
         let showMobileEmissions: boolean = false;
@@ -87,7 +94,7 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
             monthlyData: calanderizedMeter,
             showConsumption: showConsumption,
             showEnergyUse: meterHasEnergyUse(meter),
-            energyUnit: calanderizedenergyUnit,
+            energyUnit: calendarizedEnergyUnit,
             showStationaryEmissions: showStationaryEmissions,
             showElectricalEmissions: showElectricalEmissions,
             showOtherScope2Emissions: showOtherScope2Emissions,

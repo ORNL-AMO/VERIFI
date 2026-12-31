@@ -14,11 +14,10 @@ export function convertMeterData(meter: IdbUtilityMeter, meterData: Array<IdbUti
             if (showSiteToSource && (accountOrFacility.energyIsSource || energyIsSource) && energyIsSource != false) {
                 copyMeterData[index].totalEnergyUse = copyMeterData[index].totalEnergyUse * meter.siteToSource;
             }
-            if (!neededUnit) {
-                copyMeterData[index].totalEnergyUse = new ConvertValue(copyMeterData[index].totalEnergyUse, meter.energyUnit, accountOrFacility.energyUnit).convertedValue;
-            } else {
-                copyMeterData[index].totalEnergyUse = new ConvertValue(copyMeterData[index].totalEnergyUse, meter.energyUnit, neededUnit).convertedValue;
-            }
+            const conversion = new ConvertValue(copyMeterData[index].totalEnergyUse, meter.energyUnit, neededUnit || accountOrFacility.energyUnit);
+            const invalidOtherEnergy = meter.source === 'Other'
+                && (conversion.hasError || conversion.destination?.measure !== 'energy' || !Number.isFinite(conversion.convertedValue));
+            copyMeterData[index].totalEnergyUse = invalidOtherEnergy ? undefined : conversion.convertedValue;
         }
     }
     let needConvertVolume: boolean = copyMeterData.find(mData => { return mData.totalVolume != undefined }) != undefined;

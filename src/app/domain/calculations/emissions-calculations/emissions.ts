@@ -191,13 +191,14 @@ export function getEmissions(meter: IdbUtilityMeter,
         });
         let globalWarmingPotentialOptions: Array<GlobalWarmingPotential> = GlobalWarmingPotentials.map(gwpOption => { return { ...gwpOption } }).concat(gwps);
         let globalWarmingPotential: number = getGlobalWarmingPotential(meter.globalWarmingPotentialOption, assessmentReportVersion, meter.startingUnit, globalWarmingPotentialOptions);
-        //Fugitive or process
-        if (meter.scope == 5) {
-            //fugitive emissions
-            fugitiveEmissions = totalVolume * globalWarmingPotential / 1000;
-        } else if (meter.scope == 6) {
-            //process emissions
-            processEmissions = totalVolume * globalWarmingPotential / 1000;
+        // The GWP requires mass. An incompatible unit provides no emissions contribution.
+        if (globalWarmingPotential !== 0) {
+            const emissions = totalVolume * globalWarmingPotential / 1000;
+            if (meter.scope == 5) {
+                fugitiveEmissions = emissions;
+            } else if (meter.scope == 6) {
+                processEmissions = emissions;
+            }
         }
     } else if (meter.source == 'Other Energy') {
         let convertedEnergyUse: number = new ConvertValue(energyUse, energyUnit, 'MMBtu').convertedValue;
@@ -415,9 +416,9 @@ export function getGlobalWarmingPotential(globalWarmingPotentialOption: number,
         } else if (assessmentReportVersion == 'AR6') {
             globalWarmingPotential = gwpValue.gwp_ar6;
         }
-        let conversionHelper: number = new ConvertValue(1, 'kg', startingUnit).convertedValue;
-        let convertedGWP: number = globalWarmingPotential / conversionHelper;
-        return convertedGWP;
+        const massConversion = new ConvertValue(1, 'kg', startingUnit);
+        if (massConversion.hasError || !Number.isFinite(massConversion.convertedValue) || massConversion.convertedValue <= 0) return 0;
+        return globalWarmingPotential / massConversion.convertedValue;
     } else {
         return 0;
     }

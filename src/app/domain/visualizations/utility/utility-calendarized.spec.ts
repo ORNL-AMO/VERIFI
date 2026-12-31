@@ -9,6 +9,7 @@ import { utilityVisualizationFixture } from '../testing/visualization-fixtures';
 import { meter, reading, calendarizedMeter, monthlyData } from '@app/v1/data/meters/facility-meters.testing';
 import { visualizationSnapshot } from '@app/v1/visualizations/testing/visualization-test-fixtures';
 import { getCalanderizedMeterData } from '@domain/calculations/calanderization/calanderizeMeters';
+import { buildDataQualityAnnualTotals } from '@domain/reports/data-quality-report-annual-totals';
 import { resolveCalendarizedUtility } from './utility-calendarized';
 import { discoverUtilitySeries } from './utility-catalog';
 import { utilityMeasureKey, utilitySeriesId } from './utility-selection';
@@ -114,16 +115,78 @@ describe('calendarized utility projections', () => {
     expect(Object.values(actual.rows[0].values)[0]).toMatchObject({ state: 'observed', value: expect.closeTo(1) });
   });
 
-  it('rejects incompatible saved energy units on a legacy Other meter', () => {
-    const { snapshot, request } = setup({}, {
-      meters: [meter({ source: 'Other', startingUnit: 'kWh', energyUnit: 'gal', meterReadingDataApplication: 'fullMonth' })],
-      meterData: [reading({ totalEnergyUse: 100 })]
+  const allocationModes = ['fullMonth', undefined, 'backward', 'fullYear'] as const;
+  // March's bill spans the unbilled February in backward mode. The other bills bound that allocation.
+  const legacyOtherBills = () => [[1, 31, 0, 0], [3, 31, 1200, 59], [4, 30, 0, 0], [5, 31, 0, 0]]
+    .map(([month, day, totalEnergyUse, totalCost]) =>
+      reading({ guid: 'other-bill-' + month, month, day, totalEnergyUse, totalCost }));
+
+  it.each(allocationModes)('omits incompatible legacy Other energy from canonical and annual totals (%s)', meterReadingDataApplication => {
+    const { snapshot, request, source } = setup({}, {
+      meters: [meter({ source: 'Other', startingUnit: 'kWh', energyUnit: 'gal', meterReadingDataApplication })],
+      meterData: legacyOtherBills()
     });
-    const projection = canonicalProjection(snapshot, false);
-    expect(projection.meters[0].monthlyData[0].hasMeterData).toBe(false);
-    expect(firstValue(resolveCalendarizedUtility(snapshot, request, projection.meters)))
+    const display = { ...snapshot, account: { ...snapshot.account, energyUnit: 'MWh' } };
+    const before = structuredClone(display);
+    const projection = canonicalProjection(display, false);
+    const [invalid] = projection.meters;
+    expect(invalid.monthlyData.length).toBeGreaterThan(0);
+    for (const month of invalid.monthlyData) {
+      expect(month).toMatchObject({ hasMeterData: false, energyUse: 0, energyConsumption: 0 });
+    }
+    expect(firstValue(resolveCalendarizedUtility(display, request, projection.meters)))
       .toMatchObject({ state: 'missing', value: null, reason: expect.stringContaining('unit') });
+    expect(buildDataQualityAnnualTotals(invalid, false).rows).toMatchObject([{ year: 2026, energyUse: 0, energyCost: expect.closeTo(59) }]);
+    const cost: VisualizationSourceRequest = { ...request, source: { ...source, measure: 'cost' } };
+    const costs = ready(resolveCalendarizedUtility(display, cost, projection.meters));
+    const recordedCost = costs.rows.reduce((total, row) => total + (Object.values(row.values)[0].value ?? 0), 0);
+    expect(recordedCost).toBeCloseTo(59);
+    expect(display).toEqual(before);
+
+    const corrected = { ...display, meters: [{ ...display.meters[0], energyUnit: 'kWh' }] };
+    const [restored] = canonicalProjection(corrected, false).meters;
+    expect(restored.monthlyData.some(month => month.hasMeterData)).toBe(true);
+    expect(buildDataQualityAnnualTotals(restored, false).rows)
+      .toMatchObject([{ year: 2026, energyUse: expect.closeTo(1.2), energyCost: expect.closeTo(59) }]);
   });
+
+  it('labels explicit energy and energy-equivalent consumption with the conversion target for legacy Other', () => {
+    const { snapshot } = setup({}, {
+      meters: [meter({ source: 'Other', startingUnit: 'kWh', energyUnit: 'kWh', meterReadingDataApplication: 'fullMonth' })],
+      meterData: [reading({ totalEnergyUse: 1200, totalCost: 59 })]
+    });
+    expect(snapshot.account.energyUnit).toBe('kWh');
+    const [calculated] = getCalanderizedMeterData([...snapshot.meters], [...snapshot.meterData], snapshot.account, false,
+      { energyIsSource: false, neededUnits: 'MWh' }, [], [], [...snapshot.facilities], snapshot.account.assessmentReportVersion, []);
+    expect(calculated).toMatchObject({ energyUnit: 'MWh', consumptionUnit: 'MWh' });
+    const totals = buildDataQualityAnnualTotals(calculated, false);
+    expect(totals.columns).toContainEqual(expect.objectContaining({ key: 'energyUse', unit: 'MWh' }));
+    expect(totals.rows).toMatchObject([{ year: 2026, energyUse: expect.closeTo(1.2), energyConsumption: expect.closeTo(1.2), energyCost: 59 }]);
+  });
+
+  it.each(([5, 6] as const).flatMap(scope => allocationModes.map(method => [scope, method] as const)))(
+    'keeps energy out of scope-%s GWP totals while retaining supported mass emissions (%s)', (scope, meterReadingDataApplication) => {
+      const field = scope === 5 ? 'fugitiveEmissions' : 'processEmissions';
+      const bills = legacyOtherBills().map(bill => ({ ...bill, totalVolume: bill.month === 3 ? 10 : 0 }));
+      const { snapshot, request } = setup({ measure: 'location-emissions' }, {
+        meters: [meter({ source: 'Other', startingUnit: 'kWh', energyUnit: 'kWh', scope, globalWarmingPotentialOption: 101, meterReadingDataApplication })],
+        meterData: bills
+      });
+      const energyEntered = canonicalProjection(snapshot, true);
+      const [energy] = energyEntered.meters;
+      expect(energy.monthlyData.length).toBeGreaterThan(0);
+      expect(energy.monthlyData.every(month => month[field] === 0)).toBe(true);
+      expect(buildDataQualityAnnualTotals(energy, true).rows)
+        .toMatchObject([{ energyUse: expect.closeTo(1200), energyCost: expect.closeTo(59), [field]: 0 }]);
+      expect(firstValue(resolveCalendarizedUtility(snapshot, request, energyEntered.meters, { includeEmissions: true })))
+        .toMatchObject({ state: 'missing', value: null });
+
+      const massSnapshot = { ...snapshot, meters: [{ ...snapshot.meters[0], startingUnit: 'kg' }] };
+      const [mass] = canonicalProjection(massSnapshot, true).meters;
+      expect(buildDataQualityAnnualTotals(mass, true).rows)
+        .toMatchObject([{ [field]: expect.closeTo(0.01), energyCost: expect.closeTo(59) }]);
+    }
+  );
 
   it('converts and allocates a legacy Other bill across backward-calendarized months', () => {
     const { snapshot, request } = setup({}, {
