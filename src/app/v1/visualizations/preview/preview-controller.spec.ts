@@ -257,6 +257,24 @@ describe('visualization preview orchestration', () => {
     expect(controller.state().state).toBe('incompatible'); expect(resolve).not.toHaveBeenCalled();
   });
 
+  it('retries latest-data discovery before requesting chart values', async () => {
+    const message = 'The utility chart calculation timed out.';
+    const resolveDates = vi.fn(dates.resolve).mockRejectedValueOnce(new Error(message));
+    const evidence = visualizationEvidenceFixture(utilityVisualizationFixture());
+    const resolve = vi.fn<VisualizationSourceProvider['resolve']>(async request => ({ ...evidence.resolution, identity: request.identity }));
+    const { controller, definition } = setup({ provider: { resolve }, dates: { resolve: resolveDates } });
+    controller.update({ ...definition, period: { kind: 'rolling', count: 12, unit: 'month', basis: 'calendar', anchor: 'latest-data', includeIncomplete: false } }, identity);
+    await settle();
+    expect(controller.state()).toMatchObject({ state: 'error', message });
+    expect(resolve).not.toHaveBeenCalled();
+
+    controller.retry();
+    await settle();
+    expect(controller.state().state).toBe('ready');
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(resolve.mock.calls[0][0].dateContext.latestDataDate).toBe('2025-12-31');
+  });
+
   it('rejects provider evidence with a stale identity', async () => {
     const base = visualizationEvidenceFixture(utilityVisualizationFixture());
     const prepare = vi.fn(() => presentation); const { controller, definition } = setup({ provider: {

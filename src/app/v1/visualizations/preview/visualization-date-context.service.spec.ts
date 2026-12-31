@@ -3,7 +3,8 @@ import { visualizationSnapshot } from '../testing/visualization-test-fixtures';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { utilityVisualizationFixture } from '@domain/visualizations/testing/visualization-fixtures';
-import type { VisualizationSourceRequest } from '@domain/visualizations/visualization-source-provider';
+import { visualizationEvidenceFixture } from '@domain/visualizations/testing/visualization-provider-fixtures';
+import type { VisualizationSourceProvider } from '@domain/visualizations/visualization-source-provider';
 import { UtilityDataSession } from '../utility/utility-data-session.service';
 import { UtilitySourceProvider } from '../utility/utility-source-provider.service';
 import { VisualizationDateContextResolver } from './visualization-date-context.service';
@@ -46,10 +47,12 @@ describe('shared utility latest-data anchor', () => {
     const store = new AccountWorkspaceStore(), snapshot = visualizationSnapshot();
     store.publish({ ...snapshot, facilities: [...snapshot.facilities, { ...snapshot.facilities[0], guid: 'facility-b' }] });
     const data = { requiresGrid: vi.fn(() => false), acquire: vi.fn(async () => ({})), isCurrent: vi.fn(() => true) };
-    const resolve = vi.fn(async (request: VisualizationSourceRequest) => ({ identity: request.identity, state: 'ready', resolved: { data: { kind: 'time-series', rows: [
-      { end: '2026-01-31', values: { first: { state: 'observed', value: 0, provenance: 'measured', partial: false } } },
-      { end: '2026-02-28', values: { first: { state: 'missing', value: null, reason: 'Invalid saved inputs.' } } },
-      { end: '2026-03-31', values: { first: { state: 'excluded', value: null, reason: 'Retired.' } } }
+    const { resolution } = visualizationEvidenceFixture(utilityVisualizationFixture());
+    if (resolution.state !== 'ready') throw new Error('Expected ready utility evidence.');
+    const resolve = vi.fn<VisualizationSourceProvider['resolve']>(async request => ({ identity: request.identity, state: 'ready', resolved: { ...resolution.resolved, data: { kind: 'time-series', rows: [
+      { periodKey: '2026-01', start: '2026-01-01', end: '2026-01-31', values: { first: { state: 'observed', value: 0, provenance: 'measured', partial: false } } },
+      { periodKey: '2026-02', start: '2026-02-01', end: '2026-02-28', values: { first: { state: 'missing', value: null, reason: 'Invalid saved inputs.' } } },
+      { periodKey: '2026-03', start: '2026-03-01', end: '2026-03-31', values: { first: { state: 'excluded', value: null, reason: 'Retired.' } } }
     ] } } }));
     TestBed.configureTestingModule({ providers: [VisualizationDateContextResolver, { provide: AccountWorkspaceStore, useValue: store }, { provide: UtilityDataSession, useValue: data }, { provide: UtilitySourceProvider, useValue: { resolve } }] });
     const definition = { ...utilityVisualizationFixture(), period: { kind: 'rolling' as const, count: 12, unit: 'month' as const, anchor: 'latest-data' as const, basis: 'calendar' as const, includeIncomplete: true } };
@@ -62,6 +65,14 @@ describe('shared utility latest-data anchor', () => {
     expect((await dates.resolve(definition, identity, abort.signal)).latestDataDate).toBe('2026-01-31');
     expect(data.acquire).toHaveBeenCalledWith(identity, abort.signal, true, false);
     expect(resolve.mock.calls[0][0]).toMatchObject({ period: { kind: 'all-history' }, comparison: { kind: 'none' }, chart: { interval: 'monthly' } });
+  });
+  it('surfaces a failed utility calculation during latest-data discovery and can retry it', async () => {
+    const { dates, resolve, definition, identity } = setup();
+    const message = 'The utility chart calculation timed out.';
+    resolve.mockImplementationOnce(async request => ({ identity: request.identity, state: 'error', message }));
+
+    await expect(dates.resolve(definition, identity, new AbortController().signal)).rejects.toThrow(message);
+    await expect(dates.resolve(definition, identity, new AbortController().signal)).resolves.toMatchObject({ latestDataDate: '2026-01-31' });
   });
   it.each<NonNullable<VisualizationDefinition['chart']>>([
     { kind: 'scatter', interval: 'yearly', showFit: true },
