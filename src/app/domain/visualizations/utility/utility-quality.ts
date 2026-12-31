@@ -1,7 +1,7 @@
 import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import type { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import { buildCalendarizationSummaries } from '@domain/calculations/calanderization/calendarizationExample';
-import { getIsEnergyUnit } from '@shared/sharedHelperFunctions';
+import { checkShowSiteToSource, getIsEnergyUnit } from '@shared/sharedHelperFunctions';
 import { ConvertValue } from '@domain/calculations/conversions/convertValue';
 import { civilDate, monthRange, validCivil } from './utility-periods';
 import type { UtilityVisualizationSource } from '../visualization-definition';
@@ -13,6 +13,14 @@ export function utilityInputField(source: UtilityVisualizationSource, meter: Idb
     || meter.source === 'Other Fuels' && meter.scope === 2)) return 'totalVolume';
   return source.measure === 'cost' ? 'totalCost' : source.measure === 'consumption' && !['Electricity'].includes(meter.source)
     && !(getIsEnergyUnit(meter.startingUnit) && meter.scope !== 2) ? 'totalVolume' : 'totalEnergyUse';
+}
+
+export const INVALID_SITE_TO_SOURCE_FACTOR = 'The meter has an invalid site-to-source multiplier.';
+
+/** An applicable finite zero is measured Source energy, including for VPPA and REC agreements. */
+export function utilitySiteToSourceFactor(meter: IdbUtilityMeter): number | undefined {
+  if (!checkShowSiteToSource(meter.source, meter.includeInEnergy, meter.scope)) return 1;
+  return Number.isFinite(meter.siteToSource) && meter.siteToSource >= 0 ? meter.siteToSource : undefined;
 }
 
 /** A finite calendarized value cannot establish that an earlier saved-unit conversion succeeded. */

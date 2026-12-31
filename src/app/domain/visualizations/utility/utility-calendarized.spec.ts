@@ -11,7 +11,7 @@ import { visualizationSnapshot } from '@app/v1/visualizations/testing/visualizat
 import { getCalanderizedMeterData } from '@domain/calculations/calanderization/calanderizeMeters';
 import { resolveCalendarizedUtility } from './utility-calendarized';
 import { discoverUtilitySeries } from './utility-catalog';
-import { utilityMeasureKey } from './utility-selection';
+import { utilityMeasureKey, utilitySeriesId } from './utility-selection';
 import { buildWorkspaceCalendarizationRequest } from '@app/v1/shared/calendarization/workspace-calendarization-request';
 import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
 import { checkVisualizationCompatibility } from '../visualization-capabilities';
@@ -39,6 +39,50 @@ describe('calendarized utility projections', () => {
     ]);
     const cost = resolveCalendarizedUtility(snapshot, { ...request, source: { ...source, measure: 'cost' } }, projection.meters);
     expect(firstValue(cost)).toEqual({ state: 'observed', value: 50, provenance: 'estimated', partial: false });
+  });
+
+  it.each([4, 6])('retains measured zero Source energy for electricity agreement %s with distinct bills', agreementType => {
+    const { snapshot, request, source } = setup({ settings: { energyTreatment: { kind: 'pinned', value: 'source' } } }, {
+      meters: [meter({ agreementType, siteToSource: 0, meterReadingDataApplication: 'fullMonth' })],
+      meterData: [
+        reading({ guid: 'first', day: 5, totalEnergyUse: 40 }),
+        reading({ guid: 'second', day: 24, totalEnergyUse: 60 })
+      ]
+    });
+    const projection = canonicalProjection(snapshot, false, undefined, true);
+    expect(firstValue(resolveCalendarizedUtility(snapshot, request, projection.meters)))
+      .toEqual({ state: 'observed', value: 0, provenance: 'measured', partial: false });
+    const siteRequest: VisualizationSourceRequest = { ...request, source: { ...source, settings: { energyTreatment: { kind: 'pinned', value: 'site' } } } };
+    expect(firstValue(resolveCalendarizedUtility(snapshot, siteRequest, canonicalProjection(snapshot, false).meters)))
+      .toMatchObject({ state: 'observed', value: expect.closeTo(100) });
+  });
+
+  it.each([-1, Infinity, NaN, undefined])('isolates an invalid Source energy factor %s without losing other contributions', siteToSource => {
+    const invalidMeter = meter({ guid: 'gas', source: 'Natural Gas', siteToSource, meterReadingDataApplication: 'fullMonth',
+      noLongerInUse: true, noLongerInUseYear: 2026, noLongerInUseMonth: 0 });
+    const electricity = meter({ meterReadingDataApplication: 'fullMonth' });
+    const { snapshot, request, source } = setup({
+      settings: { energyTreatment: { kind: 'pinned', value: 'source' } },
+      selection: { kind: 'fixed', resource: 'meter', guids: [invalidMeter.guid, electricity.guid] }
+    }, {
+      meters: [invalidMeter, electricity],
+      meterData: [
+        reading({ guid: 'gas-january', meterId: invalidMeter.guid, totalEnergyUse: 300 }),
+        reading({ guid: 'gas-february', meterId: invalidMeter.guid, month: 2, totalEnergyUse: 400 }),
+        reading({ guid: 'electricity-january', totalEnergyUse: 100 }),
+        reading({ guid: 'electricity-february', month: 2, totalEnergyUse: 200 })
+      ]
+    });
+    const projection = canonicalProjection(snapshot, false, undefined, true);
+    const actual = ready(resolveCalendarizedUtility(snapshot, request, projection.meters));
+    const gas = utilitySeriesId(source.id, invalidMeter.guid), power = utilitySeriesId(source.id, electricity.guid);
+    expect(actual.rows[0].values[gas]).toMatchObject({ state: 'missing', value: null, reason: expect.stringContaining('invalid site-to-source multiplier') });
+    expect(actual.rows[1].values[gas]).toMatchObject({ state: 'excluded', value: null, reason: expect.stringContaining('Retired') });
+    expect(actual.rows[0].values[power]).toMatchObject({ state: 'observed', value: expect.closeTo(300), partial: false });
+    expect(actual.quality.warnings).toContainEqual(expect.stringContaining('invalid site-to-source multiplier'));
+    const totalRequest: VisualizationSourceRequest = { ...request, source: { ...source, groupBy: 'total', aggregation: 'sum' } };
+    expect(firstValue(resolveCalendarizedUtility(snapshot, totalRequest, projection.meters)))
+      .toMatchObject({ state: 'observed', value: expect.closeTo(300), partial: true });
   });
 
   it('qualifies split-bill energy coverage using the saved and converted units', () => {
@@ -166,13 +210,13 @@ describe('calendarized utility projections', () => {
     return calendarizedMeter(snapshot.meters[meterIndex], values.map((value, index) => monthlyData({ monthNumValue: index, year: 2026,
       date: new Date(2026, index, 1), energyUse: value, energyConsumption: value, energyCost: value })), { energyUnit: 'kWh', consumptionUnit: 'kWh' });
   }
-  function canonicalProjection(snapshot: AccountWorkspaceSnapshot, includeEmissions: boolean, emissionsRates?: readonly SubregionEmissions[]) {
+  function canonicalProjection(snapshot: AccountWorkspaceSnapshot, includeEmissions: boolean, emissionsRates?: readonly SubregionEmissions[], energyIsSource = false) {
     const built = buildWorkspaceCalendarizationRequest(snapshot), p = built.payload;
     const ratesUsed = emissionsRates ?? p.co2Emissions;
     const calculated = getCalanderizedMeterData(p.meters, p.allMeterData, p.accountOrFacility, p.monthDisplayShort,
       p.calanderizationOptions, [...ratesUsed], p.customFuels, p.facilities, p.assessmentReportVersion, p.customGWPs);
     const projection = projectWorkspaceCalendarization({ state: 'ready', accountGuid: snapshot.account.guid, inputFingerprint: built.inputFingerprint, meters: calculated }, snapshot,
-      { context: { kind: 'account', guid: snapshot.account.guid }, meterGuids: snapshot.meters.map(item => item.guid), energyIsSource: false, includeEmissions });
+      { context: { kind: 'account', guid: snapshot.account.guid }, meterGuids: snapshot.meters.map(item => item.guid), energyIsSource, includeEmissions });
     expect(projection.state).toBe('ready');
     expect(projection.projection?.includeEmissions).toBe(includeEmissions);
     return { ...projection, emissionsRates: ratesUsed };

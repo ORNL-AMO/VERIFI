@@ -11,13 +11,15 @@ import type { IdbUtilityMeter } from '@data/models/idbModels/utilityMeter';
 import type { IdbUtilityMeterData } from '@data/models/idbModels/utilityMeterData';
 import type { SubregionEmissions } from '@data/models/eGridEmissions';
 import { ConvertValue } from '@domain/calculations/conversions/convertValue';
-import { checkShowSiteToSource } from '@shared/sharedHelperFunctions';
 import type { UtilityVisualizationSource } from '../visualization-definition';
 import type { ResolvedVisualizationPeriod, VisualizationData, VisualizationObservation, VisualizationSourceRequest, VisualizationSourceResolution } from '../visualization-source-provider';
 import { utilityChartSupport } from './utility-capabilities';
 import { discoverUtilitySeries, utilityMeterEligible } from './utility-catalog';
 import { civilDate, fiscalRange, fiscalYear, monthRange, overlaps, parseCivil, resolveUtilityRanges, validCivil } from './utility-periods';
-import { aggregateUtilityObservations, prepareCalendarizedObservations, readingCivil, unrecordedCalendarizedObservation, unavailableObservation, utilityInputField, utilityInputUnitError } from './utility-quality';
+import {
+  aggregateUtilityObservations, INVALID_SITE_TO_SOURCE_FACTOR, prepareCalendarizedObservations, readingCivil, unrecordedCalendarizedObservation,
+  unavailableObservation, utilityInputField, utilityInputUnitError, utilitySiteToSourceFactor
+} from './utility-quality';
 import { resolveUtilitySelection, utilityBuckets, utilityOwner, utilitySeriesId } from './utility-selection';
 import { utilityEmissionsInputError } from './native/emissions-inputs';
 
@@ -238,8 +240,10 @@ function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisuali
   if (source.measure === 'energy' && projected) {
     const requested = source.settings?.energyTreatment?.kind === 'pinned' ? source.settings.energyTreatment.value === 'source' : projected.energyIsSource;
     if (requested !== projected.energyIsSource) throw new Error('The canonical energy projection does not match the requested site/source treatment.');
-    if (projected.energyIsSource && checkShowSiteToSource(meter.source, meter.includeInEnergy, meter.scope) && (!Number.isFinite(meter.siteToSource) || meter.siteToSource <= 0)) throw new Error('A selected meter has an invalid site-to-source multiplier.');
   }
+  const factorError = source.measure === 'energy' && projected?.energyIsSource && utilitySiteToSourceFactor(meter) === undefined
+    ? INVALID_SITE_TO_SOURCE_FACTOR : undefined;
+  const inputError = savedUnitError ?? factorError;
   const monthlyByKey = new Map<string, MonthlyData>(), duplicateKeys = new Set<string>();
   for (const month of projected?.monthlyData ?? []) {
     const key = `${month.year}-${String(month.monthNumValue + 1).padStart(2, '0')}`;
@@ -257,7 +261,7 @@ function projectMeter(snapshot: AccountWorkspaceSnapshot, source: UtilityVisuali
     let observation = ownershipInvalid ? unavailableObservation('Saved readings contradict their meter ownership.')
       : duplicateKeys.has(key) ? unavailableObservation('Duplicate canonical monthly results cannot be safely aggregated.')
       : evidence.observation;
-    if (savedUnitError && observation.state !== 'excluded') observation = unavailableObservation(savedUnitError);
+    if (inputError && observation.state !== 'excluded') observation = unavailableObservation(inputError);
     const candidates = evidence.candidates;
     if (observation.state === 'observed' && !meter.canBeNegative && source.measure !== 'cost'
       && candidates.some(reading => reading[inputField] < 0)) observation = unavailableObservation('Negative usage is invalid for this meter.');

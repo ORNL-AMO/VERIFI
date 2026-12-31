@@ -84,6 +84,24 @@ describe('native utility observations', () => {
     expect(actual.resolved.series[0]).toMatchObject({ unit: 'MWh', energyTreatment: 'source', label: saved.meters[0].name });
   });
 
+  it.each([
+    { source: 'Electricity', agreementType: 4 },
+    { source: 'Electricity', agreementType: 6 },
+    { source: 'Natural Gas', agreementType: 1 }
+  ] as const)('preserves a saved zero factor for $source agreement $agreementType', settings => {
+    const { saved, request } = setup({ settings: { energyTreatment: { kind: 'pinned', value: 'source' } } },
+      { meters: [meter({ ...settings, siteToSource: 0 })], meterData: [reading({ totalEnergyUse: 100 })] });
+    expect(ready(resolveNativeUtility(saved, request)).first).toMatchObject({ state: 'observed', value: 0, partial: false });
+  });
+
+  it('rejects a genuinely invalid applicable factor only in Source energy', () => {
+    const { saved, request, source } = setup({ settings: { energyTreatment: { kind: 'pinned', value: 'source' } } },
+      { meters: [meter({ siteToSource: -1 })], meterData: [reading({ totalEnergyUse: 100 })] });
+    expect(resolveNativeUtility(saved, request)).toMatchObject({ state: 'unsupported', message: expect.stringContaining('invalid site-to-source multiplier') });
+    const siteRequest: VisualizationSourceRequest = { ...request, source: { ...source, settings: { energyTreatment: { kind: 'pinned', value: 'site' } } } };
+    expect(ready(resolveNativeUtility(saved, siteRequest)).first).toMatchObject({ state: 'observed', value: 100 });
+  });
+
   it('converts water consumption using its physical unit and rejects an incompatible energy unit', () => {
     const water = meter({ source: 'Water Intake', startingUnit: 'gal' });
     const { saved, request } = setup({ measure: 'consumption', settings: { unit: { kind: 'pinned', value: 'kgal' } } },
