@@ -32,8 +32,17 @@
                 <span class="facility-total-card__reading">
                   @if (card.total; as total) {
                     <strong>{{ card.kind === 'cost' ? (total.value | currency:'USD':'symbol':'1.0-0') : (total.value | number:'1.0-0') }}</strong>
-                    @if (card.unit && card.kind !== 'cost') { <span class="facility-total-card__unit">{{ card.unit }}</span> }
+                    @let unit = card.previous?.unit ?? card.unit;
+                    @if (unit && card.kind !== 'cost') { <span class="facility-total-card__unit">{{ unit }}</span> }
                     @if (total.partial) { <span class="facility-total-card__status">Partial</span> }
+                    @if (card.previous; as previous) {
+                      <small class="facility-total-card__previous">
+                        Previous · {{ previous.range.start | date:'MMM yyyy':'UTC' }} – {{ previous.range.end | date:'MMM yyyy':'UTC' }}
+                        @if (previous.basis) { · {{ previous.basis }} energy }
+                      </small>
+                    }
+                  } @else if (card.state === 'loading') {
+                    <span class="facility-total-card__unit">Calculating…</span>
                   } @else {
                     <strong aria-hidden="true">—</strong><span class="facility-total-card__unit">Unavailable</span>
                   }
@@ -46,13 +55,14 @@
               Some utility totals could not be calculated.
               <button type="button" class="v1-btn v1-btn--quiet v1-btn--sm" (click)="retry()">Retry totals</button>
             </div>
-          } @else if (!summary.hasReadings) {
+          }
+          @if (summary.loading) {
+            <p class="facility-totals__message" role="status"><app-ui-icon name="loading" spin/>Calculating utility totals…</p>
+          } @else if (!summary.failed && !summary.hasReadings) {
             <p class="facility-totals__message">No usable monthly utility data for this period.
               <a [routerLink]="current.metersRoute" [queryParams]="current.metersQuery">Open Meters</a>
             </p>
           }
-        } @else {
-          <p class="facility-totals__message" role="status"><app-ui-icon name="loading" spin/>Calculating utility totals…</p>
         }
       </section>
     }
@@ -71,7 +81,7 @@
       }
       <app-home-utility-treemap id="home-utility-breakdown" [accountGuid]="current.accountGuid" [facilities]="current.facilities"
         [facilityGuid]="current.selectedFacility?.guid" [metric]="metric" [periodLabel]="periodLabel" [groups]="summary?.groupTotals"
-        [loading]="!summary" [failed]="summary?.metricFailed ?? false"/>
+        [loading]="summary?.metricLoading ?? false" [failed]="summary?.metricFailed ?? false"/>
     </div>
   }
 </div>

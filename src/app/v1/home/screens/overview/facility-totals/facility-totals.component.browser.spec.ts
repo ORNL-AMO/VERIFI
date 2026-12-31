@@ -1,0 +1,153 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
+import { getNewIdbUtilityMeterGroup } from '@data/models/idbModels/utilityMeterGroup';
+import type { HomeDisplayDefaults } from '@domain/home/home-dashboard';
+import { civilMonthIndex } from '@domain/visualizations/visualization-periods';
+import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
+import { meter, reading } from '@app/v1/data/meters/facility-meters.testing';
+import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
+import { PreviewRegistry } from '@app/v1/visualizations/preview/preview-registry';
+import { vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { HomeContext } from '../../../context/home-context.service';
+import { HomeBrowseSession } from '../../../display/home-browse-session.service';
+import { HomePrintState } from '../../../display/home-print-state.service';
+import { HomeUtilityHistory } from '../../../display/home-utility-history.service';
+import { HomeModule } from '../../../home.module';
+import { homeSnapshot } from '../../../testing/home-testing';
+import { HomeFacilityTotalsComponent } from './facility-totals.component';
+
+function ready(request: VisualizationSourceRequest, value: number): VisualizationSourceResolution {
+  const { identity, source } = request;
+  if (source.kind !== 'utility' || source.selection?.kind !== 'fixed') throw new Error('Expected selected utility meters.');
+  const unit = source.settings?.unit?.kind === 'pinned' ? source.settings.unit.value
+    : source.id === 'water' ? 'gal' : source.id === 'cost' ? 'USD' : 'kWh';
+  const series = source.selection.guids.map(guid => ({ id: guid, resourceGuid: guid,
+    sourceId: source.id, metric: source.measure, label: guid, unit, dimension: source.measure, additive: true }));
+  return { identity, state: 'ready', resolved: {
+    data: { kind: 'time-series', rows: [{ periodKey: '2025-01', start: '2025-01-01', end: '2025-01-31',
+      values: Object.fromEntries(series.map(item => [item.id, { state: 'observed' as const, value, provenance: 'measured' as const, partial: false }])) }] },
+    alignment: { kind: 'civil-month', key: 'monthly' }, series, periods: [], references: [], provenance: ['measured'],
+    quality: { partial: false, warnings: [] }
+  } };
+}
+
+function setup() {
+  const initial = homeSnapshot();
+  const owner = signal({ kind: 'account' as const, guid: initial.account.guid });
+  const snapshot = {
+    ...initial,
+    account: { ...initial.account, isSingleFacilityCompany: true, energyUnit: 'kWh' as const, volumeLiquidUnit: 'gal' as const, energyIsSource: false },
+    meters: [meter({ guid: 'electricity', groupId: 'group-a' }), meter({ guid: 'intake', source: 'Water Intake', startingUnit: 'gal' })],
+    meterGroups: [{ ...getNewIdbUtilityMeterGroup('Energy', 'Production', initial.facilities[0].guid, initial.account.guid), guid: 'group-a' }],
+    meterData: [reading({ meterId: 'electricity', year: 2025, month: 1, totalCost: 10 })]
+  };
+  const display = signal<HomeDisplayDefaults>({});
+  const printing = signal(false);
+  const pending: { request: VisualizationSourceRequest; abort: AbortSignal; complete(value: number): void; fail(): void }[] = [];
+  const resolve = (request: VisualizationSourceRequest, abort: AbortSignal) => new Promise<VisualizationSourceResolution>(finish => {
+    pending.push({ request, abort, complete: value => finish(ready(request, value)),
+      fail: () => finish({ identity: request.identity, state: 'error', message: 'Unavailable.' }) });
+  });
+  TestBed.configureTestingModule({ imports: [HomeModule], providers: [
+    provideRouter([]),
+    { provide: HomeContext, useFactory: (workspace: AccountWorkspaceStore) => ({ workspace, owner }), deps: [AccountWorkspaceStore] },
+    { provide: HomeBrowseSession, useValue: { effective: display } },
+    { provide: HomeUtilityHistory, useValue: { current: signal({ months: [civilMonthIndex('2025-01-01')] }), retry: vi.fn() } },
+    { provide: HomePrintState, useValue: { active: printing } },
+    { provide: WorkspaceCalendarizationService, useValue: { currentInputFingerprint: signal('saved readings') } },
+    { provide: PreviewRegistry, useValue: { provider: () => ({ resolve }) } }
+  ] });
+  const workspace = TestBed.inject(AccountWorkspaceStore);
+  workspace.publish(snapshot);
+  const mount = () => {
+    const fixture = TestBed.createComponent(HomeFacilityTotalsComponent);
+    fixture.detectChanges();
+    return fixture;
+  };
+  const advance = async () => { await Promise.resolve(); await Promise.resolve(); TestBed.tick(); };
+  const calls = (kind: string) => pending.filter(item => item.request.source.id === kind);
+  return { workspace, snapshot, display, printing, mount, advance, calls };
+}
+
+const card = (label: string) => page.getByRole('button', { name: new RegExp(label) });
+
+describe('Overview utility totals', () => {
+  it('displays each total as it arrives and retries a failed card without recalculating its ready neighbors', async () => {
+    const { mount, advance, calls } = setup();
+    mount();
+    const energy = card('Energy consumption'), water = card('Water consumption'), cost = card('Cost');
+    await expect.element(energy.getByText('Calculating…')).toBeVisible();
+    calls('energy')[0].complete(20); await advance();
+    await expect.element(energy.getByText('20', { exact: true })).toBeVisible();
+    await expect.element(water.getByText('Calculating…')).toBeVisible();
+    await expect.element(cost.getByText('Calculating…')).toBeVisible();
+    calls('water')[0].fail(); calls('cost')[0].complete(30); await advance();
+    await expect.element(water.getByText('Unavailable')).toBeVisible();
+    await expect.element(cost.getByText('$30', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Retry totals' }).click(); await advance();
+    expect(calls('energy')).toHaveLength(1);
+    expect(calls('cost')).toHaveLength(1);
+    expect(calls('water')).toHaveLength(2);
+    calls('water')[1].complete(40); await advance();
+    await expect.element(water.getByText('40', { exact: true })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Retry totals' })).not.toBeInTheDocument();
+  });
+
+  it('reuses compact ready totals on return, labels prior units and basis through a refresh, and prints only current values', async () => {
+    const { mount, advance, calls, display, printing, workspace, snapshot } = setup();
+    const original = mount();
+    calls('energy')[0].complete(21); calls('water')[0].complete(31); calls('cost')[0].complete(41); await advance();
+    const energy = card('Energy consumption'), water = card('Water consumption'), cost = card('Cost');
+    await expect.element(energy.getByText('21', { exact: true })).toBeVisible();
+    original.destroy();
+    mount(); await advance();
+    await expect.element(energy.getByText('21', { exact: true })).toBeVisible();
+    expect(calls('energy')).toHaveLength(1);
+    expect(calls('water')).toHaveLength(1);
+    expect(calls('cost')).toHaveLength(1);
+
+    display.set({ displaySettings: { units: { energy: { kind: 'pinned', value: 'MMBtu' } },
+      energyTreatment: { kind: 'pinned', value: 'source' } } });
+    await advance();
+    await expect.element(energy.getByText('21', { exact: true })).toBeVisible();
+    await expect.element(energy.getByText('kWh', { exact: true })).toBeVisible();
+    await expect.element(energy).toHaveTextContent(/Previous\s*·\s*Feb 2024\s*–\s*Jan 2025\s*·\s*Site energy/);
+    await expect.element(water.getByText('31', { exact: true })).toBeVisible();
+    await expect.element(cost.getByText('$41', { exact: true })).toBeVisible();
+    printing.set(true); await advance();
+    await expect.element(energy.getByText('21', { exact: true })).not.toBeInTheDocument();
+    await expect.element(water.getByText('31', { exact: true })).toBeVisible();
+    printing.set(false); await advance();
+    calls('energy')[1].complete(3); await advance();
+    await expect.element(energy.getByText('3', { exact: true })).toBeVisible();
+    await expect.element(energy.getByText('MMBtu', { exact: true })).toBeVisible();
+
+    workspace.publishCommitted({ ...snapshot, meterGroups: [{ ...snapshot.meterGroups[0], name: 'New production' }] }, {}); await advance();
+    expect(calls('energy')).toHaveLength(3);
+    calls('energy')[2].complete(3); await advance();
+    await page.getByText('Explore facilities', { exact: true }).click();
+    await page.getByRole('button', { name: 'Explore Facility A' }).click();
+    await expect.element(page.getByText('New production', { exact: true })).toBeVisible();
+  });
+
+  it('rejects obsolete totals following a date change and discards ready values for a new account session', async () => {
+    const { mount, advance, calls, display, workspace, snapshot } = setup();
+    mount();
+    const energy = card('Energy consumption');
+    display.set({ period: { kind: 'fixed', basis: 'calendar', start: '2025-01-01', end: '2025-01-31' } });
+    await advance();
+    expect(calls('energy')[0].abort.aborted).toBe(true);
+    calls('energy')[1].complete(7); await advance();
+    await expect.element(energy.getByText('7', { exact: true })).toBeVisible();
+    calls('energy')[0].complete(85); await advance();
+    await expect.element(energy.getByText('7', { exact: true })).toBeVisible();
+
+    workspace.publish(snapshot); await advance();
+    expect(calls('energy')).toHaveLength(3);
+    await expect.element(energy.getByText('7', { exact: true })).not.toBeInTheDocument();
+    await expect.element(energy.getByText('Calculating…')).toBeVisible();
+  });
+});

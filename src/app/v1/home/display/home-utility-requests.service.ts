@@ -55,22 +55,25 @@ export class HomeUtilityRequests {
     }
   }
 
+  requestKey(request: HomeUtilityRequest): string | undefined {
+    const snapshot = this.workspace.snapshot(), fingerprint = this.calendarization.currentInputFingerprint();
+    if (!snapshot || snapshot.account.guid !== request.accountGuid || !this.workspace.isReady() || !fingerprint) return;
+    const { scope } = request;
+    const owner = scope.kind === 'facility' ? snapshot.facilities.find(item => item.guid === scope.facilityGuid) : snapshot.account;
+    if (!owner) return;
+    // The canonical fingerprint intentionally omits the owner's display and fiscal settings.
+    const settings = [owner.energyUnit, owner.energyIsSource, owner.volumeLiquidUnit, owner.volumeGasUnit, owner.massUnit,
+      'vehicleCollectionType' in owner ? owner.vehicleCollectionType : undefined,
+      'vehicleDistanceUnit' in owner ? owner.vehicleDistanceUnit : undefined,
+      owner.fiscalYear, owner.fiscalYearMonth, owner.fiscalYearCalendarEnd];
+    return JSON.stringify([this.workspace.sessionRevision(), fingerprint, request, settings]);
+  }
+
   /** Reuse the latest successful result across unrelated saves and cancel any request that loses ownership. */
   observe(input: Signal<HomeUtilityRequest | undefined>, attempt: Signal<number>): Signal<VisualizationSourceResolution | undefined> {
     const wanted = computed(() => {
-      const request = input(), snapshot = this.workspace.snapshot();
-      const fingerprint = this.calendarization.currentInputFingerprint();
-      if (!request || !snapshot || snapshot.account.guid !== request.accountGuid || !this.workspace.isReady() || !fingerprint) return;
-      const { scope } = request;
-      const owner = scope.kind === 'facility' ? snapshot.facilities.find(item => item.guid === scope.facilityGuid) : snapshot.account;
-      if (!owner) return;
-      // The canonical fingerprint intentionally omits the owner's display and fiscal settings.
-      const settings = [owner.energyUnit, owner.energyIsSource, owner.volumeLiquidUnit, owner.volumeGasUnit, owner.massUnit,
-        'vehicleCollectionType' in owner ? owner.vehicleCollectionType : undefined,
-        'vehicleDistanceUnit' in owner ? owner.vehicleDistanceUnit : undefined,
-        owner.fiscalYear, owner.fiscalYearMonth, owner.fiscalYearCalendarEnd];
-      const key = JSON.stringify([this.workspace.sessionRevision(), fingerprint, request, settings, attempt()]);
-      return { key, request };
+      const request = input(), key = request && this.requestKey(request);
+      return request && key ? { key: JSON.stringify([key, attempt()]), request } : undefined;
     });
     const completed = signal<{ readonly key: string; readonly revision: number; readonly resolution: VisualizationSourceResolution } | undefined>(undefined);
     effect(cleanup => {

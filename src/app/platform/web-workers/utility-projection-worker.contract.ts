@@ -19,16 +19,21 @@ type PackedMeter = Omit<CalanderizedMeter, 'meter' | 'monthlyData'> & {
   readonly months: Float64Array;
 };
 
-/** Monthly energy requests only. Other quantity, emission, and charge evidence uses the existing synchronous resolver. */
-export interface UtilityProjectionWorkerRequest {
+/** Canonical utility inputs shared by the monthly projection and history workers. */
+export interface UtilityProjectionWorkerInputs {
   readonly snapshot: Omit<UtilitySnapshot, 'meterData'>;
   readonly canonical: Omit<WorkspaceCalendarizationBaseResult, 'meters'>;
   readonly meters: readonly PackedMeter[];
-  readonly request: VisualizationSourceRequest;
   readonly bills: Float64Array;
+  readonly billVolumes?: Float64Array;
   readonly billGuids: readonly string[];
   readonly billOwners: readonly string[];
   readonly legacyBills: ReadonlyMap<number, IdbUtilityMeterData>;
+}
+
+/** Monthly energy requests only. Other quantity, emission, and charge evidence uses the existing synchronous resolver. */
+export interface UtilityProjectionWorkerRequest extends UtilityProjectionWorkerInputs {
+  readonly request: VisualizationSourceRequest;
 }
 
 function numeric(value: number | undefined): number {
@@ -37,6 +42,11 @@ function numeric(value: number | undefined): number {
 
 export function packUtilityProjection(snapshot: UtilitySnapshot, canonical: WorkspaceCalendarizationBaseResult,
   request: VisualizationSourceRequest, selected: ReadonlySet<string>): UtilityProjectionWorkerRequest {
+  return { ...packUtilityProjectionInputs(snapshot, canonical, selected), request };
+}
+
+export function packUtilityProjectionInputs(snapshot: UtilitySnapshot, canonical: WorkspaceCalendarizationBaseResult,
+  selected: ReadonlySet<string>, options?: { readonly includeVolume: boolean }): UtilityProjectionWorkerInputs {
   const { state, accountGuid, inputFingerprint, error } = canonical;
   const meters = canonical.meters.filter(meter => selected.has(meter.meter.guid)).map(({ meter, monthlyData, ...display }) => {
     const months = new Float64Array(monthlyData.length * MONTH_COLUMNS);
@@ -58,6 +68,7 @@ export function packUtilityProjection(snapshot: UtilitySnapshot, canonical: Work
   const readingsByMeter = indexUtilityReadings(snapshot.meterData);
   const selectedBills = [...selected].flatMap(guid => readingsByMeter.get(guid) ?? []);
   const bills = new Float64Array(selectedBills.length * BILL_COLUMNS);
+  const billVolumes = options?.includeVolume ? new Float64Array(selectedBills.length) : undefined;
   const billGuids: string[] = [], owners = new Map<string, number>();
   const legacyBills = new Map<number, IdbUtilityMeterData>();
   const ownerIndex = (guid: string) => {
@@ -83,26 +94,34 @@ export function packUtilityProjection(snapshot: UtilitySnapshot, canonical: Work
     bills[offset + 6] = numeric(bill.totalEnergyUse);
     bills[offset + 7] = numeric(bill.totalCost);
     bills[offset + 8] = bill.isEstimated === undefined ? NaN : Number(bill.isEstimated);
+    if (billVolumes) billVolumes[row] = numeric(bill.totalVolume);
   }
   const { account, facilities, meterGroups } = snapshot;
   return {
     snapshot: { account, facilities, meters: snapshot.meters, meterGroups, customEmissions: [], customFuels: [], customGWPs: [] },
-    canonical: { state, accountGuid, inputFingerprint, error }, meters, request, bills, billGuids,
+    canonical: { state, accountGuid, inputFingerprint, error }, meters, bills, billVolumes, billGuids,
     billOwners: [...owners.keys()], legacyBills
   };
 }
 
-export function utilityProjectionInputTransfers(input: UtilityProjectionWorkerRequest): Transferable[] {
-  return [input.bills.buffer, ...input.meters.map(meter => meter.months.buffer)];
+export function utilityProjectionInputTransfers(input: UtilityProjectionWorkerInputs): Transferable[] {
+  return [input.bills.buffer, ...(input.billVolumes ? [input.billVolumes.buffer] : []), ...input.meters.map(meter => meter.months.buffer)];
 }
 
 export function calculateUtilityProjection(input: UtilityProjectionWorkerRequest): VisualizationSourceResolution {
-  const { snapshot, canonical, meters, request, bills, billGuids, billOwners, legacyBills } = input;
+  const { request } = input;
   if (request.source.kind !== 'utility' || request.source.measure !== 'energy' || request.source.dataMode !== 'calendarized'
     || request.chart.kind !== 'time-series' || request.chart.interval !== 'monthly' || request.chart.yearToDate) {
     return { identity: request.identity, state: 'unsupported', message: 'Choose a calendarized monthly energy chart.' };
   }
+  const { snapshot, canonical } = unpackUtilityProjectionInputs(input);
+  return resolveUtilityDisplayProjection(snapshot, request, canonical);
+}
 
+export function unpackUtilityProjectionInputs(input: UtilityProjectionWorkerInputs): {
+  snapshot: UtilitySnapshot; canonical: WorkspaceCalendarizationBaseResult;
+} {
+  const { snapshot, canonical, meters, bills, billVolumes, billGuids, billOwners, legacyBills } = input;
   const byMeter = new Map(snapshot.meters.map(meter => [meter.guid, meter]));
   const emissions = getZeroEmissionsResults();
   const unpacked = meters.map(({ meterGuid, months, ...display }): CalanderizedMeter => {
@@ -126,11 +145,11 @@ export function calculateUtilityProjection(input: UtilityProjectionWorkerRequest
       guid, createdDate: undefined, modifiedDate: undefined,
       meterId: snapshot.meters[bills[offset]].guid, accountId: billOwners[bills[offset + 1]],
       facilityId: billOwners[bills[offset + 2]], year: bills[offset + 3], month: bills[offset + 4], day: bills[offset + 5],
-      totalEnergyUse: bills[offset + 6], totalCost: bills[offset + 7], migratedDates: true, checked: false,
+      totalEnergyUse: bills[offset + 6], totalCost: bills[offset + 7], totalVolume: billVolumes?.[row], migratedDates: true, checked: false,
       isEstimated: Number.isNaN(bills[offset + 8]) ? undefined : Boolean(bills[offset + 8])
     };
   });
-  return resolveUtilityDisplayProjection({ ...snapshot, meterData }, request, { ...canonical, meters: unpacked });
+  return { snapshot: { ...snapshot, meterData }, canonical: { ...canonical, meters: unpacked } };
 }
 
 type ReadyResolution = Extract<VisualizationSourceResolution, { state: 'ready' }>;
