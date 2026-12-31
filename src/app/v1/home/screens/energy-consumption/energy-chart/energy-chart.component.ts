@@ -1,6 +1,6 @@
 import { formatDate, formatNumber } from '@angular/common';
 import { TemplatePortal } from '@angular/cdk/portal';
-import { Component, ElementRef, Injector, TemplateRef, ViewContainerRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, Injector, TemplateRef, ViewContainerRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import type { MeterSource } from '@data/models/constantsAndTypes';
 import type { EnergyPoint } from '@domain/home/home-energy-consumption';
@@ -17,10 +17,26 @@ import type { EnergyNavigationInfo } from '../../../display/home-browse-session.
 import { HomePrintState } from '../../../display/home-print-state.service';
 
 const formatEnergyValue = (value: number) => formatNumber(value, 'en-US', '1.0-0');
+const tableMonth = (date: string) => formatDate(date, 'MMM yyyy', 'en-US', 'UTC');
 const sourceColor = (index: number) => `var(--v1-chart-series-${index % 4 + 1})`;
 const heatmapRowHeight = 16;
 
 type ChartTotal = { readonly value?: number; readonly closed?: boolean; readonly includesAnnualAllocation?: boolean };
+type FacilityChartLink = { readonly route: readonly string[]; readonly info: EnergyNavigationInfo };
+interface ChartTableRow {
+  readonly id: string;
+  readonly label: string;
+  readonly values: readonly (ChartTotal | undefined)[];
+  readonly period?: string;
+  readonly inProgress?: boolean;
+  readonly link?: FacilityChartLink;
+}
+interface ChartTable {
+  readonly heading: string;
+  readonly columns: readonly { readonly id: string; readonly label: string; readonly total?: true }[];
+  readonly rows: readonly ChartTableRow[];
+  readonly footer?: ChartTableRow;
+}
 
 function clipboardAmount(amount: ChartTotal | undefined): string {
   if (amount?.value !== undefined) return formatEnergyValue(amount.value).replaceAll(',', '');
@@ -41,7 +57,7 @@ function clipboardLabel(label: string): string {
 export class EnergyChartComponent {
   readonly kind = input.required<'monthly' | 'annual' | 'source' | 'monthly-by-year'>();
   readonly points = input.required<readonly EnergyPoint[]>();
-  readonly groups = input.required<readonly { id: string; label: string; link?: { route: readonly string[]; info: EnergyNavigationInfo } }[]>();
+  readonly groups = input.required<readonly { id: string; label: string; link?: FacilityChartLink }[]>();
   readonly unit = input.required<string>();
   readonly availableSources = input<readonly MeterSource[]>([]);
   readonly selectedSource = input<MeterSource | null>(null);
@@ -52,6 +68,8 @@ export class EnergyChartComponent {
   readonly selectedPeriod = input<HomeMonthRange>();
   readonly usesSourceLegend = computed(() => this.kind() === 'monthly' || (this.kind() === 'annual' && !this.facilityHeatmap()));
   readonly printing = inject(HomePrintState);
+  readonly preparingPrint = signal(false);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly modal = inject(ModalPortalService);
   private readonly router = inject(Router);
   private readonly container = inject(ViewContainerRef);
@@ -65,6 +83,19 @@ export class EnergyChartComponent {
   });
   readonly dataSheetOpen = computed(() => this.modal.activePortal() === this.dataPortal);
   readonly copyStatus = signal<'idle' | 'copying' | 'copied' | 'error'>('idle');
+  @HostListener('window:beforeprint')
+  renderPrintTable(): void {
+    if (!this.hasDataTable()) return;
+    // Chromium can capture the page before a media-query signal schedules a render.
+    this.preparingPrint.set(true);
+    this.changeDetector.detectChanges();
+  }
+
+  @HostListener('window:afterprint')
+  releasePrintTable(): void {
+    this.preparingPrint.set(false);
+  }
+
   openDataSheet(template: TemplateRef<unknown>): void {
     if (this.modal.activePortal()) return;
     this.copyStatus.set('idle');
@@ -102,45 +133,71 @@ export class EnergyChartComponent {
     if (!portal || this.copyStatus() === 'copying') return;
     this.copyStatus.set('copying');
     try {
-      const rows = this.facilityHeatmap() ? this.facilityClipboardRows()
-        : this.kind() === 'annual' ? this.annualSourceClipboardRows()
-        : this.kind() === 'monthly-by-year' ? this.yearComparisonClipboardRows() : this.monthlyClipboardRows();
-      await navigator.clipboard.writeText(rows.map(row => row.join('\t')).join('\n'));
+      const { heading, columns, rows, footer } = this.chartTable();
+      const unit = this.unit();
+      const header = [heading, ...columns.map(column => clipboardLabel(`${column.label} (${unit})`))];
+      const body = (footer ? [...rows, footer] : rows).map(row => {
+        const label = row.period ? `${row.label} (${row.period})${row.inProgress ? ' · In progress' : ''}` : row.label;
+        return [clipboardLabel(label), ...row.values.map(clipboardAmount)];
+      });
+      await navigator.clipboard.writeText([header, ...body].map(row => row.join('\t')).join('\n'));
       if (this.dataPortal === portal) this.copyStatus.set('copied');
     } catch {
       if (this.dataPortal === portal) this.copyStatus.set('error');
     }
   }
-  private monthlyClipboardRows(): string[][] {
-    const unit = this.unit(), totals = this.periodTotals();
-    const header = ['Month', ...this.groups().map(group => clipboardLabel(`${group.label} (${unit})`)), `Total (${unit})`];
-    const rows = this.points().map((point, index) => [formatDate(point.range.start, 'MMM yyyy', 'en-US', 'UTC'),
-      ...[...point.values, totals[index]].map(clipboardAmount)]);
-    return [header, ...rows];
-  }
-  private facilityClipboardRows(): string[][] {
-    const years = this.rows(), unit = this.unit();
-    const header = ['Facility', ...years.map(year => `${year.label} (${unit})`)];
-    const rows = this.groups().map((facility, index) => [clipboardLabel(facility.label),
-      ...years.map(year => clipboardAmount(year.values[index]))]);
-    return [header, ...rows, ['Total', ...this.periodTotals().map(clipboardAmount)]];
-  }
-  private annualSourceClipboardRows(): string[][] {
-    const unit = this.unit();
-    const header = ['Period', ...this.groups().map(group => clipboardLabel(`${group.label} (${unit})`))];
-    const rows = this.rows().map(row => {
-      const start = formatDate(row.range.start, 'MMM yyyy', 'en-US', 'UTC');
-      const end = formatDate(row.range.end, 'MMM yyyy', 'en-US', 'UTC');
-      const period = `${row.label} (${start} – ${end})${row.inProgress ? ' · In progress' : ''}`;
-      return [period, ...row.values.map(clipboardAmount)];
-    });
-    return [header, ...rows];
-  }
-  private yearComparisonClipboardRows(): string[][] {
-    const years = this.yearTraces(), unit = this.unit();
-    return [['Month', ...years.map(year => `${year.label} (${unit})`)],
-      ...this.fiscalMonths().map((month, index) => [month, ...years.map(year => clipboardAmount(year.values[index]))])];
-  }
+
+  readonly hasDataTable = computed(() => this.kind() !== 'source' && this.points().length > 0
+    && (this.kind() !== 'monthly-by-year' || this.hasValues()));
+  readonly tableTitle = computed(() => {
+    const title = this.kind() === 'monthly-by-year' ? 'Monthly consumption by fiscal year'
+      : this.kind() === 'annual' ? 'Energy use by fiscal year' : 'Monthly energy use';
+    return `${title} (${this.unit()})`;
+  });
+  readonly chartTable = computed<ChartTable>(() => {
+    if (this.kind() === 'monthly-by-year') {
+      const years = this.yearTraces();
+      return {
+        heading: 'Month',
+        columns: years.map(year => ({ id: String(year.year), label: year.label })),
+        rows: this.fiscalMonths().map((month, index) => ({ id: month, label: month, values: years.map(year => year.values[index]) }))
+      };
+    }
+    const periods = this.rows();
+    const groups = this.groups();
+    if (this.facilityHeatmap()) {
+      return {
+        heading: 'Facility',
+        columns: periods.map(period => ({ id: period.key, label: period.label })),
+        rows: groups.map((group, index) => ({ id: group.id, label: group.label, link: group.link,
+          values: periods.map(period => period.values[index]) })),
+        footer: { id: 'total', label: 'Total', values: this.periodTotals() }
+      };
+    }
+    const columns: ChartTable['columns'][number][] = groups.map(({ id, label }) => ({ id, label }));
+    if (this.kind() === 'annual') {
+      return {
+        heading: 'Period',
+        columns,
+        rows: periods.map(period => ({
+          id: period.key,
+          label: period.label,
+          period: `${tableMonth(period.range.start)} – ${tableMonth(period.range.end)}`,
+          inProgress: period.inProgress,
+          values: period.values
+        }))
+      };
+    }
+    const totals = this.periodTotals();
+    columns.push({ id: 'total', label: 'Total', total: true });
+    return {
+      heading: 'Month',
+      columns,
+      rows: periods.map((period, index) => ({ id: period.key, label: tableMonth(period.range.start),
+        values: [...period.values, totals[index]] }))
+    };
+  });
+
   readonly rows = computed(() => this.points().map(point => {
     const label = this.kind() === 'annual' ? 'FY ' + point.key : formatDate(point.range.start, 'MMM yy', 'en-US', 'UTC');
     return { ...point, label };

@@ -568,6 +568,47 @@ describe('complete production Home first entry', () => {
     expect(await database()).toEqual(before);
   });
 
+  it('includes the account and facility chart tables in native PDF printing', async () => {
+    vi.setSystemTime(new Date(2026, 5, 15, 12));
+    const reporting = { fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
+    const meter = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), meterReadingDataApplication: 'fullMonth' as const };
+    const meterData = [321, 654].map((totalEnergyUse, index) => ({
+      ...getNewIdbUtilityMeterData(meter, []), guid: `print-bill-${index}`, year: 2024, month: index + 1, day: 1, totalEnergyUse
+    }));
+    await start({ accounts: [{ ...account, ...reporting }], facilities: [{ ...facility, ...reporting }],
+      utilityMeter: [meter], utilityMeterData: meterData });
+    const printer = cdp() as { send(method: string, params: unknown): Promise<{ data: string }> };
+    const root: HTMLElement = fixture.nativeElement;
+    const captions = ['Monthly energy use (kWh)', 'Energy use by fiscal year (kWh)', 'Monthly consumption by fiscal year (kWh)'];
+
+    for (const scope of ['account/account-a', 'facility/facility-a']) {
+      await router.navigateByUrl(`/v1/workspace/${scope}/home/energy-consumption`);
+      await settle();
+      await expect.element(page.getByRole('heading', { name: 'February 2024 use' })).toBeVisible();
+      expect(root.querySelector('.energy-chart-print')).toBeNull();
+
+      let capturedTables: { caption: string | undefined; rows: string[] }[] = [];
+      const capture = new AbortController();
+      window.addEventListener('beforeprint', () => {
+        capturedTables = Array.from(root.querySelectorAll<HTMLTableElement>('.energy-chart-print table'), table => ({
+          caption: table.caption?.textContent?.trim(),
+          rows: Array.from(table.rows, row => Array.from(row.cells, cell => cell.textContent?.trim().replace(/\s+/g, ' ')).join('|'))
+        }));
+      }, { once: true, signal: capture.signal });
+
+      // Capture directly. Forcing print media beforehand would let Angular mount the tables before this call.
+      const pdf = await printer.send('Page.printToPDF', { printBackground: true, generateTaggedPDF: true }).finally(() => capture.abort());
+      expect(capturedTables.map(table => table.caption)).toEqual(captions);
+      expect(capturedTables[0].rows).toContain('Jan 2024|321|321');
+      expect(capturedTables[2].rows).toContain('Feb|654');
+      expect(capturedTables[1].rows).toContainEqual(scope.startsWith('account')
+        ? 'Facility A|975' : expect.stringMatching(/^FY 2024\s*Jan 2024 – Dec 2024\|975$/));
+      expect(atob(pdf.data.slice(0, 8))).toMatch(/^%PDF-/);
+
+      await vi.waitFor(() => expect(root.querySelector('.energy-chart-print')).toBeNull());
+    }
+  });
+
   it('shows multiple bills with distinct dates as monthly use on facility Energy Consumption', async () => {
     vi.setSystemTime(new Date(2026, 5, 15, 12));
     const owner = { ...facility, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };

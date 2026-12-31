@@ -1,5 +1,4 @@
 @let isSource = kind() === 'source';
-@let isYearComparison = kind() === 'monthly-by-year';
 @let selected = selectedSource();
 @if (usesSourceLegend() && sourceChoices().length) {
   <div class="energy-source-legend" role="group" [attr.aria-label]="kind() === 'monthly' ? 'Monthly chart energy sources' : 'Annual chart energy sources'">
@@ -35,7 +34,6 @@
     <span aria-hidden="true">—</span><span class="visually-hidden">Unavailable</span>
   }
 </ng-template>
-@let data = rows();
 @if (isSource && sourceTableRows().length) {
   <div class="energy-chart-table" role="region" aria-label="Chart data table" tabindex="0">
     <table class="energy-source-table">
@@ -57,75 +55,37 @@
       </tbody>
     </table>
   </div>
-} @else if (!isSource && data.length && (!isYearComparison || hasValues())) {
-  @let tableTitle = (isYearComparison ? 'Monthly consumption by fiscal year' : kind() === 'annual' ? 'Energy use by fiscal year' : 'Monthly energy use') + ' (' + unit() + ')';
-  @let isHeatmap = facilityHeatmap();
-  <ng-template #periodTable>
-    @let totals = kind() === 'monthly' || isHeatmap ? periodTotals() : [];
+} @else if (hasDataTable()) {
+  <ng-template #periodTable let-forPrint="forPrint">
+    @let table = chartTable();
     <div class="energy-chart-table energy-chart-table--sheet" role="region" aria-label="Chart data table" tabindex="0">
       <table>
-        <caption [class.visually-hidden]="!printing.active()">{{ tableTitle }}</caption>
-        @if (isYearComparison) {
-          @let years = yearTraces();
-          <thead><tr><th scope="col">Month</th>
-            @for (year of years; track year.year) { <th scope="col">{{ year.label }}</th> }
-          </tr></thead>
-          <tbody>
-            @for (month of fiscalMonths(); track month; let index = $index) {
-              <tr>
-                <th scope="row">{{ month }}</th>
-                @for (year of years; track year.year) {
-                  <td><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: year.values[index] }"/></td>
-                }
-              </tr>
-            }
-          </tbody>
-        } @else if (isHeatmap) {
-          <thead><tr><th scope="col">Facility</th>
-            @for (year of data; track year.key) { <th scope="col">{{ year.label }}</th> }
-          </tr></thead>
-          <tbody>
-            @for (facility of groups(); track facility.id; let index = $index) {
-              <tr>
-                <th scope="row">
-                  @if (facility.link; as link) { <a [routerLink]="link.route" [info]="link.info">{{ facility.label }}</a> }
-                  @else { {{ facility.label }} }
-                </th>
-                @for (year of data; track year.key) {
-                  <td><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: year.values[index] }"/></td>
-                }
-              </tr>
-            }
-          </tbody>
+        <caption [class.visually-hidden]="!forPrint">{{ tableTitle() }}</caption>
+        <thead><tr><th scope="col">{{ table.heading }}</th>
+          @for (column of table.columns; track column.id) { <th scope="col">{{ column.label }}</th> }
+        </tr></thead>
+        <tbody>
+          @for (row of table.rows; track row.id) {
+            <tr>
+              <th scope="row">
+                @if (row.link; as link) { <a [routerLink]="link.route" [info]="link.info">{{ row.label }}</a> }
+                @else { {{ row.label }} }
+                @if (row.period) { <small>{{ row.period }}</small> }
+                @if (row.inProgress) { <small>In progress</small> }
+              </th>
+              @for (amount of row.values; track $index) {
+                <td [class.energy-chart-total]="table.columns[$index].total"><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: amount }"/></td>
+              }
+            </tr>
+          }
+        </tbody>
+        @if (table.footer; as footer) {
           <tfoot><tr>
-            <th scope="row">Total</th>
-            @for (total of totals; track $index) {
+            <th scope="row">{{ footer.label }}</th>
+            @for (total of footer.values; track $index) {
               <td class="energy-chart-total"><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: total }"/></td>
             }
           </tr></tfoot>
-        } @else {
-          <thead><tr><th scope="col">{{ kind() === 'annual' ? 'Period' : 'Month' }}</th>
-            @for (group of groups(); track group.id) { <th scope="col">{{ group.label }}</th> }
-            @if (kind() === 'monthly') { <th scope="col">Total</th> }
-          </tr></thead>
-          <tbody>
-            @for (row of data; track row.key; let index = $index) {
-              <tr>
-                <th scope="row">
-                  @if (kind() === 'annual') {
-                    {{ row.label }}<small>{{ row.range.start | date:'MMM yyyy':'UTC' }} – {{ row.range.end | date:'MMM yyyy':'UTC' }}</small>
-                    @if (row.inProgress) { <small>In progress</small> }
-                  } @else { {{ row.range.start | date:'MMM yyyy':'UTC' }} }
-                </th>
-                @for (amount of row.values; track $index) {
-                  <td><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: amount }"/></td>
-                }
-                @if (kind() === 'monthly') {
-                  <td class="energy-chart-total"><ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: totals[index] }"/></td>
-                }
-              </tr>
-            }
-          </tbody>
         }
       </table>
     </div>
@@ -133,7 +93,7 @@
   <button #dataOpener type="button" class="v1-btn v1-btn--quiet v1-btn--sm energy-chart-data-trigger" aria-haspopup="dialog"
     [attr.aria-expanded]="dataSheetOpen()" [attr.aria-controls]="dataSheetOpen() ? dataSheetId() : null" (click)="openDataSheet(dataSheet)">View chart data</button>
   <ng-template #dataSheet>
-    <app-workspace-bottom-sheet [panelId]="dataSheetId()" [fillBody]="true" [title]="tableTitle" closeLabel="Close chart data"
+    <app-workspace-bottom-sheet [panelId]="dataSheetId()" [fillBody]="true" [title]="tableTitle()" closeLabel="Close chart data"
       dismissLabel="Dismiss chart data" (closed)="closeDataSheet()">
       <button sheet-header-actions type="button" class="v1-btn v1-btn--quiet v1-btn--sm" [attr.aria-disabled]="copyStatus() === 'copying'"
         (click)="copyDataTable()"><app-ui-icon name="copy"/> Copy table</button>
@@ -147,5 +107,9 @@
       <ng-container [ngTemplateOutlet]="periodTable"/>
     </app-workspace-bottom-sheet>
   </ng-template>
-  @if (printing.active()) { <ng-container [ngTemplateOutlet]="periodTable"/> }
+  @if (preparingPrint() || printing.active()) {
+    <div class="energy-chart-print">
+      <ng-container [ngTemplateOutlet]="periodTable" [ngTemplateOutletContext]="{ forPrint: true }"/>
+    </div>
+  }
 }
