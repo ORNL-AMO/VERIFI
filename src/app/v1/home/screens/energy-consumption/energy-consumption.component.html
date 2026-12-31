@@ -21,7 +21,7 @@
 
 @let current = state();
 @let selectedSource = energySource();
-@let sources = availableSources();
+@let sources = measuredSources();
 @if (selectedSource && current.state === 'ready') { <p class="energy-print-source">Energy source · {{ selectedSource }}</p> }
 @if (refreshing()) {
   <p class="energy-card energy-note" role="status">Updating measured energy use… <span class="energy-refresh-note">Showing previous results ({{ measuredContext() }}).</span></p>
@@ -144,12 +144,10 @@
         <p class="energy-note">Only fiscal years covered by the selected dates are shown.</p>
       }
       @if (!displayed.validCalendar) { <p class="energy-note">Check the reporting year in Settings to see annual use.</p> }
-      @else if (annual.points.length) {
-        @if (!isAccount()) { <p class="energy-period">By fiscal year · {{ displayed.unit }}</p> }
+      @else {
+        @if (!isAccount() && annual.points.length) { <p class="energy-period">By fiscal year · {{ displayed.unit }}</p> }
         <app-energy-chart kind="annual" [facilityHeatmap]="isAccount()" [groups]="annual.groups" [points]="annual.points" [unit]="displayed.unit"
           [dataAvailable]="!refreshing()" [previousContext]="measuredContext()" [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
-      } @else {
-        <p class="energy-note">{{ isAccount() ? 'No measured values for closed fiscal years.' : 'No annual energy data available.' }}</p>
       }
       @if (annual.facilityLinks.length) {
         <ul class="energy-facility-links">

@@ -1543,6 +1543,36 @@ describe('complete production Home first entry', () => {
     await expect.element(comparison.getByText('No measured values for these dates.', { exact: true })).toHaveFocus();
   });
 
+  it('keeps previous source values when a meter is removed and returns focus if the annual sheet loses its data', async () => {
+    vi.setSystemTime(new Date(2026, 3, 25, 12));
+    const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
+    const closedYear = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'),
+      guid: 'closed-year-electricity', meterReadingDataApplication: 'fullMonth' as const };
+    const currentYear = { ...closedYear, guid: 'current-year-gas', source: 'Natural Gas' as const };
+    const electricity = { ...getNewIdbUtilityMeterData(closedYear, []), year: 2025, month: 12, day: 1, totalEnergyUse: 300 };
+    const gas = { ...getNewIdbUtilityMeterData(currentYear, []), year: 2026, month: 3, day: 1, totalEnergyUse: 100 };
+    await start({ accounts: [selected], facilities: [facility], utilityMeter: [closedYear, currentYear], utilityMeterData: [electricity, gas] });
+    await router.navigateByUrl('/v1/workspace/account/account-a/home/energy-consumption'); await settle();
+    const annual = page.getByRole('region', { name: 'Annual use by facility', exact: true });
+    await annual.getByRole('button', { name: 'View chart data', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Energy use by fiscal year (kWh)', exact: true });
+    await expect.element(sheet.getByRole('columnheader', { name: 'FY 2025', exact: true })).toBeVisible();
+    const refresh = holdUtilityResponse();
+    const before = store.snapshot()!;
+    try {
+      store.publishCommitted({ ...before, meters: before.meters.filter(meter => meter.guid !== closedYear.guid),
+        meterData: before.meterData.filter(reading => reading.meterId !== closedYear.guid) }, {});
+      await expect.element(sheet.getByText(/Showing previous results \(Site energy · All sources\)/)).toBeVisible();
+      const table = fixture.nativeElement.querySelector('.energy-source-table') as HTMLTableElement;
+      expect(Array.from(table.tBodies[0].rows).map(row => row.cells[1].textContent?.trim())).toEqual(['300', '100']);
+    } finally { refresh.release(); }
+    await expect.element(sheet).not.toBeInTheDocument();
+    await expect.element(annual.getByText('No measured values for closed fiscal years.', { exact: true })).toHaveFocus();
+    const sourceTable = page.getByRole('table', { name: 'Total use by source (kWh)' });
+    await expect.element(sourceTable.getByRole('button', { name: 'Electricity' })).not.toBeInTheDocument();
+    await expect.element(sourceTable.getByRole('cell')).toHaveTextContent('100');
+  });
+
   it('offers partial fiscal years with scoped data and uses the selected owner’s dates on both maps', async () => {
     const selected = { ...account, fiscalYear: 'nonCalendarYear' as const, fiscalYearMonth: 6, fiscalYearCalendarEnd: true };
     const first = { ...facility, zip: '37830' };

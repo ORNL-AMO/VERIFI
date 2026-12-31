@@ -69,7 +69,12 @@ export class EnergyChartComponent {
   readonly selectedPeriod = input<HomeMonthRange>();
   readonly dataAvailable = input(true);
   readonly previousContext = input<string>();
-  readonly usesSourceLegend = computed(() => this.kind() === 'monthly' || (this.kind() === 'annual' && !this.facilityHeatmap()));
+  readonly usesSourceLegend = computed(() => this.kind() === 'monthly' || (this.kind() === 'annual' && this.points().length > 0 && !this.facilityHeatmap()));
+  readonly emptyChartMessage = computed(() => {
+    if (this.facilityHeatmap()) return 'No measured values for closed fiscal years.';
+    if (this.kind() === 'annual' && !this.points().length) return 'No annual energy data available.';
+    return 'No measured values for these dates.';
+  });
   readonly printing = inject(HomePrintState);
   readonly preparingPrint = signal(false);
   private readonly changeDetector = inject(ChangeDetectorRef);

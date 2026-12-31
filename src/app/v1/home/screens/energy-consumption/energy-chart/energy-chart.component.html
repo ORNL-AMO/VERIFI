@@ -22,7 +22,7 @@
 } @else if (closed()) {
   <p #emptyChart class="energy-chart-empty" tabindex="-1">No energy reporting expected after closure.</p>
 } @else {
-  <p #emptyChart class="energy-chart-empty" tabindex="-1">{{ facilityHeatmap() ? 'No measured values for closed fiscal years.' : 'No measured values for these dates.' }}</p>
+  <p #emptyChart class="energy-chart-empty" tabindex="-1">{{ emptyChartMessage() }}</p>
 }
 <ng-template #displayValue let-amount>
   @if (amount && amount.value !== undefined) {

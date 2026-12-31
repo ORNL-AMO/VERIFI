@@ -125,17 +125,19 @@ export class EnergyConsumptionComponent {
     { readonly key: string; readonly state: ReturnType<typeof this.state> },
     { readonly key: string; readonly state: Extract<ReturnType<typeof this.state>, { state: 'ready' }>; readonly periodLabel: string;
       readonly basis: ReturnType<typeof this.energyBasis>; readonly source: MeterSource | null;
+      readonly sources: readonly MeterSource[];
       readonly fiscalCalendar: ReturnType<typeof this.fiscalCalendar>; readonly fiscalYear?: number } | undefined
   >({
     source: () => ({ key: this.browse.key(), state: this.state() }),
     computation: ({ key, state }, previous) => state.state === 'ready' ? {
       key, state, periodLabel: this.periodLabel(), basis: this.energyBasis(), source: this.energySource(), fiscalCalendar: this.fiscalCalendar(),
-      fiscalYear: this.selectedFiscalYear()
+      sources: this.availableSources(), fiscalYear: this.selectedFiscalYear()
     } : state.state === 'loading' && previous?.value?.key === key ? previous.value : undefined
   });
   readonly measured = computed(() => this.presented()?.state);
   readonly measuredPeriodLabel = computed(() => this.presented()?.periodLabel);
   readonly measuredSource = computed(() => this.presented()?.source ?? null);
+  readonly measuredSources = computed(() => this.presented()?.sources ?? []);
   readonly measuredContext = computed(() => {
     const presented = this.presented();
     return presented ? `${presented.basis === 'source' ? 'Source energy' : 'Site energy'} · ${presented.source ?? 'All sources'}` : '';
@@ -208,7 +210,9 @@ export class EnergyConsumptionComponent {
 
   retryData(): void { this.retry.update(value => value + 1); }
 
-  selectSource(source: MeterSource | null): void { this.browse.setEnergySource(source); }
+  selectSource(source: MeterSource | null): void {
+    if (!source || this.availableSources().includes(source)) this.browse.setEnergySource(source);
+  }
 
   private request(range?: HomeMonthRange, sourceFilter?: MeterSource | null): HomeUtilityRequest | undefined {
     const inputs = this.inputs(), unit = this.energyUnit();
