@@ -61,11 +61,7 @@ export function getCalanderizedMeterData(meters: Array<IdbUtilityMeter>, allMete
             validReadings.add(reading.guid);
         }
 
-        // An impossible reported date must not become a backward interval boundary for valid bills.
-        const allocationReadings = otherEnergyInput && meter.meterReadingDataApplication === 'backward'
-            ? convertedMeterData.filter(reading => matchesRecordedBillDate(reading, getDateFromMeterData(reading)))
-            : convertedMeterData;
-        let calanderizedMeter: Array<MonthlyData> = calanderizeMeterData(meter, allocationReadings, energyIsSource, calendarizedEnergyUnit, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, assessmentReportVersion, customGWPs, validReadings);
+        let calanderizedMeter: Array<MonthlyData> = calanderizeMeterData(meter, convertedMeterData, energyIsSource, calendarizedEnergyUnit, monthDisplayShort, accountOrFacility, co2Emissions, customFuels, facilities, assessmentReportVersion, customGWPs, validReadings);
         let showConsumption: boolean;
         if (meter.source != 'Electricity') {
             showConsumption = calanderizedMeter.find(cMeter => { return cMeter.energyConsumption != cMeter.energyUse }) != undefined;
@@ -168,7 +164,11 @@ function calanderizeMeterDataBackwards(meter: IdbUtilityMeter, meterData: Array<
     validReadings: ReadonlySet<string>): Array<MonthlyData> {
     let calanderizeData: Array<MonthlyData> = new Array();
     if (meterData.length > 3) {
-        for (const { year, month, previous, current: currentMonthsReadings, next: nextMonthsReading } of backwardCalendarMonths(meterData)) {
+        // The threshold counts saved bills. Only real civil dates can define Other's allocation boundaries.
+        const allocationReadings = meter.source === 'Other' && meterHasEnergyUse(meter)
+            ? meterData.filter(reading => matchesRecordedBillDate(reading, getDateFromMeterData(reading)))
+            : meterData;
+        for (const { year, month, previous, current: currentMonthsReadings, next: nextMonthsReading } of backwardCalendarMonths(allocationReadings)) {
             let previousMonthReading = previous;
 
 
