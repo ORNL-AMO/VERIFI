@@ -5,8 +5,8 @@ import type {
 } from '@domain/visualizations/visualization-source-provider';
 import type { UtilitySnapshot } from '@domain/visualizations/utility/utility-snapshot';
 import { getZeroEmissionsResults } from '@domain/calculations/emissions-calculations/emissions';
-import type { WorkspaceCalendarizationBaseResult } from '@app/v1/shared/calendarization/workspace-calendarization.models';
-import { resolveUtilityDisplayProjection } from '@app/v1/shared/calendarization/utility-display-projection';
+import type { WorkspaceCalendarizationBaseResult } from '@domain/calculations/calanderization/workspace-calendarization.models';
+import { resolveUtilityDisplayProjection } from '@domain/visualizations/utility/utility-display-projection';
 
 const MONTH_COLUMNS = 8;
 const BILL_COLUMNS = 9;

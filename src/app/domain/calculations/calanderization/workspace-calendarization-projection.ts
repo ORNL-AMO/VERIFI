@@ -1,14 +1,14 @@
-import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
-import { CalanderizedMeter, MonthlyData } from '@data/models/calanderization';
-import { IdbAccount } from '@data/models/idbModels/account';
-import { IdbFacility } from '@data/models/idbModels/facility';
-import { getConsumptionUnit, getUnitFromMeter } from '@domain/calculations/calanderization/calanderizationHelpers';
+import type { AccountWorkspaceSnapshot } from '@data/account-workspace/account-workspace.models';
+import type { CalanderizedMeter, MonthlyData } from '@data/models/calanderization';
+import type { IdbAccount } from '@data/models/idbModels/account';
+import type { IdbFacility } from '@data/models/idbModels/facility';
+import { getConsumptionUnit, getUnitFromMeter } from './calanderizationHelpers';
 import { ConvertValue } from '@domain/calculations/conversions/convertValue';
 import { getZeroEmissionsResults } from '@domain/calculations/emissions-calculations/emissions';
 import { getFiscalYear } from '@domain/calculations/shared-calculations/calanderizationFunctions';
 import { checkShowSiteToSource, getIsEnergyUnit } from '@shared/sharedHelperFunctions';
 import { EnergyUnitOptions, VolumeLiquidOptions } from '@shared/unitOptions';
-import {
+import type {
   ResolvedWorkspaceCalendarizationProjection,
   WorkspaceCalendarizationBaseResult,
   WorkspaceCalendarizationProjectionRequest,

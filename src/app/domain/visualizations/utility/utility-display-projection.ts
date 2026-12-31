@@ -1,11 +1,11 @@
 import type { CalanderizedMeter } from '@data/models/calanderization';
 import type { SubregionEmissions } from '@data/models/eGridEmissions';
 import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
-import { resolveCalendarizedUtility } from '@domain/visualizations/utility/utility-calendarized';
-import type { UtilitySnapshot } from '@domain/visualizations/utility/utility-snapshot';
+import { resolveCalendarizedUtility } from './utility-calendarized';
+import type { UtilitySnapshot } from './utility-snapshot';
 import { getIsEnergyUnit } from '@shared/sharedHelperFunctions';
-import type { WorkspaceCalendarizationBaseResult } from './workspace-calendarization.models';
-import { projectWorkspaceCalendarization } from './workspace-calendarization-projection';
+import type { WorkspaceCalendarizationBaseResult } from '@domain/calculations/calanderization/workspace-calendarization.models';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 
 /** Shared projection for both synchronous and Worker requests. */
 export function resolveUtilityDisplayProjection(snapshot: UtilitySnapshot, request: VisualizationSourceRequest,

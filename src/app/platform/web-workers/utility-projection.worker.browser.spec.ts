@@ -1,7 +1,7 @@
 import { firstValueFrom } from 'rxjs';
 import { calendarizedMeter, meter, monthlyData, reading } from '@app/v1/data/meters/facility-meters.testing';
-import { resolveUtilityDisplayProjection } from '@app/v1/shared/calendarization/utility-display-projection';
-import type { WorkspaceCalendarizationBaseResult } from '@app/v1/shared/calendarization/workspace-calendarization.models';
+import { resolveUtilityDisplayProjection } from '@domain/visualizations/utility/utility-display-projection';
+import type { WorkspaceCalendarizationBaseResult } from '@domain/calculations/calanderization/workspace-calendarization.models';
 import { visualizationSnapshot } from '@app/v1/visualizations/testing/visualization-test-fixtures';
 import type { VisualizationSourceRequest } from '@domain/visualizations/visualization-source-provider';
 import {

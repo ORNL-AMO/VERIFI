@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { page } from 'vitest/browser';
 import { of } from 'rxjs';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
-import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import { AnalysisReportCalculationService } from '@app/v1/reports/shared/calculation/analysis-report-calculation.service';
 import { ReportPresentationController } from '@app/v1/reports/shared/presentation/report-presentation-controller';
 import { ReportFileDeliveryService } from '@platform/reports/report-file-delivery.service';

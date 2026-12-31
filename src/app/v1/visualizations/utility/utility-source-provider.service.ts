@@ -11,7 +11,7 @@ import {
   packUtilityProjection, unpackUtilityProjectionResult, utilityProjectionInputTransfers, type UtilityProjectionWorkerResponse
 } from '@platform/web-workers/utility-projection-worker.contract';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
-import { resolveUtilityDisplayProjection } from '@app/v1/shared/calendarization/utility-display-projection';
+import { resolveUtilityDisplayProjection } from '@domain/visualizations/utility/utility-display-projection';
 import { UtilityDataSession } from './utility-data-session.service';
 
 const OFFLOAD_MONTHS = 12_000;

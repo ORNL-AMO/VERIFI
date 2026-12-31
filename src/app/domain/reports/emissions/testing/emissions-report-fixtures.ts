@@ -5,7 +5,7 @@ import { getCalanderizedMeterData } from '@domain/calculations/calanderization/c
 import { BetterClimateReport } from '@domain/calculations/carbon-calculations/betterClimateReport';
 import { emissionFactorsRates } from '@domain/reports/testing/emission-factors-fixtures';
 import { buildWorkspaceCalendarizationRequest } from '@app/v1/shared/calendarization/workspace-calendarization-request';
-import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import { projectEmissionsReportMeters } from '../emissions-report-projection';
 import { EmissionsReportSummary } from '../emissions-report-summary';
 

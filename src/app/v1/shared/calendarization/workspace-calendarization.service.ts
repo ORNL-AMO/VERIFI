@@ -26,7 +26,7 @@ import {
   WorkspaceCalendarizationProjectionRequest,
   WorkspaceCalendarizationProjectionResult
 } from './workspace-calendarization.models';
-import { projectWorkspaceCalendarization } from './workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import {
   BuiltWorkspaceCalendarizationRequest,
   WorkspaceCalendarizationWorkerPayload,

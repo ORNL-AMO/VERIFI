@@ -27,7 +27,7 @@ import { utilityVisualizationFixture } from '@domain/visualizations/testing/visu
 import { WorkspaceNavigationService } from '@app/v1/shell/workspace-navigation.service';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
 import type { WorkspaceCalendarizationBaseResult, WorkspaceCalendarizationProjectionRequest } from '@app/v1/shared/calendarization/workspace-calendarization.models';
-import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import { calendarizedMeter, meter, monthlyData, reading } from '@app/v1/data/meters/facility-meters.testing';
 import { echarts } from '@app/v1/shared/charts/echarts';
 import { HourlyWeatherDataService } from '@platform/weather/hourly-weather-data.service';

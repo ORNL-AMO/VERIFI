@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { EGridService } from '@shared/helper-services/e-grid.service';
 import { WorkspaceCalendarizationService } from '@app/v1/shared/calendarization/workspace-calendarization.service';
-import { projectWorkspaceCalendarization } from '@app/v1/shared/calendarization/workspace-calendarization-projection';
+import { projectWorkspaceCalendarization } from '@domain/calculations/calanderization/workspace-calendarization-projection';
 import { emissionFactorsRates } from '@domain/reports/testing/emission-factors-fixtures';
 import { emissionsCalendarization, emissionsReportFixture } from '@domain/reports/emissions/testing/emissions-report-fixtures';
 import { EmissionsReportEditor } from './editing/emissions-report-editor.service';
