@@ -3,7 +3,8 @@ import type { SubregionEmissions } from '@data/models/eGridEmissions';
 import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
 import { civilMonthIndex, civilMonthRange } from '../visualization-periods';
 import { resolveCalendarizedUtility } from './utility-calendarized';
-import { resolveUtilityRanges } from './utility-periods';
+import { resolveUtilityRanges, validCivil } from './utility-periods';
+import { readingCivil } from './utility-quality';
 import { utilityOwner } from './utility-selection';
 import type { UtilitySnapshot } from './utility-snapshot';
 import { getIsEnergyUnit } from '@shared/sharedHelperFunctions';
@@ -32,16 +33,40 @@ export function resolveUtilityDisplayProjection(snapshot: UtilitySnapshot, reque
   });
 }
 
-/** Estimate the monthly observation grid without preparing readings or allocating chart rows. */
-export function estimateMonthlyUtilitySpan(snapshot: UtilitySnapshot, request: VisualizationSourceRequest,
-  selectedMeters: readonly CalanderizedMeter[]): number {
+/** Check the projected grid and saved bill volume without allocating chart rows or preparing coverage. */
+export function monthlyUtilityWorkReaches(snapshot: UtilitySnapshot, request: VisualizationSourceRequest,
+  selectedMeters: readonly CalanderizedMeter[], selectedIds: ReadonlySet<string>, limit: number): boolean {
+  if (!selectedIds.size) return false;
+  const { dateContext, period } = request;
+  const dependsOnHistory = !dateContext.monthlyRange && (period.kind === 'all-history' || period.kind === 'latest-saved-year');
+  const bounds = dependsOnHistory ? calendarizedBounds(selectedMeters) : undefined;
+  const gridReachesLimit = () => estimatedMonthlySpan(snapshot, request, bounds) * selectedIds.size >= limit;
+  if (gridReachesLimit()) return true;
+
+  let billCount = 0;
+  for (const reading of snapshot.meterData) {
+    if (!selectedIds.has(reading.meterId)) continue;
+    if (++billCount >= limit) return true;
+    // Use the resolver's fallback dates even when the bills cannot contribute a value.
+    if (!bounds?.meterIdsWithoutMonths.has(reading.meterId)) continue;
+    const date = readingCivil(reading);
+    if (!validCivil(date)) continue;
+    const index = civilMonthIndex(date);
+    bounds.first = Math.min(bounds.first, index);
+    bounds.last = Math.max(bounds.last, index);
+  }
+  return !!bounds?.meterIdsWithoutMonths.size && gridReachesLimit();
+}
+
+function estimatedMonthlySpan(snapshot: UtilitySnapshot, request: VisualizationSourceRequest,
+  bounds: { first: number; last: number } | undefined): number {
   const { dateContext, period, comparison } = request;
   if (dateContext.monthlyRange) return countMonths(dateContext.monthlyRange);
   const owner = utilityOwner(snapshot, request.identity.scope);
   if (!owner) return 0;
 
-  const dependsOnHistory = period.kind === 'all-history' || period.kind === 'latest-saved-year';
-  const history = dependsOnHistory ? calendarizedBounds(selectedMeters) : undefined;
+  const history = bounds && bounds.first <= bounds.last
+    ? { start: civilMonthRange(bounds.first).start, end: civilMonthRange(bounds.last).end } : undefined;
   try {
     return resolveUtilityRanges(period, comparison, owner, dateContext, history)
       .reduce((months, range) => months + countMonths(range), 0);
@@ -56,9 +81,11 @@ function countMonths(range: { start: string; end: string }): number {
   return Number.isFinite(count) && count > 0 ? count : 0;
 }
 
-function calendarizedBounds(meters: readonly CalanderizedMeter[]): { start: string; end: string } | undefined {
+function calendarizedBounds(meters: readonly CalanderizedMeter[]) {
   let first = Infinity, last = -Infinity;
+  const meterIdsWithoutMonths = new Set<string>();
   for (const meter of meters) {
+    if (!meter.monthlyData.length) meterIdsWithoutMonths.add(meter.meter.guid);
     for (const { year, monthNumValue } of meter.monthlyData) {
       if (!Number.isInteger(year) || year < 1000 || year > 9999 ||
         !Number.isInteger(monthNumValue) || monthNumValue < 0 || monthNumValue > 11) continue;
@@ -67,5 +94,5 @@ function calendarizedBounds(meters: readonly CalanderizedMeter[]): { start: stri
       last = Math.max(last, index);
     }
   }
-  return first <= last ? { start: civilMonthRange(first).start, end: civilMonthRange(last).end } : undefined;
+  return { first, last, meterIdsWithoutMonths };
 }
