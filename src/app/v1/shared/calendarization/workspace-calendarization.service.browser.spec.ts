@@ -7,6 +7,7 @@ import { AccountWorkspaceSnapshot } from '@data/account-workspace/account-worksp
 import { AccountWorkspaceStore } from '@data/account-workspace/account-workspace.store';
 import { CalanderizedMeter } from '@data/models/calanderization';
 import { account, facility, meter, reading } from '@app/v1/data/meters/facility-meters.testing';
+import { CALCULATION_WORKER_TIMEOUT_MS } from '@platform/web-workers/run-worker';
 import { Subscription } from 'rxjs';
 import { WorkspaceCalendarizationBaseResult } from './workspace-calendarization.models';
 import { WorkspaceCalendarizationService } from './workspace-calendarization.service';
@@ -135,6 +136,52 @@ describe('WorkspaceCalendarizationService browser contract', () => {
     expect(first?.state).toBe('ready');
     expect(second).toBe(first);
     expect(snapshot().meterData[0].totalEnergyUse).toBe(10);
+  });
+
+  it('terminates a timed-out worker and retries once for the remaining consumers', async () => {
+    vi.useFakeTimers();
+    try {
+      const service = setup(signal(workspaceSnapshot('account-a', 10)), signal(true));
+      let latest: WorkspaceCalendarizationBaseResult | undefined;
+      const leaving = service.calendarizeBase().subscribe();
+      subscriptions.push(leaving, service.calendarizeBase().subscribe(result => latest = result));
+      await settleSignals();
+
+      expect(FakeWorker.instances).toHaveLength(1);
+      const original = FakeWorker.instances[0];
+      leaving.unsubscribe();
+      expect(original.terminate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(CALCULATION_WORKER_TIMEOUT_MS);
+
+      expect(original.terminate).toHaveBeenCalledOnce();
+      expect(latest).toMatchObject({ state: 'error', error: { message: expect.stringContaining('timed out') } });
+
+      service.retry();
+      await settleSignals();
+      expect(FakeWorker.instances).toHaveLength(2);
+      expect(latest?.state).toBe('evaluating');
+      FakeWorker.instances[1].emitMessage({ calanderizedMeters: [calendarizedResult('account-a', 10)] });
+      expect(latest).toMatchObject({ state: 'ready', accountGuid: 'account-a' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('publishes a recoverable error when worker construction fails', async () => {
+    const service = setup(signal(workspaceSnapshot('account-a', 10)), signal(true));
+    globalThis.Worker = class {
+      constructor() { throw new Error('Worker could not start.'); }
+    } as unknown as typeof Worker;
+    let latest: WorkspaceCalendarizationBaseResult | undefined;
+    subscriptions.push(service.calendarizeBase().subscribe(result => latest = result));
+    await settleSignals();
+
+    expect(latest).toMatchObject({ state: 'error', error: { code: 'calculation-failed' } });
+    globalThis.Worker = FakeWorker as unknown as typeof Worker;
+    service.retry();
+    await settleSignals();
+    FakeWorker.instances[0].emitMessage({ calanderizedMeters: [calendarizedResult('account-a', 10)] });
+    expect(latest).toMatchObject({ state: 'ready', accountGuid: 'account-a' });
   });
 });
 
