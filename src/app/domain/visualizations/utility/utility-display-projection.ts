@@ -3,8 +3,8 @@ import type { SubregionEmissions } from '@data/models/eGridEmissions';
 import type { VisualizationSourceRequest, VisualizationSourceResolution } from '@domain/visualizations/visualization-source-provider';
 import { civilMonthIndex, civilMonthRange } from '../visualization-periods';
 import { resolveCalendarizedUtility } from './utility-calendarized';
-import { resolveUtilityRanges, validCivil } from './utility-periods';
-import { readingCivil } from './utility-quality';
+import { resolveUtilityRanges } from './utility-periods';
+import { indexUtilityReadings, utilityReadingMonths } from './utility-reading-index';
 import { utilityOwner } from './utility-selection';
 import type { UtilitySnapshot } from './utility-snapshot';
 import { getIsEnergyUnit } from '@shared/sharedHelperFunctions';
@@ -43,19 +43,23 @@ export function monthlyUtilityWorkReaches(snapshot: UtilitySnapshot, request: Vi
   const gridReachesLimit = () => estimatedMonthlySpan(snapshot, request, bounds) * selectedIds.size >= limit;
   if (gridReachesLimit()) return true;
 
+  const readingsByMeter = indexUtilityReadings(snapshot.meterData);
   let billCount = 0;
-  for (const reading of snapshot.meterData) {
-    if (!selectedIds.has(reading.meterId)) continue;
-    if (++billCount >= limit) return true;
-    // Use the resolver's fallback dates even when the bills cannot contribute a value.
-    if (!bounds?.meterIdsWithoutMonths.has(reading.meterId)) continue;
-    const date = readingCivil(reading);
-    if (!validCivil(date)) continue;
-    const index = civilMonthIndex(date);
-    bounds.first = Math.min(bounds.first, index);
-    bounds.last = Math.max(bounds.last, index);
+  for (const meterGuid of selectedIds) {
+    billCount += readingsByMeter.get(meterGuid)?.length ?? 0;
+    if (billCount >= limit) return true;
   }
-  return !!bounds?.meterIdsWithoutMonths.size && gridReachesLimit();
+  if (!bounds?.meterIdsWithoutMonths.size) return false;
+  // Use the resolver's fallback dates even when the bills cannot contribute a value.
+  for (const meterGuid of bounds.meterIdsWithoutMonths) {
+    const readings = readingsByMeter.get(meterGuid);
+    if (!readings) continue;
+    const months = utilityReadingMonths(readings);
+    if (!months.length) continue;
+    bounds.first = Math.min(bounds.first, civilMonthIndex(months[0]));
+    bounds.last = Math.max(bounds.last, civilMonthIndex(months.at(-1)!));
+  }
+  return gridReachesLimit();
 }
 
 function estimatedMonthlySpan(snapshot: UtilitySnapshot, request: VisualizationSourceRequest,

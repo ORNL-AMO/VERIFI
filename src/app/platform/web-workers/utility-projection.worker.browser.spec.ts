@@ -1,6 +1,6 @@
 import { firstValueFrom } from 'rxjs';
 import { calendarizedMeter, meter, monthlyData, reading } from '@app/v1/data/meters/facility-meters.testing';
-import { resolveUtilityDisplayProjection } from '@domain/visualizations/utility/utility-display-projection';
+import { monthlyUtilityWorkReaches, resolveUtilityDisplayProjection } from '@domain/visualizations/utility/utility-display-projection';
 import type { WorkspaceCalendarizationBaseResult } from '@domain/calculations/calanderization/workspace-calendarization.models';
 import { visualizationSnapshot } from '@app/v1/visualizations/testing/visualization-test-fixtures';
 import type { VisualizationSourceRequest } from '@domain/visualizations/visualization-source-provider';
@@ -11,20 +11,28 @@ import {
 import { runWorker } from './run-worker';
 
 describe('calendarized energy projection Worker in Chromium', () => {
-  it('transfers a dense result with the same signed, observed-zero, unavailable and retired values as synchronous projection', async () => {
+  it('shares a single bill scan across routing, synchronous projection and Worker packing, with matching dense results', async () => {
     const initial = visualizationSnapshot();
     const meters = Array.from({ length: 100 }, (_, index) => meter({
       guid: `meter-${index}`, meterReadingDataApplication: 'fullMonth', siteToSource: 3,
       canBeNegative: true, ...(index === 1 ? { noLongerInUse: true, noLongerInUseYear: 2024, noLongerInUseMonth: 0 } : {})
     }));
     const months = Array.from({ length: 100 }, (_, month) => ({ year: 2017 + Math.floor(month / 12), monthNumValue: month % 12 }));
+    // Interleave meter records so packing also exercises order preservation within each meter.
+    const savedBills = months.flatMap(({ year, monthNumValue }, index) => meters.map(meter =>
+      reading({ meterId: meter.guid, guid: `bill-${meter.guid}-${index}`, year, month: monthNumValue + 1,
+        totalEnergyUse: index === 0 ? -2 : index === 1 ? 0 : index === 2 ? undefined : 3, isEstimated: index === 0 })));
+    let billReads = 0;
     const snapshot = {
       ...initial,
       account: { ...initial.account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh' },
       meters,
-      meterData: meters.flatMap(meter => months.map(({ year, monthNumValue }, index) =>
-        reading({ meterId: meter.guid, guid: `bill-${meter.guid}-${index}`, year, month: monthNumValue + 1,
-          totalEnergyUse: index === 0 ? -2 : index === 1 ? 0 : index === 2 ? undefined : 3, isEstimated: index === 0 })))
+      meterData: new Proxy(savedBills, {
+        get(bills, key) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) billReads++;
+          return Reflect.get(bills, key);
+        }
+      })
     };
     const canonical: WorkspaceCalendarizationBaseResult = {
       state: 'ready', accountGuid: snapshot.account.guid, inputFingerprint: 'test-input',
@@ -42,8 +50,12 @@ describe('calendarized energy projection Worker in Chromium', () => {
       chart: { kind: 'time-series', interval: 'monthly', defaultTraceType: 'bar', stack: 'none' },
       period: { kind: 'all-history' }, comparison: { kind: 'none' }, series: [], dateContext: { calendarDate: '2026-06-01' }
     };
+    for (const meter of canonical.meters) {
+      expect(monthlyUtilityWorkReaches(snapshot, request, [meter], new Set([meter.meter.guid]), 12_000)).toBe(false);
+    }
     const expected = resolveUtilityDisplayProjection(snapshot, request, canonical);
     const input = packUtilityProjection(snapshot, canonical, request, new Set(guids));
+    expect(billReads).toBe(savedBills.length);
     const url = new URL('./utility-projection.worker', import.meta.url);
     const worker = new Worker(url, { type: 'module' });
     const terminate = vi.spyOn(worker, 'terminate');

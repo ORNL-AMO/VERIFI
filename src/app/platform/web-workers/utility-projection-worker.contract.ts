@@ -7,6 +7,7 @@ import type { UtilitySnapshot } from '@domain/visualizations/utility/utility-sna
 import { getZeroEmissionsResults } from '@domain/calculations/emissions-calculations/emissions';
 import type { WorkspaceCalendarizationBaseResult } from '@domain/calculations/calanderization/workspace-calendarization.models';
 import { resolveUtilityDisplayProjection } from '@domain/visualizations/utility/utility-display-projection';
+import { indexUtilityReadings } from '@domain/visualizations/utility/utility-reading-index';
 
 const MONTH_COLUMNS = 8;
 const BILL_COLUMNS = 9;
@@ -54,7 +55,8 @@ export function packUtilityProjection(snapshot: UtilitySnapshot, canonical: Work
   });
 
   const meterPositions = new Map(snapshot.meters.map((meter, index) => [meter.guid, index]));
-  const selectedBills = snapshot.meterData.filter(bill => selected.has(bill.meterId));
+  const readingsByMeter = indexUtilityReadings(snapshot.meterData);
+  const selectedBills = [...selected].flatMap(guid => readingsByMeter.get(guid) ?? []);
   const bills = new Float64Array(selectedBills.length * BILL_COLUMNS);
   const billGuids: string[] = [], owners = new Map<string, number>();
   const legacyBills = new Map<number, IdbUtilityMeterData>();

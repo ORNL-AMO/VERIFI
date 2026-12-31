@@ -53,11 +53,11 @@ export class HomeDateContext implements PreviewDateContextResolver {
     });
     const signature = JSON.stringify([identity.accountGuid, identity.workspaceRevision, this.home.owner(), this.home.selectedGuid(), participating]);
     let entry = this.pending.get(signature);
-    if (!entry) {
+    if (!entry || entry.abort.signal.aborted) {
       const abort = new AbortController(), consumers = new Set<symbol>();
-      const promise = Promise.allSettled(participating.map(item => resolver.resolve(item.definition,
+      const promise = Promise.all(participating.map(item => resolver.resolve(item.definition,
         { ...identity, definitionGuid: JSON.stringify(['home-date', this.home.owner(), this.home.selectedGuid(), item.widgetId]) }, abort.signal)))
-        .then(results => results.flatMap(result => result.status === 'fulfilled' && result.value.latestDataDate ? [result.value.latestDataDate] : []).sort().at(-1))
+        .then(results => results.flatMap(result => result.latestDataDate ?? []).sort().at(-1))
         .finally(() => { if (this.pending.get(signature)?.promise === promise) this.pending.delete(signature); });
       entry = { abort, consumers, promise }; this.pending.set(signature, entry);
     }

@@ -17,8 +17,9 @@ import type { ResolvedVisualizationPeriod, VisualizationData, VisualizationObser
 import { utilityChartSupport } from './utility-capabilities';
 import { describeUtilityBuckets, utilityMeterEligible } from './utility-catalog';
 import { civilDate, fiscalRange, fiscalYear, monthRange, overlaps, parseCivil, resolveUtilityRanges, validCivil } from './utility-periods';
+import { indexUtilityReadings, utilityReadingMonths } from './utility-reading-index';
 import {
-  aggregateUtilityObservations, INVALID_SITE_TO_SOURCE_FACTOR, prepareCalendarizedObservations, readingCivil, unrecordedCalendarizedObservation,
+  aggregateUtilityObservations, INVALID_SITE_TO_SOURCE_FACTOR, prepareCalendarizedObservations, unrecordedCalendarizedObservation,
   unavailableObservation, utilityInputField, utilityInputUnitError, utilitySiteToSourceFactor
 } from './utility-quality';
 import { resolveUtilitySelection, utilityBuckets, utilityOwner, utilitySeriesId } from './utility-selection';
@@ -71,7 +72,7 @@ export function resolveCalendarizedUtility(snapshot: UtilitySnapshot, request: V
   if (source.measure === 'consumption' && buckets.some(bucket => new Set(bucket.meters.map(meter => meter.source)).size > 1))
     return unsupported('A consumption total cannot combine different utility meanings. Group by meter or utility source.');
   if (canonicalByMeter.size !== meters.length) return unsupported('Duplicate canonical meter results prevent a safe utility projection.');
-  const readingsByMeter = indexReadings(snapshot.meterData);
+  const readingsByMeter = indexUtilityReadings(snapshot.meterData);
   const warnings = new Set<string>();
   for (const meter of selection.meters.filter(meter => !utilityMeterEligible(meter, source))) warnings.add(`${meter.name} (${meter.guid}) is excluded because this measure does not apply to its utility source.`);
   const diagnostics = new Map<string, { label: string; reason: string; periods: Set<string> }>();
@@ -85,7 +86,7 @@ export function resolveCalendarizedUtility(snapshot: UtilitySnapshot, request: V
       const canonical = canonicalByMeter.get(meter.guid);
       const readings = readingsByMeter.get(meter.guid) ?? noReadings;
       const index = canonical?.monthlyData.length ? indexCalendarizedMonths(canonical.monthlyData) : undefined;
-      return { meter, canonical, readings, index, keys: index?.keys ?? readingMonths(readings) };
+      return { meter, canonical, readings, index, keys: index?.keys ?? utilityReadingMonths(readings) };
     });
     if (histories.some(history => history.index?.invalid)) return unsupported('Canonical utility results contain an invalid period.');
     let firstMonth: string | undefined, lastMonth: string | undefined;
@@ -196,12 +197,9 @@ export function resolveCalendarizedUtility(snapshot: UtilitySnapshot, request: V
   } catch (error) { return unsupported(error instanceof Error ? error.message : 'This utility projection is unavailable.'); }
 }
 
-// These indexes contain only immutable inputs, so a revision can reuse them whenever
-// the underlying canonical months or stored readings are still current.
+// These indexes reuse immutable canonical results while their inputs are current.
 const canonicalIndexes = new WeakMap<readonly CalanderizedMeter[], ReadonlyMap<string, CalanderizedMeter>>();
-const readingIndexes = new WeakMap<readonly IdbUtilityMeterData[], ReadonlyMap<string, readonly IdbUtilityMeterData[]>>();
 const calendarizedMonthIndexes = new WeakMap<readonly MonthlyData[], CalendarizedMonths>();
-const readingMonthIndexes = new WeakMap<readonly IdbUtilityMeterData[], readonly string[]>();
 const noReadings: readonly IdbUtilityMeterData[] = [];
 
 interface CalendarizedMonths {
@@ -243,33 +241,12 @@ function indexCalendarizedMonths(rows: readonly MonthlyData[]): CalendarizedMont
   return index;
 }
 
-function readingMonths(readings: readonly IdbUtilityMeterData[]): readonly string[] {
-  const cached = readingMonthIndexes.get(readings);
-  if (cached) return cached;
-  const months = [...new Set(readings.map(readingCivil).filter(validCivil).map(date => date.slice(0, 7)))].sort();
-  readingMonthIndexes.set(readings, months);
-  return months;
-}
-
-function indexReadings(readings: readonly IdbUtilityMeterData[]) {
-  const cached = readingIndexes.get(readings);
-  if (cached) return cached;
-  const byMeter = new Map<string, IdbUtilityMeterData[]>();
-  for (const reading of readings) {
-    const meter = byMeter.get(reading.meterId);
-    if (meter) meter.push(reading);
-    else byMeter.set(reading.meterId, [reading]);
-  }
-  readingIndexes.set(readings, byMeter);
-  return byMeter;
-}
-
 /** Find available months without expanding every selected meter over the portfolio's entire history. */
 export function observedCalendarizedUtilityMonths(snapshot: UtilitySnapshot, scope: VisualizationSourceRequest['identity']['scope'],
   sources: readonly UtilityVisualizationSource[], meters: readonly CalanderizedMeter[]): readonly number[] {
   const canonical = indexCanonicalMeters(meters);
   if (canonical.size !== meters.length) throw new Error('Duplicate canonical meter results prevent a safe utility projection.');
-  const readings = indexReadings(snapshot.meterData), observed = new Set<number>();
+  const readings = indexUtilityReadings(snapshot.meterData), observed = new Set<number>();
   for (const source of sources) {
     const selection = resolveUtilitySelection(snapshot, scope, source);
     for (const meter of selection.meters.filter(meter => utilityMeterEligible(meter, source))) {
@@ -303,7 +280,7 @@ function projectMeter(snapshot: UtilitySnapshot, source: UtilityVisualizationSou
   const observations = new Map<string, VisualizationObservation>();
   const ownershipInvalid = readings.some(reading => reading.accountId !== snapshot.account.guid || reading.facilityId !== meter.facilityId);
   const monthly = projected ? indexCalendarizedMonths(projected.monthlyData) : undefined;
-  const actualKeys = (originalKeys ?? (monthly?.keys.length ? monthly.keys : readingMonths(readings))).filter(key => selectedKeys.has(key));
+  const actualKeys = (originalKeys ?? (monthly?.keys.length ? monthly.keys : utilityReadingMonths(readings))).filter(key => selectedKeys.has(key));
   if (monthly?.invalid && actualKeys.some(key => !validCivil(`${key}-01`))) throw new Error('Canonical utility results contain an invalid period.');
   const inspect = prepareCalendarizedObservations(meter, readings, source, selectedKeys);
   const inputField = utilityInputField(source, meter);
@@ -394,7 +371,7 @@ function compressPeriods(keys: readonly string[]): string {
 /** Meter-level evidence: changing displayed measures or hidden traces cannot move the cutoff. */
 export function latestUtilityHistoryMonth(snapshot: UtilitySnapshot, selected: readonly IdbUtilityMeter[], projections: readonly CalanderizedMeter[]): string | undefined {
   let latest: string | undefined;
-  const readingsByMeter = indexReadings(snapshot.meterData);
+  const readingsByMeter = indexUtilityReadings(snapshot.meterData);
   const counts = new Map<string, number>();
   for (const item of projections) counts.set(item.meter.guid, (counts.get(item.meter.guid) ?? 0) + 1);
   const canonicalByMeter = indexCanonicalMeters(projections);

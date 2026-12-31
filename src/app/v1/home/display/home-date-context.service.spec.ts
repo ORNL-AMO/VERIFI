@@ -2,13 +2,13 @@ import { parseWorkspaceRoute } from '@app/v1/routing/workspace-route';
 import { calendarizedMeter, monthlyData, meter } from '@app/v1/data/meters/facility-meters.testing';
 import { resolveCalendarizedUtility } from '@domain/visualizations/utility/utility-calendarized';
 import { resolveVisualizationFacilities } from '@domain/visualizations/visualization-facilities';
-import type { UtilityVisualizationSource } from '@domain/visualizations/visualization-definition';
+import type { UtilityVisualizationSource, VisualizationDefinition } from '@domain/visualizations/visualization-definition';
 import type { VisualizationSourceRequest } from '@domain/visualizations/visualization-source-provider';
 import { homeUtilityDefinition } from '@domain/home/home-utilities';
 import { HomeContext } from '../context/home-context.service';
 import { TestBed } from '@angular/core/testing';
 import { HomeDateContext } from './home-date-context.service';
-import { PreviewRegistry } from '@app/v1/visualizations/preview/preview-registry';
+import { PreviewRegistry, type PreviewIdentity } from '@app/v1/visualizations/preview/preview-registry';
 import { HomeBrowseSession } from './home-browse-session.service';
 import { setupHome, homeRecord } from '../testing/home-testing';
 import { getNewIdbSavedVisualization } from '@data/models/idbModels/savedVisualization';
@@ -40,8 +40,15 @@ describe('shared Home inherited latest-data anchor', () => {
     expect(resolve.mock.calls.every(([definition]) => !definition.sources.some(source => source.measure === 'consumption'))).toBe(true);
   });
   it('unions eligible histories without retargeting scopes and leaves an empty window explained', async () => {
-    let empty = false, withRange = true;
-    const resolve = vi.fn(async (definition) => ({ calendarDate: '2026-11-20', latestDataDate: empty ? undefined : definition.name === 'Lagging' ? '2024-03-31' : '2024-08-31', monthlyRange: withRange ? { start: '2023-04-01', end: '2024-03-31' } : undefined }));
+    let empty = false, withRange = true, failSharedDiscovery = true;
+    const timeoutMessage = 'The utility chart calculation timed out.';
+    const resolve = vi.fn(async (definition: VisualizationDefinition, identity: PreviewIdentity) => {
+      if (failSharedDiscovery && definition.name === 'Current' && identity.definitionGuid.startsWith('["home-date",')) {
+        failSharedDiscovery = false;
+        throw new Error(timeoutMessage);
+      }
+      return { calendarDate: '2026-11-20', latestDataDate: empty ? undefined : definition.name === 'Lagging' ? '2024-03-31' : '2024-08-31', monthlyRange: withRange ? { start: '2023-04-01', end: '2024-03-31' } : undefined };
+    });
     TestBed.overrideProvider(PreviewRegistry, { useValue: { dates: { resolve }, provider: () => ({ describe: utilityCapabilities }) } });
     const { store, snapshot } = setupHome();
     const base = utilityVisualizationFixture();
@@ -54,6 +61,10 @@ describe('shared Home inherited latest-data anchor', () => {
     expect(TestBed.inject(HomeContext).widgetShells().map(view => [view.state, view.message])).toEqual([['ready', ''], ['ready', '']]);
     const dates = TestBed.inject(HomeDateContext), definition = { ...a, period: browse.effective().period! };
     const identity = { accountGuid: 'account-a', workspaceRevision: store.revision(), definitionGuid: 'home-a', definitionRevision: 1 };
+    await Promise.all([
+      expect(dates.resolve(definition, identity, new AbortController().signal)).rejects.toThrow(timeoutMessage),
+      expect(dates.resolve({ ...b, period: definition.period }, { ...identity, definitionGuid: 'home-b' }, new AbortController().signal)).rejects.toThrow(timeoutMessage)
+    ]);
     const result = await dates.resolve(definition, identity, new AbortController().signal);
     expect(result.latestDataDate).toBe('2024-08-31');
     expect(result.monthlyRange).toEqual({ start: '2023-09-01', end: '2024-08-31' });
