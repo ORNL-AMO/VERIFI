@@ -8,14 +8,14 @@ import { getChargeTypes } from '@data/models/meter-charges-options';
 import { getUnitFromMeter } from '@domain/calculations/calanderization/calanderizationHelpers';
 import { ConvertValue } from '@domain/calculations/conversions/convertValue';
 import { getEmissions } from '@domain/calculations/emissions-calculations/emissions';
-import { checkShowSiteToSource, getIsEnergyMeter, getIsEnergyUnit } from '@shared/sharedHelperFunctions';
+import { getIsEnergyMeter, getIsEnergyUnit } from '@shared/sharedHelperFunctions';
 import type { UtilityVisualizationSource } from '../visualization-definition';
 import type {
   ResolvedVisualizationSeries, VisualizationObservation, VisualizationSourceRequest, VisualizationSourceResolution
 } from '../visualization-source-provider';
 import { utilityChartSupport } from './utility-capabilities';
 import { monthRange, resolveUtilityRanges, validCivil } from './utility-periods';
-import { readingCivil, unavailableObservation, utilityInputField } from './utility-quality';
+import { INVALID_SITE_TO_SOURCE_FACTOR, readingCivil, unavailableObservation, utilityInputField, utilitySiteToSourceFactor } from './utility-quality';
 import { resolveUtilitySelection, utilityMeasureKey, utilityOwner, utilitySeriesId } from './utility-selection';
 import { recordedChargeUsageUnit } from './utility-charge-semantics';
 import { utilityEmissionsInputError } from './native/emissions-inputs';
@@ -136,12 +136,12 @@ function nativeMeasure(snapshot: AccountWorkspaceSnapshot, source: UtilityVisual
   if (source.measure === 'energy') {
     if (!energyEligible) throw new Error('This utility does not expose an authoritative energy measure. Choose consumption or cost.');
     const unit = requireUnit(meter.energyUnit, pinned ?? owner.energyUnit);
-    const applies = treatment === 'source' && checkShowSiteToSource(meter.source, meter.includeInEnergy, meter.scope);
-    if (applies && (!Number.isFinite(meter.siteToSource) || meter.siteToSource <= 0)) throw new Error('The meter has no valid site-to-source multiplier.');
+    const factor = treatment === 'source' ? utilitySiteToSourceFactor(meter) : 1;
+    if (factor === undefined) throw new Error(INVALID_SITE_TO_SOURCE_FACTOR);
     return { unit, dimension: 'energy', additive: true, energyTreatment: treatment, label: 'Energy',
       value: reading => {
         const value = convert(reading.totalEnergyUse, meter.energyUnit, unit);
-        return observed(reading, value === undefined ? undefined : applies ? value * meter.siteToSource : value);
+        return observed(reading, value === undefined ? undefined : value * factor);
       } };
   }
   if (source.measure === 'consumption') {

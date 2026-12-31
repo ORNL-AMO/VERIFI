@@ -592,6 +592,48 @@ describe('complete production Home first entry', () => {
     await expect.element(sheet.getByRole('row', { name: /Mar 2026/ })).toHaveTextContent('Unavailable');
   });
 
+  it('keeps Source energy available for valid meters and preserves owner dates when filtering', async () => {
+    vi.setSystemTime(new Date(2026, 3, 25, 12));
+    const owner = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: true };
+    const meter = { ...getNewIdbUtilityMeter(facility.guid, account.guid, true, 'kWh'), meterReadingDataApplication: 'fullMonth' as const };
+    const electricity = { ...meter, guid: 'electricity-source-factor', siteToSource: 3 };
+    const vppa = { ...meter, guid: 'vppa-source-factor', agreementType: 4, siteToSource: 0 };
+    const gas = { ...meter, guid: 'gas-source-factor', source: 'Natural Gas' as const, siteToSource: -1 };
+    const bill = (meter: typeof electricity, year: number, day = 1) => ({
+      ...getNewIdbUtilityMeterData(meter, []), guid: [meter.guid, year, day].join('-'), year, month: 3, day, totalEnergyUse: 100
+    });
+    await start({ accounts: [owner], facilities: [facility], utilityMeter: [electricity, vppa, gas],
+      utilityMeterData: [bill(electricity, 2025), bill(vppa, 2024), bill(vppa, 2025), bill(vppa, 2025, 24), bill(gas, 2025)] });
+    await router.navigateByUrl('/v1/workspace/account/account-a/home/energy-consumption'); await settle();
+
+    const latest = page.getByRole('region', { name: 'March 2025 use', exact: true });
+    const period = page.getByRole('region', { name: 'Last 12 months (Apr 2024 - Mar 2025)', exact: true });
+    const breakdown = period.getByRole('region', { name: 'Total use by source', exact: true });
+    await expect.element(latest).toHaveTextContent(/March 2025 use\s*300\s*kWh/);
+    await expect.element(latest.getByText('Incomplete data', { exact: true })).toBeVisible();
+    await expect.element(breakdown.getByRole('row', { name: /Natural Gas/ }).getByText('Unavailable')).toBeInTheDocument();
+
+    await breakdown.getByRole('button', { name: 'Natural Gas', exact: true }).click();
+    await expect.element(latest).toHaveTextContent('No usable energy data for this month.');
+    await expect.element(period).toBeVisible();
+
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+    await settings.getByRole('radio', { name: 'By Fiscal Year', exact: true }).click();
+    const years = settings.getByRole('combobox', { name: 'Fiscal year', exact: true });
+    for (const year of [2024, 2025]) {
+      await expect.element(years.getByRole('option', { name: 'FY ' + year, exact: true })).toBeInTheDocument();
+    }
+    const latestPeriod = settings.getByRole('radio', { name: 'Last 12 months', exact: true });
+    await latestPeriod.click();
+    await settings.getByRole('button', { name: 'Done', exact: true }).click();
+
+    await breakdown.getByRole('button', { name: 'Electricity', exact: true }).click();
+    await expect.element(latest).toHaveTextContent(/March 2025 use\s*300\s*kWh/);
+    expect(latest.getByText('Incomplete data', { exact: true }).elements()).toHaveLength(0);
+    await expect.element(period).toBeVisible();
+  });
+
   it('uses the selected dates for large energy histories and keeps older fiscal years selectable', async () => {
     vi.setSystemTime(new Date(2026, 3, 25, 12));
     const selected = { ...account, fiscalYear: 'calendarYear' as const, energyUnit: 'kWh', energyIsSource: false };
