@@ -79,14 +79,17 @@ function projectMeter(
     && checkShowSiteToSource(meter.source, meter.includeInEnergy, meter.scope)
     && Number.isFinite(meter.siteToSource)
     && meter.siteToSource !== 0;
+  const convertEnergy = prepareConversion(base.energyUnit, targetEnergyUnit);
+  const convertConsumption = prepareConversion(base.consumptionUnit, targetConsumptionUnit);
+  const noEmissions = getZeroEmissionsResults();
   const monthlyData = base.monthlyData.map(month => {
     let siteEnergy = month.energyUse;
     if (baseWasSource) siteEnergy /= meter.siteToSource;
-    const convertedEnergy = convert(siteEnergy, base.energyUnit, targetEnergyUnit);
+    const convertedEnergy = convertEnergy(siteEnergy);
     const energyUse = sourceApplies ? convertedEnergy * meter.siteToSource : convertedEnergy;
-    const energyConsumption = convert(month.energyConsumption, base.consumptionUnit, targetConsumptionUnit);
-    const emissions = includeEmissions ? emissionsFromMonth(month) : getZeroEmissionsResults();
-    const date = month.date instanceof Date ? new Date(month.date) : new Date(month.date);
+    const energyConsumption = convertConsumption(month.energyConsumption);
+    const emissions = includeEmissions ? emissionsFromMonth(month, noEmissions) : noEmissions;
+    const date = new Date(month.date);
     return {
       ...month,
       ...emissions,
@@ -153,13 +156,14 @@ function resolveContext(
   return snapshot.facilities.find(facility => facility.guid === request.context.guid);
 }
 
-function convert(value: number, fromUnit: string, toUnit: string): number {
-  if (!Number.isFinite(value) || !fromUnit || !toUnit || fromUnit === toUnit) return value;
-  return new ConvertValue(value, fromUnit, toUnit).convertedValue;
+function prepareConversion(fromUnit: string, toUnit: string): (value: number) => number {
+  if (!fromUnit || !toUnit || fromUnit === toUnit) return value => value;
+  const conversion = new ConvertValue(1, fromUnit, toUnit);
+  if (conversion.hasError) return value => value;
+  return value => Number.isFinite(value) ? conversion.convertValue(value) : value;
 }
 
-function emissionsFromMonth(month: MonthlyData): ReturnType<typeof getZeroEmissionsResults> {
-  const zero = getZeroEmissionsResults();
+function emissionsFromMonth(month: MonthlyData, zero: ReturnType<typeof getZeroEmissionsResults>): ReturnType<typeof getZeroEmissionsResults> {
   return Object.fromEntries(
     Object.keys(zero).map(key => [key, month[key as keyof MonthlyData] ?? 0])
   ) as unknown as ReturnType<typeof getZeroEmissionsResults>;

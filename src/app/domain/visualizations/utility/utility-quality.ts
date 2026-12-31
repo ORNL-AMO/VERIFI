@@ -65,6 +65,40 @@ interface CalendarizedEvidence {
   readonly appliedDays?: number;
 }
 
+type ReadingApplication = NonNullable<IdbUtilityMeter['meterReadingDataApplication']>;
+
+const readingEvidenceIndexes = new WeakMap<readonly IdbUtilityMeterData[], Map<ReadingApplication, ReturnType<typeof indexReadingEvidence>>>();
+
+function indexReadingEvidence(readings: readonly IdbUtilityMeterData[], method: ReadingApplication) {
+  const ordered = readings.map(reading => ({ reading, date: readingCivil(reading) }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.reading.guid.localeCompare(b.reading.guid));
+  const validDates = ordered.every(item => validCivil(item.date));
+  const monthsWithDuplicateDates = new Set<string>();
+  const batches = new Map<string, IdbUtilityMeterData[]>();
+  ordered.forEach(({ date, reading }, index) => {
+    if (ordered[index - 1]?.date === date) monthsWithDuplicateDates.add(date.slice(0, 7));
+    const key = method === 'fullYear' ? String(reading.year) : method === 'fullMonth' ? date.slice(0, 7) : date;
+    const batch = batches.get(key);
+    if (batch) batch.push(reading);
+    else batches.set(key, [reading]);
+  });
+  return { ordered: ordered.map(item => item.reading), validDates, monthsWithDuplicateDates, batches };
+}
+
+function readingEvidence(readings: readonly IdbUtilityMeterData[], method: ReadingApplication) {
+  let indexes = readingEvidenceIndexes.get(readings);
+  if (!indexes) {
+    indexes = new Map();
+    readingEvidenceIndexes.set(readings, indexes);
+  }
+  let evidence = indexes.get(method);
+  if (!evidence) {
+    evidence = indexReadingEvidence(readings, method);
+    indexes.set(method, evidence);
+  }
+  return evidence;
+}
+
 /** Index a meter's bills once and verify which saved inputs contribute to each month. */
 export function prepareCalendarizedObservations(meter: IdbUtilityMeter, readings: readonly IdbUtilityMeterData[],
   source: UtilityVisualizationSource, requestedMonths?: ReadonlySet<string>): (year: number, month: number, value: number | undefined) => CalendarizedEvidence {
@@ -73,20 +107,9 @@ export function prepareCalendarizedObservations(meter: IdbUtilityMeter, readings
   const retired = retirementMonth(meter);
   const unitError = utilityInputUnitError(source, meter);
   const field = utilityInputField(source, meter);
-  const ordered = readings.map(reading => ({ reading, date: readingCivil(reading) }))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.reading.guid.localeCompare(b.reading.guid));
-  const validDates = ordered.every(item => validCivil(item.date));
-  const monthsWithDuplicateDates = new Set<string>();
-  const batches = new Map<string, IdbUtilityMeterData[]>();
-  ordered.forEach(({ date, reading }, index) => {
-    if (ordered[index - 1]?.date === date) monthsWithDuplicateDates.add(date.slice(0, 7));
-    const key = method === 'fullYear' ? String(reading.year) : backwards ? date : date.slice(0, 7);
-    const batch = batches.get(key);
-    if (batch) batch.push(reading);
-    else batches.set(key, [reading]);
-  });
+  const { ordered, validDates, monthsWithDuplicateDates, batches } = readingEvidence(readings, method);
   const summaries = backwards && validDates && ordered.length >= 4
-    ? buildCalendarizationSummaries(meter, ordered.map(item => item.reading), 'backward', {
+    ? buildCalendarizationSummaries(meter, ordered, 'backward', {
       includesMonth: requestedMonths && ((year, month) => requestedMonths.has(monthKey(year, month)))
     }) : [];
   const allocations = new Map(summaries.map(summary => {
