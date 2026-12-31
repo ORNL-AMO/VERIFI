@@ -132,7 +132,7 @@
         <section class="energy-source-breakdown" aria-labelledby="energy-source-heading">
           <h3 id="energy-source-heading">Total use by source</h3>
           <app-energy-chart kind="source" [groups]="displayed.sources" [points]="sourcePoints()" [unit]="displayed.unit"
-            [availableSources]="sources" [selectedSource]="selectedSource" (sourceSelected)="selectSource($event)"/>
+            [availableSources]="sources" [selectedSource]="selectedSource" [appliedSource]="measuredSource()" (sourceSelected)="selectSource($event)"/>
         </section>
       </section>
     </div>
@@ -155,9 +155,8 @@
         <ul class="energy-facility-links">
           @for (facility of annual.facilityLinks; track facility.id) {
             <li>
-              @if (facility.link; as link) {
-                <a [routerLink]="link.route" [info]="link.info" [attr.data-energy-facility]="facility.id">{{ facility.label }}</a>
-              } @else { {{ facility.label }} }
+              <a role="link" tabindex="0" [routerLink]="refreshing() ? null : facility.link.route" [info]="facility.link.info"
+                [attr.aria-disabled]="refreshing() || null" [attr.data-energy-facility]="facility.id">{{ facility.label }}</a>
             </li>
           }
         </ul>

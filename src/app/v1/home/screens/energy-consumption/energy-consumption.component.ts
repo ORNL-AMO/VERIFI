@@ -10,7 +10,7 @@ import { indexHomeUtilityMonths } from '@domain/home/home-utility-month-index';
 import { civilDate } from '@domain/visualizations/utility/utility-periods';
 import { accountPortfolioRoute, homeScreenRoute } from '@app/v1/routing/workspace-route';
 import { HomeContext } from '../../context/home-context.service';
-import { homeBrowsePeriodLabel } from '../../display/display-controls/display-controls.component';
+import { homeBrowsePeriodLabel, type HomeFiscalYearOptions } from '../../display/display-controls/display-controls.component';
 import { HomeBrowseSession, type EnergyNavigationInfo } from '../../display/home-browse-session.service';
 import { HomeUtilityRequests, type HomeUtilityRequest } from '../../display/home-utility-requests.service';
 
@@ -80,7 +80,7 @@ export class EnergyConsumptionComponent {
   private readonly bounded = this.requests.observe(this.boundedRequest, this.retry);
   private readonly boundedMonths = computed(() => indexHomeUtilityMonths(this.bounded()));
 
-  readonly fiscalYears = computed(() => {
+  private readonly fiscalYearResult = computed<HomeFiscalYearOptions>(() => {
     const inputs = this.inputs(), response = this.full();
     if (!inputs) return { state: 'loading' as const };
     if (!inputs.meters.length) return homeFiscalYears(inputs.record, []);
@@ -90,6 +90,16 @@ export class EnergyConsumptionComponent {
     return response.state === 'ready' || response.state === 'empty'
       ? homeEnergyFiscalYears(inputs.snapshot, inputs.record, inputs.meters, this.fullMonths())
       : { state: 'error' as const, message: 'Calendarized fiscal years could not be calculated.' };
+  });
+  readonly fiscalYears = linkedSignal<{ key: string; options: HomeFiscalYearOptions }, HomeFiscalYearOptions>({
+    source: () => {
+      const calendar = this.fiscalCalendar();
+      const key = JSON.stringify([this.browse.key(), calendar?.fiscalYear, calendar?.fiscalYearMonth, calendar?.fiscalYearCalendarEnd]);
+      return { key, options: this.fiscalYearResult() };
+    },
+    computation: ({ key, options }, previous) =>
+      options.state === 'loading' && previous?.source.key === key && previous.value.state === 'ready'
+        ? { ...previous.value, refreshing: true } : options
   });
   readonly state = computed(() => {
     const inputs = this.inputs(), full = this.full();
@@ -114,16 +124,18 @@ export class EnergyConsumptionComponent {
   private readonly presented = linkedSignal<
     { readonly key: string; readonly state: ReturnType<typeof this.state> },
     { readonly key: string; readonly state: Extract<ReturnType<typeof this.state>, { state: 'ready' }>; readonly periodLabel: string;
-      readonly basis: ReturnType<typeof this.energyBasis>; readonly fiscalCalendar: ReturnType<typeof this.fiscalCalendar>; readonly fiscalYear?: number } | undefined
+      readonly basis: ReturnType<typeof this.energyBasis>; readonly source: MeterSource | null;
+      readonly fiscalCalendar: ReturnType<typeof this.fiscalCalendar>; readonly fiscalYear?: number } | undefined
   >({
     source: () => ({ key: this.browse.key(), state: this.state() }),
     computation: ({ key, state }, previous) => state.state === 'ready' ? {
-      key, state, periodLabel: this.periodLabel(), basis: this.energyBasis(), fiscalCalendar: this.fiscalCalendar(),
+      key, state, periodLabel: this.periodLabel(), basis: this.energyBasis(), source: this.energySource(), fiscalCalendar: this.fiscalCalendar(),
       fiscalYear: this.selectedFiscalYear()
     } : state.state === 'loading' && previous?.value?.key === key ? previous.value : undefined
   });
   readonly measured = computed(() => this.presented()?.state);
   readonly measuredPeriodLabel = computed(() => this.presented()?.periodLabel);
+  readonly measuredSource = computed(() => this.presented()?.source ?? null);
   readonly measuredCalendar = computed(() => this.presented()?.fiscalCalendar);
   readonly measuredYear = computed(() => this.presented()?.fiscalYear);
   readonly refreshing = computed(() => this.state().state === 'loading' && !!this.presented());
@@ -142,10 +154,9 @@ export class EnergyConsumptionComponent {
       period: { kind: 'fixed', basis: 'calendar', ...result.range },
       displaySettings: { units: { energy: { kind: 'pinned', value: result.unit } }, energyTreatment: { kind: 'pinned', value: presented.basis } }
     };
-    const energySource = this.energySource();
     const facilities = groups.map(group => {
-      const info: EnergyNavigationInfo = { kind: 'energy-facility', facilityGuid: group.id, accountGuid: owner.guid, display, energySource };
-      return { ...group, link: this.refreshing() ? undefined : { route: homeScreenRoute({ kind: 'facility', guid: group.id }, 'energy-consumption'), info } };
+      const info: EnergyNavigationInfo = { kind: 'energy-facility', facilityGuid: group.id, accountGuid: owner.guid, display, energySource: presented.source };
+      return { ...group, link: { route: homeScreenRoute({ kind: 'facility', guid: group.id }, 'energy-consumption'), info } };
     });
     if (!latest) return { groups: facilities, points, facilityLinks: facilities };
 

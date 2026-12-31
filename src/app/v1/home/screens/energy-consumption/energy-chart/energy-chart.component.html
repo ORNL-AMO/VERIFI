@@ -35,6 +35,8 @@
   }
 </ng-template>
 @if (isSource && sourceTableRows().length) {
+  @let applied = appliedSource();
+  @let valueSource = applied === undefined ? selected : applied;
   <div class="energy-chart-table" role="region" aria-label="Chart data table" tabindex="0">
     <table class="energy-source-table">
       <caption class="visually-hidden">Total use by source ({{ unit() }})</caption>
@@ -47,7 +49,7 @@
               [attr.aria-pressed]="selected === source.id" [class.energy-source-choice--inactive]="inactive"
               (click)="selectSource(source.id)"><span class="energy-source-swatch" [style.background-color]="source.color" aria-hidden="true"></span>{{ source.id }}</button></th>
             <td>
-              @if (inactive) { <span class="energy-source-filtered-value" aria-hidden="true">—</span><span class="visually-hidden">Filtered out</span> }
+              @if (valueSource && valueSource !== source.id) { <span class="energy-source-filtered-value" aria-hidden="true">—</span><span class="visually-hidden">Filtered out</span> }
               @else { <ng-container [ngTemplateOutlet]="displayValue" [ngTemplateOutletContext]="{ $implicit: source.amount }"/> }
             </td>
           </tr>
@@ -68,7 +70,10 @@
           @for (row of table.rows; track row.id) {
             <tr>
               <th scope="row">
-                @if (row.link; as link) { <a [routerLink]="link.route" [info]="link.info">{{ row.label }}</a> }
+                @if (row.link; as link) {
+                  <a role="link" tabindex="0" [attr.aria-disabled]="!dataAvailable() ? true : null"
+                    [routerLink]="dataAvailable() ? link.route : null" [info]="link.info">{{ row.label }}</a>
+                }
                 @else { {{ row.label }} }
                 @if (row.period) { <small>{{ row.period }}</small> }
                 @if (row.inProgress) { <small>In progress</small> }
@@ -104,11 +109,8 @@
           @case ('error') { Could not copy the table. }
         }
       </span>
-      @if (dataAvailable()) {
-        <ng-container [ngTemplateOutlet]="periodTable"/>
-      } @else {
-        <p role="status">Updating chart data…</p>
-      }
+      @if (!dataAvailable()) { <p role="status">Updating chart data… Showing previous results.</p> }
+      <ng-container [ngTemplateOutlet]="periodTable"/>
     </app-workspace-bottom-sheet>
   </ng-template>
   @if (dataAvailable() && (preparingPrint() || printing.active())) {

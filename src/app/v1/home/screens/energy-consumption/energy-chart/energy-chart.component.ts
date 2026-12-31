@@ -61,6 +61,7 @@ export class EnergyChartComponent {
   readonly unit = input.required<string>();
   readonly availableSources = input<readonly MeterSource[]>([]);
   readonly selectedSource = input<MeterSource | null>(null);
+  readonly appliedSource = input<MeterSource | null>();
   readonly sourceSelected = output<MeterSource | null>();
   readonly facilityHeatmap = input(false);
   readonly fiscalCalendar = input<UtilityCalendar>();
@@ -114,7 +115,7 @@ export class EnergyChartComponent {
   }
   ngOnDestroy(): void { this.closeDataSheet(false); }
   openFacilityFromChart(event: V1EChartsAxisLabelClickEvent): void {
-    if (!this.facilityHeatmap() || event.axis !== 'y' || event.axisIndex !== 0) return;
+    if (!this.dataAvailable() || !this.facilityHeatmap() || event.axis !== 'y' || event.axisIndex !== 0) return;
     const link = this.groups()[event.dataIndex]?.link;
     if (link) void this.router.navigate(link.route, { info: link.info });
   }
@@ -373,7 +374,7 @@ export class EnergyChartComponent {
     const { top, bottom, showYearSlider } = this.heatmapLayout();
     const yAxis = Array.isArray(option.yAxis) ? option.yAxis[0] : option.yAxis;
     const facilityAxis = yAxis?.type === 'category' ? yAxis : undefined;
-    const linksAvailable = groups.some(group => group.link);
+    const linksAvailable = this.dataAvailable() && groups.some(group => group.link);
     return {
       ...option,
       grid: { ...option.grid, top, bottom },
